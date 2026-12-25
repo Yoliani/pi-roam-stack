@@ -1,0 +1,234 @@
+/*
+ * A conversation's view, in the look of Pi's own transcript: the list fills the pane and scrolls inside its column
+ * (`TranscriptColumn`), the dock below holds the field and its footer. The rows are the transcript's: a message at the
+ * end side, a Markdown answer with Copy under it, a thought and a tool call as lines that open their whole, and a card
+ * for a question. Elanor's tokens only.
+ */
+
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+/* The scroller: its content is the conversation's column (`TranscriptColumn`), its own scroller so the field stays. */
+.scroller {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.content {
+	padding-block: var(--semantic-dimension-space-padding-xxx-large) var(--semantic-dimension-space-padding-medium);
+}
+
+/*
+ * A row: its room above and below, and a fill that reaches past its text to the column's edges (the transcript's rows:
+ * `plain-list.module.css`, `rows.module.css`), so a line's hover fill and a call's press target stay inside the column.
+ */
+.row {
+	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
+	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--transcript-column-padding, 0px);
+}
+
+/* What the reader wrote: its line breaks and spaces kept, in the message's bubble (`Message`). */
+.said {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/*
+ * The harness's answer (`Answer`): Markdown in an article of its own, as an answer in the transcript (rows.module.css):
+ * its code at the secondary code size, a tab two columns wide, long words broken instead of widening the column. Prose
+ * takes the UI typeface, as chat messages do (answer-markdown.module.css).
+ */
+.answer {
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+
+	overflow-wrap: anywhere;
+	tab-size: 2;
+}
+
+.answer :is(th, td) {
+	overflow-wrap: normal;
+}
+
+.answer :is(p, h1, h2, h3, h4, h5, h6) {
+	text-wrap: wrap;
+}
+
+.markdown {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* Copy under a finished answer: small and dimmed until a pointer, a press or the focus is on it, as the transcript's. */
+.answerFoot {
+	display: flex;
+	align-items: center;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.answerFoot > * {
+	inline-size: auto;
+	block-size: auto;
+	min-inline-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	margin: 0;
+	opacity: var(--semantic-number-opacity-message-pending);
+	transition: opacity var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function);
+}
+
+.answerFoot > :not(:disabled):is(:hover, :focus-visible, :active) {
+	opacity: 1;
+}
+
+.answerFoot svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+@media not (pointer: coarse) {
+	.answerFoot {
+		--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
+	}
+}
+
+/* A thought or a tool call: its line, then its whole while open; the chevron points up. */
+.foldRow {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+/*
+ * A row's line (Elanor's Ticker): its fill reaches past its text as far as the column has room, 16px, 12px in a narrow
+ * column (rows.module.css).
+ */
+.line {
+	--line-reach: var(--transcript-column-padding, var(--semantic-dimension-space-padding-x-large));
+}
+
+.line::before {
+	inset-inline: calc(-1 * min(var(--semantic-dimension-space-padding-x-large), var(--line-reach)));
+}
+
+.verb {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* A dot before an extra of a line ("Failed"); screen readers skip it. */
+.extra::before {
+	content: " · " / "";
+}
+
+.extra[data-semantic="negative"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.fold {
+	transition: transform var(--semantic-transition-movement-disclosure);
+}
+
+[data-panel-open] .fold {
+	transform: rotate(180deg);
+}
+
+.thinking {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* What a call was asked and answered, under its line: code, at the secondary code size, selectable. */
+.toolDetail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.detail {
+	max-block-size: 40vh;
+	margin: 0;
+	overflow: auto;
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* A tool call the harness asks about: the look of a request card, its words and answers. */
+.question {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-large);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.label {
+	overflow-wrap: anywhere;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.secondary {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* The sign of the working agent, at the start of the dock's working line, in its icon's place (rows.module.css). */
+.working {
+	display: inline-flex;
+	flex: none;
+	margin-inline-end: calc(var(--semantic-dimension-space-gap-small) - var(--semantic-dimension-space-gap-medium));
+}
+
+.working + * :where([data-semantic]) > svg {
+	display: none;
+}
+
+/*
+ * The composer's panel, as the transcript's (composer.module.css): it hangs out of the column by its text inset where
+ * the column asks in a wide view (`--transcript-composer-hang`, set by `TranscriptColumn`), so its text and its footer
+ * line up with the rows above.
+ */
+.composer {
+	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
+
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.controls {
+	justify-content: flex-end;
+}
+
+/* The footer alone, for a reader who may not send: the composer footer's row. */
+.footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}

@@ -1,0 +1,85 @@
+/* A session or project of another machine's Pi, in the coding app's main area (`remote-panel.tsx`). */
+
+.panel {
+	position: fixed;
+	inset: 0;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	/* The room of the row a browser's page shares with the window's bar (none under the Mac app's own bar). */
+	padding-block-start: var(--title-row-block-size, 0px);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+[data-coding-app] > main:has(> .panel) {
+	position: relative;
+}
+
+[data-coding-app] > main > .panel {
+	position: absolute;
+}
+
+/* What stood there stays as it was, out of sight and reach. */
+[data-coding-app] > main:has(> .panel) > :not(.panel) {
+	visibility: hidden;
+}
+
+/* A placed session names itself above its tabs; the app's own sessions don't: the sidebar does. */
+.panel div:has(> [data-coding-session-header]) {
+	display: none;
+}
+
+/* One row of the sidebar is the selected one: the remote session's, not the one it stands in for. */
+[data-coding-app]:has(> main > .panel) div:has(> [data-coding-row][data-active]) {
+	background: transparent;
+}
+
+[data-coding-app]:has(> main > .panel) [data-coding-row][data-active] {
+	font-weight: inherit;
+}
+
+.note {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The start screen, as the coding app places its own: the field's middle about 40% down, growing downwards. */
+.start {
+	flex: 1;
+	container-type: size;
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+.startPlace {
+	padding-block-start: max(var(--semantic-dimension-space-padding-xxx-large), 40cqb - 14rem);
+}
+
+/* No screen here yet, or at all: a quiet mark and why, in the middle. */
+.state {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+}
+
+.state > svg {
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.state > span {
+	max-inline-size: 26rem;
+	text-wrap: balance;
+}

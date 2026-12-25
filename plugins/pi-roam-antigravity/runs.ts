@@ -1,0 +1,137 @@
+// The conversations running now (`Runs`): one object for the Pi, alive while the plugin is, that owns every
+// `ConversationRun` and so every `agy` process. A turn outlives the call that started it and the page that shows it;
+// the plugin's end (an apply, a stop of the Pi) ends the processes, and a later prompt resumes the session.
+
+import {
+	BACKGROUND_CONTEXT,
+	bool,
+	contribute,
+	type FacetHost,
+	int,
+	map,
+	method,
+	obj,
+	type PiRoamPrincipal,
+	reportError,
+	str,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ConversationRun, type Saved } from "./agy/run.ts";
+import { Conversation, ConversationId } from "./contract.ts";
+import { antigravityPlugin } from "./plugin.ts";
+import { ConversationStore } from "./store.ts";
+
+/** How often a streaming conversation is told to its readers. */
+const TELL_MS = 100;
+
+const Of = { conversation: ConversationId };
+
+export const Runs = antigravityPlugin.local("runs", {
+	version: 1,
+	params: {},
+	members: {
+		/** Every conversation opened by a call since the plugin started, by id. */
+		live: map(Conversation),
+		/** Starts a turn; `turn` 0: one is under way. */
+		prompt: method(obj({ ...Of, text: str() }), obj({ turn: int() })),
+		stop: method(obj(Of)),
+		/** False: the question isn't asked now. */
+		answer: method(obj({ ...Of, permission: str(), option: str() }), bool()),
+		/** False: the setting isn't offered. */
+		configure: method(obj({ ...Of, id: str(), value: str() }), bool()),
+		/** Ends a conversation's process and forgets it. Safe to repeat. */
+		close: method(obj(Of)),
+	},
+});
+
+export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(Runs, (_params, self) => {
+		const store = self.get(ConversationStore, {});
+		const runtime = self.registry(ServerRuntime);
+		const live = self.writable<Readonly<Record<string, Conversation>>>({});
+		const runs = new Map<ConversationId, ConversationRun>();
+		const changed = new Set<ConversationId>();
+		let ended = false;
+		let telling: NodeJS.Timeout | undefined;
+		/** The writes, one after another, so an older one never lands last. */
+		let writes = Promise.resolve();
+
+		const tell = () => {
+			clearTimeout(telling);
+			telling = undefined;
+			if (ended) return;
+			const next = { ...live.value };
+			for (const id of changed) {
+				const run = runs.get(id);
+				if (run === undefined) delete next[id];
+				else next[id] = run.now;
+			}
+			changed.clear();
+			live.set(next);
+		};
+		const touch = (id: ConversationId) => {
+			changed.add(id);
+			telling ??= setTimeout(tell, TELL_MS);
+		};
+		const keep = (conversation: ConversationId, saved: Saved) => {
+			writes = writes
+				.then(() =>
+					runtime.value.host.root(async (ctx) => {
+						await (await ctx.get(ConversationStore, {})).save({ conversation, saved }, ctx);
+					}, BACKGROUND_CONTEXT),
+				)
+				.catch((error: unknown) => {
+					if (!ended) reportError("antigravity: a conversation couldn't be saved", error, BACKGROUND_CONTEXT);
+				});
+		};
+		/** Conversation `id`'s run, made from its row at the first call. */
+		const runOf = async (id: ConversationId, ctx: Parameters<typeof store.rows.one.page>[2]) => {
+			const saved = runs.has(id) ? undefined : (await store.rows.one.page({ conversation: id }, 1, ctx)).items[0];
+			// Another call may have made it meanwhile.
+			const running = runs.get(id);
+			if (running !== undefined) return running;
+			if (saved === undefined || ended) throw new Error(`antigravity: conversation ${id} is gone`);
+			const run = new ConversationRun(saved, { changed: () => touch(id), keep: (next) => keep(id, next) });
+			runs.set(id, run);
+			return run;
+		};
+		self.open(
+			async () => null,
+			() => {
+				ended = true;
+				clearTimeout(telling);
+				for (const run of runs.values()) run.close();
+			},
+		);
+		return {
+			// Cast: the rows are read-only here; Chord's map takes them as they are.
+			live: self.derive([live], ([now]) => now as Record<string, Conversation>),
+			prompt: async ({ conversation, text }, ctx) => {
+				const run = await runOf(conversation, ctx);
+				if (run.busy) return { turn: 0 };
+				const { turn, done } = run.prompt(text);
+				// Told before its row is written: the row alone reads as a turn that ended.
+				tell();
+				done.catch((error: unknown) => reportError("antigravity: a turn failed", error, BACKGROUND_CONTEXT));
+				return { turn };
+			},
+			stop: async ({ conversation }) => {
+				runs.get(conversation)?.stop();
+				return null;
+			},
+			answer: async ({ conversation, permission, option }) =>
+				runs.get(conversation)?.answer(permission, option) ?? false,
+			configure: async ({ conversation, id, value }, ctx) => (await runOf(conversation, ctx)).configure(id, value),
+			close: async ({ conversation }) => {
+				runs.get(conversation)?.close();
+				runs.delete(conversation);
+				touch(conversation);
+				return null;
+			},
+		};
+	});
+	// Held for the plugin's life, so a turn goes on with nobody looking.
+	contribute(host, antigravityPlugin.id("keep-runs"), (self) => {
+		self.get(Runs, {});
+	});
+}

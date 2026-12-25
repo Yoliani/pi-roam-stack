@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.machines",
+	"version": "0.1.0",
+	"title": "Machines sidebar",
+	"description": "Groups the coding app's sidebar by machine: each machine folds open to its projects and sessions. The usual tree of places stays available below it.",
+	"requires": ["pi.coding", "pi.commands", "pi.environments", "pi.sessions"]
+}

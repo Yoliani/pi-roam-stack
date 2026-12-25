@@ -1,0 +1,512 @@
+/* The Machines section, on the coding sidebar's row grid (its `--rail-*` properties). A machine is a group's quiet head,
+ * not a level: what runs on it starts in the head's own column. */
+
+.machines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.foldRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-end: var(--rail-row-end);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+/* The one line: its fold and its "+" share a fill. */
+@media (hover: hover) {
+	.foldRow:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.foldRow > .fold:hover {
+		background: none;
+	}
+}
+
+.fold {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start) 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-align: start;
+}
+
+/* The "+" on a line: a small icon button at the line's end. A project's row is the coding app's own and can't hold it, so
+ * it stands over the row's end in room that row alone keeps: the sessions below run the sidebar's whole width. */
+.action {
+	flex: none;
+}
+
+.withAction {
+	position: relative;
+}
+
+.withAction > :first-child {
+	padding-inline-end: calc(
+		var(--rail-row-end) +
+		var(--semantic-dimension-size-small) +
+		var(--semantic-dimension-space-gap-x-small)
+	);
+}
+
+/* With a pointer that hovers, "+" shows on its own line's hover, on focus and while its menu is open; it keeps its room. */
+@media (hover: hover) and (width >= 48rem) {
+	.foldRow:not(:hover) > .action:not(:focus-visible, [data-popup-open]),
+	.withAction:not(:has(> :first-child:hover)) > .action:not(:hover, :focus-visible),
+	.remoteRow:not(:hover) > .remoteNew:not(:focus-visible) {
+		opacity: 0;
+	}
+}
+
+/* Beside the project's own row, however many sessions show below it. */
+.withAction > .action {
+	position: absolute;
+	inset-block-start: calc(var(--semantic-dimension-size-medium) / 2);
+	inset-inline-end: var(--rail-row-end);
+	translate: 0 -50%;
+}
+
+@media (width < 48rem) {
+	.withAction > .action {
+		inset-block-start: calc(var(--semantic-dimension-size-large) / 2);
+	}
+}
+
+/* Whether the machine can be reached: a dot on its icon's corner, cut out of what is behind it. */
+.icon {
+	position: relative;
+}
+
+.status {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: -0.0625rem;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-positive);
+	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
+}
+
+.machine[data-offline] .status {
+	background: var(--semantic-color-background-surface);
+	outline: 0.09375rem solid var(--semantic-color-icon-secondary);
+	outline-offset: -0.09375rem;
+}
+
+.machine[data-offline] > :not(:first-child) {
+	opacity: 0.7;
+}
+
+.icon,
+.chevron {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon > svg,
+.chevron > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.chevron {
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+[aria-expanded="false"] .chevron {
+	rotate: -90deg;
+}
+
+/* A head's chevron follows its name: at rest only while folded. */
+.fold > .chevron {
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
+}
+
+@media (hover: hover) {
+	.foldRow:not(:hover) > .fold[aria-expanded="true"]:not(:focus-visible) > .chevron {
+		opacity: 0;
+	}
+}
+
+.lineEnd {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: auto;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A head's "+" takes its count's place, so the counts stand in the times' column. */
+@media (hover: hover) and (width >= 48rem) {
+	.foldRow {
+		position: relative;
+	}
+
+	.foldRow > .action {
+		position: absolute;
+		inset-inline-end: var(--rail-row-end);
+	}
+
+	.foldRow:has(> .action):is(:hover, :has(> .action:is(:focus-visible, [data-popup-open]))) .lineEnd {
+		opacity: 0;
+	}
+}
+
+.inside {
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+}
+
+.inside[data-inside="asks"] {
+	background: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+/* A folded project's stands on its icon's corner, as a machine's own status does. */
+.withAction > .inside {
+	position: absolute;
+	inset-block-start: calc(var(--semantic-dimension-size-medium) / 2 + 0.125rem);
+	inset-inline-start: calc(var(--rail-row-start) + var(--semantic-dimension-size-icon) - 0.375rem);
+	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
+	pointer-events: none;
+}
+
+.inside[data-inside="failed"] {
+	background: var(--semantic-color-icon-negative);
+}
+
+.inside[data-inside="working"] {
+	background: var(--semantic-color-icon-positive);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.inside[data-inside="working"] {
+		animation: working 2.4s ease-in-out infinite;
+	}
+}
+
+@keyframes working {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fold > .name {
+	flex: 0 1 auto;
+}
+
+.end {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.note {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+@media (width < 48rem) {
+	.fold,
+	.note {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+/* Older sessions wait behind their button; the one on screen always shows. */
+[data-older]:not(:has([data-active], [aria-current="page"])) {
+	display: none;
+}
+
+.more {
+	justify-content: flex-start;
+	min-block-size: var(--semantic-dimension-size-small);
+	padding-block: 0;
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* Rows on their way from another machine. */
+.reading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
+.reading > span {
+	inline-size: 72%;
+	block-size: 0.625rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-skeleton);
+}
+
+.reading > span:nth-child(2) {
+	inline-size: 54%;
+}
+
+.reading > span:nth-child(3) {
+	inline-size: 63%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.reading > span {
+		animation: working 1.6s ease-in-out infinite;
+	}
+}
+
+/* The usual tree goes only while the machines show and the person left "All places" folded. If the machines can't
+ * load, or a later version renames a section, the tree simply stays. */
+[data-coding-section="edgardo.machines.machines"]:has([data-machines-ready])
+	~ [data-coding-section="edgardo.machines.places"]:has([data-machines-places="folded"])
+	~ [data-coding-section="pi.coding.places"] {
+	display: none;
+}
+
+/* Quiet look's Activity lists the sessions at work once more: their rows here say it. It stays where the machines can't
+ * load. */
+[data-coding-section="edgardo.look.activity"]:has(
+		~ [data-coding-section="edgardo.machines.machines"] [data-machines-ready]
+	) {
+	display: none;
+}
+
+/* Another Pi's sessions and projects, on the coding sidebar's row grid: a project's folder icon where a row's lead
+ * stands, its chevron in the icon's place while hovered or focused. */
+.remoteRow {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 1) * var(--rail-step, 0px)) var(--rail-row-end);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.remoteOpen {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+}
+
+.remoteRow:has(> .remoteOpen[aria-current]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.remoteOpen[aria-current] {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* The whole row opens it, under the fold. */
+.remoteOpen::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.remoteOpen:focus-visible {
+	outline: none;
+}
+
+.remoteRow:has(> .remoteOpen:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.remoteFold {
+	z-index: 1;
+	flex: none;
+	margin-inline: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.remoteFolderIcon {
+	display: inline-flex;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.remoteFolderIcon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.remoteFold > .chevron,
+.remoteFold:focus-visible > .remoteFolderIcon {
+	display: none;
+}
+
+.remoteFold:focus-visible > .chevron {
+	display: inline-flex;
+}
+
+@media (hover: hover) {
+	.remoteRow:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.remoteFolder:hover .remoteFolderIcon {
+		display: none;
+	}
+
+	.remoteFolder:hover .chevron {
+		display: inline-flex;
+	}
+}
+
+@media (width < 48rem) {
+	.remoteRow {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.remoteNew {
+	position: relative;
+	z-index: 1;
+	flex: none;
+}
+
+/* A session's row and the line under it are one: one fill, and the row's link covers both. */
+.session {
+	position: relative;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.session > :has(> [data-coding-row]) {
+	position: static;
+}
+
+.session:has([data-active]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.session:has([data-active]) > :has(> [data-coding-row]) {
+	background: none;
+}
+
+@media (hover: hover) {
+	.session:not(:has([data-active])):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.session:hover > :has(> [data-coding-row]) {
+		background: none;
+	}
+}
+
+.detail {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.detail:empty {
+	display: none;
+}
+
+.doing {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The status in a word, its fill by what it asks of the person. */
+.label {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.label > svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
+.label[data-session-status="asks"] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.label[data-session-status="failed"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.label[data-session-status="unread"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+	color: var(--semantic-color-text-positive);
+}
+
+/* The label says the status: the row's own mark would say it twice. */
+.session:has([data-session-status]) [data-coding-status] {
+	display: none;
+}
+
+.time {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The pull request at the line's end, above the row's own link. */
+.detail > a {
+	position: relative;
+	z-index: 1;
+	margin-inline-start: auto;
+}
+
+/* Alone on its line it stands under the name. */
+.detail > a:first-child {
+	margin-inline-start: 0;
+}

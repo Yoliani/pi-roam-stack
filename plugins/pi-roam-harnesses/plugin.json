@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.harnesses",
+	"version": "0.2.0",
+	"title": "Agent harnesses",
+	"description": "Hand work to other coding agents from Pi Roam: Claude Code, Codex, OpenCode and Antigravity, each with its own agent loop, tools and sign-in, run on This device over the Agent Client Protocol in a folder you name."
+}

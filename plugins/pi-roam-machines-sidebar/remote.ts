@@ -1,0 +1,57 @@
+// The other machines' Pis as the sidebar reads them: for one machine, the sessions and projects of the Pi running on it.
+// Owner only (it reads through the owner's machines).
+
+import { arr, method, obj, oneOf, opt, Server, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { machinesPlugin } from "./plugin.ts";
+
+/** A session of the Pi running on another machine. */
+export const RemoteSession = obj({
+	id: str(),
+	name: str(),
+	parent: opt(str()),
+	touchedAt: opt(str()),
+	/** What its agent is at, if anything: at work, or its last run failed. */
+	status: opt(oneOf("working", "failed")),
+});
+export type RemoteSession = {
+	id: string;
+	name: string;
+	parent?: string | undefined;
+	touchedAt?: string | undefined;
+	status?: "working" | "failed" | undefined;
+};
+
+/** A project of the Pi running on another machine. */
+export const RemoteProject = obj({ id: str(), name: str() });
+export type RemoteProject = { id: string; name: string };
+
+/** What a machine's Pi answered: its sessions, or why they can't be read. */
+export const RemoteAnswer = obj({
+	sessions: arr(RemoteSession),
+	projects: arr(RemoteProject),
+	server: opt(str()),
+	/** That Pi's root, where a session in no project is made. */
+	root: opt(str()),
+	why: opt(str()),
+});
+export type RemoteAnswer = {
+	sessions: RemoteSession[];
+	projects: RemoteProject[];
+	server?: string | undefined;
+	root?: string | undefined;
+	why?: string | undefined;
+};
+
+/** One machine's Pi, read through this Pi's server. */
+export const RemoteSessions = machinesPlugin.remote("remote-sessions", {
+	version: 1,
+	params: { workspace: WorkspaceId, machine: MachineId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		/** The sessions of the Pi running on `machine`, read fresh. */
+		list: method(obj({}), RemoteAnswer),
+	},
+});

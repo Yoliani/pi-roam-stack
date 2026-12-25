@@ -1,0 +1,25 @@
+# Machines sidebar
+
+Groups the coding app's sidebar by machine: each machine folds open to its projects and sessions.
+
+- A project shows under every machine its sessions run on; one with no sessions shows under its default machine.
+- A session moved to another machine moves to that machine's group.
+- A captain's chat and its crew are left out while the sidebar has the Captains plugin's section; without it they show here.
+- Sessions whose machine is gone or can't be read show under "No machine".
+- Under each other machine, the sessions and projects of the Pi running on that machine (owner only, signed in to Radius): this Pi reaches the machine over its connection, reads that Pi's default store, and lists its projects (even empty ones) and sessions. A session opens beside the sidebar, in the same window, as the app's own session screen: its transcript, tabs, files, terminals, changes, model, requests and composer, all of that machine's Pi. A project opens the app's own start screen there. Escape closes the panel. A machine whose Pi is not signed in to Radius still lists its sessions and projects, but they can't be opened from here.
+- **All places**, below the machines, hides or shows the usual tree (with its documents, other things and Archive).
+- A **+** on a machine offers **New session** and **New project…**; on a project it starts a session in it. On another machine both are made in that machine's own Pi: the session from the app's start screen, the project by the app's own form, then opened. On This device a new session first opens a window to pick where it works (the app's own location page; with the commands plugin off, the start screen). A new project's folder picked on another machine moves the form to that machine's Pi. A session is always made in the Pi of the machine it works on: choosing another machine's folder anywhere a new session's location is chosen (the start screen, a project's Change folder, the "+" window) opens that machine's start screen in that folder. So a machine whose Pi is not signed in to Radius can't be given new sessions from here.
+- A machine's dot is filled while it can be reached. While folded, a second dot says a session of this Pi on it failed, works or has a new answer.
+- Under a session's name, in every part of the sidebar, a line says what goes on there, with a label (Working, Waiting, Failed, New answer): what its agent does now and for how long, the question it waits for you to answer, why it failed, or that an answer is new. An idle session has no line. With the Pull requests plugin (`edgardo.pulls`), the line also has the session's pull request.
+- A session shows once: a pinned one stands only in Pinned, and Quiet look's Activity is hidden while the machines show. A folded project has a dot when a session in it waits for you, failed, works or has a new answer.
+- A session of another machine's Pi shows whether it works or failed, read every 20 seconds while one works.
+- A long list shows its six newest sessions, those that need a look and the one on screen; "N older" shows the rest.
+- Folds are kept per person on each device.
+
+How another Pi is reached: this Pi's server signs the owner in at that Pi through Radius and relays the page to it (`remote-relay.ts`): that Pi's page protocol, and the addresses it answers for files and terminals. The page draws the app's own components over that connection (`remote-host.tsx`), with this Pi's code and plugins, so the two Pis should run the same version. Pi's API has no public way to place its components over another connection: the plugin finds the page's React context itself, which a Pi update may break; the panel then says it can't show the session. A link inside a remote session to a place the sidebar doesn't list opens only in that machine's own Pi.
+
+If the machine list can't load, the usual tree stays visible.
+
+## Development
+
+`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (the page test needs Node 26).

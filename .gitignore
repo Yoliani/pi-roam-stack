@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+._*
+*.log
+.env
+.env.*
+
+# Local links from the plugins' old folders, for a Pi that installed them from there
+/pi-roam-*

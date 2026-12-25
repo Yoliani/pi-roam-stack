@@ -1,0 +1,134 @@
+/* The usage button (usage-button.tsx) and its panel (usage-panel.tsx). Elanor's tokens only. */
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.button:hover,
+.button[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.button[data-tone="warning"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.button[data-tone="negative"] {
+	color: var(--semantic-color-text-negative);
+}
+
+/* A phone's touch target. */
+@media (width < 48rem) {
+	.button {
+		min-block-size: 44px;
+	}
+}
+
+.logo {
+	display: block;
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+	border-radius: 3px;
+}
+
+.popup {
+	padding: var(--semantic-dimension-space-gap-medium);
+	inline-size: min(25rem, calc(100vw - 2rem));
+	max-block-size: calc(100dvh - 6rem);
+	overflow-y: auto;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* The phone's, under the limits. */
+.refresh {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+	inline-size: 100%;
+}
+
+.agents {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.agent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.name {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.plan {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-transform: capitalize;
+}
+
+/* A limit: its name and when it starts over on one line with what is left, the bar under them. */
+.limit {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	row-gap: var(--semantic-dimension-space-gap-x-small);
+	align-items: baseline;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.label {
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.left {
+	order: 2;
+	color: var(--semantic-color-text-primary);
+}
+
+.reset {
+	order: 1;
+	color: var(--semantic-color-text-secondary);
+}
+
+.track {
+	order: 3;
+	grid-column: 1 / -1;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

@@ -1,0 +1,345 @@
+/* The sidebar's section stands on the coding app's row grid (its `--rail-*` properties). */
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.note {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.make {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.field {
+	inline-size: 100%;
+}
+
+.screen {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.strip {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 10rem;
+}
+
+.about {
+	color: var(--semantic-color-text-secondary);
+}
+
+.chat {
+	flex: 1;
+	min-block-size: 0;
+}
+
+/* The captain's name stands above already: the frame's own header keeps only what other plugins put in it. */
+.chat [data-coding-session-header] :is(h2, [data-coding-title-mark]) {
+	display: none;
+}
+
+.chat :has(> [data-coding-session-header]):not(:has(button, a, [data-coding-header-item])) {
+	display: none;
+}
+
+/* Its face beside each of its answers. */
+.chat [data-transcript-answer] {
+	position: relative;
+	min-block-size: 1.75rem;
+	padding-inline-start: 2.5rem;
+}
+
+.chat [data-transcript-answer]::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--captain-face) center / cover;
+}
+
+/* Its answers as bubbles, as its crew's reports are. */
+.chat [data-transcript-answer] [data-transcript-markdown] {
+	box-sizing: border-box;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.chat [data-transcript-answer] [data-transcript-markdown] > :first-child {
+	padding-block-start: 0;
+}
+
+.needsYou {
+	display: flex;
+	justify-content: center;
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.needs {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.needs:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-halo);
+}
+
+.needs > :last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.badge {
+	flex: none;
+	min-inline-size: 1.25rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: currentcolor;
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: 1.25rem;
+	text-align: center;
+}
+
+.badge > span {
+	color: var(--semantic-color-background-canvas);
+}
+
+.asks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.asks > section + section {
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.face {
+	display: block;
+	flex: none;
+	inline-size: 2rem;
+	block-size: 2rem;
+	border-radius: var(--semantic-dimension-radius-small);
+	object-fit: cover;
+}
+
+.smallFace {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: 0.25rem;
+	object-fit: cover;
+}
+
+.faces {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.faces > legend {
+	padding: 0;
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.pick {
+	flex: none;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	cursor: pointer;
+}
+
+.faces img {
+	display: block;
+	inline-size: 2.75rem;
+	block-size: 2.75rem;
+	border-radius: inherit;
+	object-fit: cover;
+}
+
+.pick:is([aria-pressed="true"], :focus-visible) {
+	outline: 0.125rem solid var(--semantic-color-focus-halo);
+	outline-offset: 0.125rem;
+}
+
+/* A captain in the sidebar: its face beside two lines, the coding app's own row and what goes on. */
+.captain {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	padding-inline-start: var(--rail-row-start);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.captain:has([data-active]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (hover: hover) {
+	.captain:not(:has([data-active])):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* Its row's fill is the whole captain's. */
+.lines {
+	--rail-row-start: 0px;
+	--semantic-color-background-fill-ghost-neutral-active: transparent;
+	--semantic-color-background-fill-ghost-neutral-hover: transparent;
+
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* The row's link reaches over the whole captain, under its own controls. */
+.lines :has(> [data-coding-row]) {
+	position: static;
+}
+
+.under {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 1.25rem;
+	padding-inline-end: var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.now {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: inherit;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.now[data-asks] {
+	position: relative;
+	z-index: 1;
+	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
+}
+
+.crewFold {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	min-block-size: 1.25rem;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+}
+
+.crewFold svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.crewFold[aria-expanded="false"] svg {
+	rotate: -90deg;
+}
+
+/* The finished crew: quieter, behind a fold; the one on screen always shows. */
+.doneFold,
+.archived {
+	justify-content: flex-start;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.doneFold {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.doneFold svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.doneFold[aria-expanded="false"] svg:last-child {
+	rotate: -90deg;
+}
+
+.done {
+	opacity: 0.7;
+}
+
+.done[data-folded] [data-captain-crew]:not(:has([data-active], [aria-current="page"])) {
+	display: none;
+}
+
+.archivedName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

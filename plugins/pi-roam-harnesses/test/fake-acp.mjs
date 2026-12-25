@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+// A stand-in for a harness's ACP agent (`agy acp`, `opencode acp`, the Claude and Codex adapters): the messages they
+// send, scripted by the prompt's text. It appends each request it gets to the file FAKE_ACP_LOG names.
+//   FAKE_ACP_CAPS: `resume` (the default), `load` (session/load only, replaying its history) or `none`.
+//   FAKE_ACP_LOST: resuming or loading fails as the adapters do ("Internal error", the reason in `data`).
+//   FAKE_ACP_SIGNED_OUT: a new session needs a sign-in.
+import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+const update = (value) => send({ method: "session/update", params: { sessionId: "s1", update: value } });
+const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+const model = { value: "neon" };
+const configOptions = () => [
+	{
+		id: "model",
+		name: "Model",
+		category: "model",
+		type: "select",
+		currentValue: model.value,
+		options: [
+			{ value: "neon", name: "Neon" },
+			{ value: "carbon", name: "Carbon" },
+		],
+	},
+];
+const caps = process.env.FAKE_ACP_CAPS ?? "resume";
+const lost = (id) =>
+	send({ id, error: { code: -32603, message: "Internal error", data: { message: "Session not found" } } });
+let turn;
+const end = (stopReason) => {
+	send({ id: turn, result: { stopReason } });
+	turn = undefined;
+};
+
+createInterface({ input: process.stdin }).on("line", (line) => {
+	const message = JSON.parse(line);
+	if (process.env.FAKE_ACP_LOG) appendFileSync(process.env.FAKE_ACP_LOG, `${line}\n`);
+	const { id, method, params } = message;
+	if (method === undefined) {
+		const { outcome, optionId } = message.result.outcome;
+		if (turn === undefined) return;
+		say(outcome === "cancelled" ? "cancelled" : optionId);
+		return end(outcome === "cancelled" ? "cancelled" : "end_turn");
+	}
+	switch (method) {
+		case "initialize":
+			return send({
+				id,
+				result: {
+					protocolVersion: 1,
+					agentCapabilities: {
+						loadSession: caps !== "none",
+						sessionCapabilities: caps === "resume" ? { resume: {} } : {},
+					},
+				},
+			});
+		case "session/new":
+			// A notification no conversation shows, as the adapters send.
+			send({ method: "quota/status_update", params: { pools: [] } });
+			if (process.env.FAKE_ACP_SIGNED_OUT)
+				return send({ id, error: { code: -32000, message: "Authentication required" } });
+			return send({ id, result: { sessionId: "s1", configOptions: configOptions() } });
+		case "session/resume":
+			if (process.env.FAKE_ACP_LOST) return lost(id);
+			return send({ id, result: { configOptions: configOptions() } });
+		case "session/load":
+			if (process.env.FAKE_ACP_LOST) return lost(id);
+			update({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "old question" } });
+			say("old answer");
+			return send({ id, result: { configOptions: configOptions() } });
+		case "session/set_config_option":
+			model.value = params.value;
+			return send({ id, result: { configOptions: configOptions() } });
+		case "session/cancel":
+			if (turn !== undefined) end("cancelled");
+			return;
+		case "session/prompt": {
+			turn = id;
+			const text = params.prompt.at(-1).text;
+			if (text === "crash") return process.exit(3);
+			if (text === "hang") return say("on it");
+			if (text === "refuse")
+				return send({
+					id,
+					error: { code: -32603, message: "Internal error", data: { message: "model not allowed" } },
+				});
+			if (text.startsWith("ask")) {
+				const rawInput = { command: text === "ask long" ? "x".repeat(70_000) : "rm -rf build" };
+				const toolCall = { toolCallId: "c1", title: "Run command", kind: "execute", status: "pending", rawInput };
+				update({ sessionUpdate: "tool_call", ...toolCall });
+				return send({
+					id: "q1",
+					method: "session/request_permission",
+					params: {
+						sessionId: "s1",
+						toolCall,
+						options: [
+							{ optionId: "allow", name: "Allow", kind: "allow_once" },
+							{ optionId: "deny", name: "Deny", kind: "reject_once" },
+						],
+					},
+				});
+			}
+			if (text === "tool") {
+				update({
+					sessionUpdate: "tool_call",
+					toolCallId: "t1",
+					title: "Run tests",
+					kind: "execute",
+					status: "in_progress",
+					rawInput: { command: "npm test" },
+				});
+				update({
+					sessionUpdate: "tool_call_update",
+					toolCallId: "t1",
+					status: "completed",
+					content: [{ type: "content", content: { type: "text", text: "ok" } }],
+				});
+				update({
+					sessionUpdate: "tool_call",
+					toolCallId: "t2",
+					title: "Odd tool",
+					kind: "made-up",
+					status: "failed",
+				});
+				return end("end_turn");
+			}
+			update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } });
+			say("Hel");
+			say("lo");
+			return end("end_turn");
+		}
+	}
+});

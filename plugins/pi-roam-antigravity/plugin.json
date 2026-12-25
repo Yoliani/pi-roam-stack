@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.antigravity",
+	"version": "0.2.0",
+	"title": "Antigravity",
+	"description": "Use Google Antigravity in Pi Roam through your installed, signed-in `agy`: its models in the model picker, working with Pi's tools, and separate conversations with Antigravity's own agent."
+}

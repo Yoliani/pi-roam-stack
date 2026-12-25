@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+      - name: Install Pi Roam outside the repository
+        run: npm install --prefix "$RUNNER_TEMP/pi" --ignore-scripts --no-audit --no-fund @earendil-works/pi-roam@1.11.0
+      - name: Check that Pi Roam can load every plugin
+        run: '"$RUNNER_TEMP/pi/node_modules/.bin/pi-roam" plugin check .'

@@ -1,0 +1,37 @@
+# pi-roam-stack
+
+My plugins for [Pi Roam](https://pi.dev/roam): captains that direct other agents, other coding agents and their models, pull requests, plan limits and the sidebar.
+
+## Plugins
+
+They need Pi Roam 1.10.0 or newer.
+
+| Plugin | What it does |
+| --- | --- |
+| [Captains](plugins/pi-roam-captains/README.md) | Long-lived agents that direct a crew of sessions, with documents and reminders |
+| [Agent harnesses](plugins/pi-roam-harnesses/README.md) | Hand work to Claude Code, Codex, OpenCode or Antigravity in a conversation of its own |
+| [Claude Code](plugins/pi-roam-claude-code/README.md) | Claude models in Pi's model picker, through the Claude Code CLI |
+| [Antigravity](plugins/pi-roam-antigravity/README.md) | Antigravity's models in the model picker, and conversations with its own agent |
+| [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request, in the sidebar and in a tab beside the chat |
+| [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
+| [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar's projects and sessions, grouped by machine |
+
+## Install
+
+A plugin runs with access to all of your Pi's data: install only the ones you will use.
+
+```sh
+git clone https://github.com/Yoliani/pi-roam-stack
+cd pi-roam-stack
+pi-roam plugin install ./plugins/pi-roam-captains
+```
+
+All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stack`.
+
+## Contribute
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, check and send a change.
+
+## License
+
+None yet.

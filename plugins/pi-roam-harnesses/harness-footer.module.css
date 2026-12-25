@@ -1,0 +1,85 @@
+/*
+ * The composer's footer row (`harness-footer.tsx`), in the look of Pi's session composer: secondary text, ghost pickers
+ * as wide as their values; where the row is narrow, the model's name gives way first, cut short.
+ */
+
+.harness,
+.text {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+.text {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.logo {
+	display: block;
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+	border-radius: 3px;
+}
+
+.title {
+	color: var(--semantic-color-text-primary);
+}
+
+.picker {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+/* The model, first in the harnesses' lists, shrinks far ahead of the others. */
+.picker[data-harness-setting="model"] {
+	flex-shrink: 1000;
+}
+
+.value {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The harness button before Pi's model picker (`harness-button.tsx`). */
+.lead {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+button.lead {
+	justify-content: center;
+	inline-size: 28px;
+	block-size: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	cursor: pointer;
+}
+
+button.lead:hover,
+button.lead[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.bar {
+	opacity: 0.5;
+}
