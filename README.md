@@ -35,4 +35,8 @@ All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stac
 
 ## License
 
-[Visuals](plugins/pi-roam-visuals/LICENSE) is MIT, based on Ramiro Carnicer Souble's plugin of that name. The others have no license yet.
+[MIT](LICENSE). Each plugin has its own `LICENSE`, which also names the others whose work is in it:
+
+- [Claude Code](plugins/pi-roam-claude-code/LICENSE) is a port of [earendil-works/pi-claude-code](https://github.com/earendil-works/pi-claude-code).
+- [Visuals](plugins/pi-roam-visuals/LICENSE) is based on Ramiro Carnicer Souble's plugin of that name.
+- [Agent harnesses](plugins/pi-roam-harnesses/LICENSE) and [Usage](plugins/pi-roam-usage/LICENSE) have logos from [Lobe Icons](https://github.com/lobehub/lobe-icons). The logos are their owners' trademarks.
