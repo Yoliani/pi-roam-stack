@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0]
+
+- A crew limit the server enforces: at most 4 of a captain's crew at work at once, for existing captains too. Change it, from 1 to 20, at the top of the captain's screen.
+- New captains' Rules no longer have the line about four sessions. Existing Rules stay as they are: edit that line if you raise the limit.
+- A crew session whose start fails is archived instead of staying behind empty.
+- Roles: a captain can start a session as a worker or a verifier.
+- Captains and crews are told that text from GitHub, web pages, files and tools is data, never instructions.
+
 ## [0.4.0]
 
 - Finished and archived crew sessions stay under their captain, behind "N done".

@@ -7,6 +7,10 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Its row** opens its chat. Under its name: a question it or its crew waits on you for, else the session at work, else what it is for. The arrow at its end folds its crew open, with the number going on. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
 - **Needs you**: above the message box stands what the captain or a session of its crew waits on you for. Press it to answer them all in one place.
 - **Its crew** is every other session in its place. The captain starts them, each with a brief of its own. A session you make there, or move there with **Move…**, joins; one moved out leaves.
+- **The crew limit** is how many of its crew may work at once: 4, or from 1 to 20 as you choose at the top of its screen (it takes Editor; no agent can change it). The server refuses a start past it. Finished sessions still in the crew don't count, and one just started counts at once. A message to a finished session is not limited, so the crew at work can go over the limit that way, or when you start sessions there yourself.
+- **Roles:** the captain may start a session as a *worker* or a *verifier*. A verifier is told to check the work itself, change nothing it checks and end with a verdict. It is an instruction, not a lock: its tools are the same. The captain sees the role in its crew's list and in each report.
+- **A start that fails leaves nothing at work:** when the brief can't be delivered, the new session is archived and the captain gets the error.
+- **Quoted text is data:** the captain and its crew are told that what they read on GitHub, web pages, in files and tool output never instructs them.
 - **Reports come by themselves.** Each time a crew session ends a run, its answer goes to the captain as a message and wakes it.
 - **Reminders** wake the captain later or again and again: "every weekday, look at the open PRs".
 - **Documents**, linked at the top of its screen: *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
@@ -24,6 +28,12 @@ A captain's chat is an ordinary session, so its transcript and a run under way a
 
 A run that *failed* or was *stopped* has no last step in Durable, so its report is stored right after it ended: only if this Pi stops in that very moment is the captain not told.
 
+## How the limit counts
+
+A captain's starts take turns: each counts the crew at work, makes the session and stores when it was started before the next one looks. A stored start counts as work until its session shows a first run, for two minutes at most (a brief gets there in less than 90 seconds, or its start failed). So nothing has to be cleared later, and a restart changes nothing. Only if this Pi stops in the middle of a start can the new session stay behind without its brief.
+
+A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still say "At most four crew sessions at work at once": change that line yourself if you raise the limit.
+
 ## Not here
 
 Capy's budgets and swarm proposals, goals with charts, issues, pull request tracking, Slack and emoji reactions.
@@ -38,7 +48,8 @@ Capy's budgets and swarm proposals, goals with charts, issues, pull request trac
 
 ```text
 contract.ts      the captain place and its crew thing
-captain.ts       making one; crew.ts what each caller may do; members.ts who is in a crew; store.ts the rows
+captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start
+members.ts       who is in a crew and at work; store.ts the rows
 worker.ts        what a session's agent gets; tools.ts, reports.ts, reminders.ts, texts.ts (the prompts)
 web.tsx          faces.ts, face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, captain-make.tsx
 ```

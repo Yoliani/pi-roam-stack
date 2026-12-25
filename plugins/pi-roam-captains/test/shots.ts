@@ -132,7 +132,12 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await wait(2_000);
 	await browser.colorScheme("light");
 	await shot("captain-light");
+	await browser.click("[data-captain-limit]");
+	await shot("limit-light");
 	await browser.colorScheme("dark");
+	await shot("limit-dark");
+	await browser.click('[data-captain-limit-item="6"]');
+	await shot("limit-changed-dark");
 	await browser.click("[data-captain-face]");
 	await shot("face-dark");
 	// A picture as a person's upload gives it: a tall one, cut to its middle.

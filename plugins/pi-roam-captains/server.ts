@@ -2,13 +2,18 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveSelections } from "@earendil-works/pi-roam/v1/server";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveCaptain } from "./captain.ts";
 import { serveCrew } from "./crew.ts";
 import { AllCaptains } from "./selections.ts";
-import { serveStore } from "./store.ts";
+import { CaptainStore, serveStore } from "./store.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	serveStore(host);
+	// Gone for good: an archived one keeps its role for its restore.
+	self.contribute(SessionRemoved, async (session, ctx) => {
+		await (await ctx.get(CaptainStore, {})).dropStarted({ session }, ctx);
+	});
 	serveSelections(host, [AllCaptains]);
 	serveCaptain(host);
 	serveCrew(host);

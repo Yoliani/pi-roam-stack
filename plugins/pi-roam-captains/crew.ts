@@ -5,24 +5,21 @@
 import {
 	type Caller,
 	type Ctx,
+	constant,
 	type FacetHost,
 	forbidden,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
-	sessionOf,
-	Workspace,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { publish } from "./captain.ts";
-import { type CrewId, CrewKind, type Member, type Outcome } from "./contract.ts";
+import { type CrewId, CrewKind, DEFAULT_LIMIT, type Member, type Outcome, type Role } from "./contract.ts";
 import { onSession } from "./control.ts";
-import { crewMember, sessionsIn } from "./members.ts";
-import { CAPTAINS } from "./plugin.ts";
-import { type CaptainRow, CaptainStore } from "./store.ts";
+import { crewOf } from "./members.ts";
+import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
+import { CaptainStore } from "./store.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
 const ANSWER_ENTRIES = 40;
@@ -32,7 +29,10 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 	// The crew sessions their captain stopped, until that stop is reported: it needs no telling of its own act. Lost in
 	// a restart, the captain hears of one stop it made.
 	const stoppedByCaptain = new Set<SessionId>();
+	const startMember = startsInTurn();
 	thingServer(host, CrewKind, {
+		// Sessions still on an older version's code while an update is applied go on directing and reporting.
+		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES },
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
 			const runtime = self.registry(ServerRuntime);
@@ -40,6 +40,10 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			const row = self.liveQuery(store.captains.ofCrew, { crew: thing }, { first: 1 });
 			const asServer = <T>(ctx: Ctx<PiRoamPrincipal>, act: (root: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 				runtime.value.host.root(act, ctx);
+			const own =
+				caller.kind === "agent"
+					? self.liveQuery(store.started.ofSession, { session: caller.session }, { first: 1 })
+					: constant({ rows: [], more: false });
 			/** Runs `act` as the server for the captain's own agent; refused for any other caller. */
 			const asCaptain = <T>(
 				ctx: Ctx<PiRoamPrincipal>,
@@ -58,7 +62,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				act: (captain: Led, root: Ctx<PiRoamPrincipal>) => Promise<T>,
 			) =>
 				asCaptain(ctx, async (led, root) => {
-					if (crewMember(await sessionsIn(led.captain, root), led.session, session) === undefined)
+					if (memberOf(await crewOf(led, root), session) === undefined)
 						throw forbidden(`captains: session ${session} is not in your crew`);
 					return act(led, root);
 				});
@@ -66,31 +70,17 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				captain: () => self.derive([row], ([{ rows }]) => rows[0]?.session || null),
 				about: () => self.derive([row], ([{ rows }]) => rows[0]?.about ?? ""),
 				files: () => self.derive([row], ([{ rows }]) => rows[0]?.files ?? null),
-				start: ({ name, brief, location, model }, ctx) =>
+				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
+				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
+				start: ({ location, ...asked }, ctx) =>
 					asCaptain(ctx, async (led, root) => {
 						if (location !== undefined) {
 							// Only where the captain itself may work: its rights are its own chat's.
 							const machine = location.kind === "folder" ? location.location.machine : location.machine;
 							checkMachine(machine, caller, await machineAnswer(things, led.session, machine, caller, root));
 						}
-						const { workspace } = await makeWorkspace(
-							things,
-							SessionWorkspace,
-							{
-								workspace: led.captain,
-								name,
-								input: {
-									...(location === undefined ? {} : { location }),
-									...(model === undefined ? {} : { model }),
-								},
-								by: CAPTAINS,
-							},
-							root,
-						);
-						const session = sessionOf(workspace);
-						const input = { text: brief, author: authorOf(led), requestId: "brief" };
-						await onSession(runtime.value.host, session, root, (control, own) => control.send(input, own));
-						return { session };
+						const start = location === undefined ? asked : { ...asked, location };
+						return { session: await startMember(runtime.value.host, led, start, root) };
 					}),
 				send: ({ session, message, steer, call }, ctx) =>
 					onMember(session, ctx, async (led, root) => {
@@ -116,14 +106,13 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					}),
 				archive: ({ session }, ctx) =>
 					onMember(session, ctx, async (led, root) => {
-						const place = withTicks(await root.get(Workspace, { workspace: led.captain }), "move");
-						if (place === undefined) throw forbidden("captains: this session can't be archived");
-						await place.archiveWorkspace({ workspace: session, archived: true }, root);
+						await archive(led.captain, session, root);
 						return null;
 					}),
 				list: (_args, ctx) =>
 					asCaptain(ctx, async (led, root) => ({
-						crew: (await sessionsIn(led.captain, root)).filter(({ session }) => session !== led.session),
+						limit: led.crewLimit,
+						crew: await crewOf(led, root),
 					})),
 				describe: ({ about }, ctx) =>
 					asCaptain(ctx, async (led, root) => {
@@ -138,6 +127,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						if (now !== undefined) await publish(now.captain, root);
 						return null;
 					}),
+				setLimit: ({ limit }, ctx) => asServer(ctx, (root) => store.setLimit({ crew: thing, limit }, root)),
 				report: ({ run, outcome, text }, ctx) =>
 					asServer(ctx, async (root) => {
 						const led = await ledBy(store, thing, root);
@@ -146,7 +136,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						// Its chat archived or deleted: nobody to tell.
 						if (!(await isLive(led.session, root))) return null;
 						const input = {
-							text: reported(outcome, text),
+							text: reported(outcome, text, from.role),
 							author: { kind: "agent", session: from.session, name: from.name },
 							requestId: `report:${run}`,
 							whenBusy: "steer",
@@ -165,8 +155,19 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-/** A captain whose chat is there. */
-type Led = CaptainRow & { readonly session: SessionId };
+/** What holders built before the crew limit and the roles get. */
+const BEFORE_ROLES = {
+	methods: {
+		start: { args: <T>(args: T): T => args },
+		list: {
+			result: ({ crew }: { readonly crew: readonly Member[] }) => ({
+				crew: crew.map(({ role: _role, ...member }) => member),
+			}),
+		},
+	},
+};
+
+const memberOf = (crew: readonly Member[], session: SessionId) => crew.find((member) => member.session === session);
 
 /** The captain of crew thing `crew`; refused while its chat is not made yet. */
 async function ledBy(store: Reference<typeof CaptainStore>, crew: CrewId, root: Ctx<PiRoamPrincipal>): Promise<Led> {
@@ -177,10 +178,7 @@ async function ledBy(store: Reference<typeof CaptainStore>, crew: CrewId, root: 
 
 /** The crew session `caller` is the agent of; refused for anyone else, the captain's own agent too. */
 async function reporter(caller: Caller, led: Led, root: Ctx<PiRoamPrincipal>): Promise<Member> {
-	const member =
-		caller.kind === "agent"
-			? crewMember(await sessionsIn(led.captain, root), led.session, caller.session)
-			: undefined;
+	const member = caller.kind === "agent" ? memberOf(await crewOf(led, root), caller.session) : undefined;
 	if (member === undefined) throw forbidden("captains: only a crew session reports to its captain");
 	return member;
 }
@@ -191,10 +189,8 @@ async function isLive(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<b
 	return found !== undefined && !found.archived;
 }
 
-/** Who the captain's messages to its crew are by. */
-const authorOf = (led: Led) => ({ kind: "agent", session: led.session, name: led.name }) as const;
-
-/** A report as the captain reads it. */
-function reported(outcome: Outcome, text: string): string {
-	return outcome === "answered" ? text : `[This crew session's run ${outcome}] ${text}`;
+/** A report as the captain reads it, naming the session's role when it has one. */
+function reported(outcome: Outcome, text: string, role: Role | undefined): string {
+	if (outcome !== "answered") return `[This ${role ?? "crew session"}'s run ${outcome}] ${text}`;
+	return role === undefined ? text : `[This ${role}'s report]\n${text}`;
 }

@@ -10,6 +10,7 @@ import {
 	EpochMs,
 	editor,
 	type IdOf,
+	int,
 	method,
 	nul,
 	obj,
@@ -100,13 +101,30 @@ export const Files = obj({ rules: DocumentId, crewRules: DocumentId, plan: Docum
 /** A captain's documents (see `Files`). */
 export type Files = Static<typeof Files>;
 
-/** A crew session as the captain's `list` shows it. */
-export const Member = obj({
+/** What a crew session is there for, when its captain said so at its start: to do work, or to check another's. */
+export const Role = oneOf("worker", "verifier");
+
+/** What a crew session is there for (see `Role`). */
+export type Role = Static<typeof Role>;
+
+/** The highest limit a person may set. */
+export const LIMIT_MAX = 20;
+
+/** How many crew sessions a captain may have at work at once. */
+export const Limit = int({ min: 1, max: LIMIT_MAX });
+
+/** A captain's limit until a person changes it. */
+export const DEFAULT_LIMIT = 4;
+
+const MEMBER = {
 	session: SessionId,
 	name: str(),
 	state: oneOf("working", "idle", "failed"),
 	lastActiveAt: EpochMs,
-});
+};
+
+/** A crew session as the captain's `list` shows it. */
+export const Member = obj({ ...MEMBER, role: opt(Role) });
 
 /** A crew session (see `Member`). */
 export type Member = Static<typeof Member>;
@@ -120,6 +138,8 @@ export type Outcome = Static<typeof Outcome>;
 /** The tool call a request comes from: the same call seen again places nothing twice. */
 const Call = str({ min: 1, max: 100 });
 
+const START = { name: Name, brief: Message, location: opt(LocationChoiceInput), model: opt(ModelChoice) };
+
 /**
  * A captain's crew, its place's fixed thing. `work` is the agents' (a session's agents reach a thing from above as
  * Participants at most): the captain's own agent gets the directing methods, a crew session's only `report`; the server
@@ -131,10 +151,7 @@ const CrewKindV1 = captainsPlugin.thing("crew", {
 	state: { captain: Chat, about: About, files: union([Files, nul()]) },
 	methods: {
 		/** Starts a crew session with `brief` as its first message. */
-		start: method(
-			obj({ name: Name, brief: Message, location: opt(LocationChoiceInput), model: opt(ModelChoice) }),
-			obj({ session: SessionId }),
-		),
+		start: method(obj(START), obj({ session: SessionId })),
 		/** Messages a crew session: at its next step with `steer`, else once its run ended. */
 		send: method(obj({ session: SessionId, message: Message, steer: bool(), call: Call })),
 		/** A crew session's newest final answers. */
@@ -144,7 +161,7 @@ const CrewKindV1 = captainsPlugin.thing("crew", {
 		/** Archives a crew session: it leaves the lists and its work stops until a person restores it. */
 		archive: method(obj({ session: SessionId })),
 		/** The crew, the newest activity first. */
-		list: method(obj({}), obj({ crew: arr(Member) })),
+		list: method(obj({}), obj({ crew: arr(obj(MEMBER)) })),
 		/** Sets the captain's line. */
 		describe: method(obj({ about: About })),
 		/** Tells the captain how a run of the calling crew session ended; `run` names it, so a retry tells it once. */
@@ -162,7 +179,7 @@ const CrewKindV1 = captainsPlugin.thing("crew", {
 });
 
 /** Version 2: the captain's face, which people at Editor change. */
-export const CrewKind = CrewKindV1.evolve(
+export const CrewKindV2 = CrewKindV1.evolve(
 	(e) =>
 		e
 			.addMethod("setFace", obj({ face: Face }), nul())
@@ -172,6 +189,19 @@ export const CrewKind = CrewKindV1.evolve(
 		atLeast: { edit: editor },
 		input: obj({ name: Name, purpose: Purpose, face: opt(Face) }),
 	},
+);
+
+/** Version 3: the crew limit, which people at Editor change, and the crew sessions' roles. */
+export const CrewKind = CrewKindV2.evolve((e) =>
+	e
+		.addState("limit", Limit)
+		// The calling session's own; `null` for one without, and for anyone else.
+		.addState("role", union([Role, nul()]))
+		.args("start", obj({ ...START, role: opt(Role) }))
+		.result("list", obj({ limit: Limit, crew: arr(Member) }))
+		.addMethod("setLimit", obj({ limit: Limit }), nul())
+		.changeTick("read", { gives: ["captain", "about", "files", "limit", "role"] })
+		.changeTick("edit", { label: messages.message("tickEdit"), gives: ["read", "setFace", "setLimit"] }),
 );
 
 /** A crew thing's id (see `CrewKind`). */

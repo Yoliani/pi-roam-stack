@@ -70,16 +70,16 @@ export default defineFacet((host) => {
 
 type Crew = HeldThing<typeof CrewKind>;
 
-const filesNow = (crew: Crew): Files | null => withTicks(crew.ref, "read")?.files.value ?? null;
+const readOf = (crew: Crew) => withTicks(crew.ref, "read");
 
-/** What the captain reads in every request: how it works, then its rules as they are now. */
+/** What the captain reads in every request: how it works, its limit now, then its rules as they are now. */
 function captainSection(crew: Crew): PromptSection {
-	return withRules("captain", crew, "rules", (files) => captainText(files));
+	return withRules("captain", crew, "rules", (files) => captainText(files, readOf(crew)?.limit.value));
 }
 
-/** What a crew session reads in every request: who leads it, then the crew's rules as they are now. */
+/** What a crew session reads in every request: who leads it, its role, then the crew's rules as they are now. */
 function crewSection(crew: Crew, captain: SessionId): PromptSection {
-	return withRules("crew", crew, "crewRules", () => crewText(captain));
+	return withRules("crew", crew, "crewRules", () => crewText(captain, readOf(crew)?.role.value ?? null));
 }
 
 /** Section `key`: `text`, then the document `file` names. */
@@ -92,7 +92,7 @@ function withRules(
 	return {
 		key,
 		render: async ({ shown }, context) => {
-			const files = filesNow(crew);
+			const files = readOf(crew)?.files.value ?? null;
 			if (files === null) return shownText(shown, key);
 			let rules: string;
 			try {

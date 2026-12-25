@@ -8,15 +8,19 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	idOf,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
+	ThingsList,
+	until,
 	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,
@@ -25,7 +29,9 @@ import {
 	type TestServer,
 	testModelProvider,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { Captain, type CaptainInput, type CaptainSummary } from "../contract.ts";
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -84,6 +90,19 @@ export async function testPi() {
 				await watch.stop();
 				return watch.value.rows.map(({ workspace, name }) => ({ session: sessionOf(workspace), name }));
 			}),
+		/** Everything in session `session`'s main conversation, as text, oldest first. */
+		transcript: async (session: SessionId): Promise<string> => {
+			const link = await server.client(owner, context);
+			return link.root(async (ctx) => {
+				const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+				const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent", ctx))).rows;
+				const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+				const main = (await until(agent.main, (key) => key !== null, within("main", ctx)))!;
+				const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: main }), "read")!;
+				const { items } = await feed.entries({ limit: 100, order: "ascending" }, ctx);
+				return (items as EntryRecord[]).map((entry) => JSON.stringify(entry.model ?? null)).join("\n");
+			}, context);
+		},
 		restart: async () => {
 			server = await server.restart(context);
 		},

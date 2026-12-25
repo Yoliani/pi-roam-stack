@@ -13,9 +13,8 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { AgentConversation, AgentKind } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, within } from "@earendil-works/pi-roam/v1/testing";
-import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { CrewKind } from "../contract.ts";
 import { eventually, type TestPi, testPi } from "./pi.ts";
 
@@ -27,19 +26,7 @@ afterEach(() => pi.close());
 
 const script = (code: string) => callAnswer("codemode", { code });
 
-/** Everything in session `session`'s main conversation, as text, oldest first. */
-async function transcript(session: SessionId): Promise<string> {
-	const link = await pi.server().client(pi.owner, context);
-	return link.root(async (ctx) => {
-		const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
-		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent", ctx))).rows;
-		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
-		const main = (await until(agent.main, (key) => key !== null, within("main", ctx)))!;
-		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: main }), "read")!;
-		const { items } = await feed.entries({ limit: 100, order: "ascending" }, ctx);
-		return (items as EntryRecord[]).map((entry) => JSON.stringify(entry.model ?? null)).join("\n");
-	}, context);
-}
+const transcript = (session: SessionId) => pi.transcript(session);
 
 const locationOf = async (session: SessionId) => {
 	const link = await pi.server().client(pi.owner, context);

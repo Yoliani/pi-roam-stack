@@ -10,7 +10,7 @@ export const messages = captainsPlugin.messages({
 		newCaptain: "New captain",
 		tickRead: "See the crew",
 		tickWork: "Direct the crew, or report to its captain",
-		tickEdit: "Change the captain's face",
+		tickEdit: "Change the captain's face and crew limit",
 		face: "Face",
 		changeFace: "Change its face",
 		drawnFace: (number: number) => `Drawn face ${number}`,
@@ -33,6 +33,7 @@ export const messages = captainsPlugin.messages({
 		restores: "Archived. Press to restore and open it.",
 		noModel: "Choose a model.",
 		working: (count: number) => `${count} working`,
+		crewLimit: "Crew limit",
 	},
 	es: {
 		captain: "Capitán",
@@ -41,7 +42,7 @@ export const messages = captainsPlugin.messages({
 		newCaptain: "Nuevo capitán",
 		tickRead: "Ver la tripulación",
 		tickWork: "Dirigir la tripulación o informar a su capitán",
-		tickEdit: "Cambiar la cara del capitán",
+		tickEdit: "Cambiar la cara y el límite de tripulación del capitán",
 		face: "Cara",
 		changeFace: "Cambiar su cara",
 		drawnFace: (number: number) => `Cara dibujada ${number}`,
@@ -64,5 +65,6 @@ export const messages = captainsPlugin.messages({
 		restores: "Archivada. Pulsa para restaurarla y abrirla.",
 		noModel: "Elige un modelo.",
 		working: (count: number) => `${count} trabajando`,
+		crewLimit: "Límite de tripulación",
 	},
 });

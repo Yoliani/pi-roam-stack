@@ -27,7 +27,7 @@ import {
 	type SessionObjects,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { About, Captain, type CrewId, CrewKind, Member, Message, Purpose } from "./contract.ts";
+import { About, Captain, type CrewId, CrewKind, Limit, Member, Message, Purpose, Role } from "./contract.ts";
 import { choiceOf, PLACE } from "./place.ts";
 import { crewTool } from "./texts.ts";
 
@@ -45,16 +45,18 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 			description:
 				"Starts a crew session on `brief`, its first message: everything it needs to know. It works on your machine in " +
 				"the captain's folder unless `machine` or `folder` says otherwise. Its answers come to you by themselves. " +
+				"Refused while as many of your crew work as your limit allows. " +
 				"Answers `{ session }`.",
 			parameters: obj({
 				name: Name,
 				brief: Message,
+				role: opt(described(Role, "`verifier`: it checks another's work and changes nothing; left out: none.")),
 				...PLACE,
 				model: opt(described(ModelChoice, "Its model; left out: the captain's default.")),
 			}),
 			structuredOutputSchema: obj({ session: SessionId }),
 			scope: "main",
-			execute: async ({ name, brief, model, ...place }, _api, context) =>
+			execute: async ({ name, brief, role, model, ...place }, _api, context) =>
 				answered(
 					await chord(async (ctx) => {
 						const at = here.info.value.workspace;
@@ -63,6 +65,7 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 							{
 								name,
 								brief,
+								...(role === undefined ? {} : { role }),
 								...(location === undefined ? {} : { location }),
 								...(model === undefined ? {} : { model }),
 							},
@@ -115,9 +118,11 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 		}),
 		defineTool({
 			name: crewTool("list"),
-			description: "Your crew, the newest activity first: `{ crew: [{ session, name, state, lastActiveAt }] }`.",
+			description:
+				"Your crew, the newest activity first, and how many may work at once: " +
+				"`{ limit, crew: [{ session, name, state, lastActiveAt, role? }] }`.",
 			parameters: obj({}),
-			structuredOutputSchema: obj({ crew: arr(Member) }),
+			structuredOutputSchema: obj({ limit: Limit, crew: arr(Member) }),
 			scope: "main",
 			replay: "safe",
 			execute: async (_args, _api, context) =>
