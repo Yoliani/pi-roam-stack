@@ -1,0 +1,495 @@
+/*
+ * The drawings, set in the chat like a table of an answer: no frame, Pi's own tokens. They answer to their own width,
+ * not the window's: a chat beside a panel is as narrow as a phone.
+ */
+
+.visual {
+	container-type: inline-size;
+	/* A container has no width of its content's: in the transcript's row it is told to fill it. */
+	inline-size: 100%;
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.title {
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	text-wrap: balance;
+}
+
+.quiet,
+.missing,
+.unit,
+.visual small {
+	color: var(--semantic-color-text-secondary);
+}
+
+.quiet {
+	margin: var(--semantic-dimension-space-gap-small) 0 0;
+}
+
+.visual small {
+	display: block;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/*
+ * A series' colour, by its place. These tokens tell people's names apart: made to be told apart, legible on the page
+ * in light and dark, and a theme that recolours Pi recolours them (it leaves the data-viz fills alone). None stands
+ * alone: a bar has its series' name beside it, a line its own mark and dash.
+ */
+[data-series] {
+	--series: var(--semantic-color-text-message-sender-1);
+}
+
+[data-series="1"] {
+	--series: var(--semantic-color-text-message-sender-6);
+	--dash: 7 4;
+}
+
+[data-series="2"] {
+	--series: var(--semantic-color-text-message-sender-4);
+	--dash: 2 3;
+}
+
+[data-series="3"] {
+	--series: var(--semantic-color-text-message-sender-3);
+	--dash: 10 3 2 3;
+}
+
+/* Bars: name, number and bar are columns shared by all rows; long texts wrap, so a third is left to the bars. */
+.bars {
+	display: grid;
+	grid-template-columns: fit-content(35%) fit-content(33%) minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-padding-large);
+}
+
+.group,
+.bar {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+
+.group:not(:first-child) {
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.groupName {
+	grid-column: 1 / -1;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.bar {
+	align-items: center;
+}
+
+.barName,
+.value,
+.bar > .missing {
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.value,
+.bar > .missing {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Zero, where every bar starts: a bar of zero is this line alone. */
+.track {
+	position: relative;
+	align-self: stretch;
+	min-block-size: var(--semantic-dimension-size-small);
+}
+
+.track::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: var(--zero);
+	inline-size: var(--semantic-dimension-border-width-small);
+	background: var(--semantic-color-border-primary);
+}
+
+.fill {
+	position: absolute;
+	inset-block: 0;
+	block-size: var(--semantic-dimension-size-icon-small);
+	margin-block: auto;
+	background: var(--series);
+	transform-origin: left;
+}
+
+.fill[data-below] {
+	transform-origin: right;
+}
+
+/* Lines. */
+.key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	margin: 0 0 var(--semantic-dimension-space-gap-small);
+	padding: 0;
+	list-style: none;
+}
+
+.key li,
+.ends > span {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* A series' mark, a shape of its own: a dot, a square, a triangle, a diamond. */
+.mark {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	background: var(--series);
+	clip-path: circle();
+}
+
+[data-series="1"] .mark {
+	clip-path: inset(6%);
+}
+
+[data-series="2"] .mark {
+	clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+[data-series="3"] .mark {
+	clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.unit {
+	margin: 0;
+}
+
+.plot {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	font-variant-numeric: tabular-nums;
+}
+
+.ticks,
+.names {
+	position: relative;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+.ticks span {
+	position: absolute;
+	inset-inline-end: 0;
+	translate: 0 -50%;
+}
+
+.ticks b {
+	visibility: hidden;
+	font-weight: inherit;
+}
+
+.field {
+	position: relative;
+}
+
+.grid {
+	position: absolute;
+	inset-inline: 0;
+	block-size: var(--semantic-dimension-border-width-small);
+	background: var(--semantic-color-border-secondary);
+}
+
+.grid[data-zero] {
+	background: var(--semantic-color-border-primary);
+}
+
+.field > svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.field path {
+	fill: none;
+	stroke: var(--series);
+	stroke-width: var(--semantic-dimension-border-width-medium);
+	stroke-dasharray: var(--dash);
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.point {
+	position: absolute;
+	translate: -50% -50%;
+}
+
+.point .mark {
+	display: block;
+}
+
+.reading {
+	position: absolute;
+	inset-block: 0;
+}
+
+/* The labels at the lines' ends: placed by `spread`, the column as wide as the widest. */
+.ends {
+	display: grid;
+	align-content: start;
+	padding-inline-start: var(--semantic-dimension-space-padding-xx-small);
+	white-space: nowrap;
+}
+
+.ends > span {
+	position: relative;
+	block-size: 1lh;
+	grid-area: 1 / 1;
+	translate: 0 -50%;
+}
+
+.names {
+	grid-column: 2;
+	block-size: 1lh;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.names span {
+	position: absolute;
+	max-inline-size: 48%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	translate: -50% 0;
+}
+
+.names [data-edge="start"] {
+	translate: 0 0;
+}
+
+.names [data-edge="end"] {
+	translate: -100% 0;
+}
+
+/* Flow (`flow-view.tsx` says how its grid works). */
+.flow {
+	--lane-size: var(--semantic-dimension-space-gap-medium);
+	/* From a step's edge to the middle of its first or last line. */
+	--end: calc(var(--semantic-dimension-space-padding-medium) + 0.5lh);
+	--gap: var(--semantic-dimension-size-small);
+	--line: var(--semantic-dimension-border-width-small) solid var(--semantic-color-text-secondary);
+	display: grid;
+	grid-template-columns:
+		calc(var(--lanes-down) * var(--lane-size)) minmax(0, 1fr)
+		calc(var(--lanes-up) * var(--lane-size));
+	max-inline-size: 32rem;
+	/* Below the last step there is no gap. */
+	margin: 0 0 calc(-1 * var(--gap));
+	padding: 0;
+	list-style: none;
+}
+
+.flow > li:not(.jump) {
+	display: contents;
+}
+
+.step {
+	display: grid;
+	grid-column: 2;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.step b {
+	color: var(--semantic-color-text-secondary);
+	font-weight: inherit;
+	font-variant-numeric: tabular-nums;
+}
+
+.visual .exit {
+	color: var(--semantic-color-text-primary);
+}
+
+/* An arrow's line, and its head at the end. */
+.next {
+	position: relative;
+	grid-column: 2;
+	margin-inline-start: var(--semantic-dimension-space-gap-medium);
+	border-inline-start: var(--line);
+}
+
+.next::after,
+.jump::after {
+	content: "";
+	position: absolute;
+	inline-size: 7px;
+	block-size: 7px;
+	background: var(--semantic-color-text-secondary);
+}
+
+.next::after {
+	inset-block-end: 0;
+	inset-inline-start: -4px;
+	clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.jump {
+	position: relative;
+	box-sizing: border-box;
+	inline-size: calc((var(--lane) + 0.75) * var(--lane-size));
+	border-block: var(--line);
+}
+
+.jump[data-visual-jump="down"] {
+	grid-column: 1;
+	justify-self: end;
+	border-inline-start: var(--line);
+	border-start-start-radius: var(--semantic-dimension-radius-medium);
+	border-end-start-radius: var(--semantic-dimension-radius-medium);
+}
+
+.jump[data-visual-jump="up"] {
+	grid-column: 3;
+	border-inline-end: var(--line);
+	border-start-end-radius: var(--semantic-dimension-radius-medium);
+	border-end-end-radius: var(--semantic-dimension-radius-medium);
+}
+
+.jump[data-visual-jump="down"]::after {
+	inset-block-end: -4px;
+	inset-inline-end: 0;
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.jump[data-visual-jump="up"]::after {
+	inset-block-start: -4px;
+	inset-inline-start: 0;
+	clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+/* Tables: Elanor's, at the drawings' text size. */
+.visual :is(.compare, .plain) {
+	font: inherit;
+}
+
+.compare {
+	table-layout: fixed;
+}
+
+/* Whole words: a wide table scrolls instead of breaking them. */
+.plain {
+	overflow-wrap: break-word;
+}
+
+.visual :is(.compare, .plain) tbody th {
+	color: var(--semantic-color-text-secondary);
+	font-weight: inherit;
+}
+
+.compare [data-pick] {
+	background: var(--semantic-color-background-fill-ghost-information-hover);
+}
+
+.visual .compare [data-pick] small {
+	color: var(--semantic-color-text-information);
+}
+
+.option {
+	display: none;
+}
+
+@container (inline-size < 30rem) {
+	/* A label over its bar; with several series the names are short and stay beside. */
+	.bars:not([data-many]) .barName {
+		grid-column: 1 / -1;
+		padding-block-end: 0;
+	}
+
+	.bars:not([data-many]) {
+		grid-template-columns: fit-content(50%) minmax(0, 1fr);
+		row-gap: var(--semantic-dimension-space-gap-x-small);
+	}
+
+	.compare,
+	.compare :is(thead, tbody, tr, th, td) {
+		display: block;
+	}
+
+	/* Each cell says its option; of the head only the recommended one stays, over all. */
+	.compare thead :is(td, th:not([data-pick])) {
+		display: none;
+	}
+
+	.visual .compare tbody td {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		gap: var(--semantic-dimension-space-gap-small);
+		padding-inline: var(--semantic-dimension-space-padding-medium);
+	}
+
+	.option {
+		display: block;
+	}
+}
+
+/* Once, as it arrives (`arrival.ts`), and never for who asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+	[data-visual-moves] :is(.fill, .field > svg, .flow, .compare) {
+		animation: appear var(--primitive-duration-450) var(--primitive-cubic-bezier-ease-out-quart) both;
+	}
+
+	[data-visual-moves] .fill {
+		animation-name: grow;
+	}
+
+	[data-visual-moves] .field > svg {
+		animation-name: unroll;
+	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes grow {
+	from {
+		scale: 0 1;
+	}
+}
+
+@keyframes unroll {
+	from {
+		clip-path: inset(-10px 100% -10px 0);
+	}
+
+	to {
+		clip-path: inset(-10px 0 -10px 0);
+	}
+}

@@ -1,0 +1,155 @@
+// Each drawing on the page: what a person reads, what a screen reader gets, and that it moves once.
+import assert from "node:assert/strict";
+import { afterEach, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
+import { arriving } from "../arrival.ts";
+import { SHOW_TOOL } from "../plugin.ts";
+import { VisualCard } from "../visual-card.tsx";
+import * as samples from "./samples.ts";
+
+let page: PageStandIns;
+afterEach(() => page?.close(context));
+
+let calls = 0;
+const callOf = (args: object, at = Date.now()): ToolCall => ({
+	name: SHOW_TOOL,
+	toolCall: `call-${++calls}`,
+	args: { kind: "object", value: args as never },
+	status: "done",
+	session: ids.session("s1"),
+	output: "Drawn.",
+	details: { at },
+	images: [],
+	diagnostics: [],
+});
+
+async function show(args: object, call = callOf(args)) {
+	page = await pageStandIns(
+		{ tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Root" } },
+		context,
+	);
+	page.render(<VisualCard call={call} />);
+	const figure = await page.screen.findByRole("figure");
+	assert.deepEqual(page.errors, []);
+	return figure;
+}
+
+/** What a screen reader gets: the text of all that isn't hidden from it. */
+function read(figure: Element): string {
+	const copy = figure.cloneNode(true) as Element;
+	for (const hidden of copy.querySelectorAll("[aria-hidden=true]")) hidden.remove();
+	return copy.textContent ?? "";
+}
+/** The rows of a table, as text. */
+const rows = (table: Element) =>
+	[...table.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent));
+
+it("bars: a length from zero for each value, none for a missing one, and the data as a table", async () => {
+	const figure = await show(samples.BARS);
+	const lengths = [...figure.querySelectorAll<HTMLElement>("[data-visual-bar]")].map((bar) => [
+		bar.dataset.visualBar,
+		bar.style.insetInlineStart,
+		bar.style.inlineSize,
+	]);
+	assert.deepEqual(lengths, [
+		["48", "0%", "12.632%"],
+		["35", "0%", "9.211%"],
+		["110", "0%", "28.947%"],
+		["380", "0%", "100%"],
+		["0", "0%", "0%"],
+	]);
+	assert.match(read(figure), /Bar chart\. Lowest: Cache, Time, 0 s\. Highest: Browser tests, Time, 380 s\./);
+	assert.match(read(figure), /Median of 20 runs/);
+	assert.deepEqual(rows(figure.querySelector("table")!), [
+		["", "Time"],
+		["Install", "48 s"],
+		["Lint", "35 s"],
+		["Unit tests", "110 s"],
+		["Browser tests", "380 s"],
+		["Publish", "no data"],
+		["Cache", "0 s"],
+	]);
+});
+
+it("bars below zero run the other way from the same line", async () => {
+	const figure = await show(samples.NEGATIVE);
+	const [up, down] = [...figure.querySelectorAll<HTMLElement>("[data-visual-bar]")];
+	assert.equal(up!.style.insetInlineStart, "62.874%");
+	assert.equal(down!.style.insetInlineStart, "38.174%");
+	assert.equal(down!.style.inlineSize, "24.701%");
+	assert.match(read(figure), /-8\.25%/);
+});
+
+it("bars of several series name each bar", async () => {
+	const figure = await show(samples.GROUPS);
+	assert.equal(figure.querySelector("[aria-hidden]")!.textContent!.match(/Edge and cache/g)!.length, 3);
+	assert.equal(figure.querySelectorAll("[data-visual-bar]").length, 11);
+});
+
+it("a line: its names at its ends, its caveats, and the data as a table", async () => {
+	const figure = await show(samples.LINE);
+	assert.equal(figure.querySelectorAll("path").length, 2);
+	assert.match(figure.textContent!, /Web505/);
+	assert.match(figure.textContent!, /The axis starts at 500 errors a day, not at zero\. 1 value is missing\./);
+	assert.match(read(figure), /Line chart\. Lowest: 8 Dec, Web, 505 errors a day\. Highest: 2 Dec, Web, 1,320/);
+	assert.deepEqual(rows(figure.querySelector("table")!)[4], ["4 Dec", "no data", "830 errors a day"]);
+});
+
+it("four lines with long names: named above, and a line that stops early says so", async () => {
+	const figure = await show(samples.FOUR_LINES);
+	assert.equal(figure.querySelectorAll("ul > li").length, 4);
+	assert.match(figure.textContent!, /20K/);
+	assert.match(figure.textContent!, /no data/);
+	assert.doesNotMatch(figure.textContent!, /The axis starts/);
+});
+
+it("a flow: every step in order, where it leads, and an arrow for each jump", async () => {
+	const figure = await show(samples.FLOW);
+	const steps = [...figure.querySelectorAll("li:not([aria-hidden])")].map(read);
+	assert.equal(steps.length, 8);
+	assert.equal(steps[1], "2Is its signature valid?no: goes to 3. Refused with 401yes: goes to 4. Waits in the queue");
+	assert.equal(steps[2], "3Refused with 401Ends here");
+	assert.match(steps[6]!, /no, try again: goes back to 4\. Waits in the queue/);
+	const jumps = [...figure.querySelectorAll<HTMLElement>("[data-visual-jump]")].map((jump) => jump.dataset.visualJump);
+	assert.deepEqual(jumps, ["down", "down", "up"]);
+});
+
+it("a comparison: one table, its recommended option said in words", async () => {
+	const figure = await show(samples.COMPARE);
+	assert.equal(page.screen.getByRole("columnheader", { name: /Postgres/ }).textContent, "PostgresRecommended");
+	assert.equal(page.screen.getAllByRole("row").length, 4);
+	assert.match(read(figure), /Several machinesYesYesno data/);
+});
+
+it("data that can't be drawn: a table that scrolls by keyboard, with the reason", async () => {
+	const figure = await show(samples.UNUSABLE);
+	assert.equal(figure.dataset.visual, "table");
+	assert.deepEqual(rows(figure.querySelector("table")!)[2], ["Lint", "35 to 40"]);
+	assert.equal(page.screen.getByRole("region", { name: samples.UNUSABLE.title }).tabIndex, 0);
+	assert.match(figure.textContent!, /some values can't be drawn as numbers/);
+	await page.close(context);
+	const empty = await show({ kind: "bars", title: "Nothing" });
+	assert.equal(empty.querySelector("table"), null);
+	assert.match(empty.textContent!, /It came without data to draw/);
+});
+
+it("a stranger's text stays text", async () => {
+	const figure = await show(samples.HOSTILE);
+	assert.equal(figure.querySelector("a, img, script"), null);
+	assert.doesNotMatch(figure.outerHTML, /:\/\/|javascript:/);
+});
+
+it("moves as it arrives, and not when shown again or after a reload", async () => {
+	const call = callOf(samples.BARS);
+	assert.equal((await show(samples.BARS, call)).dataset.visualMoves, "true");
+	await page.close(context);
+	assert.equal((await show(samples.BARS, call)).dataset.visualMoves, undefined);
+	const now = Date.now();
+	assert.equal(arriving("a", now - 100, now, now - 5000), true);
+	assert.equal(arriving("a", now - 100, now, now - 50), false, "the page opened after it: a reload");
+	assert.equal(arriving("a", now - 60_000, now, now - 90_000), false, "an old drawing opened later");
+	assert.equal(arriving("a", undefined, now, 0), false);
+});

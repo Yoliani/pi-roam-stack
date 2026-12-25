@@ -14,6 +14,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Antigravity](plugins/pi-roam-antigravity/README.md) | Antigravity's models in the model picker, and conversations with its own agent |
 | [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request, in the sidebar and in a tab beside the chat |
 | [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
+| [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
 | [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar's projects and sessions, grouped by machine |
 
 ## Install
@@ -34,4 +35,4 @@ All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stac
 
 ## License
 
-None yet.
+[Visuals](plugins/pi-roam-visuals/LICENSE) is MIT, based on Ramiro Carnicer Souble's plugin of that name. The others have no license yet.

@@ -1,0 +1,137 @@
+// What an agent's data becomes: the limits, the reasons it isn't drawn, and what the agent is told.
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { type Chart, type Compare, type Flow, LIMITS, plain, readVisual, type Table, wordsFor } from "../visual.ts";
+import * as samples from "./samples.ts";
+
+const bars = (values: unknown[], more: object = {}) => ({
+	kind: "bars",
+	title: "Build",
+	labels: values.map((_, at) => `L${at + 1}`),
+	series: [{ name: "Time", values }],
+	...more,
+});
+
+it("draws what it is asked", () => {
+	for (const [name, sample] of Object.entries(samples)) {
+		if (sample === samples.UNUSABLE) continue;
+		assert.equal(readVisual(sample).kind, sample.kind, name);
+		assert.equal(wordsFor(readVisual(sample)), "Drawn.");
+	}
+});
+
+it("keeps missing apart from zero, and takes a number written as text", () => {
+	const visual = readVisual(bars([0, null, "3.5", "-2"])) as Chart;
+	assert.deepEqual(visual.series[0]!.values, [0, null, 3.5, -2]);
+});
+
+it("shows what can't be drawn as a table, and says why", () => {
+	const steps = (count: number) => Array.from({ length: count }, () => ({ text: "a" }));
+	const compare = (options: number, cells: number) => ({
+		kind: "compare",
+		title: "x",
+		options: Array(options).fill("o"),
+		rows: [{ name: "r", cells: Array(cells).fill("1") }],
+	});
+	for (const [given, why] of [
+		[samples.UNUSABLE, "not-numbers"],
+		[bars([1, ""]), "not-numbers"],
+		[bars([1, Number.NaN]), "not-numbers"],
+		[bars([1, 1e300]), "not-numbers"],
+		[bars([1, 1e-300]), "not-numbers"],
+		[bars([1, 2, 3], { labels: ["a", "b"] }), "mismatch"],
+		[bars(Array(LIMITS.bars + 1).fill(1)), "too-many"],
+		[bars(Array(LIMITS.points + 1).fill(1), { kind: "line" }), "too-many"],
+		[bars([1], { series: Array(5).fill({ name: "s", values: [1] }) }), "too-many"],
+		[bars([null, null]), "nothing"],
+		[{ kind: "bars", title: "x" }, "nothing"],
+		[{ kind: "flow", title: "x" }, "nothing"],
+		[{ kind: "flow", title: "x", steps: [{ text: "a", next: [{ to: 9 }] }] }, "bad-steps"],
+		[{ kind: "flow", title: "x", steps: [{ text: "a", next: [{ to: 1.5 }] }] }, "bad-steps"],
+		[{ kind: "flow", title: "x", steps: [{ text: "a" }, { text: "" }] }, "bad-steps"],
+		[{ kind: "flow", title: "x", steps: steps(LIMITS.steps + 1) }, "too-many"],
+		[compare(2, 1), "mismatch"],
+		[compare(5, 5), "too-many"],
+		[{ kind: "compare", title: "x", options: ["a", "b"], rows: [] }, "nothing"],
+	] as const) {
+		const visual = readVisual(given);
+		assert.equal(visual.kind, "table", JSON.stringify(given).slice(0, 200));
+		assert.equal((visual as Table).why, why, JSON.stringify(given).slice(0, 200));
+		assert.match(wordsFor(visual), /^Not drawn, shown as a plain table: .+\. Don't draw it again\.$/);
+	}
+});
+
+it("a table holds the data as it came, and counts what it leaves out", () => {
+	const table = readVisual(samples.UNUSABLE) as Table;
+	assert.deepEqual(table.head, ["", "Time (s)"]);
+	assert.deepEqual(table.rows.slice(0, 2), [
+		["Install", "48"],
+		["Lint", "35 to 40"],
+	]);
+	const wide = readVisual({
+		kind: "line",
+		labels: Array(1000).fill("a"),
+		series: Array(12).fill({ name: "s", values: Array(1000).fill(1) }),
+	}) as Table;
+	assert.deepEqual([wide.rows.length, wide.moreRows], [LIMITS.rows, 1000 - LIMITS.rows]);
+	assert.deepEqual([wide.rows[0]!.length, wide.moreColumns], [LIMITS.columns, 13 - LIMITS.columns]);
+	const flow = readVisual({ kind: "flow", steps: [{ text: "Ask", next: [{ to: 7, label: "yes" }] }] }) as Table;
+	assert.deepEqual(flow.rows, [["1", "Ask", "yes → 7"]]);
+});
+
+it("reads any shape at all without a throw", () => {
+	const odd = [null, undefined, 3, "x", [], {}, { kind: 4 }, [null], [{ values: "no", next: [null], cells: 3 }]];
+	for (const each of odd) assert.equal(typeof wordsFor(readVisual(each)), "string");
+	for (const kind of ["bars", "line", "flow", "compare", "other"])
+		for (const labels of odd)
+			for (const series of odd) {
+				const args = {
+					kind,
+					title: labels,
+					labels,
+					series,
+					steps: series,
+					options: labels,
+					rows: series,
+					pick: labels,
+				};
+				assert.equal(typeof wordsFor(readVisual(args)), "string");
+			}
+});
+
+it("lets only short, plain text through", () => {
+	assert.equal(plain("see https://bad.example/x?y=1 now", 100), "see bad.example/x?y=1 now");
+	assert.equal(plain("javascript:alert(1) HTTPS://A.example", 100), "alert(1) A.example");
+	assert.equal(plain("Data: 5 GB, file: notes, 10:30", 100), "Data: 5 GB, file: notes, 10:30", "words stay");
+	assert.equal(plain("abc\u202egnp.exe\u200b x\ny", 100), "abc gnp.exe x y");
+	assert.equal(plain("👩‍💻", 100), "👩‍💻");
+	assert.equal(plain("<img src=x>", 100), "<img src=x>", "text, never markup");
+	assert.equal(plain({ toString: () => "x" }, 100), "");
+	assert.equal(Array.from(plain("😀".repeat(500), 10)).length, 10);
+	const hostile = JSON.stringify(readVisual(samples.HOSTILE));
+	assert.doesNotMatch(hostile, /:\/\/|javascript:/);
+	assert.ok(hostile.length < 600);
+});
+
+it("steps lead to the following one unless they say otherwise", () => {
+	const { steps } = readVisual(samples.FLOW) as Flow;
+	assert.deepEqual(steps[0]!.exits, [{ to: 1, label: "" }]);
+	assert.deepEqual(steps[2]!.exits, []);
+	assert.deepEqual(steps[6]!.exits[0], { to: 3, label: "no, try again" });
+	assert.deepEqual(steps.at(-1)!.exits, []);
+});
+
+it("an empty cell is a missing one", () => {
+	const { rows } = readVisual({
+		kind: "compare",
+		options: ["a", "b"],
+		rows: [{ name: "r", cells: ["", "0"] }],
+	}) as Compare;
+	assert.deepEqual(rows[0]!.cells, [null, "0"]);
+});
+
+it("a pick that isn't there picks nothing", () => {
+	for (const pick of [0, 4, -1, 1.5, "x", undefined])
+		assert.equal((readVisual({ ...samples.COMPARE, pick }) as Compare).pick, undefined, String(pick));
+	assert.equal((readVisual({ ...samples.COMPARE, pick: 2 }) as Compare).pick, 1);
+});

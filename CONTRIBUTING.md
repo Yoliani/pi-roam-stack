@@ -26,7 +26,7 @@ In the plugin you changed:
 | `npm run check` | Types, lint and whether Pi Roam can load it | Every plugin |
 | `npm test` | Server and logic tests | Every plugin |
 | `npm run test:page` | Page tests | All but Captains |
-| `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` | Pictures of a throwaway Pi | Captains, Pull requests and Usage |
+| `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` | Pictures of a throwaway Pi | Captains, Pull requests, Usage and Visuals |
 
 CI only checks that Pi Roam can load every plugin, so say in the pull request what you ran and what you left untested.
 

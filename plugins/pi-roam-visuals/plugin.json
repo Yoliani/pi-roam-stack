@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.visuals",
+	"version": "0.1.0",
+	"title": "Visuals",
+	"description": "Agents answer with a small chart, flow or comparison drawn in the chat when seeing beats reading.",
+	"icon": "shapes",
+	"requires": ["pi.harness", "pi.transcript"]
+}
