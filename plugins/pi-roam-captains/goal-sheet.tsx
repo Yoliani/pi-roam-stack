@@ -10,6 +10,7 @@ import {
 	SheetFrame,
 	useAction,
 	useMessages,
+	useNarrowViewport,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -27,6 +28,7 @@ type HeldCrew = NonNullable<ReturnType<typeof useCrewThing>>;
 /** The button that opens the goals, saying where the one that matters stands; nothing while there never was one. */
 export function GoalButton({ crew, onOpen }: { readonly crew: HeldCrew | undefined; readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
 	const goals = crew?.data.goals ?? [];
 	if (goals.length === 0) return null;
 	const { running, proposed } = openIn(goals);
@@ -43,14 +45,17 @@ export function GoalButton({ crew, onOpen }: { readonly crew: HeldCrew | undefin
 						: share === undefined
 							? t("goal")
 							: t("goalAt", share);
+	// On a phone the name needs the room, and what waits for a yes is written out above the message box.
+	const isShort = narrow && proposed !== undefined;
 	return (
 		<Button
+			aria-label={isShort ? words : undefined}
 			data-captain-goal={proposed === undefined ? (running?.status ?? "") : "proposed"}
 			density="compact"
 			hierarchy={proposed === undefined ? "tertiary" : "secondary"}
 			onClick={onOpen}
 		>
-			{words}
+			{isShort ? t("goal") : words}
 		</Button>
 	);
 }

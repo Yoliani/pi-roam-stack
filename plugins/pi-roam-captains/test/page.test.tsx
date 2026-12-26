@@ -26,7 +26,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
-import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	Composer,
+	SessionComposer,
+	type SessionSide,
+	SessionSideProvider,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
 import { type ComponentProps, useCallback, useState } from "react";
 import { BudgetNotice } from "../budget.tsx";
@@ -46,6 +51,7 @@ import {
 	progress,
 	propose,
 	sessionsAt,
+	setAbout,
 	settle,
 	tellSpent,
 	thisDevice,
@@ -120,6 +126,169 @@ it("shows a captain's chat, and its documents in their order with the others beh
 	);
 	await press(page, "More documents");
 	assert.equal((await page.screen.findByRole("menuitem")).textContent, "A note");
+});
+
+const PHONE = { width: 402, height: 874, phone: true };
+const ABOUT = "Keeps track of the web shop's sessions and of what changes around them, and says so every morning";
+const boxOf = (selector: string) => {
+	const element = document.querySelector<HTMLElement>(selector);
+	assert.ok(element !== null, `no ${selector}`);
+	return element.getBoundingClientRect();
+};
+
+for (const width of [360, 402, 430])
+	it(`keeps a captain's header to one low row on a phone of ${width} px, all of it behind one control`, async () => {
+		const page = await componentPage({
+			as: "editor",
+			builtIns: ["things", "coding"],
+			components: CHAT,
+			viewport: { ...PHONE, width },
+			language: "es",
+			expectErrors: "Pi's own texts have no Spanish here",
+		});
+		const { captain, chat } = await makeCaptain(page.team);
+		await setAbout(captain, ABOUT);
+		await propose(chat, TERMS);
+		show(page, captain);
+		await page.screen.findByText("The chat");
+		await page.loaded();
+		const header = boxOf("[data-captain-screen] > header");
+		assert.ok(header.height <= 56, `${header.height} px`);
+		assert.ok(document.documentElement.scrollWidth <= width, "nothing stands out of the page");
+		const line = document.querySelector<HTMLElement>("[data-captain-line]");
+		assert.ok(line !== null && line.scrollWidth > line.clientWidth, "the description is cut");
+		assert.ok(line.getBoundingClientRect().height < 30, "to one line");
+		// What needs the person stays in sight; every target is large enough for a finger.
+		const targets = [...document.querySelectorAll<HTMLElement>("[data-captain-screen] > header button")];
+		assert.deepEqual(
+			targets.map((target) => target.dataset.captainGoal ?? ""),
+			["", "proposed", ""],
+		);
+		assert.ok(page.screen.queryByRole("button", { name: "Objetivo por aprobar" }) !== null);
+		const name = page.screen.getByRole("heading", { name: "Storefront" });
+		assert.ok(name.scrollWidth <= name.clientWidth, "the name is whole");
+		for (const target of targets) {
+			const { width: wide, height } = target.getBoundingClientRect();
+			assert.ok(wide >= 44 && height >= 44, `${target.ariaLabel}: ${wide} x ${height}`);
+		}
+		assert.equal(page.screen.queryAllByRole("link").length, 0);
+		await page.user.click(page.screen.getByRole("button", { name: "Más de este capitán" }));
+		const sheet = within(await page.screen.findByRole("dialog"));
+		await sheet.findByText(ABOUT);
+		assert.deepEqual(
+			sheet.getAllByRole("link").map((link) => link.textContent),
+			["Plan", "Rules", "Crew rules"],
+		);
+		await page.loaded();
+		for (const row of [sheet.getByRole("button", { name: /Límite de tripulación/ }), ...sheet.getAllByRole("link")])
+			assert.ok(
+				row.getBoundingClientRect().height >= 44,
+				`${row.textContent}: ${row.getBoundingClientRect().height}`,
+			);
+		await page.user.click(sheet.getByRole("button", { name: /Límite de tripulación/ }));
+		await waitFor(() => assert.ok(document.querySelector('[data-pick-option="7"]') !== null));
+		await page.loaded();
+		await page.user.click(document.querySelector<HTMLElement>('[data-pick-option="7"]')!);
+		await waitFor(() => assert.deepEqual(calls(page, "setLimit"), [{ limit: 7 }]));
+	});
+
+it("lists what lives in the captain's chat in its sheet on a phone, and opens it beside the chat", async () => {
+	const opened: unknown[] = [];
+	const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "coding"],
+		viewport: PHONE,
+		components: [
+			componentOf(
+				SessionFrame,
+				({ session }) => (
+					<SessionSideProvider value={side}>
+						<SessionComposer {...({ session } as ComponentProps<typeof SessionComposer>)} />
+					</SessionSideProvider>
+				),
+				{ replaces: true },
+			),
+			componentOf(Composer, () => null),
+			componentOf(SessionComposer, () => <p>The chat</p>),
+		],
+	});
+	const { captain, chat } = await makeCaptain(page.team);
+	const note = { kind: DocumentKind.name, workspace: chat, name: "Findings", input: { markdown: "" }, by: by(page) };
+	const thing = await page.things.make(note);
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await press(page, "More about this captain");
+	const sheet = within(await page.screen.findByRole("dialog"));
+	await sheet.findByText("Things in its chat");
+	await page.loaded();
+	await page.user.click(sheet.getByText("Findings"));
+	await waitFor(() => assert.ok(page.screen.queryByRole("dialog") === null));
+	assert.deepEqual(opened, [thing]);
+});
+
+it("keeps a captain's header on a desktop as it was", async () => {
+	const { page, captain } = await opened();
+	await setAbout(captain, ABOUT);
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await page.loaded();
+	assert.equal(page.screen.getAllByRole("link").length, 3);
+	page.screen.getByText(ABOUT);
+	page.screen.getByRole("combobox");
+	assert.equal(page.screen.queryAllByRole("button", { name: "More about this captain" }).length, 0);
+});
+
+/** An answer of the captain's as the transcript draws it: `note` while it is written, `final` once it is done. */
+function Answer({ state }: { readonly state: "note" | "final" }) {
+	return (
+		<div data-transcript-answer={state}>
+			<div data-transcript-markdown="">
+				<p>The form keeps its inputs after a 409, the list loads once, and the tests pass on both of them now.</p>
+			</div>
+		</div>
+	);
+}
+
+it("gives an answer nearly the whole column on a phone, and moves nothing when it is done", async () => {
+	const states: ("note" | "final")[] = ["note"];
+	let draw = () => {};
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "coding"],
+		viewport: PHONE,
+		components: [
+			componentOf(
+				SessionFrame,
+				() => {
+					const [, again] = useState(0);
+					draw = () => again((now) => now + 1);
+					return <Answer state={states.at(-1)!} />;
+				},
+				{ replaces: true },
+			),
+		],
+	});
+	const { captain } = await makeCaptain(page.team);
+	show(page, captain);
+	await waitFor(() => boxOf("[data-transcript-answer]"));
+	await page.loaded();
+	const at = () => [boxOf("[data-transcript-answer]"), boxOf("[data-transcript-answer] p")].map((box) => box.toJSON());
+	const before = at();
+	const column = boxOf("[data-transcript-answer]").width;
+	assert.ok(
+		boxOf("[data-transcript-answer] p").width >= column - 28,
+		`${boxOf("[data-transcript-answer] p").width} of ${column}`,
+	);
+	states.push("final");
+	draw();
+	await waitFor(() => boxOf('[data-transcript-answer="final"]'));
+	assert.deepEqual(at(), before);
+	// Wider, it is as it was: a column of its own for the face.
+	await page.setViewport({ width: 1280, height: 900, phone: false });
+	await waitFor(() =>
+		assert.equal(Math.round(boxOf("[data-transcript-answer] p").left - boxOf("[data-transcript-answer]").left), 52),
+	);
 });
 
 it("offers to restore an archived chat, found past the archive's first page", async () => {

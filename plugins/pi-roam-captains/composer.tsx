@@ -15,8 +15,8 @@ import {
 	useRequest,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
-import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentProps, type ComponentType, createContext, use } from "react";
+import { Composer, SessionComposer, type SessionSide, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ComponentProps, type ComponentType, createContext, use, useEffect } from "react";
 import styles from "./captains.module.css";
 import { messages } from "./messages.ts";
 import type { CaptainNow } from "./on-page.ts";
@@ -25,6 +25,9 @@ import { type OpenRequest, useAsked } from "./requests.ts";
 
 /** The captain whose own chat is drawn here. */
 export const CaptainChat = createContext<CaptainNow | undefined>(undefined);
+
+/** Where the captain's chat opens a thing beside itself: told from inside its frame, for what stands outside it. */
+export const ChatSide = createContext<{ current: SessionSide | undefined }>({ current: undefined });
 
 /** Opens the captain's goals, for a person who may decide about them. */
 export const OpenGoals = createContext<(() => void) | undefined>(undefined);
@@ -68,6 +71,16 @@ function naming(BuiltIn: ComponentType<ComposerProps>) {
 function underNeeds(BuiltIn: ComponentType<SessionComposerProps>) {
 	return function CaptainSessionComposer(props: SessionComposerProps) {
 		const captain = use(CaptainChat);
+		const told = use(ChatSide);
+		const side = useSessionSide();
+		const isOwn = captain?.session === props.session;
+		useEffect(() => {
+			if (!isOwn) return;
+			told.current = side;
+			return () => {
+				told.current = undefined;
+			};
+		}, [isOwn, told, side]);
 		return (
 			<>
 				{captain?.session === props.session ? (

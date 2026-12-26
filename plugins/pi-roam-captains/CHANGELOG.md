@@ -3,6 +3,8 @@
 ## [0.9.1]
 
 - Paste a picture with Ctrl+V or Cmd+V while a captain's faces are open, or drop one on them, to make it the captain's face. It is checked, made small and saved as one you upload.
+- On a phone the captain's header is one low row: its face, name and line. The dots at its end open the whole line, the crew limit, the documents and what lives in its chat. A goal, a budget and errors stay in sight.
+- On a phone an answer has the whole width, with the captain's face small below it.
 
 ## [0.9.0]
 
