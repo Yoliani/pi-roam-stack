@@ -32,6 +32,8 @@ const DAYS: readonly Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const UNITS = { minutes: 1, hours: 60, daysUnit: 1440 } as const;
 type Unit = keyof typeof UNITS;
 
+const NO_FILTER = {};
+
 /** What is typed of when it runs: each way keeps its own while another shows. */
 type Typed = {
 	readonly kind: When["kind"];
@@ -474,7 +476,20 @@ function OwnSession({
 	const { t } = useMessages(messages);
 	const sessions = useSelection(AllSessions, { workspace: PI_WORKSPACE });
 	const more = useAction();
-	const rows = sessions.kind === "ready" ? sessions.rows : [];
+	// Pi gives that list only to who has a role in all of it: with one in some places, theirs are found by these.
+	const places = useRolePlaces(PI_WORKSPACE, NO_FILTER);
+	const own = places.kind === "ready" && sessions.kind === "unavailable" ? places.rows : [];
+	const rows =
+		sessions.kind === "ready"
+			? sessions.rows
+			: own
+					.filter(({ kind, role }) => kind === SessionWorkspace.name && role !== "viewer")
+					// Its path ends with itself.
+					.map(({ workspace, name, path }) => ({
+						row: workspace,
+						name,
+						parent: path.at(-2)?.workspace ?? workspace,
+					}));
 	// The one chosen may be past the sessions listed.
 	const chosen = session as string | undefined as WorkspaceId | undefined;
 	const names = useTargetNames({

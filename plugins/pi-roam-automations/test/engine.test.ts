@@ -243,6 +243,18 @@ it("starts no second run while the last one goes on, and counts what it left out
 	assert.equal((await pi.row(id)).paused, "", "stopping a run pauses nothing");
 });
 
+it("makes no session for a run stopped before that", async () => {
+	const id = await pi.make({ target: fresh(pi.place) });
+	await pi.store(async (store, ctx) => {
+		const now = Date.now() as never;
+		const run = await store.claimNow({ automation: id, now }, ctx);
+		const rest = { why: "", detail: "", answer: "", model: "", pause: "" } as const;
+		await store.end({ run, state: "stopped", ...rest, now }, ctx);
+		assert.equal(await store.making({ run, now, max: 5 }, ctx), false);
+	});
+	assert.equal((await pi.runs(id))[0]!.state, "stopped");
+});
+
 it("pauses after three failed runs in a row, and only then", async () => {
 	// No model is chosen for new sessions there.
 	const id = await pi.make({ target: fresh(pi.place) });

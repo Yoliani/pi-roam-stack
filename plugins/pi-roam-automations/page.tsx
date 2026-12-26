@@ -205,9 +205,14 @@ function useWhere(rows: readonly AutomationRow[]): (row: AutomationRow) => strin
 	const names = useTargetNames({ workspaces: rows.map(at) });
 	return (row) => {
 		const name = names.workspaces.get(at(row))?.name;
-		return row.target.kind === "new"
-			? t("newIn", name ?? t("unknownPlace"))
-			: t("wakes", name ?? t("unknownSession"));
+		if (row.target.kind === "new") return t("newIn", name ?? t("unknownPlace"));
+		const unnamed =
+			row.paused === "sessionGone"
+				? "goneSession"
+				: row.paused === "sessionArchived"
+					? "awaySession"
+					: "unknownSession";
+		return t("wakes", name ?? t(unnamed));
 	};
 }
 function One({
@@ -229,7 +234,9 @@ function One({
 	const standing = standingOf(row, t);
 	const act = (call: (ctx: Parameters<Calls["pause"]>[1]) => Promise<unknown>) => void action.run(call);
 	const going = isOpen(row.last);
-	const model = row.model === null ? t("noModel") : row.model.model;
+	// A session that is away tells no model.
+	const away = row.target.kind === "session" && row.model === null;
+	const model = away ? t("sessionModel") : row.model === null ? t("noModel") : row.model.model;
 	const origin =
 		row.target.kind === "session" ? t("sessionModel") : row.target.model === null ? t("placeDefault") : undefined;
 	return (

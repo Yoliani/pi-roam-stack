@@ -205,7 +205,7 @@ export const AutomationStore = automationsPlugin.local("store", {
 		claimDue: method(obj({ now: EpochMs }), obj({ runs: arr(Run), waits: bool() })),
 		/** Claims a run asked for by hand; refused while one is under way. */
 		claimNow: method(obj({ automation: Id, now: EpochMs }), Run),
-		/** Says that its session is about to be made; `false`: `max` were made in the last 24 hours. */
+		/** Says that its session is about to be made; `false`: `max` were in the last 24 hours, or it is over. */
 		making: method(obj({ run: Run, now: EpochMs, max: int() }), bool()),
 		/** Its session and conversation, its task on the way. */
 		sending: method(obj({ run: Run, session: SessionId, conversation: str<ConversationKey>(), now: EpochMs })),
@@ -458,7 +458,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			making: ({ run, now, max }, ctx) =>
 				write(async (tx) => {
 					const row = await tx.get(runs, { run });
-					if (row === undefined) return false;
+					// Stopped, or its automation removed, while its rights were looked at.
+					if (row?.open !== true) return false;
 					// Index `by_new`.
 					const made = await tx.page(
 						runs,

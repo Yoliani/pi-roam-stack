@@ -3,7 +3,7 @@
 // anew, makes no second one.
 
 import { Button, ButtonLink, Text } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type Static, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { Static, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	type RequestFormProps,
@@ -29,7 +29,7 @@ export function ProposalForm(props: Props) {
 	const { input, mine, canAnswer, refreshing, status, pending, answer, decline, request, failed } = props;
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const page = usePageTarget(PI_WORKSPACE);
+	const page = usePageTarget();
 	const hold = useHeld(Mine, {}, NO_READ);
 	const calls = hold.kind === "ready" ? hold.held.plain : undefined;
 	const making = useAction(calls);
@@ -48,6 +48,7 @@ export function ProposalForm(props: Props) {
 	if (mine !== undefined && mine !== null)
 		return page === undefined ? null : (
 			<ButtonLink
+				className={styles.back}
 				density="compact"
 				hierarchy="tertiary"
 				href={links.href(page, { kind: "piece", piece: [mine.automation] })}

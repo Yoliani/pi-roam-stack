@@ -76,6 +76,12 @@ const PACE = [500, 1_000, 1_000, 2_000, 2_000, 3_000];
 /** How long a run whose session shows nothing of it may stay so, in ms. */
 const QUIET_MAX = 60_000;
 
+/**
+ * How long a run that waited must have rested before its answer counts, in ms: a person's reply reaches the session a
+ * moment after the question closed, and until then only what was said before it is there.
+ */
+const REPLY_MAX = 20_000;
+
 /** How long until a waiting run is read again though its session's row shows no change, in ms. */
 const WAITING_LOOK = 30 * 60_000;
 
@@ -217,6 +223,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		/** Looks at `run` until it ended. */
 		const follow = async (run: RunRecord, context: Context): Promise<void> => {
 			let quietSince: number | undefined;
+			let repliedAt: number | undefined;
 			let shown = "";
 			let readAt = 0;
 			for (let turn = 0; ; turn++) {
@@ -246,10 +253,17 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 						continue;
 					case "working":
 					case "waiting":
+						repliedAt = undefined;
 						if (now.state !== seen.state || now.answer !== answer || now.model !== model)
 							await store.going({ run: run.run, state: seen.state, answer, model }, context);
 						continue;
 					case "answered":
+						if (now.state === "waiting") {
+							repliedAt ??= Date.now();
+							// Read again, though the session's row stays as it is.
+							shown = "";
+							if (Date.now() - repliedAt < REPLY_MAX) continue;
+						}
 						return void (await end(run, { state: "done", answer, model }, context));
 					case "stopped":
 						return void (await end(run, { state: "stopped", answer, model }, context));

@@ -2,7 +2,7 @@
 // Folded, the line still says how many need a look.
 
 import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
-import { bool, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	KeyboardArrowDownIcon,
@@ -36,8 +36,8 @@ export const AUTOMATIONS_SECTION: CodingRailSection = {
 	component: Section,
 };
 
-function Section({ root }: { readonly root: WorkspaceId }) {
-	const page = usePageTarget(root);
+function Section() {
+	const page = usePageTarget();
 	const me = useMe();
 	const mine = useMine();
 	if (page === undefined || me?.kind !== "person" || mine.kind !== "ready") return null;

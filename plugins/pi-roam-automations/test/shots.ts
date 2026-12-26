@@ -52,9 +52,24 @@ const page = await openPage(
 	},
 	context,
 );
+// Whatever hangs, this ends.
+setTimeout(() => {
+	console.error("shots: not done within 3 minutes");
+	process.exit(1);
+}, 180_000).unref();
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 try {
 	const { server, browser } = page;
+	// A view that failed never comes to what is waited for: said at once, with the page's own words.
+	const there = async (what: string) => {
+		const end = Date.now() + 20_000;
+		while (Date.now() < end) {
+			if ((await browser.evaluate(`Boolean(${what})`)) === true) return;
+			await wait(150);
+		}
+		const words = await browser.evaluate("document.body.innerText.slice(0, 400)");
+		throw new Error(`not within 20 s: ${what}\nThe page: ${words}\n${browser.errors.join("\n").slice(0, 2_000)}`);
+	};
 	const by = { kind: "person", person: page.as.person } as const;
 	const shot = async (name: string) => {
 		await wait(900);
@@ -135,7 +150,7 @@ try {
 	const address = (...piece: string[]) =>
 		`/at/w/${root}/t/${pageThing}${piece.length === 0 ? "" : `/-/${piece.join("/")}`}?app=${CodingApp}`;
 	await page.open(address());
-	await browser.wait(`document.querySelector("[data-automation-new]") !== null`);
+	await there(`document.querySelector("[data-automation-new]") !== null`);
 	await shot("empty");
 
 	const reads = await modelOf("Reads", [
@@ -215,48 +230,48 @@ try {
 	}, context);
 
 	await page.open(address());
-	await browser.wait(`document.querySelectorAll("[data-automation]").length === 5`);
+	await there(`document.querySelectorAll("[data-automation]").length === 5`);
 	await shot("list");
 	await browser.colorScheme("dark");
 	await shot("list-dark");
 	await browser.colorScheme("light");
 	await browser.click(`[data-automation="${reviews}"]`);
-	await browser.wait(`document.querySelector("[data-automation-run]") !== null`);
+	await there(`document.querySelector("[data-automation-run]") !== null`);
 	await shot("one");
 	await page.open(address(broken));
-	await browser.wait(`document.querySelector("[data-automation-run]") !== null`);
+	await there(`document.querySelector("[data-automation-run]") !== null`);
 	await shot("failed");
 	await page.open(address(notes));
-	await browser.wait(`document.querySelector("[data-automation-run]") !== null`);
+	await there(`document.querySelector("[data-automation-run]") !== null`);
 	await shot("waiting");
 	await page.open(address(reviews, "edit"));
-	await browser.wait(`document.querySelector("[data-automation-preview]") !== null`);
+	await there(`document.querySelector("[data-automation-preview]") !== null`);
 	await shot("form");
 	await page.open(address("new"));
-	await browser.wait(`document.querySelector("[data-automation-preview]") !== null`);
+	await there(`document.querySelector("[data-automation-preview]") !== null`);
 	await browser.click('[data-automation-way="session"]');
 	await browser.click('[data-automation-way="once"]');
 	await shot("form-session");
 	await page.open(`/at/w/${chat}?app=${CodingApp}`);
-	await browser.wait(`document.querySelector("[data-automation-approve]:not([disabled])") !== null`);
+	await there(`document.querySelector("[data-automation-approve]:not([disabled])") !== null`);
 	await shot("proposal");
 	await browser.click("[data-automation-approve]");
-	await browser.wait(`document.querySelector("[data-automation-approve]") === null`);
-	await browser.wait(`document.querySelectorAll("[data-automation-line]").length >= 4`);
+	await there(`document.querySelector("[data-automation-approve]") === null`);
+	await there(`document.querySelectorAll("[data-automation-line]").length >= 4`);
 	await shot("approved");
 
 	await browser.size(PHONE);
 	await page.open(address());
-	await browser.wait(`document.querySelectorAll("[data-automation]").length === 6`);
+	await there(`document.querySelectorAll("[data-automation]").length === 6`);
 	await shot("list-phone");
 	await browser.evaluate(`document.querySelector('[data-coding-rail-open], [aria-label*="idebar"]')?.click()`);
-	await browser.wait(`document.querySelector("[data-automations]")?.checkVisibility() === true`);
+	await there(`document.querySelector("[data-automations]")?.checkVisibility() === true`);
 	await shot("rail-phone");
 	await page.open(address(reviews));
-	await browser.wait(`document.querySelector("[data-automation-run]") !== null`);
+	await there(`document.querySelector("[data-automation-run]") !== null`);
 	await shot("one-phone");
 	await page.open(address(reviews, "edit"));
-	await browser.wait(`document.querySelector("[data-automation-preview]") !== null`);
+	await there(`document.querySelector("[data-automation-preview]") !== null`);
 	await shot("form-phone");
 	await browser.evaluate(`document.querySelector("[data-automation-save]").scrollIntoView({ block: "end" })`);
 	await shot("form-end-phone");

@@ -1,0 +1,175 @@
+// The page, its form, the sidebar's part and an agent's proposal, in a page of a real browser on a real server.
+// roam-test: server test/page-server.ts
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { RequestSheet, useRequest } from "@earendil-works/pi-roam/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { type ComponentProps, useState } from "react";
+import type { AutomationId, Draft } from "../own.ts";
+import { AutomationsScreen, pageRoute, type Shown } from "../page.tsx";
+import { ProposalForm } from "../proposal-form.tsx";
+import { AUTOMATIONS_SECTION } from "../rail.tsx";
+import { addAutomation, addRun, makeProject, makeSession, propose, stored } from "./world.node.ts";
+
+const open = () => componentPage({ as: "editor" });
+
+/** The page with its address in its own state. */
+function Screen({ workspace, start }: { readonly workspace: WorkspaceId; readonly start: Shown }) {
+	const [value, set] = useState(start);
+	return <AutomationsScreen route={{ value, inner: [], go: set, replace: set }} workspace={workspace} />;
+}
+const show = (page: ComponentPage, start: Shown = { kind: "list" }) =>
+	page.render(<Screen start={start} workspace={page.team} />);
+/** Presses the one button `name` once what the page still loads can't move it. */
+const press = async (page: ComponentPage, name: string | RegExp) => {
+	await page.screen.findByRole("button", { name });
+	await page.loaded();
+	await page.user.click(page.screen.getByRole("button", { name }));
+};
+const field = (page: ComponentPage, name: string) => page.screen.findByRole("textbox", { name });
+
+const daily = (place: WorkspaceId): Draft => ({
+	name: "Reviews",
+	task: "Look at the reviews",
+	when: { kind: "clock", time: "09:00", days: ["mon"], zone: "UTC" },
+	target: { kind: "new", place, location: null, model: null },
+});
+
+it("makes an automation from the form, saying what is missing and when it runs", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	show(page);
+	await press(page, "New automation");
+	await press(page, "Create");
+	await page.screen.findByText("Give it a name.");
+	await page.user.type(await field(page, "Name"), "Reviews");
+	await page.user.type(await field(page, "Task"), "Look at the reviews");
+	await page.screen.findByText(/^Next: .* · .* · /);
+	await press(page, "Fri");
+	await press(page, "Create");
+	await page.screen.findByText("Choose where its sessions go.");
+	assert.deepEqual(await stored(page.person), []);
+	await press(page, /^Project/);
+	await page.user.click(await page.screen.findByText(/Webshop/));
+	await press(page, "Create");
+	await page.screen.findByRole("heading", { name: "Reviews" });
+	const [made] = await stored(page.person);
+	assert.equal(made!.when.kind === "clock" && made!.when.days.join(), "mon,tue,wed,thu");
+	assert.deepEqual(made!.target, { kind: "new", place, location: null, model: null });
+	await page.screen.findByText("It hasn't run yet.");
+});
+
+it("pauses, resumes, changes and removes one, and keeps what an edit doesn't touch", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const automation = await addAutomation(page.person, daily(place));
+	show(page, { kind: "one", automation });
+	await press(page, "Pause");
+	await page.screen.findByText("Paused");
+	await press(page, "Resume");
+	await page.screen.findByRole("button", { name: "Pause" });
+	await press(page, "Edit");
+	const name = await field(page, "Name");
+	await page.user.clear(name);
+	await page.user.type(name, "Mondays");
+	await press(page, "Save");
+	await page.screen.findByRole("heading", { name: "Mondays" });
+	const { name: _name, ...rest } = daily(place);
+	assert.deepEqual(await stored(page.person), [{ ...rest, name: "Mondays", paused: "", request: "" }]);
+	await press(page, "Remove");
+	await page.user.click(document.querySelector("[data-things-confirm-go]")!);
+	await page.screen.findByText("No automations yet");
+	assert.deepEqual(await stored(page.person), []);
+});
+
+it("puts what failed or waits first, on the page and in the sidebar, folded too", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const session = await makeSession(place, page.person, "Desk");
+	const named = (name: string) => addAutomation(page.person, { ...daily(place), name });
+	await named("Quiet");
+	await addRun(await named("Broken"), session, "failed");
+	await addRun(await named("Asks"), session, "waiting");
+	show(page);
+	await waitFor(() =>
+		assert.deepEqual(
+			[...document.querySelectorAll<HTMLElement>("[data-automation]")].map((row) => row.dataset.standing),
+			["asks", "look", "next"],
+		),
+	);
+	await page.screen.findByText("Last run failed: the model failed");
+	await press(page, /^Asks/);
+	const link = await page.screen.findByRole("link", { name: "Answer it" });
+	assert.ok(link.getAttribute("href")?.includes(session));
+	const Section = AUTOMATIONS_SECTION.component;
+	page.render(<Section model={undefined as never} root={page.team} />);
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-automation-line]").length, 3));
+	for (const line of document.querySelectorAll("[data-automation-line]"))
+		assert.match(line.getAttribute("href") ?? "", /\/w\/[^/]+\/t\//);
+	await press(page, "Hide automations");
+	await page.screen.findByText("2 need a look");
+	assert.equal(document.querySelectorAll("[data-automation-line]").length, 0);
+});
+
+it("wakes a session the person picks among theirs", async () => {
+	const page = await open();
+	const session = await makeSession(page.team, page.person, "Desk");
+	show(page, { kind: "new" });
+	await page.user.type(await field(page, "Name"), "Wake");
+	await page.user.type(await field(page, "Task"), "Look");
+	await press(page, "Every so often");
+	await press(page, "A session I have");
+	await press(page, /^Session/);
+	await page.user.click(await page.screen.findByText(/^Desk/));
+	await press(page, "Create");
+	await page.screen.findByText("Wakes Desk");
+	const [made] = await stored(page.person);
+	assert.deepEqual(
+		[made!.when, made!.target],
+		[
+			{ kind: "every", minutes: 60 },
+			{ kind: "session", session },
+		],
+	);
+});
+
+/** The request's card as the Inbox shows it. */
+function Asked({ request }: { readonly request: Parameters<typeof useRequest>[0] }) {
+	return <RequestSheet requester="Planner" state={useRequest(request)} />;
+}
+
+it("makes a proposed automation the approver's with one press, and links to it", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const session = await makeSession(place, page.person, "Planner");
+	const request = await propose(session, daily(place));
+	page.render(<Asked request={request} />);
+	await page.screen.findByText("Look at the reviews");
+	assert.deepEqual(await stored(page.person), []);
+	await press(page, "Approve");
+	await waitFor(async () => assert.deepEqual(await stored(page.person), [{ ...daily(place), paused: "", request }]));
+	await page.screen.findByText("You already answered");
+	// Its card in the chat, answered.
+	const answered = {
+		mine: { automation: "made" as AutomationId },
+		status: "resolved",
+		input: { draft: daily(place) },
+	};
+	page.render(<ProposalForm {...(answered as unknown as ComponentProps<typeof ProposalForm>)} />);
+	const link = await page.screen.findByRole("link", { name: "Open it" });
+	assert.match(link.getAttribute("href") ?? "", /\/w\/[^/]+\/t\/[^/]+/);
+});
+
+it("reads its own addresses back, and no others", () => {
+	const automation = "a" as Extract<Shown, { kind: "one" }>["automation"];
+	const all: Shown[] = [{ kind: "list" }, { kind: "new" }, { kind: "one", automation }, { kind: "edit", automation }];
+	for (const shown of all) assert.deepEqual(pageRoute.parse(pageRoute.format(shown))?.value, shown);
+	for (const wrong of [
+		["new", "x"],
+		["a", "x"],
+		["a", "edit", "x"],
+	])
+		assert.equal(pageRoute.parse(wrong), undefined);
+});
