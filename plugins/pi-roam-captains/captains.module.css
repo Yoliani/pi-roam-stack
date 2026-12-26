@@ -202,6 +202,7 @@
 }
 
 .faces {
+	position: relative;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -216,6 +217,47 @@
 	padding-block-end: var(--semantic-dimension-space-gap-small);
 	font: var(--semantic-typography-ui-secondary);
 	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.hint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Fingers neither drop files nor press Ctrl+V. */
+@media (width < 48rem), (hover: none) {
+	.hint {
+		display: none;
+	}
+}
+
+/* Where a picture can be dropped, over the faces while one is dragged: the drag's events go to what is under it. */
+.drop {
+	position: absolute;
+	/* Not past the lower edge: a sheet cuts off what stands out there. */
+	inset: calc(-1 * var(--semantic-dimension-space-gap-small));
+	inset-block-end: 0;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-border-information);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: color-mix(in srgb, var(--semantic-color-background-surface) 94%, transparent);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	pointer-events: none;
+}
+
+.drop[data-captain-drop="over"] {
+	border-style: solid;
+	border-width: 0.125rem;
+}
+
+.drop svg {
+	color: var(--semantic-color-border-information);
 }
 
 /* On a phone the sets take a second line. */
