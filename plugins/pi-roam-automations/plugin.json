@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.automations",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Automations",
 	"description": "Tasks that run by themselves: once, every so often, or on a clock in your time zone. Each run wakes a session you pick or starts a new one, with your rights, and its history says how it went.",
 	"icon": "calendar_month",

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2]
+
+- **My automations is one row in the sidebar**, an icon and its name, above the captains. It still says how many need a look. The list and **New automation** are on its page.
+
 ## [0.1.1]
 
 - A new session is archived once its run is done. The result stays in the history, with **Restore and open**. A session that asks something, that somebody wrote in, whose agent used a terminal, or in which something still runs or is to come, stays, and the history says why.

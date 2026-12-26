@@ -260,7 +260,7 @@ try {
 	await shot("proposal");
 	await browser.click("[data-automation-approve]");
 	await there(`document.querySelector("[data-automation-approve]") === null`);
-	await there(`document.querySelectorAll("[data-automation-line]").length >= 4`);
+	await there(`document.querySelector("[data-automations]") !== null`);
 	await shot("approved");
 
 	await browser.size(PHONE);

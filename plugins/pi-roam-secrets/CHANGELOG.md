@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2]
+
+- Secrets stands above the captains in the sidebar.
+
 ## [0.1.1]
 
 - **Secrets in the sidebar**, for the owner of the Pi.

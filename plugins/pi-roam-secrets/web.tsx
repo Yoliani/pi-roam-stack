@@ -55,8 +55,8 @@ export default defineFacet((_host, self) => {
 		keepDraft: true,
 	});
 	self.contribute(CodingRailSections, [
-		// Below the places (50), right above Archive (90): opened now and then, not worked in.
-		{ slot: "body", part: secretsPlugin.id("rail"), order: 85, component: SecretsRail },
+		// Below Pinned (10), above My automations (22) and the captains (30).
+		{ slot: "body", part: secretsPlugin.id("rail"), order: 20, component: SecretsRail },
 	]);
 	toolCard(self, agentTool(SecretsToolsKind.name, "run"), {
 		describe: (call) => ({

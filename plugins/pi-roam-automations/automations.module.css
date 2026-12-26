@@ -303,81 +303,57 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* The sidebar's section stands on the coding app's row grid (its `--rail-*` properties). */
-.railHead {
-	display: flex;
+/* The sidebar's row, on the coding app's row grid (its `--rail-*` properties): as Archive's, an icon and a name. */
+.rail {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	column-gap: var(--semantic-dimension-space-control-gap-large);
 	min-block-size: var(--semantic-dimension-size-medium);
 	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+	-webkit-tap-highlight-color: transparent;
 }
 
-.railTitle {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	font-weight: var(--semantic-font-weight-ui-selected);
-	text-decoration: none;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.rail svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.rail:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 }
 
 @media (hover: hover) {
-	.railTitle:hover {
-		color: var(--semantic-color-text-primary);
+	.rail:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
 
-.railLooks,
-.railWhen {
-	flex: none;
-	font: var(--semantic-typography-ui-tertiary);
+.rail:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
-.railWhen {
-	color: var(--semantic-color-text-secondary);
-}
-
-.railFold[aria-expanded="false"] svg {
-	rotate: -90deg;
-}
-
-.railLink {
-	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.railRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	column-gap: var(--semantic-dimension-space-gap-small);
-	inline-size: 100%;
-}
-
-/* Beside its time it is cut where that starts, never put on a line of its own. */
 .railName {
-	flex: 1 1 0;
-	min-inline-size: 50%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-@media (width < 48rem) {
-	.railLink {
-		font: var(--semantic-typography-ui-primary);
-	}
+.railLooks {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
 }
 
-/* How it stands takes a line of its own: it says why, and mustn't be cut away. */
-.railStanding {
-	flex: 0 0 100%;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	white-space: normal;
+@media (width < 48rem) {
+	.rail {
+		min-block-size: var(--semantic-dimension-size-large);
+		font: var(--semantic-typography-ui-primary);
+	}
 }
 
 .clocked {

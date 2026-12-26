@@ -147,8 +147,6 @@ export const messages = automationsPlugin.messages({
 		none: "No automations yet",
 		noneHint: "For example: every weekday at nine, look at the open pull requests and tell me what waits for me.",
 		all: (count: number) => `All ${formatNumber(count)}`,
-		show: "Show automations",
-		hide: "Hide automations",
 		needYou: (count: number) => (count === 1 ? "1 needs a look" : `${formatNumber(count)} need a look`),
 		back: "My automations",
 		notThere: "This automation isn't there any more, or isn't yours.",
@@ -323,8 +321,6 @@ export const messages = automationsPlugin.messages({
 		noneHint:
 			"Por ejemplo: cada día laborable a las nueve, mira los pull requests abiertos y dime qué espera por mí.",
 		all: (count: number) => `Las ${formatNumber(count)}`,
-		show: "Mostrar automatizaciones",
-		hide: "Ocultar automatizaciones",
 		needYou: (count: number) => (count === 1 ? "1 necesita atención" : `${formatNumber(count)} necesitan atención`),
 		back: "Mis automatizaciones",
 		notThere: "Esta automatización ya no está, o no es tuya.",
