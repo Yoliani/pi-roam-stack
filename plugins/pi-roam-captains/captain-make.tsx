@@ -1,5 +1,5 @@
-// The New captain form: what it is for, the machine and folder it runs on, its model, and Private. It starts from the
-// session defaults in effect there, as a new session would.
+// The New captain form: what it is for, the machine and folder it runs on, its model, what it may do
+// outside its place, and Private. It starts from the session defaults in effect there, as a new session would.
 
 import { Field, TextArea } from "@earendil-works/elanor-react";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
@@ -16,6 +16,7 @@ import {
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useState } from "react";
+import { NewAccess, useAccessChoice } from "./access-form.tsx";
 import styles from "./captains.module.css";
 import type { CaptainInput } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
@@ -36,6 +37,8 @@ export function CaptainMake({ workspace, prefill, blocked, onState }: MakeProps<
 	const [model, setModel] = useState<ModelChoice | undefined>(prefill?.model ?? undefined);
 	const [face, setFace] = useState(() => prefill?.face ?? anyFace());
 	const [isPrivate, setPrivate] = useState(prefill?.private ?? false);
+	const access = useAccessChoice();
+	const { wish } = access;
 	const shownLocation = location === undefined ? (defaults?.location ?? null) : location;
 	const shownModel = model ?? defaults?.model ?? null;
 	useMakeState(onState, () => {
@@ -43,8 +46,12 @@ export function CaptainMake({ workspace, prefill, blocked, onState }: MakeProps<
 		if (nearest.kind === "failed") return { kind: "missing", line: nearest.error };
 		if (shownModel === null) return { kind: "missing", line: t("noModel") };
 		const input = { face, purpose, location: shownLocation, model: shownModel };
+		if (wish === undefined)
+			return access.list.kind === "ready" ? { kind: "missing", line: t("accessPick") } : { kind: "waiting" };
+		// With access its place is Private anyway.
+		if (wish !== null) return { kind: "ready", input: { ...input, access: wish } };
 		return { kind: "ready", input: isPrivate ? { ...input, private: true } : input };
-	}, [nearest, face, purpose, shownLocation, shownModel, isPrivate, t]);
+	}, [nearest, face, purpose, shownLocation, shownModel, isPrivate, wish, access.list.kind, t]);
 	return (
 		<div className={styles.make} data-captain-make="">
 			<Field.Root className={styles.field}>
@@ -79,8 +86,11 @@ export function CaptainMake({ workspace, prefill, blocked, onState }: MakeProps<
 					value={shownModel}
 					variant="rows"
 				/>
-				<PrivateChoice checked={isPrivate} onChange={setPrivate} />
+				{wish === null ? <PrivateChoice checked={isPrivate} onChange={setPrivate} /> : null}
 			</RowList>
+			<div inert={blocked}>
+				<NewAccess choice={access} workspace={workspace} />
+			</div>
 			{models.kind === "failed" ? <ErrorLine text={models.error} /> : null}
 		</div>
 	);

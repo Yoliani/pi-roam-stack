@@ -11,11 +11,13 @@ import {
 	int,
 	num,
 	obj,
+	oneOf,
 	opt,
 	type PiRoamPrincipal,
 	SessionId,
 	SessionRequestReceipt,
 	str,
+	union,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -38,6 +40,7 @@ import {
 	Captain,
 	type CrewId,
 	CrewKind,
+	Found,
 	type GoalTerms,
 	Limit,
 	Member,
@@ -49,6 +52,7 @@ import {
 	TRANSCRIPT_MAX,
 	Transcript,
 } from "./contract.ts";
+import { findSessions, startIn } from "./direct.ts";
 import { BRIEF_MAX, SessionOffer, Where } from "./offer.ts";
 import { choiceOf, PLACE } from "./place.ts";
 import { crewTool } from "./texts.ts";
@@ -107,28 +111,61 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 		defineTool({
 			name: crewTool("offer"),
 			description:
-				"For a session a person asks you for: shows them a card with one button for an ordinary session in one of " +
-				"their projects, listed with their others, and one for a session in your crew. The press starts it, with " +
-				"`brief` as its first message. Give the project, machine and folder they mean, as far as you know them; they " +
-				"can change them on the card. Answers a receipt at once: end your turn. When you are told that the request is " +
+				'For a session a person asks you for. With `wants: "project"` and a `project` your role reaches, it starts ' +
+				"there at once as an ordinary session, with that project's machine, folder and model unless you name others, " +
+				"and `brief` as its first message: `{ session }`, whose reports come to you. Otherwise, and where your role " +
+				"isn't enough, it shows them a card with one button for a session in one of their projects and one for a " +
+				"session in your crew: `{ request, status }`. Leave `wants` out when they didn't say which. Give the project, " +
+				"machine and folder they mean, as far as you know them; they can change them on the card. After a card end " +
+				"your turn. When you are told that the request is " +
 				`resolved, ${crewTool("list")} shows the session, in \`crew\` or in \`followed\`; declined: they want neither.`,
 			parameters: obj({
 				name: Name,
 				brief: described(str({ min: 1, max: BRIEF_MAX }), "Its first message: everything it needs to know."),
-				project: opt(described(str({ max: 200 }), "The project's name, as the person said it or as you know it.")),
+				project: opt(
+					described(str({ max: 200 }), "The project's name or id, as the person said it or as you know it."),
+				),
 				wants: opt(described(Where, "What the person asked for, when they said it. Left out: they didn't say.")),
 				...PLACE,
 				model: opt(ModelChoice),
 			}),
-			structuredOutputSchema: SessionRequestReceipt,
+			structuredOutputSchema: union([obj({ session: SessionId, followed: bool() }), SessionRequestReceipt]),
 			scope: "main",
-			execute: async ({ name, brief, project, wants, model, ...place }, _api, context) => {
+			execute: async ({ name, brief, project, wants, model, ...place }, api, context) => {
 				const { workspace: at, parent: captain } = here.info.value;
 				if (captain === null) throw forbidden("captains: this chat is in no captain's place");
 				const input = await chord(async (ctx) => {
 					const location = await choiceOf(place, at, agent.location.value?.machine, ctx);
 					return { name, brief, project: project ?? "", wants: wants ?? null, model: model ?? null, location };
 				}, context);
+				if (wants === "project") {
+					const session = await chord(
+						(ctx) =>
+							startIn(
+								here,
+								{
+									name,
+									brief,
+									project: input.project,
+									location: input.location,
+									model,
+									call: `start-${api.taskId}`,
+								},
+								ctx,
+							),
+						context,
+					);
+					if (session !== undefined) {
+						// It runs already: a failure here must not have it started twice.
+						const followed = await chord(
+							async (ctx) => (await work(ctx)).track({ session, fresh: true }, ctx),
+							context,
+						)
+							.then(() => true)
+							.catch(() => false);
+						return answered({ session, followed });
+					}
+				}
 				const asked = { ...input, location: input.location ?? null, captain };
 				return answered(await raiseAsAgents(SessionOffer, { input: asked, why: "" }, context));
 			},
@@ -176,6 +213,24 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 			replay: "safe",
 			execute: async (asked, _api, context) =>
 				answered(await chord(async (ctx) => (await work(ctx)).transcript(asked, ctx), context)),
+		}),
+		defineTool({
+			name: crewTool("find"),
+			description:
+				"Finds sessions outside your crew that your role reaches, the newest activity first: `{ sessions: [{ session, " +
+				`name, project, state, lastActiveAt }] }\`. Read one with ${crewTool("transcript")}; ` +
+				`${crewTool("list")} has your crew. Private sessions show only if you are an Admin above them.`,
+			parameters: obj({
+				project: opt(described(str({ min: 1, max: 200 }), "Part of the name of the project or place they are in.")),
+				name: opt(described(str({ min: 1, max: 200 }), "Part of the session's name.")),
+				state: opt(oneOf("working", "idle", "failed")),
+				limit: opt(described(int({ min: 1, max: 100 }), "At most so many, 20 by default.")),
+			}),
+			structuredOutputSchema: obj({ sessions: arr(Found) }),
+			scope: "main",
+			replay: "safe",
+			execute: async (look, _api, context) =>
+				answered({ sessions: await chord((ctx) => findSessions(here, look, ctx), context) }),
 		}),
 		defineTool({
 			name: crewTool("stop"),

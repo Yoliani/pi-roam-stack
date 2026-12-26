@@ -17,12 +17,14 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type PersonId,
 	participant,
 	SessionId,
 	type Static,
 	str,
 	union,
 	viewer,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
@@ -79,6 +81,18 @@ export const CaptainSummary = defineSummary({
 /** What a captain's row says of it (see `CaptainSummary`). */
 export type CaptainSummary = Static<typeof CaptainSummary.schema>;
 
+/** The roles a person may give a captain outside its own place. */
+export const AccessRole = oneOf("editor", "admin");
+
+/** A role a person may give a captain (see `AccessRole`). */
+export type AccessRole = Static<typeof AccessRole>;
+
+/** What a person wants a captain to be, and where: at the whole Pi, by its id, or at some of its places. */
+export const AccessWish = obj({ role: AccessRole, places: arr(WorkspaceId, { min: 1, max: 50 }) });
+
+/** What a person wants a captain to be, and where (see `AccessWish`). */
+export type AccessWish = Static<typeof AccessWish>;
+
 /** A captain's make input: a field left out follows the nearest session defaults, as a new session's would. */
 export const CaptainInput = obj({
 	purpose: opt(Purpose),
@@ -86,6 +100,8 @@ export const CaptainInput = obj({
 	model: opt(ModelChoiceOrNull),
 	private: opt(bool()),
 	face: opt(Face),
+	/** Only a person's make may say it; their browser gives it once the captain has its chat. */
+	access: opt(AccessWish),
 });
 
 /** A captain's make input (see `CaptainInput`). */
@@ -235,6 +251,18 @@ export const Member = obj({ ...MEMBER, role: opt(Role) });
 
 /** A crew session (see `Member`). */
 export type Member = Static<typeof Member>;
+
+/** A session outside its crew that a captain finds by its role: `project`, the place it is in. */
+export const Found = obj({
+	session: SessionId,
+	name: str(),
+	project: str(),
+	state: oneOf("working", "idle", "failed"),
+	lastActiveAt: EpochMs,
+});
+
+/** A session a captain finds (see `Found`). */
+export type Found = Static<typeof Found>;
 
 /** How a crew session's run ended. */
 export const Outcome = oneOf("answered", "failed", "stopped");
@@ -396,12 +424,26 @@ export const CrewKindV5 = CrewKindV4.evolve((e) =>
 		}),
 );
 
+const EDIT = [
+	"read",
+	"setFace",
+	"setAbout",
+	"setLimit",
+	"newChat",
+	"agree",
+	"settle",
+	"startCrew",
+	"follow",
+	"followed",
+	"unfollow",
+] as const;
+
 /**
  * Version 6: faces of the Winkfold library; the captain's line, which people at Editor change too; what was said in
  * another session, for the captain's own agent; and the sessions people start for it, in its crew or in their projects,
  * those it follows there.
  */
-export const CrewKind = CrewKindV5.evolve(
+export const CrewKindV6 = CrewKindV5.evolve(
 	(e) =>
 		e
 			.args("setFace", obj({ face: Face }))
@@ -426,21 +468,66 @@ export const CrewKind = CrewKindV5.evolve(
 			.addMethod("unfollow", obj({ session: SessionId }), nul())
 			.changeTick("edit", {
 				label: messages.message("tickEdit"),
-				gives: [
-					"read",
-					"setFace",
-					"setAbout",
-					"setLimit",
-					"newChat",
-					"agree",
-					"settle",
-					"startCrew",
-					"follow",
-					"followed",
-					"unfollow",
-				],
+				gives: EDIT,
 			}),
 	{ input: obj({ name: Name, purpose: Purpose, face: opt(Face) }) },
+);
+
+const AT = { place: WorkspaceId, role: oneOf("viewer", "participant", "editor", "admin") };
+
+/**
+ * A captain's access outside its place, as a person sees it: what was given here, what was allowed and isn't a role yet,
+ * and the roles someone gave it under Share; who else could steer it (`others`), and who can from above (`above`); and why
+ * the last one ended: `""`, `chat`, `open`, `taken`, or `others:` with their names.
+ */
+export const AccessNow = obj({
+	given: arr(obj(AT)),
+	waiting: arr(obj(AT)),
+	byHand: arr(obj(AT)),
+	others: arr(str()),
+	above: arr(str()),
+	ended: str(),
+});
+
+/** A captain's access outside its place (see `AccessNow`). */
+export type AccessNow = Static<typeof AccessNow>;
+
+/**
+ * Version 7: the captain's access outside its place, which only people give, change and take back; and the sessions it
+ * starts there by that access.
+ */
+export const CrewKind = CrewKindV6.evolve(
+	(e) =>
+		e
+			/** Whether it was given some here: then each of its tool calls asks first whether that still stands. */
+			.addState("guarded", bool())
+			/** Why its access ended just now, `""` while it stands; one that may not stand is taken back first. */
+			.addMethod("standing", obj({}), obj({ why: str() }))
+			/** Follows a session its agent's role lets it read: from its first run with `fresh`, else from now on. */
+			.addMethod("track", obj({ session: SessionId, fresh: bool() }), nul())
+			.changeTick("work", { gives: [...WORK, "transcript", "standing", "track"] })
+			.addMethod("access", obj({}), AccessNow)
+			/** Allows the caller to set these roles themselves, in place of those given before; it gives nothing. */
+			.addMethod("allowAccess", obj({ wish: AccessWish }), nul())
+			/** Takes back what was given here, all of it or at `place`. */
+			.addMethod("endAccess", obj({ place: opt(WorkspaceId) }), nul())
+			/** What the caller chose as they made this captain, once. */
+			.addMethod("wished", obj({}), obj({ wish: union([AccessWish, nul()]) }))
+			.changeTick("read", {
+				gives: ["captain", "about", "files", "limit", "role", "goals", "steps", "spent", "guarded"],
+			})
+			.changeTick("edit", {
+				label: messages.message("tickEdit"),
+				gives: [...EDIT, "access", "allowAccess", "endAccess", "wished"],
+			}),
+	{
+		input: obj({
+			name: Name,
+			purpose: Purpose,
+			face: opt(Face),
+			wish: opt(obj({ person: str<PersonId>(), access: AccessWish })),
+		}),
+	},
 );
 
 /** A crew thing's id (see `CrewKind`). */

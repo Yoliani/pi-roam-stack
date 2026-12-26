@@ -18,7 +18,7 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { agentAsks, caseServer, ids, owner, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { Captain, type CaptainSummary, type GoalTerms } from "../contract.ts";
+import { Captain, type CaptainInput, type CaptainSummary, type GoalTerms } from "../contract.ts";
 import { SessionOffer } from "../offer.ts";
 import { CaptainStore } from "../store.ts";
 import { onCrew } from "./pi.ts";
@@ -51,11 +51,12 @@ export async function offer(chat: SessionId, captain: WorkspaceId, project: stri
 /** A captain "Storefront" in `workspace`, and its chat. It has no purpose, so nothing is sent there. */
 export async function makeCaptain(
 	workspace: WorkspaceId,
+	more: Partial<CaptainInput> = {},
 ): Promise<{ readonly captain: WorkspaceId; readonly chat: SessionId }> {
 	const { person } = await owner(caseServer(), context);
 	return caseServer().host.root(async (ctx) => {
 		const by = { kind: "person", person } as const;
-		const made = { workspace, name: "Storefront", input: { face: "drawn:3" }, by };
+		const made = { workspace, name: "Storefront", input: { face: "drawn:3", ...more }, by };
 		const { workspace: captain } = await makeWorkspace(await ctx.get(Things, {}), Captain, made, ctx);
 		// Its documents and its chat come after its make, and are there once its row names the chat.
 		const chatIn = (summary: unknown) => (summary as CaptainSummary | null)?.session ?? null;

@@ -40,6 +40,7 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
+import { endAll } from "./access.ts";
 import { Captain, type CaptainSummary, CrewKind, type Files } from "./contract.ts";
 import { onSession } from "./control.ts";
 import { openIn } from "./goals.ts";
@@ -61,6 +62,10 @@ export function serveCaptain(host: FacetHost<PiRoamPrincipal>): void {
 		making: async ({ parent, name, input, by }, ctx) => {
 			const above = await nearestDefaults(parent, ctx);
 			const caller = callerOf(by);
+			if (input.access !== undefined && by.kind !== "person")
+				throw forbidden("captains: only a person gives a captain access outside its place", {
+					message: messages.message("accessPeopleOnly"),
+				});
 			const requires: Requirement[] = [];
 			const location =
 				input.location === undefined
@@ -71,14 +76,22 @@ export function serveCaptain(host: FacetHost<PiRoamPrincipal>): void {
 			// Shared within the captain's place: the crew's access is the captain's.
 			const defaults: SessionDefaults = { model, location, shared: true, opensWith: null };
 			return {
-				private: input.private ?? false,
+				// With access, nobody from above is let in from the first commit on.
+				private: input.access !== undefined || (input.private ?? false),
 				requires,
 				things: [
 					{ kind: SessionDefaultsKind, name: "Session defaults", input: { defaults }, fixed: true },
 					{
 						kind: CrewKind,
 						name: "Crew",
-						input: { name, purpose: input.purpose ?? "", face: input.face ?? "" },
+						input: {
+							name,
+							purpose: input.purpose ?? "",
+							face: input.face ?? "",
+							...(input.access !== undefined && by.kind === "person"
+								? { wish: { person: by.person, access: input.access } }
+								: {}),
+						},
 						fixed: true,
 					},
 				],
@@ -146,6 +159,8 @@ export async function renewChat(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>)
 	const [found] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [before] }, ctx);
 	if (found?.archived === true)
 		throw forbidden("captains: this captain's chat is archived", { message: messages.message("chatArchived") });
+	// Moved away, the old one would keep what was given to this captain. The new one has nothing until a person gives it.
+	await endAll(captain, "chat", ctx);
 	const session = await makeChat(captain, await nameOf(captain, ctx), ctx);
 	try {
 		await store.setMade({ captain, session, files }, ctx);

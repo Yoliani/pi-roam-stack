@@ -1,5 +1,5 @@
 // A captain's settings in a window over whatever the page shows: its name, line and face, the machine, folder and model
-// its own chat works with, its crew's limit and defaults, and its documents. The row menu's "Captain settings…" opens
+// its own chat works with, its crew's limit and defaults, what it may do outside its place, and its documents. The row menu's "Captain settings…" opens
 // it, by the captain's id in the address, so Back closes it. As in every settings of Pi, a change is saved as it is
 // made; what the reader may not change is shown as it is.
 
@@ -42,6 +42,7 @@ import { type ModalRouteProps, openModalRoute } from "@earendil-works/pi-roam/v1
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { LocationPicker, useConversationLocation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
+import { AccessPart } from "./access-form.tsx";
 import styles from "./captains.module.css";
 import { ABOUT_MAX, Captain, CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
@@ -168,6 +169,7 @@ function Settings({ workspace }: Place) {
 				</RowList>
 				<ErrorLine text={limit.error} />
 			</section>
+			{edit === undefined ? null : <AccessPart captain={captain} crew={crew} edit={edit} />}
 			{edit === undefined ? null : <Followed crew={crew} edit={edit} />}
 			<Documents files={crew.data.files} workspace={workspace} />
 		</div>

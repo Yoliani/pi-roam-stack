@@ -202,7 +202,18 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await wait(3_000);
 	await shot("needs-after-dark");
 	await browser.click("[data-captain-new]");
+	await browser.wait(`document.querySelector("[data-captain-access]") !== null`);
 	await shot("new-dark");
+	await browser.evaluate(`document.querySelector("[data-captain-access]").scrollIntoView()`);
+	await shot("new-access-dark");
+	await browser.size(PHONE);
+	await browser.colorScheme("light");
+	await wait(800);
+	await browser.evaluate(`document.querySelector("[data-captain-access]").scrollIntoView()`);
+	await shot("new-access-phone");
+	await browser.size({ ...DESKTOP, width: 1440 });
+	await browser.colorScheme("dark");
+	await wait(800);
 	await browser.click("[data-captain-location] button");
 	await shot("new-machine-dark");
 	await browser.escape();
@@ -212,6 +223,20 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	);
 	await wait(4_000);
 	await shot("made-dark");
+	// Editor on the whole Pi, as the form had it: given by this page once the captain had its chat.
+	await browser.evaluate(
+		`document.querySelector('[data-coding-row="' + location.pathname.split("/").at(-1) + '"]')
+			.closest("[data-captain]").querySelector("[data-coding-more]").click()`,
+	);
+	await browser.wait(`document.querySelector('[data-coding-action="edgardo.captains.settings"]') !== null`);
+	await browser.click('[data-coding-action="edgardo.captains.settings"]');
+	await browser.wait(
+		`document.querySelector('[data-captain-settings-part="access"]')?.textContent.includes("The whole Pi")`,
+	);
+	await browser.evaluate(`document.querySelector('[data-captain-settings-part="access"]').scrollIntoView()`);
+	await shot("access-dark");
+	await browser.escape();
+	await browser.wait(`document.querySelector("${settings}") === null`);
 	// A session asked for: the captain offers it, one press makes it in the project, and its report comes back.
 	const projectFolder = join(await realpath(await mkdtemp(join(tmpdir(), "captains-shop-"))), "webshop");
 	await mkdir(projectFolder);

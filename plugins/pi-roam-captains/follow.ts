@@ -42,7 +42,7 @@ import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { archiveSoon, type Led } from "./starts.ts";
 import { CaptainStore, type FollowedRow, type HeldRow } from "./store.ts";
-import { newestAnswer, summaryOf } from "./transcript.ts";
+import { agentsMayRead, newestAnswer, summaryOf } from "./transcript.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -70,7 +70,34 @@ type Followed = Pick<FollowedRow, "session" | "crew" | "captain" | "person">;
 
 /** Whether what is stored in `row` holds now: whoever gave their word may still give it, and it is no crew session. */
 async function holds({ session, captain, person }: Followed, root: Root): Promise<boolean> {
-	return (await mayShare(person, session, root)) && !(await isIn(captain, session, root));
+	return (await approves({ session, captain, person }, root)) && !(await isIn(captain, session, root));
+}
+
+/** Whether the word in a row stands: its person's, or for `""` the role the captain's own agent has there. */
+async function approves({ session, captain, person }: Omit<Followed, "crew">, root: Root): Promise<boolean> {
+	if (person !== "") return mayShare(person, session, root);
+	const led = await (await root.get(CaptainStore, {})).of({ captain }, root);
+	return led !== null && led.session !== "" && agentsMayRead(led.session, session, root);
+}
+
+/**
+ * Has captain `led` follow session `session` by the role its own agent has there: from its first run with `fresh`, else
+ * from now on. One it follows by a person's word stays so.
+ */
+export async function track(
+	led: Led,
+	{ session, fresh, at }: { readonly session: SessionId; readonly fresh: boolean; readonly at: EpochMs },
+	root: Root,
+): Promise<void> {
+	if ((await isIn(led.captain, session, root)) || !(await agentsMayRead(led.session, session, root)))
+		throw forbidden(`captains: you can't follow session ${session}: you have no role there, or it is in your place`);
+	const store = await root.get(CaptainStore, {});
+	const before = await store.followedRow({ session }, root);
+	if (before?.crew === led.crew && (await holds(before, root))) return;
+	const summary = await summaryOf(session, root);
+	const answeredAt = fresh ? NO_TIME : (summary?.answeredAt ?? NO_TIME);
+	const row = { session, crew: led.crew, captain: led.captain, person: "" as const, at };
+	await store.follow({ ...row, answeredAt, endedAt: fresh ? NO_TIME : at }, root);
 }
 
 /** Whether session `session` is right in captain `captain`'s place: its crew, or its own chat. */
@@ -202,7 +229,11 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 			const entry = { crew, person, stop: () => scope.cancel() };
 			guarded.set(session, entry);
 			const watching = runtime.value.host.root(async (root) => {
-				const key = callerKeyOf({ kind: "person", person });
+				const chat = person === "" ? (await store.of({ captain }, root))?.session || undefined : undefined;
+				if (person === "" && chat === undefined) return;
+				const key = callerKeyOf(
+					person === "" ? { kind: "agent", session: chat! } : { kind: "person", person: person },
+				);
 				const gives = await root.get(Gives, { workspace: session, callerKey: key });
 				const place = await root.get(Workspace, { workspace: session });
 				const over = Promise.withResolvers<void>();
@@ -212,7 +243,10 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 					over.resolve();
 				};
 				const answers = await gives.answers.watch(root);
-				const mayStill = () => answers.value[session]?.ticks.includes("share") === true;
+				const mayStill = () =>
+					person === ""
+						? answers.value[session] !== undefined
+						: answers.value[session]?.ticks.includes("share") === true;
 				const info = await place.info.watch(root);
 				const joined = () => info.value.parent === captain;
 				answers.start(async (call) => {
@@ -253,7 +287,7 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 			wasIn = false,
 		) => {
 			const { session, captain, crew, person } = row;
-			if (!(await mayShare(row.person, session, root))) {
+			if (!(await approves(row, root))) {
 				// Archived just now, it is nobody's to read, and still followed once it is back.
 				if ((await summaryOf(session, root)) !== undefined)
 					await store.unfollow({ session, crew, told: false, person }, root);

@@ -4,7 +4,8 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 
 - **Make one** with the **+** beside Captains, or "New captain" under New. Say what it is for, pick the machine and folder it runs on, and its model. It starts right away; with no purpose given, it waits for your message.
 - **Its face** is one of twelve drawn animals, one of the 163 avatars of [Winkfold](https://winkfold.dev/library) in eight sets, or your own picture: choose it in the form, in its settings, or press the face at the top of its screen. While the faces are open, your own picture stays on offer beside the others; once they are closed after another pick, upload it again. A picture is cut to its middle square and made small (128 px) in your browser before it is kept.
-- **Its settings** open from its row's menu, **Captain settings…**: its name, line and face, the model and folder of its own chat, its crew limit, what its crew's new sessions start with, and its documents. A change is saved as you make it. Changing them takes Editor; others see them.
+- **What it may do outside its place** is yours to choose, in the form or its settings. See [Access outside its place](#access-outside-its-place).
+- **Its settings** open from its row's menu, **Captain settings…**: its name, line and face, the model and folder of its own chat, its crew limit, what its crew's new sessions start with, its access, and its documents. A change is saved as you make it. Changing them takes Editor; others see them.
 - **Its row** opens its chat. Under its name: a question it or its crew waits on you for, else the session at work, else what it is for. How many of its crew work stands at its end while its chat rests. The arrow folds its crew open. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
 - **Needs you**: above the message box stands what the captain or a session of its crew waits on you for. Press it to answer them all in one place.
 - **Its crew** is every other session in its place. The captain starts them, each with a brief of its own. A session you make there, or move there with **Move…**, joins; one moved out leaves.
@@ -22,17 +23,21 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 
 ## Sessions you ask for
 
-Ask a captain for "a session" and it doesn't guess. It shows a card, in its chat, above its message box and in the Inbox, with the session's first message and two places, each with its machine and folder and its own button:
+Name the project, and a captain with [access](#access-outside-its-place) there starts the session at once: an ordinary session, with the project's machine, folder and model unless you say others. Its first message comes from the captain, through Agent to agent, and the captain gets its reports for as long as its role reaches it.
+
+Without that role, where it isn't enough, or when the project or the kind of session isn't clear, it shows a card, in its chat, above its message box and in the Inbox, with the session's first message and two places, each with its machine and folder and its own button:
 
 - **In a project:** an ordinary session of yours, in the project you mean, listed in the sidebar with the others. Your browser makes it as you, with your own rights there, so the captain needs no role in your projects. The first message is sent as yours. Pick another project or folder on the card if the captain has it wrong.
 - **In its crew:** a session under the captain. Say "in your crew" and it starts one there at once.
 
+The role isn't enough where a project has an Agent to agent network of its own (an Editor's message is refused there). Two projects of the same name also bring the card.
+
 What the captain starts for its own work, such as a probe or a verifier, stays in its crew and is not asked about.
 
-The captain follows a session it got into a project this way. It gets the report of each of its runs, within a few seconds, and reads what was said there. It messages it as any session's agent may, by Pi's Agent to agent.
+The captain follows a session it got into a project either way. It gets the report of each of its runs, within a few seconds, and reads what was said there. It messages it as any session's agent may, by Pi's Agent to agent.
 
 - **It is yours, not crew.** It doesn't count towards the crew limit, a goal or its budget, and a pause doesn't hold it. The captain can't stop or archive it as it does its crew's.
-- **It follows on your word.** Your name is stored with it, and it holds only while you are an Admin of that session. That is asked each time the captain lists it, reads it or is told of it, also for a report that waited. From then on the captain gets nothing more of it, not even its name; what its chat already says stays there. End it yourself with **Stop following** in the captain's settings.
+- **One from the card follows on your word.** Your name is stored with it, and it holds only while you are an Admin of that session. That is asked each time the captain lists it, reads it or is told of it, also for a report that waited. From then on the captain gets nothing more of it, not even its name; what its chat already says stays there. End it yourself with **Stop following** in the captain's settings.
 - **Moved into the captain's place**, it is crew like any other, and no longer followed.
 - **Who can read the captain's chat reads those reports**, as they stand in it.
 - At most 50 are followed; past that the oldest goes. While a session is archived nothing is told, a report that still waits neither; it goes on once it is restored.
@@ -49,9 +54,34 @@ A captain can read what was said in a session, not only its last answer: a perso
 
 - **Its crew:** always, as it directs them.
 - **A session it follows in a project:** while you let it (see above).
-- **Any other session:** only where Pi's own access lets the captain's agent read, so where a person gave it a role (Viewer or more) under Share. Pi then makes the captain's chat Private, as whoever can write to it could use that role. Without a role the server refuses.
+- **Any other session:** only where Pi's own access lets the captain's agent read, so where a person gave it a role. It finds those by project, name and state. Private sessions show only if it is an Admin above them. Without a role the server refuses.
 
 A session at rest is not finished: the captain is told to read its last exchange before it calls one done, and to answer or tell you what it waits for.
+
+## Access outside its place
+
+A captain has no role outside its own place unless a person gives it one. The New captain form and its settings offer:
+
+- **Editor on the whole Pi**, chosen for a new captain unless you change it. It can start sessions in projects and read them. It can also **delete sessions and whole projects**.
+- **Admin on the whole Pi**, never chosen for you. It also reaches Private sessions, and can **pass its access on**: an Admin can give any session a role, so with this choice nobody can promise that others gain nothing.
+- **Editor in projects you choose.**
+- **Only its own place.**
+
+It is an ordinary role of the captain's chat, set by your browser as you, and stands under Share like any other. So you can give only what you are an Admin of, and the form says why a choice is missing. A captain that an agent made has none until a person gives it. Captains made before 0.9.0 don't change by themselves.
+
+**Whoever steers the captain could use its access.** So with access:
+
+- Its chat and its whole place are Private, and nobody but you may have a role there: not in the place, its crew sessions or its documents. If someone has, the access is refused with their names.
+- Admins above the captain's place can't be shut out. The form names them.
+- If someone is let in later, or the place is opened again, the captain loses the access by itself, most often within a fraction of a second. The server also looks every five seconds and at its start. Before each of its tool calls the captain asks the server whether its access still stands, and does nothing if not. A command already running at that moment goes on.
+- A chat that is moved out, deleted or replaced loses it. The new chat has none until a person gives it. Removing the captain leaves no role behind.
+- An archived captain keeps it, and rests.
+
+**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin never removes or changes such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on.
+
+**What isn't a lock.** The captain is told to ask you before it deletes, archives or moves anything outside its place, and to give or change no role unless you ask for exactly that. Those are instructions to a model. It reads files, web pages, reports and other sessions' answers, and such text could mislead it into using its access. If that is too much, give it only the projects it needs. Your access isn't checked again later: if you stop being an Admin somewhere, take back what you gave there.
+
+By Agent to agent, a session's agent can write to a Private chat only after that chat wrote to it, unless someone set the chat's inbox to open. Leave it closed.
 
 ## Goals
 
@@ -120,7 +150,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `transcript`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
 
 ## Develop
 
@@ -129,8 +159,9 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it
+access.ts        what a person gave a captain outside its place, and what ends it; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
 worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)
-web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx, offer-form.tsx
+web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx, access-form.tsx (what a captain may do outside its place), offer-form.tsx
 ```

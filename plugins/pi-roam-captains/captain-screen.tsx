@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
 import { type CSSProperties, useCallback, useEffect } from "react";
+import { ChosenAccess } from "./access-form.tsx";
 import { BudgetLine } from "./budget.tsx";
 import styles from "./captains.module.css";
 import { CaptainChat, OpenGoals } from "./composer.tsx";
@@ -72,6 +73,7 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 			{crew !== undefined && sheet.isOpen("goals") ? (
 				<GoalSheet captain={workspace} crew={crew} onClose={sheet.close} />
 			) : null}
+			{crew?.can.edit === undefined ? null : <ChosenAccess captain={captain} crew={crew} edit={crew.can.edit} />}
 			{captain.session === null ? (
 				<Text>{t("starting")}</Text>
 			) : captain.chat === undefined ? (

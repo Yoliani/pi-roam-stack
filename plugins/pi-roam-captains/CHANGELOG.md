@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0]
+
+- Give a captain access outside its own place, in the New captain form or later in its settings: Editor on the whole Pi (chosen for a new captain unless you change it), Admin, Editor in projects you choose, or none. You can give only what you are an Admin of, and only a person can. Captains you have don't change until you give them access.
+- With access, its chat and its place become Private and only you may have a role there. Let anyone in, open its place, or move or replace its chat, and the captain loses the access by itself. Its settings say why.
+- Ask such a captain for "a session in webshop", and it starts there at once, in that project's folder and with its model, and reports back. Where its role isn't enough, you get the card as before.
+- A captain finds sessions outside its crew by project, name and state, and reads those its role reaches, instead of starting a session to look.
+
 ## [0.8.0]
 
 - Faces: the 163 avatars of the Winkfold library, in eight sets, beside the drawn animals and your own picture.

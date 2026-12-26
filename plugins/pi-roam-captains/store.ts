@@ -30,6 +30,8 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
+	type AccessRole,
+	AccessWish,
 	CrewId,
 	DEFAULT_LIMIT,
 	Files,
@@ -93,14 +95,14 @@ export const HeldRow = obj({
 export type HeldRow = Static<typeof HeldRow>;
 
 /**
- * A session in a person's project that a captain follows, as stored: by whose word, since when, and what the captain
+ * A session in a person's project that a captain follows, as stored: by whose word (`""`: by its own role there), since when, and what the captain
  * was told of it last: up to which answer, and which activity of a run that broke.
  */
 export const FollowedRow = obj({
 	session: SessionId,
 	crew: CrewId,
 	captain: WorkspaceId,
-	person: str<PersonId>(),
+	person: str<PersonId | "">(),
 	at: EpochMs,
 	answeredAt: EpochMs,
 	endedAt: EpochMs,
@@ -108,6 +110,27 @@ export const FollowedRow = obj({
 
 /** A session a captain follows (see `FollowedRow`). */
 export type FollowedRow = Static<typeof FollowedRow>;
+
+/**
+ * What a person allowed a captain at a place outside its own, as stored: the chat it was for, whether it is over
+ * (`ended`: why, `""` while it is not) and since when either is so. The role itself is Pi's.
+ */
+export const AccessRow = obj({
+	captain: WorkspaceId,
+	place: WorkspaceId,
+	crew: CrewId,
+	session: SessionId,
+	person: str<PersonId>(),
+	role: str<AccessRole>(),
+	at: EpochMs,
+	ended: str(),
+});
+
+/** What a person allowed a captain at a place (see `AccessRow`). */
+export type AccessRow = Static<typeof AccessRow>;
+
+/** How long what a person chose as they made a captain waits for their browser to give it, in ms. */
+const WISH = 3_600_000;
 
 /** The most sessions a captain follows; past that the oldest goes. */
 export const FOLLOWED_MAX = 50;
@@ -156,7 +179,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 5,
+	version: 6,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -186,7 +209,28 @@ export const CaptainStore = captainsPlugin.local("store", {
 		 * Ends that; without `told`, its reports that still wait go too. With `person`, only while it is by their word: a
 		 * newer one stays.
 		 */
-		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId>()) })),
+		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId | "">()) })),
+		access: queries(AccessRow, { ofCrew: obj({ crew: CrewId }) }),
+		accessOf: method(obj({ captain: WorkspaceId }), arr(AccessRow)),
+		/** The captains with access, or with some that ended after `since`. */
+		withAccess: method(obj({ since: EpochMs }), arr(WorkspaceId)),
+		/** Stores what a person allows, one role at each place; what ended there before is forgotten. */
+		allowAccess: method(
+			obj({
+				captain: WorkspaceId,
+				crew: CrewId,
+				session: SessionId,
+				person: str<PersonId>(),
+				role: str<AccessRole>(),
+				places: arr(WorkspaceId),
+				at: EpochMs,
+			}),
+		),
+		endAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId, why: str(), at: EpochMs })),
+		dropAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
+		/** Keeps what person `person` chose as they made a captain; `wished` gives it to them once, for an hour. */
+		wish: method(obj({ crew: CrewId, person: str<PersonId>(), access: AccessWish, at: EpochMs })),
+		wished: method(obj({ crew: CrewId, person: str<PersonId>(), now: EpochMs }), union([AccessWish, nul()])),
 		/** What the captain was told of a session it follows. */
 		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
@@ -267,12 +311,40 @@ const Followed = captainsPlugin.table("followed", {
 		session: SessionId,
 		crew: str<CrewId>(),
 		captain: WorkspaceId,
-		person: str<PersonId>(),
+		person: str<PersonId | "">(),
 		at: int<EpochMs>(),
 		answeredAt: int<EpochMs>(),
 		endedAt: int<EpochMs>(),
 	},
 	key: ["session"],
+});
+
+/** What people allowed captains outside their places. */
+const Access = captainsPlugin.table("access", {
+	version: 1,
+	columns: {
+		captain: WorkspaceId,
+		place: WorkspaceId,
+		crew: str<CrewId>(),
+		session: SessionId,
+		person: str<PersonId>(),
+		role: str<AccessRole>(),
+		at: int<EpochMs>(),
+		ended: str(),
+	},
+	key: ["captain", "place"],
+});
+
+/** What a person chose as they made a captain, until their browser gives it. */
+const Wishes = captainsPlugin.table("wishes", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		person: str<PersonId>(),
+		access: json(AccessWish, { version: 1 }),
+		at: int<EpochMs>(),
+	},
+	key: ["crew"],
 });
 
 export const HeldV1 = captainsPlugin.table("held", {
@@ -387,6 +459,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const steps = self.table(Steps);
 		const spendings = self.table(Spendings);
 		const followed = self.table(Followed);
+		const access = self.table(Access);
+		const wishes = self.table(Wishes);
 		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
 		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
 			const found: T[] = [];
@@ -489,6 +563,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			setMade: ({ captain, session, files }, ctx) =>
 				self.tx(async (tx) => {
+					const row = await tx.get(captains, { captain });
+					// Chosen for the chat before this one: another gets access by a new word alone.
+					if (row !== undefined && row.session !== "") tx.delete(wishes, { crew: row.crew });
 					tx.update(captains, { captain }, { session, files });
 					return null;
 				}, ctx),
@@ -520,6 +597,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					))
 						tx.deleteWhere(held, (row) => eq(row.captain, captain));
 					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
+					tx.deleteWhere(access, (row) => eq(row.crew, crew));
+					tx.delete(wishes, { crew });
 					tx.deleteWhere(goals, (row) => eq(row.crew, crew));
 					tx.deleteWhere(steps, (row) => eq(row.crew, crew));
 					tx.deleteWhere(captains, (row) => eq(row.crew, crew));
@@ -567,6 +646,56 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 								tx.delete(held, { captain: row.captain, seq: each.seq });
 					tx.delete(followed, { session });
 					return null;
+				}, ctx),
+			access: self.queries(
+				access,
+				{ map: (row) => row },
+				{ ofCrew: ({ crew }: { crew: CrewId }) => query(Access).where((row) => eq(row.crew, crew)) },
+			),
+			accessOf: ({ captain }, ctx) =>
+				self.tx(
+					(tx) =>
+						all(
+							tx.rows(
+								access,
+								query(Access).where((row) => eq(row.captain, captain)),
+							),
+						),
+					ctx,
+				),
+			withAccess: ({ since }, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(tx.rows(access, query(Access)));
+					return [
+						...new Set(rows.filter(({ ended, at }) => ended === "" || at > since).map((row) => row.captain)),
+					];
+				}, ctx),
+			allowAccess: ({ places, ...given }, ctx) =>
+				self.tx(async (tx) => {
+					for (const place of places) tx.put(access, { ...given, place, ended: "" });
+					return null;
+				}, ctx),
+			endAccess: ({ captain, place, why, at }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(access, { captain, place }, { ended: why, at });
+					return null;
+				}, ctx),
+			dropAccess: ({ captain, place }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(access, { captain, place });
+					return null;
+				}, ctx),
+			wish: (row, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(wishes, row);
+					return null;
+				}, ctx),
+			wished: ({ crew, person, now }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(wishes, { crew });
+					if (row === undefined || row.person !== person) return null;
+					tx.delete(wishes, { crew });
+					return now - row.at > WISH ? null : row.access;
 				}, ctx),
 			seen: ({ session, answeredAt, endedAt }, ctx) =>
 				self.tx(async (tx) => {
