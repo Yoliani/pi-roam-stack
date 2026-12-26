@@ -3,7 +3,17 @@
 
 import { githubTags } from "@earendil-works/elanor-markdown/core";
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { Button, Heading, IconButton, Input, Link, SegmentedControl, Text } from "@earendil-works/elanor-react";
+import {
+	Button,
+	Heading,
+	IconButton,
+	Input,
+	Link,
+	SegmentedControl,
+	SelectionControlAndLabel,
+	Switch,
+	Text,
+} from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -18,7 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import {
 	type Check,
 	type Problem,
@@ -76,6 +86,7 @@ export function Pane({ session, conversation, route }: SidePartProps<PullRef | u
 				<Pull
 					conversation={conversation}
 					key={keyOf(ref)}
+					watched={answer?.pulls.some((each) => each.watched && keyOf(each.pull.ref) === keyOf(ref)) ?? false}
 					linked={answer?.pulls.some((each) => each.linked && keyOf(each.pull.ref) === keyOf(ref)) ?? false}
 					onUnlinked={() => route.replace(undefined)}
 					pulls={pulls}
@@ -145,6 +156,7 @@ function Pull({
 	session,
 	conversation,
 	linked,
+	watched,
 	onUnlinked,
 }: {
 	readonly pullRef: PullRef;
@@ -152,6 +164,7 @@ function Pull({
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly linked: boolean;
+	readonly watched: boolean;
 	readonly onUnlinked: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -239,6 +252,9 @@ function Pull({
 						</span>
 					))}
 				</div>
+				{detail.state === "open" || detail.state === "draft" ? (
+					<Watch pullRef={detail.ref} pulls={pulls} session={session} watched={watched} />
+				) : null}
 				<ErrorLine text={error ?? unlink.error} />
 				<SegmentedControl.Root
 					density="compact"
@@ -257,6 +273,51 @@ function Pull({
 				)}
 			</div>
 		</>
+	);
+}
+
+/** The switch that has the pull request's news wake the session's agent. */
+function Watch({
+	pullRef,
+	pulls,
+	session,
+	watched,
+}: {
+	readonly pullRef: PullRef;
+	readonly pulls: PullsReader;
+	readonly session: SessionId;
+	readonly watched: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const why = useId();
+	return (
+		<div className={styles.watch}>
+			<SelectionControlAndLabel
+				control={
+					<Switch.Root
+						aria-describedby={why}
+						checked={watched}
+						data-pull-watch=""
+						disabled={action.pending}
+						onCheckedChange={(on) =>
+							void action.run(async (ctx) => {
+								await pulls.watch({ session, ref: pullRef, on }, ctx);
+								await readAnew(session);
+							})
+						}
+					>
+						<Switch.Thumb />
+					</Switch.Root>
+				}
+			>
+				{t("watch")}
+			</SelectionControlAndLabel>
+			<span className={styles.quiet} id={why}>
+				{t("watchWhy")}
+			</span>
+			<ErrorLine text={action.error} />
+		</div>
 	);
 }
 

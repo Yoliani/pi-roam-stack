@@ -67,11 +67,11 @@ export type Place = Static<typeof Place>;
 
 /**
  * A session's pull requests, the one worked on first (`inOrder`). `linked`: kept for the session, so it can be taken
- * off; its branch's own shows as long as the branch is checked out.
+ * off; its branch's own shows as long as the branch is checked out. `watched`: news on it wakes the session's agent.
  */
 export const SessionPulls = obj({
 	session: SessionId,
-	pulls: arr(obj({ pull: PullSummary, linked: bool() })),
+	pulls: arr(obj({ pull: PullSummary, linked: bool(), watched: bool() })),
 	problem: opt(Problem),
 });
 export type SessionPulls = Static<typeof SessionPulls>;
@@ -138,7 +138,7 @@ export const FILES_PAGE = 100;
 
 /** Pull requests as the owner's `gh` reads them. Owner only. */
 export const Pulls = pullsPlugin.remote("pulls", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -151,6 +151,8 @@ export const Pulls = pullsPlugin.remote("pulls", {
 		/** Links one GitHub has; refused, with why, for an address that is none. */
 		link: method(obj({ session: SessionId, ref: PullRef })),
 		unlink: method(obj({ session: SessionId, ref: PullRef })),
+		/** From now on (`on`) failed checks and review feedback wake the session's agent; it stays the session's then. */
+		watch: method(obj({ session: SessionId, ref: PullRef, on: bool() })),
 	},
 });
 

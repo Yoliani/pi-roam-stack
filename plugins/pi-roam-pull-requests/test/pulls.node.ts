@@ -15,6 +15,7 @@ export type Told = {
 	readonly passing?: boolean;
 	readonly sha?: string;
 	readonly file?: string;
+	readonly state?: "OPEN" | "MERGED";
 };
 
 /** From now on GitHub has these pull requests. */
@@ -26,7 +27,7 @@ export async function github(pulls: readonly Told[]): Promise<void> {
 	await rename(`${at}.new`, at);
 }
 
-function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts" }: Told) {
+function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts", state = "OPEN" }: Told) {
 	const check = {
 		__typename: "CheckRun",
 		name: "test",
@@ -39,7 +40,7 @@ function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts"
 		number,
 		title,
 		url: `https://github.com/acme/shop/pull/${number}`,
-		state: "OPEN",
+		state,
 		mergeable: "MERGEABLE",
 		reviewDecision: passing ? "REVIEW_REQUIRED" : null,
 		additions: 1,

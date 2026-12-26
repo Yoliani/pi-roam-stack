@@ -76,6 +76,25 @@ it("reads the files again once a new commit is there", async () => {
 	await page.loaded();
 });
 
+it("turns the watch of a pull request on and off, and offers none once it is merged", async () => {
+	const page = await open();
+	await github([CART]);
+	const session = await sessionWith(page.team, { linked: [12] });
+	page.render(<Pane conversation={main} route={here(ref)} session={session} />);
+	const control = await page.screen.findByRole("switch", { name: "Watch" });
+	assert.equal(control.getAttribute("aria-checked"), "false");
+	await page.user.click(control);
+	await waitFor(() => assert.equal(control.getAttribute("aria-checked"), "true"));
+	await page.loaded();
+	await page.user.click(control);
+	await waitFor(() => assert.equal(control.getAttribute("aria-checked"), "false"));
+	await page.loaded();
+	await github([{ ...CART, state: "MERGED" }]);
+	look();
+	await waitFor(() => assert.equal(page.screen.queryByRole("switch"), null));
+	await page.loaded();
+});
+
 it("writes the failing checks in the chat's composer, while one shows", async () => {
 	const written: unknown[] = [];
 	const insert = (value: unknown) => void written.push(value);

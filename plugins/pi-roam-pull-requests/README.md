@@ -6,7 +6,25 @@ The GitHub pull request of each session, in Pi Roam: its status in the sidebar a
 - **The badge** says its number, its state (open, draft, merged, closed) and its checks (passed, failed, running; conflicts show as failed). `+1` means the session has more than one. A click opens the tab. The Machines sidebar (`edgardo.machines`) draws it under each session's name.
 - **The tab** has the description, checks, reviews and conversation, and the changed files with their diffs. It is also in a session's "+" menu. It reads again every minute, every 20 seconds while checks run, and on Refresh. **Ask the agent** writes failing checks, conflicts or open review threads in the message box; you send it.
 
+- **Watch** in the tab has news on the pull request wake the session's agent, also with no page open. See [Watch](#watch).
+
 The status is the first of these that fits: merged or closed, checks failed, conflicts, changes requested, checks running, draft, waiting for review, approved, open.
+
+## Watch
+
+Turn on **Watch** in the tab of an open pull request. From then on GitHub is asked once a minute, and the session's agent gets a message when:
+
+- **Checks fail.** A failed check waits up to 10 minutes for those still running, so they come as one. One that fails again after a rerun or a push is told again.
+- **Review feedback comes in:** a comment, a review with words or requested changes, or a reply in an open thread. Edits and bare approvals don't count.
+
+What was there when you turned it on is not told: use **Ask the agent** for that. The message names the checks and links the feedback; the agent reads the rest on GitHub.
+
+- **Who can wake it:** the repository's owners, members and collaborators, and bots that review. Other people's comments, and a bot's plain comments, show in the tab only.
+- **Your own comments don't**, nor the agent's: both are written with your GitHub account.
+- **It ends** when the pull request is merged or closed, when you turn it off or take the pull request off the session, and after 10 messages within a day, so an agent and a check can't go round for ever. The last message says so.
+- **Each message costs a turn** of the session's agent.
+- If GitHub or the session can't be reached (an archived one, for example), it tries again, at last every 15 minutes, and tells then what is new.
+- 50 watches at most. It reads the newest 50 comments and reviews, and the newest 20 comments in each of the newest 100 threads.
 
 ## Which pull requests are a session's
 
@@ -25,7 +43,7 @@ Sessions that share a folder share its branch, so they show the same pull reques
 ## Limits
 
 - Only the Pi's owner sees pull requests: they are read with the owner's GitHub account.
-- It reads and never writes to GitHub: no merge, review or comment from here.
+- It reads and never writes to GitHub: no merge, review or comment from here. An agent that Watch wakes works by its own session's rules, and may push.
 - The newest 50 comments, reviews and threads, and 100 checks.
 - Not for the sessions of other machines' own Pis, which the Machines sidebar lists from there.
 
@@ -37,4 +55,4 @@ Sessions that share a folder share its branch, so they show the same pull reques
 
 `npm install --ignore-scripts`, then `npm run check` and `npm test` (Node 26.15 or newer). `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` runs it end to end on a throwaway Pi with a stand-in `gh` and takes pictures.
 
-The line under the message box, the statuses and the detection of opened pull requests are adapted from Martin Gratzer's [pull-request plugin](https://github.com/mgratzer/pi-roam-plugins) (MIT, see [LICENSE](LICENSE)).
+The line under the message box, the statuses and the detection of opened pull requests are adapted from Martin Gratzer's [pull-request plugin](https://github.com/mgratzer/pi-roam-plugins) (MIT, see [LICENSE](LICENSE)). Watch follows ideas of Igor Warzocha's [GitHub Watch](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/github-watch) (MIT).

@@ -33,3 +33,9 @@ Its rules for finding a pull request in a shell command follow pi-roam-threads
 (https://github.com/dbachelder/pi-roam-threads), under the MIT License:
 
 Copyright (c) 2026 Dan Bachelder
+
+What counts as news of a watched pull request (watch.ts) follows Igor
+Warzocha's GitHub Watch
+(https://github.com/IgorWarzocha/howaboua-agent-stuff), under the MIT License:
+
+Copyright (c) 2026 Igor Warzocha

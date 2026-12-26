@@ -62,7 +62,7 @@ function lookup(each: Checkout): string {
 }
 
 /** A GraphQL string: JSON's escapes are GraphQL's. */
-function text(value: string): string {
+export function text(value: string): string {
 	return JSON.stringify(value);
 }
 
@@ -219,7 +219,7 @@ export function detailOf(host: string, raw: Raw): PullDetail {
 	};
 }
 
-function checkOf(raw: Raw): Check {
+export function checkOf(raw: Raw): Check {
 	if (raw.__typename === "StatusContext") {
 		const state = CHECKS[raw.state];
 		return {
@@ -245,7 +245,7 @@ const CONCLUSIONS: Readonly<Record<string, Check["state"]>> = {
 	STALE: "skipped",
 };
 
-function nodes(list: Raw | null | undefined): Raw[] {
+export function nodes(list: Raw | null | undefined): Raw[] {
 	return ((list?.nodes ?? []) as (Raw | null)[]).filter((each): each is Raw => each != null);
 }
 

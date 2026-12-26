@@ -1,5 +1,5 @@
 // The server: finds each session's pull requests (its branch's, the linked ones, those its branches had), reads one whole for its tab, and
-// keeps the links. A session's folder is asked for its branch on the session's machine; GitHub always from this one.
+// keeps the links; `watcher.ts` looks at the watched ones. A session's folder is asked for its branch on the session's machine; GitHub always from this one.
 
 import {
 	allow,
@@ -23,6 +23,8 @@ import { type Checkout, checkoutOf, keyOf } from "./refs.ts";
 import { Remembered } from "./remembered.ts";
 import { isOver } from "./status.ts";
 import { LinksStore, serveLinks } from "./store.ts";
+import { readWatched, startOf } from "./watch.ts";
+import { serveWatcher } from "./watcher.ts";
 
 /** How long a folder's branch, and a pull request's state, are taken as read. */
 const BRANCH_MS = 20_000;
@@ -33,6 +35,7 @@ const SHARED = BACKGROUND_CONTEXT;
 
 export default defineFacet((host, self) => {
 	serveLinks(host);
+	serveWatcher(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(LinksStore, {})).forget({ session }, ctx);
 	});
@@ -59,11 +62,12 @@ export default defineFacet((host, self) => {
 				of: async ({ places, fresh }, ctx) => {
 					const wanted = await Promise.all(
 						places.map(async ({ session, at, worked = false }) => {
-							const [kept, own] = await Promise.all([
+							const [kept, watched, own] = await Promise.all([
 								links.of({ session }, ctx),
+								links.watched({ session }, ctx),
 								at === undefined ? undefined : checkoutAt(session, at, fresh),
 							]);
-							return { session, ...kept, own, working: worked };
+							return { session, ...kept, watched, own, working: worked };
 						}),
 					);
 					const all = wanted.flatMap(({ linked, worked, own }): Checkout[] => [
@@ -72,14 +76,18 @@ export default defineFacet((host, self) => {
 					]);
 					const answers = await lookUp(gh, found, all, fresh);
 					return Promise.all(
-						wanted.map(async ({ session, working, ...has }): Promise<SessionPulls> => {
+						wanted.map(async ({ session, working, watched, ...has }): Promise<SessionPulls> => {
 							const { pulls, branch, problem } = pullsOf(has, answers);
 							if (working && branch !== undefined && !isOver(branch.state)) {
 								const key = keyOf(branch.ref);
 								if (![...has.linked, ...has.worked].some((ref) => keyOf(ref) === key))
 									await links.keep({ session, ref: branch.ref }, ctx);
 							}
-							return { session, pulls, ...(problem === undefined ? {} : { problem }) };
+							return {
+								session,
+								pulls: pulls.map((each) => ({ ...each, watched: watched.includes(keyOf(each.pull.ref)) })),
+								...(problem === undefined ? {} : { problem }),
+							};
 						}),
 					);
 				},
@@ -95,6 +103,13 @@ export default defineFacet((host, self) => {
 					return links.link({ session, ref: at.ref }, ctx);
 				},
 				unlink: ({ session, ref }, ctx) => links.unlink({ session, ref }, ctx),
+				watch: async ({ session, ref, on }, ctx) => {
+					if (!on) return links.unwatch({ session, ref }, ctx);
+					// What is there now is known: the watch is of what comes.
+					const now = await asked(() => readWatched(gh, ref, ctx.abortSignal));
+					if (now.over) throw invalid("args", "pulls: this pull request is merged or closed");
+					return links.watch({ session, ref, seen: startOf(now) }, ctx);
+				},
 			};
 		},
 		{ admit: admitOwner },

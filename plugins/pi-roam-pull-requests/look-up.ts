@@ -1,6 +1,6 @@
 // Which pull request each linked address and each folder's branch means, kept a while: many rows and pages ask alike.
 
-import type { Problem, PullRef, PullSummary, SessionPulls } from "./contract.ts";
+import type { Problem, PullRef, PullSummary } from "./contract.ts";
 import { type Gh, GhError } from "./gh.ts";
 import { type Found, findPulls, once } from "./github.ts";
 import { type Checkout, keyOf } from "./refs.ts";
@@ -50,7 +50,11 @@ export type Has = {
 export function pullsOf(
 	{ linked, worked, own }: Has,
 	answers: ReadonlyMap<string, Found>,
-): Pick<SessionPulls, "pulls" | "problem"> & { readonly branch: PullSummary | undefined } {
+): {
+	readonly pulls: { readonly pull: PullSummary; readonly linked: boolean }[];
+	readonly problem?: Problem;
+	readonly branch: PullSummary | undefined;
+} {
 	const answered = (each: Checkout) => answers.get(lookupKey(each)) ?? {};
 	const kept = (ref: PullRef) => ({ ...answered({ kind: "pull", ref }), linked: true });
 	const branch = own === undefined ? {} : answered(own);

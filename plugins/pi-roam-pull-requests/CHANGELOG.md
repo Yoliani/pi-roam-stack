@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- **Watch**, a switch in the tab: failed checks and new review feedback wake the session's agent, also with no page open. It ends when the pull request is merged or closed, or after 10 messages within a day.
+
 ## [0.2.0]
 
 - The session's pull request and its status under the message box, such as `#123 Waiting for review`; a press opens the tab. With several, `+2` lists them all.

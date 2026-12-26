@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.pulls",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"title": "Pull requests",
 	"description": "The GitHub pull request of each session: its status in the sidebar and under the message box, and the whole pull request in a tab beside the chat.",
 	"icon": "call_split",

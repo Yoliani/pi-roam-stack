@@ -7,7 +7,7 @@ import type { PullDetail } from "./contract.ts";
 const NAMED = 10;
 
 const plain = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 100);
-const listed = (names: readonly string[]) =>
+export const listed = (names: readonly string[]) =>
 	[...names.slice(0, NAMED).map(plain), ...(names.length > NAMED ? [`${names.length - NAMED} more`] : [])].join(", ");
 
 /** Work left on an open pull request; a part is absent while there is none of it. */

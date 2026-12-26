@@ -87,6 +87,36 @@ it("keeps the links version 0.1 had, and beside them those a branch had", async 
 	});
 });
 
+it("adds watches to version 0.1's data, ends one with what it is of, and keeps nothing for one that ended", async () => {
+	const seen = { ids: ["a"], told: [] };
+	await on(old, async (host) => {
+		await (await host.get(OldStore, {}, context)).link({ session, ref: ref(1) }, context);
+	});
+	await on(now, async (host) => {
+		const links = await host.get(LinksStore, {}, context);
+		assert.deepEqual(await links.watches({}, context), []);
+		for (const number of [1, 2]) await links.watch({ session, ref: ref(number), seen }, context);
+		await links.watch({ session: other, ref: ref(1), seen }, context);
+		// One of no branch and no link stays the session's, so it can be turned off.
+		assert.deepEqual(await links.of({ session }, context), { linked: [ref(1)], worked: [ref(2)] });
+		const [first] = await links.watches({}, context);
+		const { at } = first!;
+		await links.saw({ session, ref: ref(1), at, seen: { ...seen, ids: ["a", "b"] } }, context);
+		assert.deepEqual(
+			(await links.watches({}, context)).find(
+				(row) => row.at === at && row.session === session && row.ref.number === 1,
+			)?.seen.ids,
+			["a", "b"],
+		);
+		await links.unlink({ session, ref: ref(1) }, context);
+		await links.saw({ session, ref: ref(1), at, seen }, context);
+		assert.deepEqual(await links.watched({ session }, context), [keyOf(ref(2))]);
+		await links.forget({ session }, context);
+		assert.deepEqual(await links.watched({ session }, context), []);
+		assert.equal((await links.watched({ session: other }, context)).length, 1);
+	});
+});
+
 it("takes one off wherever it is kept, and forgets a session that is gone, no other", async () => {
 	await on(now, async (host) => {
 		const links = await host.get(LinksStore, {}, context);
