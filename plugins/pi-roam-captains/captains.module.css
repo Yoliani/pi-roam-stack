@@ -154,6 +154,11 @@
 	white-space: nowrap;
 }
 
+/* Words alone, without a count before them. */
+.needs > :only-child {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+}
+
 .badge {
 	flex: none;
 	min-inline-size: 1.25rem;
@@ -378,4 +383,112 @@
 	text-align: start;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The goals, in their sheet. */
+.goals,
+.goal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.goals > section + section {
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+/* Beside each other while each has room for a number, else below each other. */
+.fieldRow {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.shortField {
+	min-inline-size: 0;
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.bar {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.terms {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.terms dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.terms dd {
+	margin: 0;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.steps li {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: 0.125rem solid var(--semantic-color-border-secondary);
+	overflow-wrap: anywhere;
+}
+
+.stepHead {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.stepHead > strong {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.pastGoal > summary {
+	min-block-size: var(--semantic-dimension-size-medium);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.pastGoal > summary:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-halo);
+}
+
+.pastGoal[open] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A budget and what it doesn't stop. */
+.notices {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.strip + .notices {
+	padding-block-end: var(--semantic-dimension-space-padding-small);
 }

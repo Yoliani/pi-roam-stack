@@ -5,26 +5,43 @@
 import {
 	arr,
 	bool,
+	type ColumnsOf,
 	EpochMs,
 	eq,
 	evolveTable,
 	type FacetHost,
+	forbidden,
 	int,
 	json,
 	method,
 	nul,
+	num,
 	obj,
 	type PiRoamPrincipal,
 	queries,
 	query,
+	type RowOf,
 	SessionId,
 	type Static,
 	str,
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { CrewId, DEFAULT_LIMIT, Files, type Role } from "./contract.ts";
+import {
+	CrewId,
+	DEFAULT_LIMIT,
+	Files,
+	Goal,
+	GoalStatus,
+	GoalStep,
+	GoalTerms,
+	Progress,
+	type Role,
+	type StepKind,
+} from "./contract.ts";
+import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { type GoalNews, goalNews } from "./texts.ts";
 
 /** A captain as stored; `name` is the one it was made with (`nameOf`: the one now), `session` is `""` until its chat is made, `greeted` whether its purpose reached that chat. */
 export const CaptainRow = obj({
@@ -38,6 +55,9 @@ export const CaptainRow = obj({
 	about: str(),
 	face: str(),
 	crewLimit: int(),
+	/** What its crew spent, in millionths of a dollar, and whether some of it used a model without a price. */
+	spent: int(),
+	unpriced: bool(),
 });
 
 /** A captain as stored (see `CaptainRow`). */
@@ -47,8 +67,9 @@ export type CaptainRow = Static<typeof CaptainRow>;
 export const StartedRow = obj({ session: SessionId, crew: CrewId, role: str<Role | "">(), startedAt: EpochMs });
 
 /**
- * A report kept for a captain, as stored: in the order of `seq`; `run` as its session names it, `name` that session's
- * then, `before` how many reports older than it were left out.
+ * What waits to go to a captain, as stored: in the order of `seq`; `run` as its session names it, `name` that session's
+ * then, `before` how many older than it were left out; `away`: the chat was away when it came; `urgent`: it doesn't
+ * wait for others; `sending`: one of those on their way as one message, which stays the same message until it arrived.
  */
 export const HeldRow = obj({
 	captain: WorkspaceId,
@@ -59,17 +80,58 @@ export const HeldRow = obj({
 	text: str(),
 	heldAt: EpochMs,
 	before: int(),
+	away: bool(),
+	urgent: bool(),
+	sending: bool(),
+	from: str<"crew" | "goal">(),
 });
 
-/** A report kept for a captain (see `HeldRow`). */
+/** What waits for a captain (see `HeldRow`). */
 export type HeldRow = Static<typeof HeldRow>;
 
-/** The most kept for one captain: so many reports, of so many characters together. Past either the oldest go. */
+/** The newest goals and the newest lines of their history the page and the captain see. */
+export const GOALS_SHOWN = 20;
+export const STEPS_SHOWN = 100;
+
+/** The most lines of history kept for a captain. */
+const STEPS_MAX = 1_000;
+
+/** Dollars as the millionths they are stored in, which add up exactly. */
+const millionths = (dollars: number): number => Math.round(dollars * 1_000_000);
+const dollarsOf = (stored: number): number => stored / 1_000_000;
+
+const Seen = { crew: CrewId, goal: int(), revision: int(), note: str(), at: EpochMs };
+
+/** The most kept for a captain whose chat is away: so many, of so many characters together. Past either the oldest go. */
 export const HELD_MAX = { reports: 50, characters: 200_000 } as const;
+
+/**
+ * How long a report waits for others to go with it, in ms: until none came for `quiet`, at most `most` after the
+ * first. A failure or a question goes at once, with those before it.
+ */
+export const TOGETHER = { quiet: 2_000, most: 10_000 } as const;
+
+/** The most characters that go to a captain as one message; one longer alone still goes. */
+const MESSAGE_MAX = 100_000;
+
+/** How many of a session's newest runs are remembered as reported: a delivery tried again tells each once. */
+const REPORTED_MAX = 100;
+
+/** A crew session's report of its run `run`, to be kept (see `HeldRow`). */
+const Report = obj({
+	captain: WorkspaceId,
+	session: SessionId,
+	run: str(),
+	name: str(),
+	text: str(),
+	heldAt: EpochMs,
+	away: bool(),
+	urgent: bool(),
+});
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -86,15 +148,37 @@ export const CaptainStore = captainsPlugin.local("store", {
 		/** The rows of those of `sessions` that a captain started. */
 		startedOf: method(obj({ sessions: arr(SessionId) }), arr(StartedRow)),
 		dropStarted: method(obj({ session: SessionId })),
-		/** Keeps a report as the captain's newest, once per session and run, within `HELD_MAX`. */
-		hold: method(
-			obj({ captain: WorkspaceId, session: SessionId, run: str(), name: str(), text: str(), heldAt: EpochMs }),
-		),
+		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
+		hold: method(Report),
+		/** Remembers run `run` as reported: it has no news for the captain. */
+		skip: method(obj({ session: SessionId, run: str() })),
 		/** The oldest report kept for a captain. */
 		firstHeld: method(obj({ captain: WorkspaceId }), union([HeldRow, nul()])),
-		dropHeld: method(obj({ captain: WorkspaceId, seq: int() })),
+		/** How long, in ms, until what is kept for a captain is to go (see `TOGETHER`); `null`: nothing is. */
+		dueIn: method(obj({ captain: WorkspaceId, now: EpochMs }), union([int(), nul()])),
+		/** Those that go to a captain now as one message, the oldest first: the same ones until `sent`. */
+		take: method(obj({ captain: WorkspaceId }), arr(HeldRow)),
+		/** Forgets those `take` gave: they arrived. */
+		sent: method(obj({ captain: WorkspaceId })),
 		/** The captains that have reports kept. */
 		heldFor: method(obj({}), arr(WorkspaceId)),
+		goals: queries(Goal, { ofCrew: obj({ crew: CrewId }) }),
+		steps: queries(GoalStep, { ofCrew: obj({ crew: CrewId }) }),
+		/** The goal at work, or paused. */
+		running: method(obj({ crew: CrewId }), union([Goal, nul()])),
+		/** Stores a proposal, in place of one still open; the same call again changes nothing. */
+		propose: method(obj({ crew: CrewId, terms: GoalTerms, call: str(), at: EpochMs }), int()),
+		/** Records the captain's word on its goal at work, once per call. */
+		progress: method(obj({ ...Progress, crew: CrewId, call: str(), at: EpochMs })),
+		/**
+		 * A person's yes to a proposal on `terms`, or their change of the goal at work, with its news for the captain. A
+		 * crew size raised in it raises the crew limit; a goal approved ends the one at work.
+		 */
+		agree: method(obj({ ...Seen, terms: GoalTerms })),
+		/** A person's decline, pause, resume or end, with its news for the captain. */
+		settle: method(obj({ ...Seen, to: GoalStatus })),
+		/** Counts what `session` spent since it last said so; `dollars` is all it ever spent. */
+		addSpent: method(obj({ crew: CrewId, session: SessionId, dollars: num(), unpriced: bool() })),
 	},
 });
 
@@ -118,7 +202,12 @@ export const CaptainsV1 = captainsPlugin.table("captains", {
 export const CaptainsV2 = evolveTable(CaptainsV1, (t) => t.add("face", str({ default: "" })));
 
 /** Version 3: the crew limit. */
-export const Captains = evolveTable(CaptainsV2, (t) => t.add("crewLimit", int({ default: DEFAULT_LIMIT })));
+export const CaptainsV3 = evolveTable(CaptainsV2, (t) => t.add("crewLimit", int({ default: DEFAULT_LIMIT })));
+
+/** Version 4: what the crew spent. */
+const Captains = evolveTable(CaptainsV3, (t) =>
+	t.add("spent", int({ default: 0 })).add("unpriced", bool({ default: false })),
+);
 
 export const Started = captainsPlugin.table("started", {
 	version: 1,
@@ -126,7 +215,7 @@ export const Started = captainsPlugin.table("started", {
 	key: ["session"],
 });
 
-const Held = captainsPlugin.table("held", {
+export const HeldV1 = captainsPlugin.table("held", {
 	version: 1,
 	columns: {
 		captain: WorkspaceId,
@@ -141,6 +230,81 @@ const Held = captainsPlugin.table("held", {
 	key: ["captain", "seq"],
 });
 
+/** Version 2: every report goes through here, not only those that came while the chat was away, as these all did. */
+const Held = evolveTable(HeldV1, (t) =>
+	t
+		.add("away", bool({ default: true }))
+		.add("urgent", bool({ default: false }))
+		.add("sending", bool({ default: false }))
+		.add("from", str<"crew" | "goal">({ default: "crew" })),
+);
+
+const AmountOrNull = union([num(), nul()]);
+
+/** The runs already reported, by session, in the order of `seq`. */
+const Reported = captainsPlugin.table("reported", {
+	version: 1,
+	columns: { session: SessionId, run: str(), seq: int() },
+	key: ["session", "run"],
+});
+
+const Goals = captainsPlugin.table("goals", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		goal: int(),
+		/** The tool call that proposed it. */
+		call: str(),
+		revision: int(),
+		status: str<GoalStatus>(),
+		terms: json(GoalTerms, { version: 1 }),
+		value: json(AmountOrNull, { version: 1 }),
+		done: int(),
+		met: bool(),
+		spent: int(),
+		unpriced: bool(),
+		proposedAt: int<EpochMs>(),
+		/** When it was approved; 0: not yet. */
+		startedAt: int(),
+	},
+	key: ["crew", "goal"],
+});
+
+const Steps = captainsPlugin.table("steps", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		seq: int(),
+		goal: int(),
+		/** The tool call that recorded it; `""` for a person's act. */
+		call: str(),
+		at: int<EpochMs>(),
+		kind: str<StepKind>(),
+		value: json(AmountOrNull, { version: 1 }),
+		done: json(union([int(), nul()]), { version: 1 }),
+		note: str(),
+		evidence: str(),
+		met: bool(),
+	},
+	key: ["crew", "seq"],
+});
+
+/** All a crew session was last known to have spent, in millionths of a dollar, and the crew that was counted for. */
+const Spendings = captainsPlugin.table("spendings", {
+	version: 1,
+	columns: { session: SessionId, crew: str<CrewId>(), spent: int() },
+	key: ["session"],
+});
+
+const goalsOf = (crew: CrewId) =>
+	query(Goals)
+		.where((row) => eq(row.crew, crew))
+		.orderBy((row) => row.goal, "desc");
+const stepsOf = (crew: CrewId) =>
+	query(Steps)
+		.where((row) => eq(row.crew, crew))
+		.orderBy((row) => row.seq, "desc");
+
 /** What is kept for captain `captain`, the oldest first. */
 const heldOf = (captain: WorkspaceId) =>
 	query(Held)
@@ -153,6 +317,77 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const captains = self.table(Captains);
 		const started = self.table(Started);
 		const held = self.table(Held);
+		const reported = self.table(Reported);
+		const goals = self.table(Goals);
+		const steps = self.table(Steps);
+		const spendings = self.table(Spendings);
+		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
+		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
+			const found: T[] = [];
+			for await (const row of rows) found.push(row);
+			return found;
+		};
+		/** Remembers run `run` of `session`; `false` when it was already. */
+		const remember = async (tx: Tx, session: SessionId, run: string): Promise<boolean> => {
+			const runs = await all(
+				tx.rows(
+					reported,
+					query(Reported)
+						.where((row) => eq(row.session, session))
+						.orderBy((row) => row.seq, "asc"),
+				),
+			);
+			if (runs.some((row) => row.run === run)) return false;
+			for (const old of runs.slice(0, Math.max(0, runs.length + 1 - REPORTED_MAX)))
+				tx.delete(reported, { session, run: old.run });
+			tx.put(reported, { session, run, seq: (runs.at(-1)?.seq ?? 0) + 1 });
+			return true;
+		};
+		type StoredGoal = RowOf<ColumnsOf<typeof Goals>>;
+		/** The goals of `crew`, the newest first. */
+		const goalsIn = (tx: Tx, crew: CrewId) => all(tx.rows(goals, goalsOf(crew)));
+		/** Writes `row` with `patch` as its next revision, and `news` of it for the captain of `crew`. */
+		const move = async (tx: Tx, row: StoredGoal, patch: Partial<StoredGoal>, news: GoalNews | null, at: EpochMs) => {
+			const next = { ...row, ...patch, revision: row.revision + 1 };
+			tx.put(goals, next);
+			if (news === null) return;
+			const [led] = await all(
+				tx.rows(
+					captains,
+					query(Captains).where((each) => eq(each.crew, row.crew)),
+				),
+			);
+			if (led === undefined || led.session === "") return;
+			const { captain, session } = led;
+			const seq = ((await all(tx.rows(held, heldOf(captain)))).at(-1)?.seq ?? 0) + 1;
+			const run = `goal:${row.crew}:${row.goal}:${next.revision}`;
+			const kept = { captain, seq, session, run, name: "Goal", heldAt: at, before: 0, away: false, sending: false };
+			tx.put(held, { ...kept, text: goalNews(next, news), urgent: true, from: "goal" });
+		};
+		/** Adds `added` to the history of the goals of `crew`: once per transaction, whose reads don't see its writes. */
+		const note = async (
+			tx: Tx,
+			crew: CrewId,
+			added: readonly Omit<RowOf<ColumnsOf<typeof Steps>>, "crew" | "seq">[],
+		) => {
+			let seq = (await tx.page(steps, stepsOf(crew), 1)).items[0]?.seq ?? 0;
+			for (const step of added) {
+				tx.put(steps, { ...step, crew, seq: ++seq });
+				if (seq > STEPS_MAX) tx.delete(steps, { crew, seq: seq - STEPS_MAX });
+			}
+		};
+		/** A person's act as a step. */
+		const act = (row: StoredGoal, kind: StepKind, words: string, at: EpochMs) => ({
+			...{ goal: row.goal, call: "", at, kind, value: null, done: null },
+			...{ note: words, evidence: "", met: false },
+		});
+		/** Goal `goal` of `crew` as a person saw it at `revision`; refused when it changed since. */
+		const seen = async (tx: Tx, crew: CrewId, goal: number, revision: number): Promise<StoredGoal> => {
+			const row = await tx.get(goals, { crew, goal });
+			if (row === undefined || row.revision !== revision)
+				throw forbidden("captains: this goal changed meanwhile", { message: messages.message("goalChanged") });
+			return row;
+		};
 		return {
 			captains: self.queries(
 				captains,
@@ -181,6 +416,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						about: "",
 						face,
 						crewLimit: DEFAULT_LIMIT,
+						spent: 0,
+						unpriced: false,
 					});
 					return null;
 				}, ctx),
@@ -216,6 +453,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Captains).where((row) => eq(row.crew, crew)),
 					))
 						tx.deleteWhere(held, (row) => eq(row.captain, captain));
+					tx.deleteWhere(goals, (row) => eq(row.crew, crew));
+					tx.deleteWhere(steps, (row) => eq(row.crew, crew));
 					tx.deleteWhere(captains, (row) => eq(row.crew, crew));
 					return null;
 				}, ctx),
@@ -232,37 +471,74 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			dropStarted: ({ session }, ctx) =>
 				self.tx(async (tx) => {
 					tx.delete(started, { session });
+					tx.deleteWhere(reported, (row) => eq(row.session, session));
+					tx.delete(spendings, { session });
 					return null;
 				}, ctx),
 			hold: (report, ctx) =>
 				self.tx(async (tx) => {
-					const rows: HeldRow[] = [];
-					for await (const row of tx.rows(held, heldOf(report.captain))) rows.push(row);
+					const rows = await all(tx.rows(held, heldOf(report.captain)));
+					// Those the version before kept are not among the remembered runs.
 					if (rows.some(({ session, run }) => session === report.session && run === report.run)) return null;
-					const newest = { ...report, seq: (rows.at(-1)?.seq ?? 0) + 1, before: 0 };
-					rows.push(newest);
-					let characters = rows.reduce((sum, { text }) => sum + text.length, 0);
+					if (!(await remember(tx, report.session, report.run))) return null;
+					const seq = (rows.at(-1)?.seq ?? 0) + 1;
+					const newest: HeldRow = { ...report, seq, before: 0, sending: false, from: "crew" };
+					tx.put(held, newest);
+					// Only while its chat is away do reports pile up; those on their way may have arrived already.
+					if (!report.away) return null;
+					const waiting = [...rows.filter(({ sending }) => !sending), newest];
+					let characters = waiting.reduce((sum, { text }) => sum + text.length, 0);
 					let first = 0;
-					let before = rows[0]!.before;
+					let before = waiting[0]!.before;
 					while (
-						first < rows.length - 1 &&
-						(rows.length - first > HELD_MAX.reports || characters > HELD_MAX.characters)
+						first < waiting.length - 1 &&
+						(waiting.length - first > HELD_MAX.reports || characters > HELD_MAX.characters)
 					) {
-						const { captain, seq, text } = rows[first++]!;
+						const { captain, seq, text } = waiting[first++]!;
 						tx.delete(held, { captain, seq });
 						characters -= text.length;
-						before += 1 + rows[first]!.before;
+						before += 1 + waiting[first]!.before;
 					}
-					tx.put(held, newest);
 					// The oldest left says how many are gone.
-					if (first > 0) tx.put(held, { ...rows[first]!, before });
+					if (first > 0) tx.put(held, { ...waiting[first]!, before });
+					return null;
+				}, ctx),
+			skip: ({ session, run }, ctx) =>
+				self.tx(async (tx) => {
+					await remember(tx, session, run);
 					return null;
 				}, ctx),
 			firstHeld: ({ captain }, ctx) =>
 				self.tx(async (tx) => (await tx.page(held, heldOf(captain), 1)).items[0] ?? null, ctx),
-			dropHeld: ({ captain, seq }, ctx) =>
+			dueIn: ({ captain, now }, ctx) =>
 				self.tx(async (tx) => {
-					tx.delete(held, { captain, seq });
+					const rows = await all(tx.rows(held, heldOf(captain)));
+					const [first] = rows;
+					if (first === undefined) return null;
+					if (rows.some(({ sending, urgent }) => sending || urgent)) return 0;
+					const due = Math.min(first.heldAt + TOGETHER.most, rows.at(-1)!.heldAt + TOGETHER.quiet);
+					// Never longer than `quiet`, also when the clock was set back.
+					return Math.max(0, Math.min(due - now, TOGETHER.quiet));
+				}, ctx),
+			take: ({ captain }, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(tx.rows(held, heldOf(captain)));
+					const already = rows.filter(({ sending }) => sending);
+					if (already.length > 0) return already;
+					let characters = 0;
+					const taken: HeldRow[] = [];
+					for (const row of rows) {
+						characters += row.text.length;
+						if (taken.length > 0 && characters > MESSAGE_MAX) break;
+						taken.push({ ...row, sending: true });
+					}
+					for (const row of taken) tx.put(held, row);
+					return taken;
+				}, ctx),
+			sent: ({ captain }, ctx) =>
+				self.tx(async (tx) => {
+					for (const { seq, sending } of await all(tx.rows(held, heldOf(captain))))
+						if (sending) tx.delete(held, { captain, seq });
 					return null;
 				}, ctx),
 			heldFor: (_args, ctx) =>
@@ -271,6 +547,142 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const { captain } of tx.rows(held, query(Held))) found.add(captain);
 					return [...found];
 				}, ctx),
+			goals: self.queries(goals, { map: goalOf }, { ofCrew: ({ crew }: { crew: CrewId }) => goalsOf(crew) }),
+			steps: self.queries(
+				steps,
+				{ map: ({ crew: _crew, call: _call, ...step }) => step },
+				{ ofCrew: ({ crew }: { crew: CrewId }) => stepsOf(crew) },
+			),
+			running: ({ crew }, ctx) =>
+				self.tx(async (tx) => {
+					const row = (await goalsIn(tx, crew)).find(isRunning);
+					return row === undefined ? null : goalOf(row);
+				}, ctx),
+			propose: ({ crew, terms, call, at }, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await goalsIn(tx, crew);
+					const same = rows.find((row) => row.call === call);
+					if (same !== undefined) return same.goal;
+					const open = rows.find(({ status }) => status === "proposed");
+					if (open !== undefined) {
+						tx.put(goals, { ...open, terms, call, revision: open.revision + 1, proposedAt: at });
+						return open.goal;
+					}
+					const goal = (rows[0]?.goal ?? 0) + 1;
+					tx.put(goals, {
+						...{ crew, goal, call, revision: 1, status: "proposed", terms, value: null, done: 0, met: false },
+						...{ spent: 0, unpriced: false, proposedAt: at, startedAt: 0 },
+					});
+					return goal;
+				}, ctx),
+			progress: ({ crew, goal, call, at, value, done, note: words, evidence = "", met }, ctx) =>
+				self.tx(async (tx) => {
+					const before = await all(tx.rows(steps, stepsOf(crew)));
+					if (before.some((step) => step.call === call)) return null;
+					const row = await tx.get(goals, { crew, goal });
+					if (row === undefined || !isRunning(row))
+						throw forbidden(`captains: goal ${goal} is not at work: a person approves a goal before it starts`);
+					const { metric, parts } = row.terms;
+					if (value !== undefined && metric === null)
+						throw forbidden(`captains: goal ${goal} has no number to move: leave out \`value\``);
+					if (done !== undefined && (parts === null || done > parts))
+						throw forbidden(
+							parts === null
+								? `captains: goal ${goal} counts no parts: leave out \`done\``
+								: `captains: goal ${goal} has only ${parts} parts`,
+						);
+					const now = { value: value ?? row.value, done: done ?? row.done, met: met ?? row.met };
+					tx.put(goals, { ...row, ...now });
+					const step = {
+						...{ goal, call, at, kind: "progress" as const, note: words, evidence, met: met ?? false },
+						...{ value: value ?? null, done: done ?? null },
+					};
+					await note(tx, crew, [step]);
+					return null;
+				}, ctx),
+			agree: ({ crew, goal, revision, terms, note: words, at }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await seen(tx, crew, goal, revision);
+					const fresh = row.status === "proposed";
+					if (!fresh && !isRunning(row)) throw forbidden("captains: this goal is over");
+					const [led] = await all(
+						tx.rows(
+							captains,
+							query(Captains).where((each) => eq(each.crew, crew)),
+						),
+					);
+					const before = fresh ? (await goalsIn(tx, crew)).find(isRunning) : undefined;
+					if (before !== undefined) await move(tx, before, { status: "ended" }, null, at);
+					// A limit the person lowered since is not raised by a change of something else.
+					if (led !== undefined && terms.crew > led.crewLimit && (fresh || terms.crew > row.terms.crew))
+						tx.update(captains, { captain: led.captain }, { crewLimit: terms.crew });
+					const patch = fresh ? { terms, status: "active" as const, startedAt: at } : { terms };
+					await move(tx, row, patch, { kind: fresh ? "approved" : "changed", note: words }, at);
+					await note(tx, crew, [
+						...(before === undefined ? [] : [act(before, "ended", "", at)]),
+						act(row, fresh ? "approved" : "changed", words, at),
+					]);
+					return null;
+				}, ctx),
+			settle: ({ crew, goal, revision, to, note: words, at }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await seen(tx, crew, goal, revision);
+					const kind = SETTLED[row.status]?.[to];
+					if (kind === undefined) throw forbidden(`captains: a goal ${row.status} can't become ${to}`);
+					// A pause wakes nobody: the captain's prompt says it from its next step on.
+					const news = kind === "paused" ? null : { kind, note: words };
+					await move(tx, row, { status: to }, news, at);
+					await note(tx, crew, [act(row, kind, words, at)]);
+					return null;
+				}, ctx),
+			addSpent: ({ crew, session, dollars, unpriced }, ctx) =>
+				self.tx(async (tx) => {
+					const [led] = await all(
+						tx.rows(
+							captains,
+							query(Captains).where((each) => eq(each.crew, crew)),
+						),
+					);
+					if (led === undefined) return null;
+					const known = await tx.get(spendings, { session });
+					const start = await tx.get(started, { session });
+					const goal = (await goalsIn(tx, crew)).find(isRunning);
+					const spent = millionths(dollars);
+					const own = start?.crew === crew;
+					// What a session spent before it joined, or before anyone counted it, is not this crew's.
+					const counted = known?.crew === crew ? known.spent : known === undefined && own ? 0 : spent;
+					const more = Math.max(0, spent - counted);
+					tx.put(spendings, { session, crew, spent: Math.max(spent, known?.crew === crew ? known.spent : 0) });
+					if (more > 0 || (unpriced && !led.unpriced))
+						tx.update(
+							captains,
+							{ captain: led.captain },
+							{ spent: led.spent + more, unpriced: led.unpriced || unpriced },
+						);
+					if (goal === undefined) return null;
+					// Its first count may hold what it spent before the goal.
+					const forGoal = known !== undefined || (start?.startedAt ?? 0) >= goal.startedAt ? more : 0;
+					if (forGoal > 0 || (unpriced && !goal.unpriced))
+						tx.put(goals, { ...goal, spent: goal.spent + forGoal, unpriced: goal.unpriced || unpriced });
+					return null;
+				}, ctx),
 		};
 	});
+}
+
+const isRunning = ({ status }: { readonly status: GoalStatus }) => status === "active" || status === "paused";
+
+/** What a person may do to a goal in each status, by the status it gets. */
+const SETTLED: {
+	readonly [from in GoalStatus]?: { readonly [to in GoalStatus]?: (StepKind & GoalNews["kind"]) | "paused" };
+} = {
+	proposed: { declined: "declined" },
+	active: { paused: "paused", ended: "ended" },
+	paused: { active: "resumed", ended: "ended" },
+};
+
+/** Goal `row` as the captain and the page see it. */
+function goalOf(row: RowOf<ColumnsOf<typeof Goals>>): Goal {
+	const { crew: _crew, call: _call, startedAt: _startedAt, ...goal } = row;
+	return { ...goal, spent: dollarsOf(row.spent) };
 }

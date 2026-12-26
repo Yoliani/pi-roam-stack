@@ -7,6 +7,8 @@ import {
 	bool,
 	type Ctx,
 	described,
+	int,
+	num,
 	obj,
 	opt,
 	type PiRoamPrincipal,
@@ -28,7 +30,21 @@ import {
 	type SessionObjects,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { About, Captain, type CrewId, CrewKind, Limit, Member, Message, Purpose, Role } from "./contract.ts";
+import {
+	About,
+	BUDGET_MAX,
+	Captain,
+	type CrewId,
+	CrewKind,
+	type GoalTerms,
+	Limit,
+	Member,
+	Message,
+	PARTS_MAX,
+	Progress,
+	Purpose,
+	Role,
+} from "./contract.ts";
 import { choiceOf, PLACE } from "./place.ts";
 import { crewTool } from "./texts.ts";
 
@@ -47,7 +63,7 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 				"Starts a crew session on `brief`, its first message: everything it needs to know. Without " +
 				"`machine` and `folder` it works at your crew's default place (your place's Session defaults, which may differ " +
 				"from where you work now); `folder` alone is on the machine you work on now. Its answers come to you by " +
-				"themselves. Refused while as many of your crew work as your limit allows. After a start that was " +
+				"themselves. Refused while as many of your crew work as your limit allows, while your goal is paused, and once its budget is spent. After a start that was " +
 				`interrupted, look in ${crewTool("list")} before you start it again. Answers \`{ session }\`.`,
 			parameters: obj({
 				name: Name,
@@ -144,6 +160,71 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 			scope: "main",
 			execute: async ({ about }, _api, context) => {
 				await chord(async (ctx) => (await work(ctx)).describe({ about }, ctx), context);
+				return answered({});
+			},
+		}),
+		defineTool({
+			name: crewTool("propose"),
+			description:
+				"Proposes a goal, which a person approves, changes or declines on your screen; you are told, so end your turn. " +
+				"Again before they did: takes the place of the first. Approving it ends a goal at work. " +
+				"Answers `{ goal }`, its number.",
+			parameters: obj({
+				title: described(str({ min: 1, max: 500 }), "What is to be reached, in one sentence a person can judge."),
+				metric: opt(
+					described(
+						obj({ unit: str({ max: 40 }), baseline: num(), target: num() }),
+						"For a number to move: `baseline` as you measured it, `target`, and the unit ('ms', '%'). Left out: an outcome.",
+					),
+				),
+				parts: opt(described(int({ min: 1, max: PARTS_MAX }), "How many parts are to be done, when they count.")),
+				proof: described(
+					str({ min: 1, max: 4_000 }),
+					"How each step is checked: the command, the measurement or what a verifier looks at.",
+				),
+				crew: described(
+					Limit,
+					"How many sessions it wants at work at once. More than your limit: approving raises the limit to it.",
+				),
+				budget: opt(
+					described(
+						num({ min: 0.01, max: BUDGET_MAX }),
+						"Dollars your crew may spend on it; then starts are refused. It counts no model whose cost is 0. Left out: no such limit.",
+					),
+				),
+			}),
+			structuredOutputSchema: obj({ goal: int() }),
+			scope: "main",
+			execute: async ({ title, metric, parts, proof, crew: size, budget }, api, context) => {
+				const terms: GoalTerms = {
+					title,
+					metric:
+						metric === undefined
+							? null
+							: { ...metric, direction: metric.target < metric.baseline ? "down" : "up" },
+					parts: parts ?? null,
+					proof,
+					crew: size,
+					budget: budget ?? null,
+				};
+				const args = { terms, call: `propose-${api.taskId}` };
+				return answered(await chord(async (ctx) => (await work(ctx)).propose(args, ctx), context));
+			},
+		}),
+		defineTool({
+			name: crewTool("progress"),
+			description:
+				"Records how far your goal at work is, for the person: `value`, the number as measured now, or `done`, all " +
+				"parts done so far, or neither; what changed in `note`; how you know in `evidence` (a commit, a command and its " +
+				"result, a verifier's verdict). `met: true` when an outcome is reached; the person ends the goal.",
+			parameters: obj(Progress),
+			structuredOutputSchema: obj({}),
+			scope: "main",
+			execute: async (said, api, context) => {
+				await chord(
+					async (ctx) => (await work(ctx)).progress({ ...said, call: `progress-${api.taskId}` }, ctx),
+					context,
+				);
 				return answered({});
 			},
 		}),

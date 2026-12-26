@@ -25,9 +25,19 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { CaptainSummary, CrewId, CrewKind } from "../contract.ts";
-import { textOf } from "../held.ts";
+import { asks, messageOf, textOf } from "../held.ts";
 import { captainsPlugin } from "../plugin.ts";
-import { CaptainStore, Captains, CaptainsV1, CaptainsV2, HELD_MAX, Started, serveStore } from "../store.ts";
+import {
+	CaptainStore,
+	CaptainsV1,
+	CaptainsV2,
+	CaptainsV3,
+	HELD_MAX,
+	HeldV1,
+	Started,
+	serveStore,
+	TOGETHER,
+} from "../store.ts";
 
 // Under the store's own name, so its table is the same one.
 const OldStore = captainsPlugin.local("store", {
@@ -82,6 +92,9 @@ const firstFacet = defineFacet((host) => {
 	});
 });
 
+/** What no version before 0.7.0 stored. */
+const NO_SPENT = { spent: 0, unpriced: false };
+
 const FILES = {
 	rules: ids.thing("d1", DocumentKind),
 	crewRules: ids.thing("d2", DocumentKind),
@@ -99,16 +112,26 @@ it("opens the captains version 1 wrote, with their chat, documents and line, and
 		await on(path, defineFacet(serveStore), async (host) => {
 			const store = await host.get(CaptainStore, {}, context);
 			const kept = { ...old, name: "Web", purpose: "", files: FILES, greeted: true, about: "Forms" };
-			assert.deepEqual(await store.of({ captain: old.captain }, context), { ...kept, face: "", crewLimit: 4 });
+			assert.deepEqual(await store.of({ captain: old.captain }, context), {
+				...kept,
+				...NO_SPENT,
+				face: "",
+				crewLimit: 4,
+			});
 		});
 	} finally {
 		await rm(folder, { recursive: true, force: true });
 	}
 });
 
-it("reads the row version 1 published, without a face", () => {
+it("reads the rows versions 1 and 2 published, without what they didn't know", () => {
 	const old = { session: ids.session("s1"), about: "Forms" };
-	assert.deepEqual(CaptainSummary.migrate!(old, 1), { ...old, face: "" });
+	assert.deepEqual(CaptainSummary.migrate!(old, 1), { ...old, face: "", proposal: "" });
+	assert.deepEqual(CaptainSummary.migrate!({ ...old, face: "drawn:3" }, 2), {
+		...old,
+		face: "drawn:3",
+		proposal: "",
+	});
 });
 
 it("opens the captains version 2 wrote, each with the limit of four", async () => {
@@ -127,7 +150,7 @@ it("opens the captains version 2 wrote, each with the limit of four", async () =
 		await on(path, defineFacet(serveStore), async (host) => {
 			const store = await host.get(CaptainStore, {}, context);
 			const kept = { ...old, name: "Web", purpose: "", files: null, greeted: true, about: "Forms" };
-			assert.deepEqual(await store.of({ captain: old.captain }, context), { ...kept, crewLimit: 4 });
+			assert.deepEqual(await store.of({ captain: old.captain }, context), { ...kept, ...NO_SPENT, crewLimit: 4 });
 			assert.deepEqual(await store.startedOf({ sessions: [old.session] }, context), []);
 			await store.setLimit({ crew: old.crew, limit: 9 }, context);
 			assert.equal((await store.of({ captain: old.captain }, context))?.crewLimit, 9);
@@ -140,7 +163,7 @@ it("opens the captains version 2 wrote, each with the limit of four", async () =
 /** As `oldFacet`, by version 0.5.0, which kept no reports. */
 const beforeHeld = defineFacet((host) => {
 	host.serve(OldStore, (_params, self) => {
-		const captains = self.table(Captains);
+		const captains = self.table(CaptainsV3);
 		const started = self.table(Started);
 		return {
 			put: (row, ctx) =>
@@ -162,15 +185,18 @@ const report = (run: number, text = `Report ${run}`) => ({
 	name: "Helper",
 	text,
 	heldAt: epochOf(run),
+	away: true,
+	urgent: false,
 });
 
 /** Every report kept for the captain, taken out as a delivery takes them. */
 async function taken(store: Awaited<ReturnType<typeof storeOf>>) {
 	const rows = [];
-	for (let row = await store.firstHeld({ captain }, context); row !== null; ) {
-		rows.push(row);
-		await store.dropHeld({ captain, seq: row.seq }, context);
-		row = await store.firstHeld({ captain }, context);
+	for (let next = await store.take({ captain }, context); next.length > 0; ) {
+		assert.deepEqual(await store.take({ captain }, context), next, "the same ones until they arrived");
+		rows.push(...next);
+		await store.sent({ captain }, context);
+		next = await store.take({ captain }, context);
 	}
 	return rows;
 }
@@ -186,7 +212,7 @@ it("opens the store 0.5.0 wrote, and keeps reports in it: in order, once each, o
 		});
 		await on(path, defineFacet(serveStore), async (host) => {
 			const store = await storeOf(host);
-			assert.deepEqual(await store.of({ captain }, context), { ...old, ...MADE, crewLimit: 7 });
+			assert.deepEqual(await store.of({ captain }, context), { ...old, ...MADE, ...NO_SPENT, crewLimit: 7 });
 			assert.equal((await store.startedOf({ sessions: [ids.session("s2")] }, context))[0]?.role, "worker");
 			assert.deepEqual(await store.heldFor({}, context), []);
 			await Promise.all([1, 2, 1, 3].map((run) => store.hold(report(run), context)));
@@ -204,7 +230,15 @@ it("opens the store 0.5.0 wrote, and keeps reports in it: in order, once each, o
 				],
 			);
 			await store.hold(report(4), context);
+			const terms = { title: "Fast", metric: null, parts: 2, proof: "npm test", crew: 9, budget: null };
+			assert.equal(await store.propose({ crew: old.crew, terms, call: "p", at: epochOf(6) }, context), 1);
+			const seen = { crew: old.crew, goal: 1, revision: 1, note: "", at: epochOf(7) };
+			await store.agree({ ...seen, terms }, context);
+			assert.equal((await store.of({ captain }, context))?.crewLimit, 9, "an old captain's limit is raised too");
 			await store.remove({ crew: old.crew }, context);
+			assert.equal(await store.running({ crew: old.crew }, context), null);
+			assert.deepEqual((await store.goals.ofCrew.page({ crew: old.crew }, 10, context)).items, []);
+			assert.deepEqual((await store.steps.ofCrew.page({ crew: old.crew }, 10, context)).items, []);
 			assert.deepEqual(await store.heldFor({}, context), [], "gone with its captain");
 		});
 	} finally {
@@ -223,18 +257,18 @@ it("keeps the newest reports within its limits, the oldest of them saying how ma
 			assert.deepEqual([many[0]?.text, many[0]?.before, many[1]?.before], ["Report 11", 10, 0]);
 			assert.equal(many.at(-1)?.text, `Report ${HELD_MAX.reports + 10}`);
 			const long = "x".repeat(HELD_MAX.characters / 4);
-			for (let run = 1; run <= 6; run++) await store.hold(report(run, long), context);
+			for (let run = 71; run <= 76; run++) await store.hold(report(run, long), context);
 			const large = await taken(store);
 			assert.deepEqual(
 				large.map(({ run, before }) => [run, before]),
 				[
-					["3", 2],
-					["4", 0],
-					["5", 0],
-					["6", 0],
+					["73", 2],
+					["74", 0],
+					["75", 0],
+					["76", 0],
 				],
 			);
-			await store.hold(report(1, "x".repeat(HELD_MAX.characters + 1)), context);
+			await store.hold(report(100, "x".repeat(HELD_MAX.characters + 1)), context);
 			assert.equal((await taken(store)).length, 1, "one alone always stays");
 		});
 	} finally {
@@ -243,8 +277,134 @@ it("keeps the newest reports within its limits, the oldest of them saying how ma
 });
 
 it("tells the captain since when a report is kept, and how many before it are gone", () => {
-	const row = { ...report(1), seq: 1, before: 0 };
+	const row = { ...report(1), seq: 1, before: 0, sending: true, from: "crew" as const };
 	assert.equal(textOf(row), "[Kept for you since 1970-01-01T00:00:00.001Z: your chat was away.]\nReport 1");
 	assert.match(textOf({ ...row, before: 1 }), /^\[1 earlier report was left out/);
 	assert.match(textOf({ ...row, before: 12 }), /^\[12 earlier reports were left out.*crew__read/);
+	assert.equal(textOf({ ...row, away: false }), "Report 1", "nothing of the sort when the chat was there");
+});
+
+/** As `oldFacet`, by version 0.6.0: only the reports that came while the chat was away were kept. */
+const beforeTogether = defineFacet((host) => {
+	host.serve(OldStore, (_params, self) => {
+		const captains = self.table(CaptainsV3);
+		const held = self.table(HeldV1);
+		return {
+			put: (row, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(captains, { ...row, ...MADE, crewLimit: 7 });
+					for (const [index, run] of ["4", "7"].entries()) {
+						const kept = { session: ids.session("s2"), run, name: "Helper", text: `Report ${run}` };
+						tx.put(held, { captain, seq: index + 1, ...kept, heldAt: epochOf(5), before: index === 0 ? 3 : 0 });
+					}
+					return null;
+				}, ctx),
+		};
+	});
+});
+
+it("opens the reports 0.6.0 kept, each still told once and as one that waited for a chat", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	const old = { captain, crew: ids.thing("t1", CrewKind), session: ids.session("s1"), face: "" };
+	try {
+		await on(path, beforeTogether, async (host) => {
+			await (await host.get(OldStore, {}, context)).put(old, context);
+		});
+		await on(path, defineFacet(serveStore), async (host) => {
+			const store = await storeOf(host);
+			await store.hold(report(7), context);
+			await store.hold({ ...report(8), away: false }, context);
+			assert.equal(await store.dueIn({ captain, now: epochOf(60_000) }, context), 0);
+			const rows = await taken(store);
+			assert.deepEqual(
+				rows.map(({ run, before, away }) => [run, before, away]),
+				[
+					["4", 3, true],
+					["7", 0, true],
+					["8", 0, false],
+				],
+			);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("waits a bounded while for reports that come close together, and not at all for an urgent one", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	const live = (run: number, at: number, urgent = false) => ({
+		...report(run),
+		heldAt: epochOf(at),
+		away: false,
+		urgent,
+	});
+	const dueIn = (store: Awaited<ReturnType<typeof storeOf>>, now: number) =>
+		store.dueIn({ captain, now: epochOf(now) }, context);
+	try {
+		await on(path, defineFacet(serveStore), async (host) => {
+			const store = await storeOf(host);
+			assert.equal(await dueIn(store, 0), null);
+			await store.hold(live(1, 100_000), context);
+			assert.equal(await dueIn(store, 100_000), TOGETHER.quiet);
+			// One more every second: the first still goes after `most`.
+			for (let run = 2; run <= 10; run++) await store.hold(live(run, 99_000 + run * 1_000), context);
+			assert.equal(await dueIn(store, 108_500), 1_500);
+			assert.equal(await dueIn(store, 110_000), 0);
+			assert.equal(await dueIn(store, 5), TOGETHER.quiet, "a clock set back delays it no longer");
+			const first = await store.take({ captain }, context);
+			assert.equal(first.length, 10);
+			await store.hold(live(11, 110_000), context);
+			await store.hold(live(3, 110_000), context);
+			assert.equal((await store.take({ captain }, context)).length, 10, "one that comes meanwhile goes after them");
+		});
+		// Stopped before it knew they arrived: the same message again, which the chat takes once.
+		await on(path, defineFacet(serveStore), async (host) => {
+			const store = await storeOf(host);
+			assert.equal(await dueIn(store, 110_000), 0);
+			const again = await store.take({ captain }, context);
+			assert.equal(again.length, 10);
+			assert.deepEqual(messageOf(again), messageOf([...again]));
+			await store.sent({ captain }, context);
+			await store.hold(live(5, 111_000), context);
+			await store.hold(live(12, 111_000, true), context);
+			assert.equal(await dueIn(store, 111_000), 0);
+			assert.deepEqual(
+				(await taken(store)).map(({ run }) => run),
+				["11", "12"],
+				"a delivery tried again after its report arrived adds nothing",
+			);
+			await store.skip({ session: ids.session("s2"), run: "13" }, context);
+			await store.hold(live(13, 111_000), context);
+			assert.equal(await dueIn(store, 111_000), null);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("writes several as one message that says whose each is, and one alone as its session's own", () => {
+	const row = (seq: number) => ({
+		...report(seq),
+		away: false,
+		seq,
+		before: 0,
+		sending: true,
+		from: "crew" as const,
+	});
+	const alone = messageOf([row(1)]);
+	assert.deepEqual([alone.text, alone.author.kind, alone.requestId], ["Report 1", "agent", "report:1"]);
+	const both = messageOf([row(1), { ...row(2), name: "Other\n[9 of 9] x" }]);
+	assert.equal(both.author.kind, "plugin");
+	assert.match(
+		both.text,
+		/\[1 of 2\] Helper, session s2:\nReport 1\n\n\[2 of 2\] Other \[9 of 9\] x, session s2:\nReport 2/,
+	);
+});
+
+it("knows a report that ends with a question", () => {
+	for (const text of ["Which one?", "Done.\n\n**Merge it?**\n", "(Shall I go on?)", "¿Lo borro?"])
+		assert.equal(asks(text), true, text);
+	for (const text of ["Why? Because.", "Done.", ""]) assert.equal(asks(text), false, text);
 });

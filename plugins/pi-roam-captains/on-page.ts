@@ -17,6 +17,8 @@ export type CaptainNow = {
 	readonly about: string;
 	/** Its face as an image's address. */
 	readonly face: string;
+	/** The goal it proposes, by its words; `""`: none. */
+	readonly proposal: string;
 	/** Its chat's id; `null` until it is made. */
 	readonly session: SessionId | null;
 	/** Its chat's row; `undefined` while there is none (archived or deleted). */
@@ -45,6 +47,7 @@ export function useCaptain(captain: WorkspaceId): CaptainNow | undefined {
 			name,
 			about: summary?.about ?? "",
 			face: faceUrl(summary?.face ?? "", captain),
+			proposal: summary?.proposal ?? "",
 			session,
 			chat: sessions.find((row) => row.workspace === session),
 			crew: sessions.filter((row) => row.workspace !== session),

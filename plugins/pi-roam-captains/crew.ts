@@ -10,6 +10,7 @@ import {
 	epochNow,
 	type FacetHost,
 	forbidden,
+	invalid,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
@@ -17,12 +18,21 @@ import {
 import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { publish, renewChat } from "./captain.ts";
-import { type CrewId, CrewKind, DEFAULT_LIMIT, type Member, type Outcome, type Role } from "./contract.ts";
+import {
+	type CrewId,
+	CrewKind,
+	DEFAULT_LIMIT,
+	type GoalTerms,
+	type Member,
+	type Outcome,
+	type Role,
+} from "./contract.ts";
 import { onSession } from "./control.ts";
-import { HeldReports } from "./held.ts";
+import { wrongIn } from "./goals.ts";
+import { asks, HeldReports } from "./held.ts";
 import { crewOf, nameOf, sessionsIn } from "./members.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
-import { CaptainStore } from "./store.ts";
+import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
 const ANSWER_ENTRIES = 40;
@@ -37,12 +47,14 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 	const renewing = new Map<CrewId, Promise<void>>();
 	thingServer(host, CrewKind, {
 		// Sessions still on an older version's code while an update is applied go on directing and reporting.
-		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES, 3: {} },
+		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES, 3: {}, 4: {} },
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
 			const runtime = self.registry(ServerRuntime);
 			const things = self.get(Things, {});
 			const row = self.liveQuery(store.captains.ofCrew, { crew: thing }, { first: 1 });
+			const goals = self.liveQuery(store.goals.ofCrew, { crew: thing }, { first: GOALS_SHOWN });
+			const steps = self.liveQuery(store.steps.ofCrew, { crew: thing }, { first: STEPS_SHOWN });
 			const asServer = <T>(ctx: Ctx<PiRoamPrincipal>, act: (root: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 				runtime.value.host.root(act, ctx);
 			const own =
@@ -59,6 +71,20 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					if (caller.kind !== "agent" || caller.session !== led.session)
 						throw forbidden("captains: only the captain's own agent directs its crew");
 					return act(led, root);
+				});
+			/**
+			 * Runs `act` for a person, then shows what it changed and tells the captain. No agent holds the tick that gives
+			 * these methods; one that did would still be refused here.
+			 */
+			const asPerson = (ctx: Ctx<PiRoamPrincipal>, act: (root: Ctx<PiRoamPrincipal>) => Promise<unknown>) =>
+				asServer(ctx, async (root) => {
+					if (caller.kind !== "person") throw forbidden("captains: only a person decides about a goal");
+					await act(root);
+					const [now] = (await store.captains.ofCrew.page({ crew: thing }, 1, root)).items;
+					if (now === undefined) return null;
+					await publish(now.captain, root);
+					await (await root.get(HeldReports, {})).look({ captain: now.captain }, root);
+					return null;
 				});
 			/** As `asCaptain`, on crew session `session`. */
 			const onMember = <T>(
@@ -77,6 +103,38 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				files: () => self.derive([row], ([{ rows }]) => rows[0]?.files ?? null),
 				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
 				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
+				goals: () => self.derive([goals], ([{ rows }]) => rows),
+				steps: () => self.derive([steps], ([{ rows }]) => rows),
+				spent: () =>
+					self.derive([row], ([{ rows }]) => ({
+						dollars: (rows[0]?.spent ?? 0) / 1_000_000,
+						unpriced: rows[0]?.unpriced ?? false,
+					})),
+				propose: ({ terms, call }, ctx) =>
+					asCaptain(ctx, async ({ captain, crew }, root) => {
+						checkTerms(terms);
+						const goal = await store.propose({ crew, terms, call, at: epochNow() }, root);
+						await publish(captain, root);
+						return { goal };
+					}),
+				progress: (said, ctx) =>
+					asCaptain(ctx, async ({ crew }, root) => {
+						await store.progress({ ...said, crew, at: epochNow() }, root);
+						return null;
+					}),
+				tellSpent: ({ dollars, unpriced }, ctx) =>
+					asServer(ctx, async (root) => {
+						const { session } = await reporter(caller, await ledBy(store, thing, root), root);
+						await store.addSpent({ crew: thing, session, dollars, unpriced }, root);
+						return null;
+					}),
+				agree: ({ terms, ...seen }, ctx) =>
+					asPerson(ctx, (root) => {
+						checkTerms(terms);
+						return store.agree({ ...seen, terms, crew: thing, at: epochNow() }, root);
+					}),
+				settle: (seen, ctx) =>
+					asPerson(ctx, (root) => store.settle({ ...seen, crew: thing, at: epochNow() }, root)),
 				start: ({ location, ...asked }, ctx) =>
 					asCaptain(ctx, async (led, root) => {
 						if (location !== undefined) {
@@ -132,7 +190,11 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						if (now !== undefined) await publish(now.captain, root);
 						return null;
 					}),
-				setLimit: ({ limit }, ctx) => asServer(ctx, (root) => store.setLimit({ crew: thing, limit }, root)),
+				setLimit: ({ limit }, ctx) =>
+					asServer(ctx, (root) => {
+						if (caller.kind === "agent") throw forbidden("captains: only a person changes the crew limit");
+						return store.setLimit({ crew: thing, limit }, root);
+					}),
 				newChat: async () => {
 					// In the server's own context: a page closed meanwhile must not leave a chat no captain has.
 					const renewed =
@@ -153,24 +215,22 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					asServer(ctx, async (root) => {
 						const led = await ledBy(store, thing, root);
 						const from = await reporter(caller, led, root);
-						if (outcome === "stopped" && stoppedByCaptain.delete(from.session)) return null;
 						const { captain } = led;
 						const { session, name } = from;
-						const words = reported(outcome, text, from.role);
-						// Kept while its chat is away, and behind those kept before it that are still on their way.
-						const there = (await sessionsIn(captain, root)).some((each) => each.session === led.session);
-						if (!there || (await store.firstHeld({ captain }, root)) !== null) {
-							await store.hold({ captain, session, run, name, text: words, heldAt: epochNow() }, root);
-							await (await root.get(HeldReports, {})).look({ captain }, root);
+						if (outcome === "stopped" && stoppedByCaptain.delete(session)) {
+							// Remembered, so a delivery tried again says nothing either.
+							await store.skip({ session, run }, root);
 							return null;
 						}
-						const input = {
-							text: words,
-							author: { kind: "agent", session, name },
-							requestId: `report:${run}`,
-							whenBusy: "steer",
-						} as const;
-						await onSession(runtime.value.host, led.session, root, (control, own) => control.send(input, own));
+						// Stored before anything else: from here on it is delivered once, and in its turn.
+						const away = !(await sessionsIn(captain, root)).some((each) => each.session === led.session);
+						const urgent = outcome !== "answered" || asks(text);
+						const words = reported(outcome, text, from.role);
+						await store.hold(
+							{ captain, session, run, name, text: words, heldAt: epochNow(), away, urgent },
+							root,
+						);
+						await (await root.get(HeldReports, {})).look({ captain }, root);
 						return null;
 					}),
 			};
@@ -195,6 +255,12 @@ const BEFORE_ROLES = {
 		},
 	},
 };
+
+/** Refuses terms that contradict themselves. */
+function checkTerms(terms: GoalTerms): void {
+	const wrong = wrongIn(terms);
+	if (wrong !== undefined) throw invalid("args", `captains: ${wrong}`);
+}
 
 const memberOf = (crew: readonly Member[], session: SessionId) => crew.find((member) => member.session === session);
 

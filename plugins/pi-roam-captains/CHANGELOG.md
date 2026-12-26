@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0]
+
+- Goals: a captain proposes a number to move or an outcome, the parts to count, how each step is checked, the crew size and a budget. You approve, change or decline it on its screen, then see its progress and history there, and pause, resume or end it. Only a person can.
+- Approving a goal raises the crew limit to the size it shows, if that is higher, and never past 20.
+- While a goal is paused, no new sessions start. Those at work go on, and the captain may still message them.
+- What the crew spent stands at the top of the captain's screen. Once a goal's budget is spent, no more sessions start until you raise it; those at work go on.
+- A budget can't count work on models without a price in Pi, such as those of Claude Code and Antigravity. The form says so before you approve, and the captain's screen while the goal is at work.
+- Crew sessions that finish close together wake the captain once. A report waits at most 10 seconds for others; a failure or a question doesn't wait.
+- A report that has to be delivered again is told once, and a later one doesn't overtake it.
+- A crew session's answer is no longer lost when it is stopped just after it answered.
+- Captains know how to run large work in waves: one owner per part, files that don't overlap, and a verifier before a part counts as done.
+
 ## [0.6.0]
 
 - Reminders on a clock: "every weekday at nine" works, in the person's time zone, and keeps its hour when the clocks change. Reminders set before stay as they are.

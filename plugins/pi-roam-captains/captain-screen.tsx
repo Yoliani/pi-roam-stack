@@ -1,5 +1,5 @@
 // A captain's own screen: its chat, the coding app's whole session frame, under its face, name and line, its crew at
-// work, its crew limit and its documents. While that chat is archived or gone, the way back to one.
+// work, its goals, its crew limit and its documents. While that chat is archived or gone, the way back to one.
 
 import { Button, ButtonLink, Dropdown, Heading, Text } from "@earendil-works/elanor-react";
 import { compareNames, idOf, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -22,12 +22,15 @@ import {
 	type WorkspaceViewProps,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
-import { type CSSProperties, useEffect } from "react";
+import { type CSSProperties, useCallback, useEffect } from "react";
+import { BudgetLine } from "./budget.tsx";
 import styles from "./captains.module.css";
-import { CaptainChat } from "./composer.tsx";
+import { CaptainChat, OpenGoals } from "./composer.tsx";
 import { CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
 import { DRAWN_FACES, faceUrl } from "./faces.ts";
+import { GoalButton, GoalSheet } from "./goal-sheet.tsx";
+import { openIn } from "./goals.ts";
 import { messages } from "./messages.ts";
 import { useCaptain, workingIn } from "./on-page.ts";
 
@@ -35,8 +38,12 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	const { t } = useMessages(messages);
 	const captain = useCaptain(workspace);
 	const crew = useCrewThing(workspace);
+	const sheet = useSheet();
+	const openGoals = useCallback(() => sheet.open("goals"), [sheet]);
 	if (captain === undefined) return null;
 	const working = workingIn(captain.crew);
+	const spent = crew?.data.spent;
+	const { running } = openIn(crew?.data.goals ?? []);
 	return (
 		<div className={styles.screen} data-captain-screen={workspace}>
 			<header className={styles.strip}>
@@ -46,14 +53,26 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 						{captain.name}
 					</Heading>
 					<Text className={styles.about}>
-						{[captain.about, working === 0 ? "" : t("working", working)]
+						{[
+							captain.about,
+							working === 0 ? "" : t("working", working),
+							// Without a price there is no sum to show: the goals say so.
+							spent === undefined || spent.dollars === 0 ? "" : t("crewSpent", spent.dollars),
+						]
 							.filter((words) => words !== "")
 							.join(" · ")}
 					</Text>
 				</div>
+				<GoalButton crew={crew} onOpen={openGoals} />
 				<CrewLimit crew={crew} />
 				<Documents captain={workspace} crew={crew} />
 			</header>
+			{running === undefined || running.terms.budget === null ? null : (
+				<BudgetLine captain={workspace} goal={running} />
+			)}
+			{crew !== undefined && sheet.isOpen("goals") ? (
+				<GoalSheet captain={workspace} crew={crew} onClose={sheet.close} />
+			) : null}
 			{captain.session === null ? (
 				<Text>{t("starting")}</Text>
 			) : captain.chat === undefined ? (
@@ -61,7 +80,9 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 			) : (
 				<div className={styles.chat} style={{ "--captain-face": `url("${captain.face}")` } as CSSProperties}>
 					<CaptainChat value={captain}>
-						<SessionFrame session={captain.session} />
+						<OpenGoals value={crew?.can.edit === undefined ? undefined : openGoals}>
+							<SessionFrame session={captain.session} />
+						</OpenGoals>
 					</CaptainChat>
 				</div>
 			)}
@@ -69,10 +90,10 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	);
 }
 
-const READ = ["limit", "files"] as const;
+const READ = ["limit", "files", "goals", "spent"] as const;
 
-/** The hold on captain `captain`'s crew thing, its limit and documents read; `undefined` until it is there. */
-function useCrewThing(captain: WorkspaceId) {
+/** The hold on captain `captain`'s crew thing, its limit, documents, goals and spending read; `undefined` until it is there. */
+export function useCrewThing(captain: WorkspaceId) {
 	const things = useThings(captain, { kind: CrewKind, from: "here" });
 	const crew = things.kind === "ready" ? things.rows[0] : undefined;
 	const hold = useThing(CrewKind, captain, crew === undefined ? undefined : idOf(CrewKind, crew), READ);

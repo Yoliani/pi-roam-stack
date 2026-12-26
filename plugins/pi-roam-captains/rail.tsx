@@ -137,7 +137,9 @@ function CaptainItem({
 					<RailRowView model={model} row={line} />
 					<div className={styles.under}>
 						{question === undefined ? (
-							<span className={styles.now}>{busy?.name ?? captain?.about}</span>
+							<span className={styles.now} data-asks={captain?.proposal ? "" : undefined}>
+								{captain?.proposal ? t("goalPill", captain.proposal) : (busy?.name ?? captain?.about)}
+							</span>
 						) : (
 							<a className={styles.now} data-asks="" href={askedIn ?? href}>
 								{question}

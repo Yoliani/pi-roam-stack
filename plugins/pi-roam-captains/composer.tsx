@@ -1,5 +1,5 @@
-// The message box of a captain's own chat: it names the captain, and above it stands what the captain and its crew
-// wait on the person for, answered in place. The box is Pi's: its built-in implementations are read from the page's
+// The message box of a captain's own chat: it names the captain, and above it stand the goal it proposes and
+// what the captain and its crew wait on the person for, answered in place. The box is Pi's: its built-in implementations are read from the page's
 // registry first, and only once both are there are wrappers contributed in their place. In any other chat a wrapper
 // draws the built-in alone.
 
@@ -25,6 +25,9 @@ import { type OpenRequest, useAsked } from "./requests.ts";
 
 /** The captain whose own chat is drawn here. */
 export const CaptainChat = createContext<CaptainNow | undefined>(undefined);
+
+/** Opens the captain's goals, for a person who may decide about them. */
+export const OpenGoals = createContext<(() => void) | undefined>(undefined);
 
 type ComposerProps = ComponentProps<typeof Composer>;
 type SessionComposerProps = ComponentProps<typeof SessionComposer>;
@@ -67,11 +70,30 @@ function underNeeds(BuiltIn: ComponentType<SessionComposerProps>) {
 		const captain = use(CaptainChat);
 		return (
 			<>
-				{captain?.session === props.session ? <NeedsYou captain={captain} /> : null}
+				{captain?.session === props.session ? (
+					<>
+						<Proposed captain={captain} />
+						<NeedsYou captain={captain} />
+					</>
+				) : null}
 				<BuiltIn {...props} />
 			</>
 		);
 	};
+}
+
+/** The goal the captain proposes, which waits for this person's yes or no. */
+function Proposed({ captain }: { readonly captain: CaptainNow }) {
+	const { t } = useMessages(messages);
+	const open = use(OpenGoals);
+	if (captain.proposal === "" || open === undefined) return null;
+	return (
+		<div className={styles.needsYou}>
+			<button className={styles.needs} data-captain-proposal="" onClick={open} type="button">
+				<span>{t("goalPill", captain.proposal)}</span>
+			</button>
+		</div>
+	);
 }
 
 /** An open request and the name of the session that asks. */

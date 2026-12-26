@@ -13,6 +13,7 @@ import {
 	int,
 	method,
 	nul,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -57,13 +58,13 @@ export const Face = str({
 	pattern: "^(|drawn:[0-9]{1,2}|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+)$",
 });
 
-/** What lists show of a captain: its own chat, which its row opens, its line and its face. */
+/** What lists show of a captain: its own chat, which its row opens, its line, its face and the goal it proposes, or `""`. */
 export const CaptainSummary = defineSummary({
-	version: 2,
-	schema: obj({ session: Chat, about: About, face: str() }),
+	version: 3,
+	schema: obj({ session: Chat, about: About, face: str(), proposal: str() }),
 	fields: ["about"],
-	// Version 1 had no face.
-	migrate: (old) => ({ ...(old as { session: SessionId | null; about: string }), face: "" }),
+	// Version 1 had no face, version 2 no proposal.
+	migrate: (old) => ({ face: "", ...(old as { session: SessionId | null; about: string }), proposal: "" }),
 });
 
 /** What a captain's row says of it (see `CaptainSummary`). */
@@ -115,6 +116,103 @@ export const Limit = int({ min: 1, max: LIMIT_MAX });
 
 /** A captain's limit until a person changes it. */
 export const DEFAULT_LIMIT = 4;
+
+const Amount = num({ min: -1e15, max: 1e15 });
+
+/** The number a goal moves, from its baseline to its target. */
+export const Metric = obj({
+	unit: str({ max: 40 }),
+	baseline: Amount,
+	target: Amount,
+	direction: oneOf("up", "down"),
+});
+
+/** The most a goal's budget may be, in dollars. */
+export const BUDGET_MAX = 1_000_000;
+
+/** The most parts a goal may count. */
+export const PARTS_MAX = 100_000;
+
+/**
+ * What a goal is and may use, as its captain proposes it and a person agrees to it: its words; the number it moves, or
+ * `null` for an outcome; how many parts it counts, if it does; how each step is checked; the crew at work at once it
+ * wants; and the dollars its crew may spend before no more sessions start, if there is such a limit.
+ */
+export const GoalTerms = obj({
+	title: str({ min: 1, max: 500 }),
+	metric: union([Metric, nul()]),
+	parts: union([int({ min: 1, max: PARTS_MAX }), nul()]),
+	proof: str({ min: 1, max: 4_000 }),
+	crew: Limit,
+	budget: union([num({ min: 0.01, max: BUDGET_MAX }), nul()]),
+});
+
+/** What a goal is and may use (see `GoalTerms`). */
+export type GoalTerms = Static<typeof GoalTerms>;
+
+/** Where a goal stands; at most one is `proposed` and one `active` or `paused`. */
+export const GoalStatus = oneOf("proposed", "active", "paused", "ended", "declined");
+
+/** Where a goal stands (see `GoalStatus`). */
+export type GoalStatus = Static<typeof GoalStatus>;
+
+/**
+ * A captain's goal, by its number. `revision` grows with each change of its terms or status, so a person's act on what
+ * they no longer see is refused. `value`, `done` and `met` are the captain's newest word; `spent` is what the crew spent
+ * in dollars since it was approved, `unpriced` whether some of that work has no price and so isn't in it.
+ */
+export const Goal = obj({
+	goal: int(),
+	revision: int(),
+	status: GoalStatus,
+	terms: GoalTerms,
+	value: union([Amount, nul()]),
+	done: int(),
+	met: bool(),
+	spent: num(),
+	unpriced: bool(),
+	proposedAt: EpochMs,
+});
+
+/** A captain's goal (see `Goal`). */
+export type Goal = Static<typeof Goal>;
+
+/** What happened to a goal. */
+export const StepKind = oneOf("progress", "approved", "changed", "paused", "resumed", "ended", "declined");
+
+/** What happened to a goal (see `StepKind`). */
+export type StepKind = Static<typeof StepKind>;
+
+const Note = str({ max: 1_000 });
+
+/** One line of a goal's history: `value` and `done` as they were then, for `progress`, with how the captain knows. */
+export const GoalStep = obj({
+	goal: int(),
+	seq: int(),
+	at: EpochMs,
+	kind: StepKind,
+	value: union([Amount, nul()]),
+	done: union([int(), nul()]),
+	note: str(),
+	evidence: str(),
+	met: bool(),
+});
+
+/** One line of a goal's history (see `GoalStep`). */
+export type GoalStep = Static<typeof GoalStep>;
+
+/** What the crew spent, in dollars at the models' list prices; `unpriced`: some used a model without a price. */
+export const Spent = obj({ dollars: num(), unpriced: bool() });
+
+/** The captain's word on a goal: what is left out stays as it was. */
+export const Progress = {
+	goal: int(),
+	value: opt(Amount),
+	done: opt(int({ min: 0, max: PARTS_MAX })),
+	note: str({ min: 1, max: 1_000 }),
+	evidence: opt(str({ max: 2_000 })),
+	met: opt(bool()),
+};
 
 const MEMBER = {
 	session: SessionId,
@@ -205,11 +303,60 @@ export const CrewKindV3 = CrewKindV2.evolve((e) =>
 );
 
 /** Version 4: a new chat for a captain whose own is gone, which people at Editor start. */
-export const CrewKind = CrewKindV3.evolve((e) =>
+export const CrewKindV4 = CrewKindV3.evolve((e) =>
 	e.addMethod("newChat", obj({}), nul()).changeTick("edit", {
 		label: messages.message("tickEdit"),
 		gives: ["read", "setFace", "setLimit", "newChat"],
 	}),
+);
+
+const WORK = [
+	"read",
+	"start",
+	"send",
+	"answers",
+	"stop",
+	"archive",
+	"list",
+	"describe",
+	"report",
+	"propose",
+	"progress",
+	"tellSpent",
+] as const;
+
+/** The goal a person acts on, as they see it. */
+const SEEN = { goal: int(), revision: int() };
+
+/**
+ * Version 5: goals and what the crew spent. The captain proposes a goal and records its progress; people at Editor
+ * approve, change, decline, pause, resume and end it.
+ */
+export const CrewKind = CrewKindV4.evolve((e) =>
+	e
+		/** The newest goals, the newest first. */
+		.addState("goals", arr(Goal))
+		/** The newest lines of the goals' history, the newest first. */
+		.addState("steps", arr(GoalStep))
+		.addState("spent", Spent)
+		/** Proposes a goal, in place of one still proposed. */
+		.addMethod("propose", obj({ terms: GoalTerms, call: Call }), obj({ goal: int() }))
+		.addMethod("progress", obj({ ...Progress, call: Call }), nul())
+		/** All the calling crew session spent so far, as its worker counts it. */
+		.addMethod("tellSpent", obj({ dollars: num({ min: 0 }), unpriced: bool() }), nul())
+		/** Approves a proposed goal on these terms, or puts them in place of a goal's at work. */
+		.addMethod("agree", obj({ ...SEEN, terms: GoalTerms, note: Note }), nul())
+		.addMethod("settle", obj({ ...SEEN, to: oneOf("active", "paused", "ended", "declined"), note: Note }), nul())
+		.changeTick("read", {
+			gives: ["captain", "about", "files", "limit", "role", "goals", "steps", "spent"],
+		})
+		.changeTick("work", {
+			gives: WORK,
+		})
+		.changeTick("edit", {
+			label: messages.message("tickEdit"),
+			gives: ["read", "setFace", "setLimit", "newChat", "agree", "settle"],
+		}),
 );
 
 /** A crew thing's id (see `CrewKind`). */

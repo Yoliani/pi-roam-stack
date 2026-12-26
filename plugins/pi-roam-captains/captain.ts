@@ -42,11 +42,12 @@ import {
 } from "@earendil-works/pi-roam/v1/sessions";
 import { Captain, type CaptainSummary, CrewKind, type Files } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { openIn } from "./goals.ts";
 import { nameOf, sessionsIn } from "./members.ts";
 import { messages } from "./messages.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
 import { archive } from "./starts.ts";
-import { type CaptainRow, CaptainStore } from "./store.ts";
+import { type CaptainRow, CaptainStore, GOALS_SHOWN } from "./store.ts";
 import { DOCUMENTS, greeting } from "./texts.ts";
 
 /** Serves the captain workspace kind on `host`. */
@@ -158,10 +159,13 @@ export async function renewChat(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>)
 
 /** Publishes what lists show of captain `captain`, as stored now. */
 export async function publish(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
-	const row = await (await ctx.get(CaptainStore, {})).of({ captain }, ctx);
+	const store = await ctx.get(CaptainStore, {});
+	const row = await store.of({ captain }, ctx);
 	if (row === null) return;
-	const { session, about, face } = row;
-	const summary: CaptainSummary = { session: session === "" ? null : session, about, face };
+	const { session, about, face, crew } = row;
+	const { proposed } = openIn((await store.goals.ofCrew.page({ crew }, GOALS_SHOWN, ctx)).items);
+	const proposal = proposed?.terms.title ?? "";
+	const summary: CaptainSummary = { session: session === "" ? null : session, about, face, proposal };
 	await setRowFacts(await ctx.get(Things, {}), Captain, { row: captain, summary }, ctx);
 }
 

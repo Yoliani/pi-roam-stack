@@ -1,12 +1,15 @@
-// The reports kept for a captain whose chat is away: archived, deleted or moved out of its place. They are stored in the
-// order they came and go to its chat, each once, as soon as one is there: the same one restored, or a new one.
+// What waits to go to a captain: its crew's reports and what a person decided about its goal. Each is stored first, in the
+// order they came, then goes to its chat once. Those that come close together go as one message, so a captain wakes
+// once for the group (`TOGETHER`); a failure or a question goes at once, with what came before it.
 //
-// Nothing tells server code of a restore, so while a captain has reports kept, its place's sessions are followed. That
-// starts again with the server, and needs nobody to open the chat.
+// While the chat is away (archived, deleted or moved out of its place) they wait for one: the same one restored, or a
+// new one. Nothing tells server code of a restore, so the place's sessions are followed then. All of it starts again
+// with the server, and needs nobody to open the chat.
 
 import {
 	type Context,
 	contribute,
+	epochNow,
 	type FacetHost,
 	method,
 	obj,
@@ -20,8 +23,9 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import type { ServerInput } from "@earendil-works/pi-roam/v1/sessions";
 import { onSession } from "./control.ts";
-import { captainsPlugin } from "./plugin.ts";
+import { CAPTAINS, captainsPlugin } from "./plugin.ts";
 import { CaptainStore, type HeldRow } from "./store.ts";
 import { crewTool } from "./texts.ts";
 
@@ -30,7 +34,7 @@ export const HeldReports = captainsPlugin.local("held-reports", {
 	version: 1,
 	params: {},
 	members: {
-		/** Looks again at captain `captain`: a report was just kept for it, or it has a new chat. */
+		/** Looks again at captain `captain`: something was just kept for it, or it has a new chat. */
 		look: method(obj({ captain: WorkspaceId })),
 	},
 });
@@ -58,21 +62,15 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 				return session;
 			}, context);
 
-		const send = (held: HeldRow, chat: SessionId, context: Context) => {
-			const input = {
-				text: textOf(held),
-				author: { kind: "agent", session: held.session, name: held.name },
-				// As a report sent at once has it: one that did arrive is not placed twice.
-				requestId: `report:${held.run}`,
-				whenBusy: "steer",
-			} as const;
+		const send = (rows: readonly HeldRow[], chat: SessionId, context: Context) => {
+			const input = messageOf(rows);
 			return runtime.value.host.root(
 				(root) => onSession(runtime.value.host, chat, root, (control, own) => control.send(input, own)),
 				context,
 			);
 		};
 
-		/** Delivers what is kept for `captain`, one after the other, until nothing is; `context` ends with the server. */
+		/** Delivers what is kept for `captain`, a message after the other, until nothing is; `context` ends with the server. */
 		const attend = async (captain: WorkspaceId, context: Context): Promise<void> => {
 			let failed = 0;
 			for (const ended = () => context.abortSignal?.aborted === true; !ended(); ) {
@@ -82,17 +80,22 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 				const waiting = withAbortSignal(again.signal, context);
 				let sending = false;
 				try {
-					const held = await store.firstHeld({ captain }, context);
-					if (held === null) {
+					const wait = await store.dueIn({ captain, now: epochNow() }, context);
+					if (wait === null) {
 						// Asked to look meanwhile: what was just kept may have come after the reading.
 						if (again.signal.aborted) continue;
 						attended.delete(captain);
 						return;
 					}
+					if (wait > 0) {
+						// Another report ends this wait: then it is counted anew.
+						await pause(wait, waiting);
+						continue;
+					}
 					const chat = await chatOf(captain, waiting);
 					sending = true;
-					await send(held, chat, context);
-					await store.dropHeld({ captain, seq: held.seq }, context);
+					await send(await store.take({ captain }, context), chat, context);
+					await store.sent({ captain }, context);
 					failed = 0;
 				} catch (error) {
 					if (ended()) return;
@@ -142,12 +145,43 @@ async function pause(ms: number, context: Context): Promise<void> {
 	clearTimeout(timer);
 }
 
-/** A kept report as the captain reads it: since when it is there, and how many before it were left out. */
-export function textOf({ text, heldAt, before }: HeldRow): string {
+/**
+ * `rows`, the oldest first, as the one input they reach the captain in. A report alone is its session's own message, by
+ * the id it always had. The same rows make the same input: sent twice, it is placed once.
+ */
+export function messageOf(rows: readonly HeldRow[]): ServerInput {
+	const [first] = rows;
+	if (first === undefined) throw new Error("captains: nothing to send");
+	const whenBusy = "steer" as const;
+	if (rows.length === 1) {
+		const author =
+			first.from === "crew" ? ({ kind: "agent", session: first.session, name: first.name } as const) : CAPTAINS;
+		return { text: textOf(first), author, requestId: `report:${first.run}`, whenBusy };
+	}
+	const parts = rows.map((row, index) => {
+		const from = row.from === "crew" ? `${row.name.replace(/\s+/g, " ")}, session ${row.session}` : row.name;
+		return `[${index + 1} of ${rows.length}] ${from}:\n${textOf(row)}`;
+	});
+	return {
+		text: `${rows.length} messages came close together, the oldest first.\n\n${parts.join("\n\n")}`,
+		author: { ...CAPTAINS, name: "Crew" },
+		requestId: `reports:${first.session}:${first.run}`,
+		whenBusy,
+	};
+}
+
+/** A kept report as the captain reads it: since when it waits for a chat, and how many before it were left out. */
+export function textOf({ text, heldAt, before, away }: HeldRow): string {
 	const left =
 		before === 0
 			? ""
 			: `[${before} earlier ${before === 1 ? "report was" : "reports were"} left out: too many came while your chat was ` +
 				`away. ${crewTool("list")} shows your crew, ${crewTool("read")} a session's answers.]\n`;
-	return `${left}[Kept for you since ${new Date(heldAt).toISOString()}: your chat was away.]\n${text}`;
+	const kept = away ? `[Kept for you since ${new Date(heldAt).toISOString()}: your chat was away.]\n` : "";
+	return `${left}${kept}${text}`;
+}
+
+/** Whether `text` ends with a question: its asker waits for the captain. */
+export function asks(text: string): boolean {
+	return /[?？][\s*_`"'”’»)\]]*$/.test(text);
 }
