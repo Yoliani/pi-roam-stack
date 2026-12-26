@@ -73,7 +73,9 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 			{crew !== undefined && sheet.isOpen("goals") ? (
 				<GoalSheet captain={workspace} crew={crew} onClose={sheet.close} />
 			) : null}
-			{crew?.can.edit === undefined ? null : <ChosenAccess captain={captain} crew={crew} edit={crew.can.edit} />}
+			{crew?.can.edit === undefined ? null : (
+				<ChosenAccess captain={captain} crew={crew} edit={crew.can.edit} key={workspace} />
+			)}
 			{captain.session === null ? (
 				<Text>{t("starting")}</Text>
 			) : captain.chat === undefined ? (

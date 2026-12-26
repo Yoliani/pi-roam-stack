@@ -72,10 +72,13 @@ async function around(captain: WorkspaceId, root: Root) {
 		reads.push({
 			changed: async (context, act) => {
 				const watching = await value.watch(context);
+				const isOther = (value: T) => JSON.stringify(key(value)) !== before;
 				watching.start(async (call) => {
 					if (call.kind !== "value") act(true);
-					else if (JSON.stringify(key(call.value as T)) !== before) act(false);
+					else if (isOther(call.value as T)) act(false);
 				});
+				// Changed between the read and the watch, which starts from what is there now and tells nothing of it.
+				if (isOther(watching.value as T)) act(false);
 			},
 		});
 		return first;

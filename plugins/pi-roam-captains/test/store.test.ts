@@ -556,8 +556,8 @@ it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, an
 		await on(path, defineFacet(serveStore), async (host) => {
 			const store = await storeOf(host);
 			assert.deepEqual(await store.accessOf({ captain }, context), [
-				{ ...row, place: ids.workspace("w8"), ended: "", cleared: false },
-				{ ...row, place: ids.workspace("w9"), ended: "chat", at: epochOf(9), cleared: false },
+				{ ...row, had: [], place: ids.workspace("w8"), ended: "", cleared: false },
+				{ ...row, had: [], place: ids.workspace("w9"), ended: "chat", at: epochOf(9), cleared: false },
 			]);
 			await store.dropAccess({ captain, place: ids.workspace("w8") }, context);
 			assert.deepEqual(await store.withAccess({}, context), [captain], "what ended is looked at until it is gone");

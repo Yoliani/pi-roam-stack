@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import {
+	type Context,
 	type Ctx,
 	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
@@ -17,6 +18,7 @@ import {
 	until,
 	Workspace,
 	type WorkspaceId,
+	withCancel,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
@@ -29,6 +31,7 @@ import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
 import { type As, endAll, give as giveAs } from "../access.ts";
 import { type AccessWish, Captain, CrewKindV6 } from "../contract.ts";
 import type { Led } from "../starts.ts";
+import { onSteerers } from "../steerers.ts";
 import { CaptainStore } from "../store.ts";
 import { eventually, onCrew, type TestPi, testPi } from "./pi.ts";
 
@@ -723,4 +726,167 @@ it("lets two captains of one person have access side by side", async () => {
 			["editor", "person"],
 		],
 	);
+});
+
+/** A giving by `who` whose step for the role is `role`: this process's own copy of the code, so it can be made to fail. */
+const givingAs = async (wish: AccessWish, role: (set: () => Promise<unknown>) => Promise<unknown>, who = pi.owner) => {
+	const link = await pi.server().client(who, context);
+	let step = 0;
+	const as: As = async (act) => {
+		const run = () => link.root(act, context);
+		// The first makes the place Private.
+		return ++step === 1 ? run() : ((await role(run)) as Awaited<ReturnType<typeof run>>);
+	};
+	await pi.asServer(async (ctx) => {
+		const led = (await (await ctx.get(CaptainStore, {})).of({ captain }, ctx)) as Led;
+		await giveAs(led, wish, who.person, as, ctx);
+	});
+};
+const letIn = async () => {
+	const { person: ben } = await named("Ben", [captain], "viewer");
+	await gone();
+	assert.equal((await access()).ended, "others:Ben");
+	await at(pi.owner, captain, (there, ctx) => there.unsetRole({ party: people(ben) }, ctx));
+};
+
+for (const [from, to] of [
+	["editor", "admin"],
+	["admin", "editor"],
+] as const) {
+	it(`keeps hold of the role that stands when changing ${from} to ${to} fails`, async () => {
+		for (const isSet of [false, true]) {
+			await give(from, [pi.root]);
+			const failing = givingAs({ role: to, places: [pi.root] }, async (set) => {
+				if (isSet) await set();
+				throw new Error("the machine went away");
+			});
+			await assert.rejects(failing, /the machine went away/);
+			const stands = isSet ? to : from;
+			assert.deepEqual(await roleAt(pi.root), [stands, "person"]);
+			const { given, byHand } = await access();
+			assert.deepEqual([given, byHand], [[{ place: pi.root, role: stands }], []]);
+			await letIn();
+		}
+	});
+
+	it(`takes back whichever role stands after a stop at each step of changing ${from} to ${to}`, async () => {
+		for (const step of ["stored", "set", "known"] as const) {
+			await give(from, [pi.root]);
+			if (step === "known") await give(to, [pi.root]);
+			else {
+				await pi.asServer(async (ctx) => {
+					const store = await ctx.get(CaptainStore, {});
+					const { crew } = (await store.of({ captain }, ctx))!;
+					const row = { captain, crew, session: chat, person: pi.owner.person, role: to, at: epochNow() };
+					await store.allowAccess({ ...row, places: [pi.root] }, ctx);
+				});
+				if (step === "set") await share(pi.owner, pi.root, agents(chat), to);
+			}
+			await pi.restart();
+			const { given, byHand } = await access();
+			const stands = step === "stored" ? from : to;
+			assert.deepEqual([given, byHand], [[{ place: pi.root, role: stands }], []], step);
+			await letIn();
+		}
+	});
+}
+
+it("gives nothing of several places when one of them fails, and keeps what it had", async () => {
+	await give("editor", [project]);
+	let count = 0;
+	const failing = givingAs({ role: "admin", places: [pi.root, project] }, async (set) => {
+		if (++count === 2) throw new Error("the machine went away");
+		return set();
+	});
+	await assert.rejects(failing, /went away/);
+	assert.deepEqual([await roleAt(pi.root), await roleAt(project)], [null, ["editor", "person"]]);
+	assert.deepEqual((await access()).given, [{ place: project, role: "editor" }]);
+});
+
+it("keeps hold of a role that an Admin role given by hand above it hides", async () => {
+	await give("editor", [project]);
+	await share(pi.owner, pi.root, agents(chat), "admin");
+	await new Promise((done) => setTimeout(done, 6_000));
+	const now = await access();
+	assert.deepEqual(now.given, [{ place: project, role: "editor" }]);
+	assert.deepEqual(now.byHand, [{ place: pi.root, role: "admin" }]);
+	const { person: ben } = await named("Ben", [captain], "viewer");
+	await eventually("its end", async () => (await access()).ended === "others:Ben", 10);
+	assert.deepEqual(await roleAt(pi.root), ["admin", "person"], "given by hand: not the plugin's to take");
+	await at(pi.owner, pi.root, (there, ctx) => there.unsetRole({ party: agents(chat) }, ctx));
+	await gone(project);
+	void ben;
+});
+
+it("leaves a role changed under Share after a change that was cut off", async () => {
+	await give("editor", [pi.root]);
+	await assert.rejects(
+		givingAs({ role: "admin", places: [pi.root] }, async () => {
+			throw new Error("the machine went away");
+		}),
+	);
+	await share(pi.owner, pi.root, agents(chat), "participant");
+	const ben = await named("Ben", [captain], "viewer");
+	await new Promise((done) => setTimeout(done, 6_000));
+	assert.deepEqual(await roleAt(pi.root), ["participant", "person"]);
+	void ben;
+});
+
+it("keeps hold of the role one Admin gave while another gives it again", async () => {
+	const root = await named("Root", [pi.root], "admin");
+	await give("editor", [pi.root]);
+	await pi.asServer(async (ctx) => {
+		const store = await ctx.get(CaptainStore, {});
+		const { crew } = (await store.of({ captain }, ctx))!;
+		const row = { captain, crew, session: chat, person: root.person, role: "editor" as const, at: epochNow() };
+		await store.allowAccess({ ...row, places: [pi.root] }, ctx);
+	});
+	await pi.restart();
+	assert.deepEqual((await access()).given, [{ place: pi.root, role: "editor" }]);
+	await letIn();
+});
+
+it("notices a place added after what is there was read and before it is watched", async () => {
+	const scope = withCancel(context);
+	let added = false;
+	let looks = 0;
+	const again = Promise.withResolvers<void>();
+	const { host } = pi.server();
+	const late = {
+		root: (act: (ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>, during: Context) =>
+			host.root(
+				(ctx) =>
+					act(
+						new Proxy(ctx, {
+							get: (of, name) => {
+								const value = Reflect.get(of, name, of);
+								if (name !== "get") return typeof value === "function" ? value.bind(of) : value;
+								return async (kind: never, params: { from?: string }) => {
+									// What is above is read last.
+									if (params.from === "above" && !added) {
+										added = true;
+										await pi.makeSession(captain, "Late", {});
+									}
+									return of.get(kind, params as never);
+								};
+							},
+						}),
+					),
+				during,
+			),
+	};
+	const watching = onSteerers(
+		late as never,
+		captain,
+		async () => {
+			if (++looks === 2) again.resolve();
+		},
+		scope.context,
+	).catch(() => undefined);
+	const timer = setTimeout(() => again.reject(new Error("not noticed")), 3_000);
+	await again.promise.finally(() => {
+		clearTimeout(timer);
+		scope.cancel();
+	});
+	await watching;
 });

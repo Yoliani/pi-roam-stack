@@ -112,6 +112,12 @@ export const FollowedRow = obj({
 /** A session a captain follows (see `FollowedRow`). */
 export type FollowedRow = Static<typeof FollowedRow>;
 
+/** A role as a person gave it: by both it is known again among Pi's. */
+const GivenRole = obj({ role: str<AccessRole>(), person: str<PersonId>() });
+
+/** A role as a person gave it (see `GivenRole`). */
+export type GivenRole = Static<typeof GivenRole>;
+
 /**
  * What a person allowed a captain at a place outside its own, as stored: the chat it was for, whether it is over
  * (`ended`: why, `""` while it is not) and since when either is so. The role itself is Pi's.
@@ -123,6 +129,8 @@ export const AccessRow = obj({
 	session: SessionId,
 	person: str<PersonId>(),
 	role: str<AccessRole>(),
+	/** While it is being changed to that: what may stand still, as it was given before. */
+	had: arr(GivenRole),
 	at: EpochMs,
 	ended: str(),
 	/** Whether, once it is over, the role is known to be gone; not while its place is archived, which would bring it back. */
@@ -230,6 +238,8 @@ export const CaptainStore = captainsPlugin.local("store", {
 				at: EpochMs,
 			}),
 		),
+		/** Remembers which of the roles a row knows stands at `place`: the others are over. */
+		knowAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId, stands: GivenRole })),
 		endAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId, why: str(), at: EpochMs })),
 		/** Remembers that the role of what ended at `place` is gone. */
 		clearAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
@@ -335,6 +345,7 @@ const Access = captainsPlugin.table("access", {
 		session: SessionId,
 		person: str<PersonId>(),
 		role: str<AccessRole>(),
+		had: json(arr(GivenRole), { version: 1 }),
 		at: int<EpochMs>(),
 		ended: str(),
 		cleared: bool(),
@@ -688,9 +699,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			allowAccess: ({ places, ...given }, ctx) =>
 				self.tx(async (tx) => {
+					const { captain } = given;
+					const before = await Promise.all(places.map((place) => tx.get(access, { captain, place })));
 					// What ended before and is gone says nothing any more.
-					tx.deleteWhere(access, (row) => and(eq(row.captain, given.captain), eq(row.cleared, true)));
-					for (const place of places) tx.put(access, { ...given, place, ended: "", cleared: false });
+					tx.deleteWhere(access, (row) => and(eq(row.captain, captain), eq(row.cleared, true)));
+					for (const [index, place] of places.entries()) {
+						const row = before[index];
+						const had =
+							row === undefined || row.cleared ? [] : [...row.had, { role: row.role, person: row.person }];
+						tx.put(access, { ...given, place, had, ended: "", cleared: false });
+					}
+					return null;
+				}, ctx),
+			knowAccess: ({ captain, place, stands }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(access, { captain, place }, { ...stands, had: [] });
 					return null;
 				}, ctx),
 			endAccess: ({ captain, place, why, at }, ctx) =>

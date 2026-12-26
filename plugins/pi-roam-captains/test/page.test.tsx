@@ -537,6 +537,24 @@ it("gives what was chosen in the form once the captain has its chat, or says it 
 	assert.equal(calls(page, "giveAccess").length, 3, "once given, not again");
 });
 
+it("doesn't carry what was chosen for one captain over to the next one shown", async () => {
+	const page = await componentPage({ as: "owner", builtIns: ["things", "coding"], components: CHAT });
+	const access = { role: "editor" as const, places: [page.team] };
+	const first = await makeCaptain(page.team, { access });
+	const second = await makeCaptain(page.team);
+	page.calls.refuse(CrewKind, "giveAccess", new Error("Not now."));
+	show(page, first.captain);
+	await page.screen.findByText(/isn't given yet/);
+	// The same screen, as a press in the sidebar shows the other.
+	show(page, second.captain);
+	await waitFor(() => assert.equal(page.screen.queryByText(/isn't given yet/), null));
+	await page.loaded();
+	assert.equal(page.screen.queryByRole("button", { name: "Finish giving access" }), null);
+	show(page, first.captain);
+	await page.screen.findByText("The chat");
+	await waitFor(() => assert.equal(calls(page, "giveAccess").length, 2));
+});
+
 it("finishes in its settings what was chosen in the form", async () => {
 	const page = await componentPage({ as: "owner", builtIns: SETTINGS_BUILT_INS });
 	await makeProvider(page.team);

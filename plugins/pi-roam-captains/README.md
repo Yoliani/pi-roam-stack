@@ -88,6 +88,7 @@ It is an ordinary role of the captain's chat, set as you while you press, and st
 
 - **An open invite link** to the captain's place, or to anything in it, gives nobody a role until it is used. Then the access ends. Revoke such links under Share.
 - **Files on its machine.** The AGENTS.md files and skills of the captain's folder and of its machine's user reach its prompt too. Whoever can change files there, through Pi, a shared repository or the machine itself, can steer it. Pi's roles don't tell who that is. Give access only to a captain whose folder and machine you trust, or turn those files off for it in its place's Settings.
+- **Plugin roles** given above, beside a role ("More roles" under Share), aren't looked at. If a plugin lets such a role change what an agent is told, whoever has it can steer the captain without being named.
 - **Things of other plugins** count as Pi's own do, from Editor on. A plugin that lets Participants change what an agent is told isn't noticed.
 
 By Agent to agent, a session's agent can write to a Private chat only after that chat wrote to it, unless someone set the chat's inbox to open. Leave it closed.
