@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1]
+
+- A session in which the [Shell](../pi-roam-shell/README.md) plugin has a command running in the background counts as working and stays. While Shell doesn't answer, no session counts as finished.
+
 ## [0.1.0]
 
 - **Archive finished sessions…** on a project, on a machine (with the Machines sidebar from its 0.3.2) and on the page Finished sessions: a list that says why each session is offered or left out, then archives those ticked. **Undo** restores exactly those.

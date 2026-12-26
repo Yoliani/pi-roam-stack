@@ -70,6 +70,10 @@ export const clock = {
 export const timers = { sessions: new Set<string>() };
 Object.assign(globalThis, { tidyTestWakes: timers });
 
+/** What the stand-in for Shell says: `fakes/shell/server.ts`. */
+export const commands = { sessions: new Set<string>(), fails: false };
+Object.assign(globalThis, { tidyTestCommands: commands });
+
 /** The plugin's own files in a folder of their own: a plugin root may not hold Pi's plugins, which node_modules does. */
 export async function pluginCopy(): Promise<string> {
 	const copy = join(await mkdtemp(join(tmpdir(), "tidy-")), "tidy");
@@ -82,8 +86,16 @@ export async function pluginCopy(): Promise<string> {
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 type Root = Ctx<PiRoamPrincipal>;
 
-export async function testPi({ speaks = true }: { readonly speaks?: boolean } = {}) {
+export async function testPi({
+	speaks = true,
+	hasShell = false,
+}: {
+	readonly speaks?: boolean;
+	readonly hasShell?: boolean;
+} = {}) {
 	timers.sessions.clear();
+	commands.sessions.clear();
+	commands.fails = false;
 	const plugin = await pluginCopy();
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "tidy-work-"))));
 	const fakes = join(plugin, "..", "fakes");
@@ -91,7 +103,8 @@ export async function testPi({ speaks = true }: { readonly speaks?: boolean } = 
 	// An older one says nothing.
 	const manifest = join(fakes, "timers/plugin.json");
 	if (!speaks) await writeFile(manifest, (await readFile(manifest, "utf8")).replace("0.1.3", "0.1.2"));
-	const plugins = [plugin, join(fakes, "captains"), join(fakes, "timers"), TEST_MODEL_PROVIDER];
+	const shell = hasShell ? [join(fakes, "shell")] : [];
+	const plugins = [plugin, join(fakes, "captains"), join(fakes, "timers"), ...shell, TEST_MODEL_PROVIDER];
 	let server: TestServer = await testServer({ plugins }, context);
 	const owner: PagePerson = await machineOwner(server, context);
 	const by = { kind: "person", person: owner.person } as const;
