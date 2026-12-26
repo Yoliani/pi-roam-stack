@@ -122,14 +122,17 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 							isStill(touchedAt, since.get(session) ?? 0, days, now),
 						);
 						const all: Seen[] = await judged(old, person, judge(), own);
-						const isFree = ({ why }: Seen) => why.every((reason) => reason === "unsure");
+						const silent = await unsure(own);
+						// Said once for all, where it is Automations that doesn't tell.
+						const isFree = ({ why }: Seen) =>
+							why.length === 0 || (silent.length > 0 && why.every((reason) => reason === "unsure"));
 						return {
 							rows: all.filter(isFree).slice(0, MANY).map(rowOf),
 							left: all
 								.filter((each) => !isFree(each))
 								.slice(0, MANY)
 								.map(rowOf),
-							unsure: await unsure(own),
+							unsure: silent,
 						};
 					}),
 				turnOn: async ({ days, places }, ctx) => {

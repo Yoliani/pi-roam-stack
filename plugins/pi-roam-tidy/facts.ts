@@ -30,7 +30,7 @@ import { inOrder, type Reason, reasonsIn } from "./reasons.ts";
 import { AllSessions, CAPTAIN, Handed, PINNED } from "./selections.ts";
 import type { Known } from "./store.ts";
 import { runningTerminals } from "./terminals.ts";
-import { timersOf } from "./timers.ts";
+import { commandsIn, timersOf } from "./timers.ts";
 
 export type Root = Ctx<PiRoamPrincipal>;
 export type Host = ServerRuntime["host"];
@@ -220,6 +220,7 @@ async function toldBy(sessions: readonly Seen[], { runtime, machines, known }: J
 	if (sessions.length === 0) return [];
 	const ids = sessions.map(({ session }) => session);
 	const { woken, silent } = await timersOf(ids, runtime, root);
+	const commands = await commandsIn(ids, runtime, root);
 	const remembered = await known(sessions, root);
 	const handed = new Set((await rowsBelow(Handed.name, PI_WORKSPACE, root)).map(({ parent }) => parent as string));
 	const running = [...(await runningTerminals(machines, true, root)).values()];
@@ -232,7 +233,8 @@ async function toldBy(sessions: readonly Seen[], { runtime, machines, known }: J
 		if (captains.get(place) === true) more.push("crew");
 		if (woken.has(session)) more.push("wakes");
 		if (handed.has(session)) more.push("handed");
-		if (silent.length > 0) more.push("unsure");
+		if (silent.length > 0 || commands.isSilent) more.push("unsure");
+		if (commands.running.has(session)) more.push("working");
 		if (await isOpened(session, root)) more.push("open");
 		if (running.some((there) => there?.has(session) === true)) more.push("terminal");
 		const before = remembered.get(session);

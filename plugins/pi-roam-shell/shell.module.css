@@ -1,0 +1,232 @@
+/* The line above the message box. It starts where the message box does, as Pi's own there. */
+.bars {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.bar {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.bars > .bar:first-child {
+	margin-inline-start: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+}
+
+.bar .chip {
+	max-inline-size: min(100%, 22rem);
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.chipText {
+	color: var(--semantic-color-text-primary);
+}
+
+/* The tab: the list scrolls, or under a command's head its output. */
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-large);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.emptyIcon {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.emptyIcon svg {
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.row + .row {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.line {
+	display: block;
+	max-inline-size: 100%;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.open {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	min-block-size: 2.75rem;
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.waits {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.open:hover .line {
+	text-decoration: underline;
+}
+
+.open:focus-visible,
+.output:focus-visible {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: 2px;
+}
+
+.lines {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.state {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.state[data-semantic="negative"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.ago {
+	color: var(--semantic-color-text-secondary);
+}
+
+.ago::before {
+	content: "· " / "";
+}
+
+.mark {
+	flex: none;
+}
+
+.act {
+	display: inline-flex;
+	flex: none;
+	flex-direction: column;
+	align-items: flex-end;
+	max-inline-size: 60%;
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.acts .act {
+	align-items: flex-start;
+	max-inline-size: 100%;
+}
+
+.head {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.back {
+	flex: none;
+	align-self: flex-start;
+}
+
+/* A long command never pushes its output out of sight. */
+.command {
+	max-block-size: 8lh;
+	margin: 0;
+	overflow: auto;
+	font: var(--semantic-typography-code-primary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.output {
+	flex: 1 0 12rem;
+	min-block-size: 0;
+	block-size: 0;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow: auto;
+	overscroll-behavior: contain;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.told {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+@media (pointer: coarse) {
+	.bar .chip,
+	.press,
+	.back {
+		min-block-size: 2.75rem;
+	}
+
+	.press {
+		min-inline-size: 2.75rem;
+	}
+}

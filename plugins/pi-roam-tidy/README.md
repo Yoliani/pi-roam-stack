@@ -24,7 +24,7 @@ The rule looks two minutes after this Pi starts and then every hour, with your r
 
 | Reason | By hand |
 | --- | --- |
-| It works, or something is queued or runs in the background, a subagent too | Never |
+| It works, or something is queued or runs in the background: a subagent, or a command of the [Shell](../pi-roam-shell/README.md) plugin | Never |
 | It is a captain's chat or in its crew | Never |
 | You may not archive it there | Never |
 | You marked it **Keep: never archive** | Never |
@@ -48,6 +48,7 @@ To archive a single session it has the right to, an agent uses Pi's own `pi__thi
 ## Limits
 
 - **Automations** says which sessions it will wake from its version 0.1.3. With an older one the rule archives nothing and says why.
+- **Shell**, this repository's plugin, says in which sessions it has a command running. If it is there and doesn't answer, every session counts as unsure until it does. A named shell of it with nothing running keeps no session; archiving closes it.
 - **badlogic's Automation** tells its schedules to nobody. Tidy leaves every session whose agent ever set, changed or resumed a schedule, also when that is long over.
 - **Timers of other plugins** are seen only when they are stored in the session itself, as a captain's reminders are.
 - **Terminals:** Pi has no public list of a session's terminals. Tidy asks each machine for the terminals this Pi keeps there and reads the session from the label that Pi's terminals plugin puts on them. That label is not public API. Should it change, a terminal that an agent used is still seen, but one that only a person opened is not.

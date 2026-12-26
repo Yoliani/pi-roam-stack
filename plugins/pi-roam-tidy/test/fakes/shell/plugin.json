@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.shell",
+	"version": "0.1.0",
+	"title": "Shell",
+	"description": "Runs commands in sessions, for the tests.",
+	"icon": "terminal",
+	"requires": ["pi.sessions"]
+}

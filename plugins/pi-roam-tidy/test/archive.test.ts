@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { epochNow, type SessionId } from "@earendil-works/pi-roam/v1";
-import { clock, DAY, eventually, type TestPi, testPi } from "./pi.ts";
+import { clock, commands, DAY, eventually, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
 beforeEach(async () => {
@@ -152,4 +152,30 @@ it("archives nothing by a rule beside a plugin that doesn't say what it wakes, a
 	assert.equal(await pi.archived(session), false);
 	assert.equal((await pi.rule()).trouble, "unsure");
 	assert.equal((await pi.archive([session], ["unsure"])).archived, 1, "by hand it goes, once its person agrees");
+});
+
+it("leaves a session with a command running in the background, by hand too, and any while Shell doesn't answer", async () => {
+	await pi.close();
+	pi = await testPi({ hasShell: true });
+	const [busy, free, later] = [await pi.session("Busy"), await pi.session("Free"), await pi.session("Later")];
+	commands.sessions.add(busy);
+	assert.deepEqual(await pi.why(busy), ["working"]);
+	assert.deepEqual((await pi.archive([busy], ["working"])).left[0]?.why, ["working"]);
+	await pi.turnOn();
+	clock.forward(10 * DAY);
+	await pi.tick();
+	assert.deepEqual([await pi.archived(busy), await pi.archived(free)], [false, true]);
+	await pi.setArchived(later, false);
+	commands.sessions.clear();
+	commands.fails = true;
+	assert.deepEqual(await pi.why(later), ["unsure"]);
+	assert.deepEqual((await pi.archive([later])).left[0]?.why, ["unsure"]);
+	clock.forward(10 * DAY);
+	await pi.tick();
+	assert.deepEqual([await pi.archived(busy), await pi.archived(later)], [false, false]);
+	commands.fails = false;
+	// The one restored has all its days before it again.
+	clock.forward(10 * DAY);
+	await pi.tick();
+	assert.deepEqual([await pi.archived(busy), await pi.archived(later)], [true, true]);
 });
