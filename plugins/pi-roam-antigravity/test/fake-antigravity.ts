@@ -1,0 +1,25 @@
+// What the page tests' server starts with: `agy` is the scripted agent of `fake-agy.mjs`, so no installed Antigravity
+// and no account is reached. And a copy of the built-in plugins outside this folder: a plugin's build refuses the
+// contracts it imports (`/v1/environments`) from a Pi Roam in the plugin's own `node_modules`.
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** Pi Roam's own plugins. */
+const BUILT_INS = fileURLToPath(
+	new URL("../plugins", import.meta.resolve("@earendil-works/pi-roam/tsconfig.plugin.json")),
+);
+
+export async function server() {
+	const fake = fileURLToPath(new URL("fake-agy.mjs", import.meta.url));
+	const folder = await mkdtemp(join(tmpdir(), "antigravity-page-"));
+	const builtIn = join(folder, "plugins");
+	await cp(BUILT_INS, builtIn, { recursive: true });
+	return {
+		options: { builtIn },
+		env: { PI_ANTIGRAVITY_COMMAND: fake },
+		reset: () => {},
+		close: () => rm(folder, { recursive: true, force: true }),
+	};
+}
