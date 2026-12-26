@@ -1,0 +1,10 @@
+/* The sign-in's rows as wide as the settings', right under the line that says it is missing: one line between them. */
+.signIns {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+}
+.signIns > ul + div > div > ul:first-child,
+.signIns > * + ul {
+	border-block-start: 0;
+}

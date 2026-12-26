@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.api",
+	"version": "0.1.0",
+	"title": "API",
+	"description": "Work with Pi's sessions from scripts and other tools: a small HTTP API, off until an owner turns it on, with keys the owner makes, limits and revokes.",
+	"icon": "lan",
+	"requires": ["pi.coding", "pi.environments", "pi.harness", "pi.providers", "pi.sessions"]
+}
