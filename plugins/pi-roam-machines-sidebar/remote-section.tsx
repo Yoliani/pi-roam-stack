@@ -76,6 +76,7 @@ export function RemoteMachineSessions({
 					<Project
 						current={current === project.id}
 						href={link("project", project.id)}
+						inside={inside}
 						key={project.id}
 						project={project}
 						slot={`${slot}:remote:${project.id}`}
@@ -114,12 +115,15 @@ function Reading() {
 /** A project of the other Pi: a folder whose icon folds it and whose name opens it, and while open `children`. */
 function Project({
 	project,
+	inside,
 	slot,
 	current,
 	href,
 	children,
 }: {
 	readonly project: RemoteProject;
+	/** Its sessions, whose state a dot says while it is folded. */
+	readonly inside: readonly RemoteSession[];
 	readonly slot: string;
 	readonly current: boolean;
 	readonly href: string;
@@ -127,6 +131,7 @@ function Project({
 }) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = usePageSlot(Open, slot);
+	const status = (["failed", "working"] as const).find((each) => inside.some((session) => session.status === each));
 	return (
 		<div data-remote-project={project.id}>
 			<div className={`${styles.remoteRow} ${styles.remoteFolder}`} style={depth(0)}>
@@ -143,7 +148,11 @@ function Project({
 						<KeyboardArrowDownIcon />
 					</span>
 				</IconButton>
-				<OpenLink current={current} href={href} name={project.name} />
+				<OpenLink current={current} href={href} name={project.name}>
+					{open || status === undefined ? null : (
+						<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />
+					)}
+				</OpenLink>
 				<IconButton
 					aria-label={t("newIn", project.name)}
 					className={styles.remoteNew}

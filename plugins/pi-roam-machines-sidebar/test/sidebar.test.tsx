@@ -119,6 +119,7 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 												id: remote1,
 												name: "Remote one",
 												parent: elsewhere,
+												status: "failed",
 												touchedAt: String(Date.now()),
 											},
 										],
@@ -192,6 +193,8 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 	const other = within(under("ovh-vps") as HTMLElement);
 	await page.user.click(other.getByRole("button", { name: "Hide what is in Elsewhere" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-remote-session]") === null));
+	// Folded, a dot says what goes on inside.
+	assert.ok(document.querySelector('[data-remote-project] [data-inside="failed"]') !== null);
 	await page.user.click(other.getByRole("button", { name: "Show what is in Elsewhere" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-remote-session]") !== null));
 	const panel = () => document.querySelector<HTMLElement>("[data-remote-panel]");

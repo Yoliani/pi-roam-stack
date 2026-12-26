@@ -223,6 +223,10 @@
 	flex: 0 1 auto;
 }
 
+.end > .inside {
+	display: block;
+}
+
 .end {
 	flex: none;
 	font: var(--semantic-typography-ui-tertiary);

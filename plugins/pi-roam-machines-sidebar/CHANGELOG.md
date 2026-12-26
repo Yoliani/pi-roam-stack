@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0]
+
+- Pictures and files of another machine's Pi larger than about 64 KB open; they broke off before.
+- A download from another machine's Pi stops there too when you leave it.
+- A page open for more than a day keeps opening another Pi's files and terminals.
+- A machine whose Pi takes the connection but never answers is given up after 30 seconds and tried again. A sign-in
+  that no longer reaches its Pi is made anew.
+- A question you answered no longer stays as "Waiting" when your Inbox could not be read.
+- Another machine's Pi is read once at a time, not once for each part of the page that shows it.
+- A folded project of another machine's Pi has a dot when a session in it works or failed.
+
 ## [0.2.0]
 
 - Quiet look's Activity is told when the machines show: from its 0.4.0 on it reads nothing meanwhile, and no longer shows

@@ -12,7 +12,7 @@ Groups the coding app's sidebar by machine: each machine folds open to its proje
 - A machine's dot is filled while it can be reached. While folded, a second dot says a session of this Pi on it failed, works or has a new answer.
 - Under a session's name, in every part of the sidebar, a line says what goes on there, with a label (Working, Waiting, Failed, New answer): what its agent does now and for how long, the question it waits for you to answer, why it failed, or that an answer is new. An idle session has no line. With the Pull requests plugin (`edgardo.pulls`), the line also has the session's pull request.
 - A session shows once: a pinned one stands only in Pinned, and Quiet look's Activity neither shows nor reads anything while the machines show or load. A folded project has a dot when a session in it waits for you, failed, works or has a new answer.
-- A session of another machine's Pi shows whether it works or failed, read every 20 seconds while one works.
+- A session of another machine's Pi shows whether it works or failed, read every 20 seconds while one works. Its folded project has a dot for it.
 - A long list shows its six newest sessions, those that need a look and the one on screen; "N older" shows the rest.
 - Folds are kept per person on each device.
 
