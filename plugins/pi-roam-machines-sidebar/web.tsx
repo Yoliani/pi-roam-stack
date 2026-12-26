@@ -7,6 +7,7 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { AskedHold } from "./asked.tsx";
 import { coversActivity } from "./covers.ts";
+import { inOrder, MachineActions } from "./machine-actions.ts";
 import { MachinesSection, PlacesSwitch } from "./machines-section.tsx";
 import { messages } from "./messages.ts";
 import { newSessionsElsewhere } from "./new-elsewhere.tsx";
@@ -18,6 +19,7 @@ import { sessionRows } from "./session-row.tsx";
 export default defineFacet((host, self) => {
 	newSessionsElsewhere(host);
 	sessionRows(host);
+	host.serve(MachineActions, { compose: (table) => inOrder([...table].map(({ value }) => value)) });
 	const onShows = coversActivity(host);
 	self.contribute(CodingRailSections, [
 		{
