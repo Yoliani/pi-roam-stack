@@ -1,8 +1,9 @@
 // The captains' store opened as the version before wrote it.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -407,6 +408,97 @@ it("knows a report that ends with a question", () => {
 	for (const text of ["Which one?", "Done.\n\n**Merge it?**\n", "(Shall I go on?)", "¿Lo borro?"])
 		assert.equal(asks(text), true, text);
 	for (const text of ["Why? Because.", "Done.", ""]) assert.equal(asks(text), false, text);
+});
+
+it("opens the store 0.7.0 wrote with its captains, faces, crews, goals and reports, and follows sessions in it", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	try {
+		const db = new DatabaseSync(path);
+		db.exec(await readFile(new URL("./old/store-0.7.0.sql", import.meta.url), "utf8"));
+		db.close();
+		// Twice: what 0.8.0 adds is there after a restart too.
+		for (const again of [false, true])
+			await on(path, defineFacet(serveStore), async (host) => {
+				const store = await storeOf(host);
+				const crew = ids.thing("t1", CrewKind);
+				const captains = await Promise.all(
+					["w1", "w2", "w3"].map((id) => store.of({ captain: ids.workspace(id) }, context)),
+				);
+				assert.deepEqual(captains[0], {
+					captain: ids.workspace("w1"),
+					crew,
+					name: "Web",
+					purpose: "Look after Web.",
+					session: ids.session("s1"),
+					files: FILES,
+					greeted: true,
+					about: "Web line",
+					face: "drawn:3",
+					crewLimit: 9,
+					spent: 1_250_000,
+					unpriced: true,
+				});
+				assert.deepEqual(
+					captains.map((row) => [row?.name, row?.face, row?.session, row?.crewLimit]),
+					[
+						["Web", "drawn:3", "s1", 9],
+						["Data", "data:image/png;base64,iVBORw0KGgo=", "s2", 4],
+						["Docs", "", "", 4],
+					],
+				);
+				const helper = ids.session("s9");
+				const [member] = await store.startedOf({ sessions: [helper] }, context);
+				assert.deepEqual([member?.crew, member?.role], [crew, "verifier"]);
+				const goals = (await store.goals.ofCrew.page({ crew }, 10, context)).items;
+				assert.deepEqual(
+					goals.map(({ goal, status, terms, value, done, spent }) => [
+						goal,
+						status,
+						terms.title,
+						value,
+						done,
+						spent,
+					]),
+					[
+						[2, "proposed", "Faster", null, 0, 0],
+						[1, "active", "Fast", 640, 2, 0],
+					],
+				);
+				assert.equal(goals[1]!.terms.budget, 25);
+				const steps = (await store.steps.ofCrew.page({ crew }, 10, context)).items;
+				assert.deepEqual(
+					steps.map(({ kind, note }) => [kind, note]),
+					[
+						["progress", "Smaller images"],
+						["approved", "Go"],
+					],
+				);
+				const waiting = async (id: string) =>
+					(await store.waiting({ captain: ids.workspace(id) }, context)).map(({ from, run, away }) => [
+						from,
+						run,
+						away,
+					]);
+				assert.deepEqual(await waiting("w1"), [["goal", "goal:t1:1:2", false]]);
+				assert.deepEqual(await waiting("w2"), [["crew", "4", true]]);
+				const followed = await store.followedOf({ crew }, context);
+				assert.deepEqual(
+					followed.map(({ session }) => session),
+					again ? [ids.session("s7")] : [],
+				);
+				const word = { session: ids.session("s7"), crew, captain: ids.workspace("w1"), person: ids.person("p1") };
+				await store.follow({ ...word, at: epochOf(20), answeredAt: epochOf(0), endedAt: epochOf(0) }, context);
+				await store.setFace({ crew, face: again ? "drawn:3" : "winkfold:doodles/shy" }, context);
+				assert.equal(
+					(await store.of({ captain: word.captain }, context))?.face,
+					again ? "drawn:3" : "winkfold:doodles/shy",
+				);
+				if (!again) await store.setFace({ crew, face: "drawn:3" }, context);
+			});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
 });
 
 it("follows by the newest word given, and forgets what still waited of a session it follows no more", async () => {
