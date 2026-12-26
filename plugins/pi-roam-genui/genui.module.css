@@ -1,0 +1,1232 @@
+/*
+ * One system for every part: Pi's own tokens, hairlines instead of boxes, one text size with quiet notes under it, and a
+ * dot in a tone's colour where a state is said. Parts answer to their own width, not the window's: a panel beside the
+ * chat is as narrow as a phone.
+ */
+
+.composed {
+	--line: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	--track: var(--semantic-color-background-fill-secondary);
+	display: grid;
+	/* Its row in the transcript is told to fill: a container has no width of its content's. */
+	inline-size: 100%;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-large);
+	margin: 0;
+	container-type: inline-size;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* Pi keeps a tool's result to 32rem; what stands side by side takes the width an answer's text has. */
+.composed[data-genui="chat"][data-wide] {
+	inline-size: min(100cqi - 2 * var(--transcript-column-padding, 0px), 48rem);
+}
+
+:where(.composed) :where(p, dl, dd, ul, ol, fieldset):not(:where(.text *)) {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.composed fieldset {
+	min-inline-size: 0;
+}
+
+.composed .choices {
+	border: 0;
+}
+
+.composed small {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.title {
+	margin-block-end: calc(-1 * var(--semantic-dimension-space-gap-small));
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	text-wrap: balance;
+}
+
+.part,
+.part > section {
+	min-inline-size: 0;
+}
+
+/* What is answered stays as wide as it reads well, also beside a wide table. */
+.part:is([data-genui-part="choices"], [data-genui-part="form"], [data-genui-part="quiz"]) {
+	max-inline-size: 32rem;
+}
+
+.quiet,
+.none,
+.optional {
+	color: var(--semantic-color-text-secondary);
+}
+
+.optional {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* A tone, everywhere the same. */
+.composed [data-tone="good"] {
+	--tone: var(--semantic-color-icon-positive);
+	--tone-fill: var(--semantic-color-background-fill-secondary-positive);
+}
+
+.composed [data-tone="warn"] {
+	--tone: var(--semantic-color-border-warning);
+	--tone-fill: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.composed [data-tone="bad"] {
+	--tone: var(--semantic-color-icon-negative);
+	--tone-fill: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.composed [data-tone="info"] {
+	--tone: var(--semantic-color-icon-information);
+	--tone-fill: var(--semantic-color-background-fill-secondary-information);
+}
+
+.dot {
+	display: inline-block;
+	inline-size: 0.5em;
+	block-size: 0.5em;
+	margin-inline-end: 0.5em;
+	border-radius: 50%;
+	background: var(--tone);
+	vertical-align: 0.1em;
+}
+
+/* Text: an answer's own, in the interface's typeface as Pi's answers are, no wider room around it. */
+.text {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+}
+
+.text > :first-child > :first-child {
+	margin-block-start: 0;
+}
+
+.text > :first-child > :last-child {
+	margin-block-end: 0;
+}
+
+/* Stats: figures in columns parted by lines. The line before a row's first is cut off, wherever the row begins. */
+.stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-large) 0;
+	overflow: hidden;
+}
+
+.stats > div {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-large) - 1px);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	border-inline-start: var(--line);
+}
+
+.stats dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.stats dd {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.figure {
+	font: var(--semantic-typography-heading-app-4);
+	letter-spacing: var(--semantic-typography-heading-app-4-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Tables: Elanor's, at the parts' text size, with whole words. */
+.composed .table {
+	font: inherit;
+	overflow-wrap: break-word;
+}
+
+.table :is(th, td) {
+	font-variant-numeric: tabular-nums;
+	vertical-align: baseline;
+}
+
+.composed .table thead th {
+	font-weight: inherit;
+	white-space: nowrap;
+}
+
+.composed .table .rowName {
+	font-weight: inherit;
+	min-inline-size: 7rem;
+}
+
+/* Short words stay whole: a table too wide for its place scrolls, its rows' names in sight. */
+.short {
+	white-space: nowrap;
+}
+
+.table:not(:has(.tick)) .rowName {
+	position: sticky;
+	z-index: 1;
+	inset-inline-start: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.table tr[data-ticked] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.tick {
+	inline-size: 1px;
+}
+
+.composed .table .tick {
+	padding-block: 0;
+}
+
+.table:has(.tick) :is(th, td) {
+	vertical-align: middle;
+}
+
+.sort {
+	position: relative;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	cursor: pointer;
+}
+
+.sort > svg {
+	position: absolute;
+	inset-block-start: calc((1lh - 1rem) / 2);
+	inset-inline-start: 100%;
+	inline-size: 1rem;
+	block-size: 1rem;
+	opacity: 0;
+}
+
+/* Before the name, so names and numbers end on one line. */
+[data-align="end"] > .sort > svg {
+	inset-inline: auto 100%;
+}
+
+.sort:is(:hover, :focus-visible) > svg {
+	opacity: 0.5;
+}
+
+.sort[data-by] {
+	color: var(--semantic-color-text-primary);
+}
+
+.sort[data-by] > svg {
+	opacity: 1;
+}
+
+.barCell {
+	display: inline-grid;
+	grid-template-columns: auto 4rem;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.cellBar {
+	block-size: 6px;
+	border-radius: 2px;
+	background: var(--track);
+	overflow: hidden;
+}
+
+.cellBar > i {
+	display: block;
+	block-size: 100%;
+	border-radius: inherit;
+	background: var(--semantic-color-text-message-sender-1);
+}
+
+.filter {
+	max-inline-size: 16rem;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.tableFoot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.tableFoot > button {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-medium));
+}
+
+/*
+ * A series' colour, by its place: tokens made to tell people's names apart, legible in light and dark and recoloured by
+ * a theme. None stands alone: a line has its own dash and mark, a part of a bar its number under it.
+ */
+.composed [data-series="0"] {
+	--series: var(--semantic-color-text-message-sender-1);
+}
+
+.composed [data-series="1"] {
+	--series: var(--semantic-color-text-message-sender-6);
+	--dash: 7 4;
+}
+
+.composed [data-series="2"] {
+	--series: var(--semantic-color-text-message-sender-4);
+	--dash: 2 3;
+}
+
+.composed [data-series="3"] {
+	--series: var(--semantic-color-text-message-sender-3);
+	--dash: 10 3 2 3;
+}
+
+.chart {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.key,
+.parts,
+.reading {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
+}
+
+.key {
+	color: var(--semantic-color-text-secondary);
+}
+
+.mark {
+	display: inline-block;
+	inline-size: 0.6em;
+	block-size: 0.6em;
+	margin-inline-end: 0.5em;
+	background: var(--series);
+	clip-path: circle();
+}
+
+[data-series="1"] > .mark {
+	clip-path: inset(6%);
+}
+
+[data-series="2"] > .mark {
+	clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+[data-series="3"] > .mark {
+	clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.bars {
+	display: grid;
+	grid-template-columns: fit-content(35%) minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+}
+
+.bar {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: baseline;
+}
+
+.barLines {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.barLine {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(3.5rem, auto);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.value {
+	font-variant-numeric: tabular-nums;
+}
+
+.barLine > .value,
+.barLine > .none {
+	text-align: end;
+}
+
+.track {
+	position: relative;
+	block-size: 10px;
+}
+
+.track::before {
+	content: "";
+	position: absolute;
+	inset-block: -3px;
+	inset-inline-start: var(--zero);
+	inline-size: var(--semantic-dimension-border-width-small);
+	background: var(--semantic-color-border-primary);
+}
+
+.track > i {
+	position: absolute;
+	inset-block: 0;
+	border-radius: 2px;
+	background: var(--series);
+}
+
+.stack {
+	display: flex;
+	gap: 2px;
+	block-size: 10px;
+}
+
+.stack > i {
+	border-radius: 2px;
+	background: var(--series);
+}
+
+.parts {
+	font-variant-numeric: tabular-nums;
+}
+
+.reading {
+	align-items: baseline;
+	font-variant-numeric: tabular-nums;
+}
+
+.reading > b {
+	min-inline-size: 4rem;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.plot {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
+}
+
+.ticks,
+.names {
+	position: relative;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.ticks span {
+	position: absolute;
+	inset-inline-end: 0;
+	translate: 0 -50%;
+}
+
+.ticks b {
+	visibility: hidden;
+	font-weight: inherit;
+}
+
+.plotField {
+	position: relative;
+	block-size: 160px;
+}
+
+.grid,
+.cursor {
+	position: absolute;
+	background: var(--semantic-color-border-secondary);
+}
+
+.grid {
+	inset-inline: 0;
+	block-size: var(--semantic-dimension-border-width-small);
+}
+
+.grid[data-zero] {
+	background: var(--semantic-color-border-primary);
+}
+
+.cursor {
+	inset-block: 0;
+	inline-size: var(--semantic-dimension-border-width-small);
+	background: var(--semantic-color-border-primary);
+}
+
+.plotField > svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.plotField path {
+	fill: none;
+	stroke: var(--series);
+	stroke-width: var(--semantic-dimension-border-width-medium);
+	stroke-dasharray: var(--dash);
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.point {
+	position: absolute;
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 50%;
+	background: var(--series);
+	translate: -50% -50%;
+}
+
+.point[data-at] {
+	inline-size: 9px;
+	block-size: 9px;
+	outline: 2px solid var(--semantic-color-background-canvas);
+}
+
+.reader {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: crosshair;
+	touch-action: pan-y;
+}
+
+.plotField:has(.reader:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 4px;
+	border-radius: 2px;
+}
+
+.names {
+	grid-column: 2;
+	block-size: 1lh;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.names span {
+	position: absolute;
+	max-inline-size: 32%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	translate: -50% 0;
+}
+
+.names [data-edge="start"] {
+	translate: 0 0;
+}
+
+.names [data-edge="end"] {
+	translate: -100% 0;
+}
+
+/* Progress. */
+.progress {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.composed .meter {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	font: inherit;
+}
+
+.meter > :nth-child(n + 3) {
+	grid-column: 1 / -1;
+	inline-size: 100%;
+}
+
+.meter > * {
+	font: inherit;
+}
+
+.composed .meter [style] {
+	border-radius: 2px;
+	background: var(--semantic-color-text-message-sender-1);
+}
+
+.meter > .value {
+	color: var(--semantic-color-text-secondary);
+}
+
+.composed .meter[data-tone] [style] {
+	background: var(--tone);
+}
+
+/* Steps: a line through their marks. */
+.steps > li {
+	position: relative;
+	display: grid;
+	grid-template-columns: 1.25rem minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-gap-medium);
+}
+
+.steps > li:last-child {
+	padding-block-end: 0;
+}
+
+.steps > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	inset-block: calc(1lh + 2px) 2px;
+	inset-inline-start: 0.625rem;
+	border-inline-start: var(--line);
+}
+
+.stepMark {
+	display: grid;
+	place-items: center;
+	inline-size: 1.25rem;
+	block-size: 1lh;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.stepMark > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+[data-state="done"] > .stepMark {
+	color: var(--semantic-color-icon-positive);
+}
+
+[data-state="failed"] > .stepMark {
+	color: var(--semantic-color-icon-negative);
+}
+
+:is([data-state="now"], [data-state="next"]) > .stepMark::before {
+	content: "";
+	box-sizing: border-box;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	border: 1.5px solid var(--semantic-color-text-secondary);
+	border-radius: 50%;
+}
+
+[data-state="now"] > .stepMark::before {
+	border-color: var(--semantic-color-icon-information);
+	background: var(--semantic-color-icon-information);
+	box-shadow: 0 0 0 3px var(--semantic-color-background-fill-secondary-information);
+}
+
+[data-state="now"] > .stepText > :first-child {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+[data-state="next"] > .stepText {
+	color: var(--semantic-color-text-secondary);
+}
+
+.stepText > small {
+	display: block;
+}
+
+/* Notice. */
+.notice {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--tone-fill);
+}
+
+.notice > svg {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: 1lh;
+	color: var(--tone);
+}
+
+.notice strong {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.notice .text > *,
+.notice .text :is(p, li, strong) {
+	font: inherit;
+}
+
+.notice .text strong {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.diagram {
+	overflow-x: auto;
+}
+
+/* Parts that hold others. */
+.columns,
+.column,
+.folded {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+@container (inline-size >= 30rem) {
+	.columns {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--semantic-dimension-space-gap-x-large);
+	}
+
+	.columns[data-count="1"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.columns[data-count="3"] {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+.composed .tabs {
+	max-inline-size: 100%;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tabs > [role="tab"] {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.tabs > [role="tab"]:not([data-active]) {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* On the line, not over it: the row of tabs scrolls, which would cut it off. */
+.composed .tabMark {
+	inset-block-end: 0;
+	block-size: 2px;
+	background: var(--semantic-color-text-primary);
+}
+
+.panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+}
+
+.panel[hidden] {
+	display: none;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small) 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.fold > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-text-secondary);
+	rotate: -90deg;
+}
+
+.fold[data-panel-open] > svg {
+	rotate: none;
+}
+
+.folded {
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	padding-inline-start: calc(var(--semantic-dimension-size-icon-small) + var(--semantic-dimension-space-gap-x-small));
+}
+
+/* Choices and a quiz's options: rows parted by lines, the whole row to press. */
+.composed .question {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+.options {
+	display: grid;
+	overflow: hidden;
+	border: var(--line);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.option {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.option + .option {
+	border-block-start: var(--line);
+}
+
+/* The control's own room is larger than the line it stands on. */
+.option > :first-child {
+	margin-block: calc((1lh - 1.5rem) / 2);
+}
+
+@media (hover: hover) {
+	.option:hover:not([data-verdict], :has([data-disabled])) {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.option[data-picked] {
+	background: var(--semantic-color-background-fill-ghost-information-hover);
+}
+
+.option:has([data-disabled]) {
+	cursor: default;
+}
+
+.option:has([data-disabled]):not([data-picked]) {
+	color: var(--semantic-color-text-secondary);
+}
+
+.option:focus-visible,
+.sort:focus-visible,
+.fold:focus-visible,
+.inPanel:focus-visible,
+.slider:focus-visible,
+.native:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.option:focus-visible {
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
+}
+
+.optionText {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.recommended {
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-information);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.option .letter {
+	display: grid;
+	place-items: center;
+	inline-size: 1rem;
+	block-size: 1lh;
+	margin-block: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.letter > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.option[data-verdict] {
+	cursor: default;
+}
+
+.option[data-verdict="right"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+
+.option[data-verdict="right"] > .letter {
+	color: var(--semantic-color-icon-positive);
+}
+
+.option[data-verdict="wrong"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.option[data-verdict="wrong"] > .letter {
+	color: var(--semantic-color-icon-negative);
+}
+
+.option[data-verdict="other"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.quiz {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.composed .why {
+	display: block;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.why > b {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.score {
+	order: -1;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.foot:not(:first-child) {
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+}
+
+.sent {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.sent > svg {
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-positive);
+}
+
+.composed .missing {
+	color: var(--semantic-color-text-negative);
+}
+
+/* Forms: short fields side by side where there is room. */
+.fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-large) var(--semantic-dimension-space-gap-medium);
+}
+
+@container (inline-size >= 26rem) {
+	.fields {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.field[data-wide] {
+		grid-column: 1 / -1;
+	}
+}
+
+.composed .field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.label {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.secrets {
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.reads {
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.switch,
+.choice {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	cursor: pointer;
+}
+
+.switch {
+	justify-content: space-between;
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+}
+
+.slider {
+	--filled: linear-gradient(
+		to right,
+		var(--semantic-color-background-fill-primary) var(--share),
+		var(--semantic-color-border-secondary) var(--share)
+	);
+	inline-size: 100%;
+	block-size: 1.5rem;
+	margin: 0;
+	background: none;
+	appearance: none;
+	cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+	block-size: 4px;
+	border-radius: 2px;
+	background: var(--filled);
+}
+
+.slider::-moz-range-track {
+	block-size: 4px;
+	border-radius: 2px;
+	background: var(--filled);
+}
+
+.slider::-webkit-slider-thumb {
+	inline-size: 16px;
+	block-size: 16px;
+	margin-block-start: -6px;
+	border: 2px solid var(--semantic-color-background-canvas);
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-primary);
+	appearance: none;
+}
+
+.slider::-moz-range-thumb {
+	box-sizing: border-box;
+	inline-size: 16px;
+	block-size: 16px;
+	border: 2px solid var(--semantic-color-background-canvas);
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-primary);
+}
+
+.slider:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.native {
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.native[aria-invalid] {
+	border-color: var(--semantic-color-border-negative);
+}
+
+.results {
+	display: grid;
+}
+
+.composed .results {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+.results > div {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--line);
+}
+
+.results dd {
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+/* What couldn't be drawn. */
+.plain {
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+}
+
+/* The panel's line in the chat, and the panel. */
+.inPanel {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.inPanel:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.inPanel > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.inPanel > small {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.pane {
+	box-sizing: border-box;
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-large);
+	overflow-y: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.pane > .quiet {
+	margin: var(--semantic-dimension-space-gap-x-large) 0 0;
+}
+
+.pane:focus-visible {
+	outline: none;
+}
+
+.emptyPanel {
+	display: grid;
+	place-items: center;
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* A finger's target. */
+@media (pointer: coarse) {
+	.option,
+	.fold,
+	.inPanel,
+	.native,
+	.switch,
+	.choice {
+		min-block-size: 44px;
+	}
+
+	.fold {
+		padding-block: 0;
+	}
+
+	.option {
+		align-content: center;
+	}
+
+	.sort {
+		min-block-size: 40px;
+	}
+
+	.slider {
+		block-size: 2.75rem;
+	}
+
+	/* iOS zooms into smaller text as it is typed into. */
+	.native {
+		font-size: 1rem;
+	}
+}
+
+/* A forced palette drops backgrounds, which are what the shapes are drawn with. */
+@media (forced-colors: active) {
+	.composed [data-series] {
+		--series: CanvasText;
+	}
+
+	.composed [data-tone] {
+		--tone: CanvasText;
+	}
+
+	:is(.track, .stack, .cellBar) > i,
+	.mark,
+	.point,
+	.dot,
+	.grid,
+	.cursor,
+	.stepMark::before {
+		forced-color-adjust: none;
+	}
+
+	:is(.track, .stack, .cellBar) > i {
+		background: Highlight;
+	}
+
+	.grid,
+	.cursor {
+		background: GrayText;
+	}
+
+	.option[data-picked] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
