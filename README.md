@@ -16,6 +16,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
 | [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
 | [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar's projects and sessions, grouped by machine |
+| [API](plugins/pi-roam-api/README.md) | Work with sessions from scripts: a small HTTP API with keys you make, limit and revoke, and a command-line client |
 
 ## Install
 

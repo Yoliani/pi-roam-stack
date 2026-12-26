@@ -1,0 +1,76 @@
+/* The API page, as the owner's other pages: one column of a readable width, its head, then rows. Elanor's tokens only. */
+
+.app {
+	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+.head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.warning {
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+/* Between two lists that need no heading of their own. */
+.gap {
+	block-size: var(--semantic-dimension-space-gap-medium);
+}
+
+.address {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.code {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	font-family: monospace;
+	font-size: 0.8125rem;
+	-webkit-user-select: all;
+	user-select: all;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.sent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.said {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
