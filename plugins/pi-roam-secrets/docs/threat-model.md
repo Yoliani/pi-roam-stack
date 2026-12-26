@@ -18,7 +18,8 @@ The values. Names, what a key is for, where it may be used and when it was last 
 | **An agent that means to** | **Yes, any key it may use** | It decides what the command does. A command can send the key anywhere, write it to a file, or print it in a form that isn't recognised |
 | **An agent on this device that goes around the tools** | **Yes, any key** | It runs as you. Pi's encrypted data and, with the file vault, the key that opens it are files you may read. With macOS Keychain the key isn't in a file, but a program run as you can still ask for it |
 | **An agent that may work only on other machines** | Only keys you allowed on other machines, and only those its session may use | It has no way to Pi's data there. Only then is the scope a real limit. As Pi comes, a session's agents may also work on this device and can move there: then the row above holds |
-| **Other plugins** | **Yes** | A plugin's server code runs inside Pi with all its data. The plugin offers them no way in, but can't keep them out |
+| **Another plugin you allowed for a key** | Yes, that key, each time it asks | You allow it on the key's page or on its card, and can take it back. See below |
+| **Another plugin you didn't allow** | Not by asking. **Yes, by going around** | A plugin's server code runs inside Pi with all its data. This plugin refuses it, but can't keep it out |
 | **Another machine you allowed** | Yes, while a command runs | Its administrator and programs of the same account can read a running program's environment |
 | **Radius**, for a machine reached through it | It could | The connection is encrypted up to Radius and from there on, not from end to end |
 | **Programs run as you on this device** | Yes, while a command runs | They can read a running program's environment, and Pi's files |
@@ -29,13 +30,29 @@ The values. Names, what a key is for, where it may be used and when it was last 
 | Place | A value there? |
 | --- | --- |
 | Pi's database | Only encrypted, by Pi's own vault (AES-256-GCM). This plugin has no encryption of its own |
-| This plugin's table | No. It holds an opaque ticket for the vault |
+| This plugin's tables | No. They hold an opaque ticket for the vault, and which plugins may read which key |
+| A plugin you allowed | In its memory, as long as it keeps it. Plugin makers are told to keep it nowhere; nothing makes them |
 | The chat, the model's input, the request card as stored | No. The request and its answer have no field for it |
 | The page | Only while you type it or it is shown: 30 seconds at most, less when you close the list. Never in the address, a draft or the browser's storage |
 | A session's worker | No. The server starts the command itself and hides values before the output leaves it |
 | Logs, traces, error texts | No. Objects that carry a value are served without traces, and refusals name the key, never its value |
 | The disk of the machine a command runs on | Not by the plugin: the value travels in Pi's encrypted connection and goes into the command's environment. What the command writes is its own doing |
 | The process list | Not by the plugin. A command that puts the key on another program's command line shows it there (`curl -H "Authorization: Bearer $KEY"`). Agents are told the form that doesn't; nothing makes them use it |
+
+## Plugins that ask for a key
+
+A plugin's server code can ask for one key by its name, saying why. It gets the value only if you allowed that plugin for that key.
+
+- Every key starts with no plugin allowed. Allowing one says nothing about the others, nor about another key of the same name.
+- The answer for a key that isn't there, isn't allowed or is kept to another project is the same: nothing. A plugin can't find out which keys you have.
+- A plugin says for which project it asks. Without one it gets only keys for everywhere. Of two keys of one name the nearer project's counts, and if that one isn't allowed, the other isn't given in its place.
+- Taken back, the next request gets nothing. **A value a plugin already got can't be taken back**: it may still have it in memory, or have stored or sent it. Replace the key where it was issued.
+- It can't list, change or delete keys. Nothing of this reaches a page or a session's worker: what a plugin does there with a value it got is its own doing.
+- A declined card isn't asked again, and neither is a permission you took back. You can still allow the plugin on the key's page.
+
+**How sure is it which plugin asks?** Pi itself says from which folder a request comes, and this plugin looks up which plugin runs from there. A plugin can't give another name by what it says. But it needn't ask at all: it runs in the same program and could read this plugin's store, the vault or another plugin's memory directly. So the permission keeps order among plugins that play by the rules. **It is no lock.** What protects you from a bad plugin is not installing it.
+
+**A permission belongs to a name.** If you remove a plugin and later install a different one with the same name, that one has the permission. The key's page shows a permission whose plugin isn't installed, so you can take it back.
 
 ## Hiding values in output
 
@@ -60,4 +77,4 @@ An agent that may use a key can take it. Preventing that needs the key to stay o
 
 ## A request can lie
 
-An agent misled by a web page can ask for a key with a good reason and a wrong link. The card shows the link's whole host name and opens nothing by itself. Paste a key only if you know why it is needed.
+A plugin's card names the plugin Pi says is asking; its reason is the plugin's own words. An agent misled by a web page can ask for a key with a good reason and a wrong link. The card shows the link's whole host name and opens nothing by itself. Paste a key only if you know why it is needed.
