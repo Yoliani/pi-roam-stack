@@ -49,6 +49,7 @@ export function GoalButton({ crew, onOpen }: { readonly crew: HeldCrew | undefin
 	const isShort = narrow && proposed !== undefined;
 	return (
 		<Button
+			className={narrow ? styles.phoneGoal : styles.goalButton}
 			aria-label={isShort ? words : undefined}
 			data-captain-goal={proposed === undefined ? (running?.status ?? "") : "proposed"}
 			density="compact"

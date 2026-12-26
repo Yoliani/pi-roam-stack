@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2]
+
+- On a desktop the captain's header is one low row, too: about 100 px more for the chat. A press on the line under its name shows all of it, and "Things" stands in the header with its count.
+- That line says first how many of the crew work and what they spent. The documents' names stand back in grey: the accent is for what waits for you.
+- Code in a captain's answer has a ground of its own again.
+- In the sidebar a captain with nothing to say has its name in the middle of its face.
+
 ## [0.9.1]
 
 - Paste a picture with Ctrl+V or Cmd+V while a captain's faces are open, or drop one on them, to make it the captain's face. It is checked, made small and saved as one you upload.
