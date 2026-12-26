@@ -28,10 +28,13 @@ function start(script: string, env: Record<string, string> = {}, args: readonly 
 	return { child, ended };
 }
 
+/** Whether `pid` still runs. On Linux one that was ended keeps its number until it is collected: its state says so. */
 const isAlive = (pid: number) => {
 	try {
 		process.kill(pid, 0);
-		return true;
+		if (process.platform !== "linux") return true;
+		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		return !/^[ZX]/.test(stat.slice(stat.lastIndexOf(")") + 2));
 	} catch {
 		return false;
 	}
