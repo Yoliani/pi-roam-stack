@@ -32,8 +32,11 @@ Nothing here signs in or out: Claude Code manages its own login (`claude auth st
 ## Notes
 
 - **Billing:** requests count against your Claude subscription's usage quota, as any other Claude Code usage does.
-- **Process:** every model request runs a Claude Code process (no cross-turn process reuse: Pi Roam gives each request
-  its own worker turn).
+- **Plan limit:** when it is used up, the error says when it resets. Pi doesn't retry it.
+- **Process:** after an answer without tool calls, its Claude Code process is kept for the conversation's next request,
+  up to five minutes after its start and two per worker. Every other request starts a new one.
+- **Folders:** each process has a private `pi-claude-code-…` folder in the temporary folder (the system prompt, the tools
+  and settings), removed with it; what a killed worker left goes after a day.
 - **Prompt cache:** retention is passed through; cache warming starts off (it would re-send a one-token turn per
   request). Change either in the provider's Settings.
 - **Tests** build only the server facet through `kindServer` (which imports `server.ts` directly). `pluginFacet` (used by
@@ -63,4 +66,5 @@ worker.ts              the kind's request code (ModelProviderCode)
 claude-code/           ported from earendil-works/pi-claude-code: claude-cli, transcript, turn-relay, stream,
                        model-catalog, billing, native-types, env, inert-mcp.mjs, provider
 test/server.test.ts    the server facet against a fake claude CLI
+test/requests.test.ts  requests through fake-claude.mjs and a fake Anthropic API on this machine
 ```

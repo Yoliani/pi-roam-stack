@@ -9,7 +9,10 @@ import { CLAUDE_CODE_API, CLAUDE_CODE_PROVIDER } from "../contract.ts";
 export const PROVIDER_ID = CLAUDE_CODE_PROVIDER;
 export const API_ID = CLAUDE_CODE_API;
 
-export type ClaudeCodeModel = Model<typeof API_ID>;
+/** A definition also carries what only the server read of Claude Code: a session's worker is another process. */
+export type ClaudeCodeModel = Model<typeof API_ID> & {
+	readonly claudeCode?: { readonly route: string; readonly adaptiveThinking: boolean };
+};
 
 export interface DiscoveredClaudeModel {
 	value: string;
@@ -165,12 +168,35 @@ function fallbackModel(info: DiscoveredClaudeModel, id: string): ClaudeCodeModel
 
 /** A Claude Code catalog row as pi-ai's model definition, recording the route and thinking facts it reported. */
 export function modelFromDiscovery(info: DiscoveredClaudeModel): ClaudeCodeModel {
-	const id = canonicalModelId(info);
-	NATIVE_ROUTE_BY_ID.set(id, info.value);
-	ADAPTIVE_THINKING_BY_ID.set(id, info.supportsAdaptiveThinking === true);
+	const claudeCode = { route: info.value, adaptiveThinking: info.supportsAdaptiveThinking === true };
+	const model = { ...fallbackModel(info, canonicalModelId(info)), claudeCode };
+	learnModel(model);
+	return model;
+}
+
+/** Takes the route and thinking facts a definition carries, for the requests to its model. */
+export function learnModel({ id, claudeCode }: { readonly id: string } & Pick<ClaudeCodeModel, "claudeCode">): void {
+	if (claudeCode === undefined) return;
+	NATIVE_ROUTE_BY_ID.set(id, claudeCode.route);
+	ADAPTIVE_THINKING_BY_ID.set(id, claudeCode.adaptiveThinking);
 	// Adaptive models are assumed to be newer and therefore unable to disable thinking.
-	DISABLED_THINKING_BY_ID.set(id, info.supportsAdaptiveThinking !== true);
-	return fallbackModel(info, id);
+	DISABLED_THINKING_BY_ID.set(id, !claudeCode.adaptiveThinking);
+}
+
+/**
+ * The account's catalog as model definitions, each id once: a 1M route of a model that is also listed without it keeps
+ * its `[1m]` in its id.
+ */
+export function modelsFromDiscovery(infos: readonly DiscoveredClaudeModel[]): ClaudeCodeModel[] {
+	const is1m = ({ claudeCode }: ClaudeCodeModel) => claudeCode?.route.endsWith("[1m]") === true;
+	const models = infos.map(modelFromDiscovery);
+	const plain = new Set(models.filter((model) => !is1m(model)).map(({ id }) => id));
+	const byId = new Map<string, ClaudeCodeModel>();
+	for (const model of models) {
+		const id = is1m(model) && plain.has(model.id) ? `${model.id}[1m]` : model.id;
+		if (!byId.has(id)) byId.set(id, { ...model, id });
+	}
+	return [...byId.values()];
 }
 
 /** The fallback catalog as model definitions, read after `setBuiltinAnthropicModels` when a facet has primed it. */

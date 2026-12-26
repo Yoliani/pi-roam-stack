@@ -41,7 +41,7 @@ import { discoverClaudeModels, getClaudeStatus } from "./claude-code/claude-cli.
 import {
 	type DiscoveredClaudeModel,
 	FALLBACK_DISCOVERY,
-	modelFromDiscovery,
+	modelsFromDiscovery,
 	setBuiltinAnthropicModels,
 } from "./claude-code/model-catalog.ts";
 import { CLAUDE_CODE_PROVIDER, ClaudeCodeProvider } from "./contract.ts";
@@ -118,12 +118,24 @@ export const ClaudeCodeCatalog = claudeCodePlugin.local("catalog", {
 		refreshedAt: ModelsRefreshedAt,
 		definition: method(obj({ model: ModelId }), unknown()),
 		refresh: method(obj({}), nul()),
+		/** `status` at the call: a held value may come a moment after `refresh` answered. */
+		current: method(obj({}), CatalogStatus),
 	},
 });
 
 /** The status and models Claude Code answers now, given the last read `previous`; refused while `signal` aborts. */
 async function readCatalog(previous: CatalogState, signal?: AbortSignal): Promise<CatalogState> {
 	const status = await getClaudeStatus(process.env, signal);
+	// No answer is no logout: who was signed in stays so, with the models read before.
+	if (status.diagnostic === true && previous.status.loggedIn)
+		return {
+			...previous,
+			catalog: {
+				kind: "failed",
+				message: messages.message("discoveryFailed"),
+				details: (status.detail ?? "").slice(0, 2000),
+			},
+		};
 	const now = {
 		available: status.available,
 		loggedIn: status.loggedIn,
@@ -204,7 +216,7 @@ export default defineFacet((host, self) => {
 			}
 		});
 		const sources = [state] as const;
-		const infos = self.derive(sources, ([snap]) => snap.models.map((info) => modelInfo(modelFromDiscovery(info))));
+		const infos = self.derive(sources, ([snap]) => modelsFromDiscovery(snap.models).map(modelInfo));
 		return {
 			info: self.derive(
 				sources,
@@ -222,9 +234,10 @@ export default defineFacet((host, self) => {
 			rows: modelRows(self, infos),
 			refreshedAt: self.derive(sources, ([snap]) => snap.refreshedAt),
 			definition: async ({ model }) => {
-				const found = state.value.models.find((info) => modelFromDiscovery(info).id === model);
-				return found === undefined ? null : modelDefinition(modelFromDiscovery(found));
+				const found = modelsFromDiscovery(state.value.models).find(({ id }) => id === model);
+				return found === undefined ? null : modelDefinition(found);
 			},
+			current: async () => state.value.status,
 			refresh: async (_args, ctx) => {
 				const next = await refreshNow(ctx.abortSignal);
 				const failed = failureOf(next);
@@ -244,9 +257,14 @@ export default defineFacet((host, self) => {
 				info: self.derive([offered.info], ([info]) => info),
 				// Read whole: a model list shows every model of its provider.
 				models: self.list("models", offered.rows).value,
-				authorize: async () => {
+				authorize: async (_args, ctx) => {
 					// Claude Code owns the login: nothing of Pi's is sent, only its own process's credential.
-					const status = offered.status.value;
+					if (!offered.status.value.loggedIn) {
+						// Signed in since the last look, maybe: this look says why not, too.
+						await offered.refresh({}, ctx).catch(() => {});
+						ctx.abortSignal?.throwIfAborted();
+					}
+					const status = await offered.current({}, ctx);
 					if (!status.loggedIn) {
 						throw claudeCodeError(
 							messages.message(status.available ? "notLoggedIn" : "notInstalled"),

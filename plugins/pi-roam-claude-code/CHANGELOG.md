@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0]
+
+### Added
+
+- When your Claude plan's limit is used up, the error says so and when it resets, and Pi doesn't retry it.
+- After `claude auth login`, the next request finds the login; Refresh models is no longer needed first.
+
+### Fixed
+
+- A session's worker takes a model's route and thinking from the account's catalog, not only from the shipped list: a
+  `[1m]` model is asked for with its 1M context, and a model without adaptive thinking (Haiku 4.5) isn't sent it.
+- A model offered both with and without 1M context is listed as two, not twice under one id.
+- One failed look at the login (a timeout, a broken answer) no longer signs the provider out and empties its models.
+- A Claude Code that can't be started while the models are read no longer raises an error nobody catches in Pi's server.
+- A session's worker that ends, and a reload of the plugin, end their Claude Code processes and remove their
+  `pi-claude-code-…` folders (the system prompt and tools) at once. Folders left by killed workers go after a day.
+
 ## [0.1.1]
 
 ### Fixed

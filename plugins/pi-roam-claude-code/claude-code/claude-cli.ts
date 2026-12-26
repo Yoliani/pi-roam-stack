@@ -1,12 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, constants as fsConstants } from "node:fs";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync, constants as fsConstants, rmSync } from "node:fs";
+import { access, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, extname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pluginFile } from "@earendil-works/chord/plugins";
-import { type RateLimitInfo, usageCreditsAllowed, usageCreditsChargeError } from "./billing.ts";
+import { planLimitError, type RateLimitInfo, usageCreditsAllowed, usageCreditsChargeError } from "./billing.ts";
 import { envFlagEnabled } from "./env.ts";
 import type { DiscoveredClaudeModel } from "./model-catalog.ts";
 import type {
@@ -360,6 +360,10 @@ export async function discoverClaudeModels(
 		windowsHide: true,
 		stdio: ["pipe", "pipe", "pipe"],
 	});
+	// Heard from the start: a program that can't be spawned says so before its output is read.
+	const exited = childExit(child);
+	exited.catch(() => {});
+	child.stdin?.on("error", () => {});
 	let stderr = "";
 	child.stderr?.setEncoding("utf8");
 	child.stderr?.on("data", (chunk: string) => {
@@ -403,7 +407,7 @@ export async function discoverClaudeModels(
 			const response = envelope.response as Record<string, unknown> | undefined;
 			if (Array.isArray(response?.models)) models = response.models.filter(isDiscoveredModel);
 		}
-		const exitCode = await childExit(child);
+		const exitCode = await exited;
 		signal?.throwIfAborted();
 		if (timedOut) throw new Error("Claude Code model discovery timed out");
 		if (exitCode !== 0)
@@ -616,9 +620,20 @@ async function writeFrame(child: ChildProcess, frame: NativeFrame): Promise<stri
 	if (!child.stdin?.writable) throw new Error("Claude Code stdin closed during history replay");
 	const uuid = randomUUID();
 	if (!child.stdin.write(`${JSON.stringify({ ...frame, uuid })}\n`)) {
+		const stdin = child.stdin;
 		await new Promise<void>((resolve, reject) => {
-			child.stdin!.once("drain", resolve);
-			child.stdin!.once("error", reject);
+			const done = (error?: Error) => {
+				stdin.off("drain", onDrain);
+				stdin.off("error", done);
+				stdin.off("close", onClose);
+				if (error) reject(error);
+				else resolve();
+			};
+			const onDrain = () => done();
+			const onClose = () => done(new Error("Claude Code stdin closed during history replay"));
+			stdin.once("drain", onDrain);
+			stdin.once("error", done);
+			stdin.once("close", onClose);
 		});
 	}
 	return uuid;
@@ -1094,6 +1109,24 @@ function launchPlan(input: RunClaudeInput): ClaudeLaunchPlan {
 	};
 }
 
+/** How the private folder of each process (its system prompt, tools and settings) is named, in the temporary folder. */
+const FOLDER_PREFIX = "pi-claude-code-";
+const FOLDER_LEFT_MS = 24 * 60 * 60 * 1_000;
+let swept = false;
+
+/** Removes, once per worker, the folders that workers killed with their processes left: no process lasts a day. */
+async function sweepFolders(): Promise<void> {
+	if (swept) return;
+	swept = true;
+	for (const name of await readdir(tmpdir()).catch(() => [])) {
+		if (!name.startsWith(FOLDER_PREFIX)) continue;
+		const path = join(tmpdir(), name);
+		const found = await stat(path).catch(() => undefined);
+		if (found?.isDirectory() && Date.now() - found.mtimeMs > FOLDER_LEFT_MS)
+			await rm(path, { recursive: true, force: true }).catch(() => {});
+	}
+}
+
 class ClaudeProcess {
 	busy = false;
 	readonly createdAt = Date.now();
@@ -1142,7 +1175,8 @@ class ClaudeProcess {
 		input.signal?.throwIfAborted();
 		const command = await readyClaudeCommand({ ...process.env, ...input.env }, input.signal);
 
-		const root = await mkdtemp(join(tmpdir(), "pi-claude-code-"));
+		await sweepFolders();
+		const root = await mkdtemp(join(tmpdir(), FOLDER_PREFIX));
 		const toolsPath = join(root, "tools.json");
 		const settingsPath = join(root, "settings.json");
 		const systemPath = join(root, "system.md");
@@ -1209,6 +1243,8 @@ class ClaudeProcess {
 				windowsHide: true,
 				stdio: ["pipe", "pipe", "pipe"],
 			});
+			// A write to a process that just ended: its exit tells it.
+			child.stdin?.on("error", () => {});
 			const queue = new AsyncQueue<NativeOutputEvent>();
 			const reader = createInterface({ input: child.stdout!, crlfDelay: Infinity });
 			const readTask = (async () => {
@@ -1365,6 +1401,11 @@ class ClaudeProcess {
 					if (this.relay.failure) detail += `, relay failure ${this.relay.failure}`;
 					if (this.relay.denied) detail += `, native retries denied ${this.relay.denied}`;
 					const upstreamError = this.relay.errorText();
+					const limit =
+						this.relay.status === 429
+							? planLimitError(this.relay.planLimit, rateLimit, upstreamError)
+							: undefined;
+					if (limit) throw limit;
 					if (upstreamError) detail += `, upstream said: ${upstreamError.slice(0, 500)}`;
 					// Claude Code's native retries are off, so Pi's retry classifier is the
 					// only retry left. Word transient failures so it recognizes them.
@@ -1446,12 +1487,19 @@ class ClaudeProcess {
 		await rm(this.root, { recursive: true, force: true });
 	}
 
-	private closeNow(): void {
+	/** Kills the process and removes its folder at once: a worker that ends right after does nothing later. */
+	closeNow(): void {
 		if (this.closed) return;
 		this.closed = true;
 		this.clearExpiryTimer();
-		this.relay.abort();
+		// Its server too: listening, it would keep a worker that ends alive.
+		void this.relay.close();
 		if (this.child.exitCode === null) killProcessTree(this.child);
+		try {
+			rmSync(this.root, { recursive: true, force: true });
+		} catch {
+			// `close` tries again.
+		}
 	}
 
 	private async exitError(fallback: string): Promise<Error> {
@@ -1545,6 +1593,15 @@ async function acquireProcess(input: RunClaudeInput, plan: ClaudeLaunchPlan): Pr
 		if (retained) processCache.set(sessionId!, worker);
 		return { worker, retained, continuation: false, sessionId };
 	});
+}
+
+/** Ends the kept processes of one Pi session, or of all, before it returns: for a worker or a plugin that ends. */
+export function endClaudeProcesses(sessionId?: string): void {
+	for (const [id, worker] of [...processCache]) {
+		if (sessionId !== undefined && id !== sessionId) continue;
+		processCache.delete(id);
+		worker.closeNow();
+	}
 }
 
 /** Close warm Claude processes for one Pi session, or all sessions. */

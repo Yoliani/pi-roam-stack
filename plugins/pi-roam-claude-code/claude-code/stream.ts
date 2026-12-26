@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { describeUsageCreditsRejection } from "./billing.ts";
 import { runClaudeRequest } from "./claude-cli.ts";
-import { nativeModel, supportsNativeToolChanges } from "./model-catalog.ts";
+import { type ClaudeCodeModel, learnModel, nativeModel, supportsNativeToolChanges } from "./model-catalog.ts";
 import type { AnthropicStreamEvent, NativeContentBlock, NativeMessage, NativeUsage } from "./native-types.ts";
 import {
 	buildExtraBody,
@@ -357,6 +357,7 @@ export function streamClaudeCode(
 	sourceContext: TranscriptContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
+	learnModel(model as ClaudeCodeModel);
 	const stream = createAssistantMessageEventStream();
 	const output: AssistantMessage = {
 		role: "assistant",

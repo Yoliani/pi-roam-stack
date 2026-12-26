@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@ear
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import { ids, type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { discoverClaudeModels } from "../claude-code/claude-cli.ts";
 import { ClaudeCodeProvider } from "../contract.ts";
 import { claudeCodePlugin } from "../plugin.ts";
 import providerServer, { ClaudeCodeCatalog } from "../server.ts";
@@ -27,7 +28,13 @@ const MODEL_IDS = ["claude-sonnet-5", "claude-haiku-4-5-20251001", "claude-opus-
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "auth" && args[1] === "status") {
-	const loggedIn = process.env.FAKE_CLAUDE_STATUS !== "out";
+	const { existsSync } = require("node:fs");
+	const flag = (name) => existsSync(__dirname + "/" + name);
+	if (flag("broken")) {
+		process.stderr.write("the fake status breaks");
+		process.exit(1);
+	}
+	const loggedIn = process.env.FAKE_CLAUDE_STATUS !== "out" || flag("signed-in");
 	process.stdout.write(JSON.stringify(loggedIn ? { loggedIn: true, subscriptionType: "max", authMethod: "oauth" } : { loggedIn: false }) + "\\n");
 	process.exit(0);
 }
@@ -51,6 +58,7 @@ process.stdin.on("data", (chunk) => {
 			{ value: "haiku", resolvedModel: "claude-haiku-4-5-20251001", displayName: "Haiku", description: "Haiku 4.5 · Fastest for quick answers" },
 			{ value: "opus[1m]", resolvedModel: "claude-opus-5-5[1m]", displayName: "Opus (1M context)", description: "Opus 5.5 · For complex work and everyday tasks", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"], supportsAdaptiveThinking: true },
 		];
+		if (process.env.FAKE_CLAUDE_TWICE) models.push({ ...models[2], value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus" });
 		process.stdout.write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: event.request_id, response: { models } } }) + "\\n");
 	}
 });
@@ -86,6 +94,7 @@ afterEach(async () => {
 	else process.env.PI_CLAUDE_CODE_COMMAND = savedCommand;
 	delete process.env.FAKE_CLAUDE_STATUS;
 	delete process.env.FAKE_CLAUDE_DISCOVERY;
+	delete process.env.FAKE_CLAUDE_TWICE;
 	await rm(dir, { recursive: true, force: true });
 });
 
@@ -168,4 +177,70 @@ it("is logged out when Claude Code reports it, and lists no models", async () =>
 		assert.deepEqual(watch.value.rows, []);
 		await watch.stop();
 	});
+});
+
+const modelIds = async (
+	ref: { models: { watch(ctx: never): Promise<{ value: { rows: readonly { model: string }[] }; stop(): unknown }> } },
+	ctx: unknown,
+) => {
+	const watch = await ref.models.watch(ctx as never);
+	const ids = watch.value.rows.map(({ model }) => model);
+	await watch.stop();
+	return ids.toSorted();
+};
+
+it("keeps its models, still signed in, when Claude Code's status can't be read for a moment", async () => {
+	await start();
+	const ann = await k.person("Ann");
+	await k.holding(ann, k.pi, thingIdFor(k.pi, ClaudeCodeProvider, KEY), async (ref, ctx) => {
+		await until(ref.info, (i) => i.status === "signedIn", within("the provider's info", ctx));
+		await writeFile(join(dir, "broken"), "");
+		await assert.rejects(
+			k.host.root(async (root) => (await root.get(ClaudeCodeCatalog, {})).refresh({}, root), context),
+			/the fake status breaks/,
+		);
+		await until(ref.info, (i) => i.catalog.kind === "failed", within("the failed read", ctx));
+		assert.equal(ref.info.value.status, "signedIn");
+		assert.deepEqual(await modelIds(ref as never, ctx), MODEL_IDS.toSorted());
+	});
+});
+
+it("notices a login made meanwhile at the next request, without a Refresh", async () => {
+	process.env.FAKE_CLAUDE_STATUS = "out";
+	await start();
+	const session = ids.session("s1");
+	const workspace = await k.workspace(session);
+	const agent: PiRoamPrincipal = { kind: "worker", session };
+	await k.holding(agent, workspace, thingIdFor(k.pi, ClaudeCodeProvider, KEY), async (ref, ctx) => {
+		await until(ref.info, (i) => i.catalog.kind === "failed", within("the provider's info", ctx));
+		await assert.rejects(ref.authorize!({}, ctx), /notLoggedIn/);
+		await writeFile(join(dir, "signed-in"), "");
+		assert.equal((await ref.authorize!({}, ctx)).source, "Claude Code CLI");
+		await until(ref.info, (i) => i.status === "signedIn", within("the provider's info", ctx));
+	});
+});
+
+it("lists a model offered with and without 1M context as two", async () => {
+	process.env.FAKE_CLAUDE_TWICE = "1";
+	await start();
+	const ann = await k.person("Ann");
+	await k.holding(ann, k.pi, thingIdFor(k.pi, ClaudeCodeProvider, KEY), async (ref, ctx) => {
+		await until(ref.info, (i) => i.status === "signedIn", within("the provider's info", ctx));
+		assert.deepEqual(await modelIds(ref as never, ctx), [...MODEL_IDS, "claude-opus-5-5[1m]"].toSorted());
+	});
+});
+
+it("fails a model read whose program can't start, without an error nobody catches", async () => {
+	const uncaught: unknown[] = [];
+	const hear = (error: unknown) => uncaught.push(error);
+	process.on("uncaughtException", hear);
+	try {
+		await writeFile(command, "#!/no/such/interpreter\n");
+		await assert.rejects(discoverClaudeModels({ PATH: "", PI_CLAUDE_CODE_COMMAND: command }), /ENOENT/);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.deepEqual(uncaught, []);
+	} finally {
+		process.off("uncaughtException", hear);
+	}
+	k = undefined as never;
 });
