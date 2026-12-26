@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1]
+
+- On a phone the row under the message box takes one line where it fits, else two tidy ones: a long model name is cut short instead of taking a line of its own, and the figures run from edge to edge.
+- Several pull requests stand there without a box around them on a phone.
+
 ## [0.3.0]
 
 - **Watch**, a switch in the tab: failed checks and new review feedback wake the session's agent, also with no page open. It ends when the pull request is merged or closed, or after 10 messages within a day.

@@ -3,11 +3,13 @@
 // roam-test: server test/fake-gh.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { ViewRoute } from "@earendil-works/pi-roam/v1/web";
+import { Composer, ComposerFooterView } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
+import { useState } from "react";
 import { Badge } from "../badge.tsx";
 import { Chip } from "../chip.tsx";
 import { type Place, type PullRef, Pulls } from "../contract.ts";
@@ -175,4 +177,127 @@ it("says a session's agent works there, and reads once anew when it ends, howeve
 		reads(page).filter((read) => read.startsWith("fresh")),
 		["fresh worked"],
 	);
+});
+
+const PHONES = [360, 402, 430] as const;
+const phone = (width: number) => ({ width, height: 874, phone: true });
+const DESKTOP = { width: 1280, height: 900, phone: false };
+
+/**
+ * Pi's own message box with its own row below the field, this plugin's part in it as in a session. The model picker, the
+ * place's icon and the figures are stand-ins of their usual widths, marked as Pi's are: the real ones need a worker.
+ */
+function Box({ workspace, session, model }: { workspace: WorkspaceId; session: SessionId; model: string }) {
+	const [footer] = useState(() => (
+		<ComposerFooterView
+			BuiltIn={() => null}
+			figures={
+				<div data-composer-figures="" style={{ flex: "none", inlineSize: 119, font: "12px/24px sans-serif" }}>
+					$0.11
+				</div>
+			}
+			location={<span data-place="" style={{ flex: "none", alignSelf: "center", inlineSize: 24, blockSize: 24 }} />}
+			pickers={
+				<button data-providers-picker="pick" style={NAME} type="button">
+					{model}
+				</button>
+			}
+		/>
+	));
+	const where = { workspace, session, conversation: "1" as ConversationKey };
+	return <Composer draft="test" footer={footer} send={async () => undefined} where={where} />;
+}
+const NAME = {
+	flex: "0 1 auto",
+	minInlineSize: 0,
+	paddingInline: 8,
+	border: 0,
+	font: "14px/22px sans-serif",
+	overflow: "hidden",
+	textOverflow: "ellipsis",
+	whiteSpace: "nowrap",
+} as const;
+const SHORT = "Opus 5.6 (Claude Code) Max";
+const LONG = "Gemini 3.5 Flash Experimental Preview 12-2026 (Antigravity) High";
+
+const rect = (selector: string) => {
+	const element = document.querySelector<HTMLElement>(`[data-composer-footer] ${selector}`);
+	assert.ok(element !== null, `no ${selector}`);
+	return element.getBoundingClientRect();
+};
+/** Which of `selectors` stand on one line, line by line. */
+const lines = (selectors: readonly string[]): string[][] => {
+	const found: { middle: number; on: string[] }[] = [];
+	for (const selector of selectors) {
+		const { top, bottom } = rect(selector);
+		const middle = (top + bottom) / 2;
+		const line = found.find((each) => Math.abs(each.middle - middle) <= 3);
+		if (line === undefined) found.push({ middle, on: [selector] });
+		else line.on.push(selector);
+	}
+	return found.sort((a, b) => a.middle - b.middle).map(({ on }) => on);
+};
+const NAMED = "[data-providers-picker]";
+const PLACE = "[data-place]";
+const FIGURES = "[data-composer-figures]";
+/** Nothing stands out of the message box, but for the room Pi gives a control's fill. */
+const inside = () => {
+	const box = document.querySelector("[data-composer-field]")!.getBoundingClientRect();
+	for (const selector of [NAMED, PLACE, FIGURES]) {
+		const { left, right } = rect(selector);
+		assert.ok(left >= box.left - 7 && right <= box.right + 7, `${selector}: ${left} to ${right}`);
+	}
+	assert.ok(document.documentElement.scrollWidth <= innerWidth);
+	return box;
+};
+
+async function boxAt(width: number, model: string, numbers: readonly number[]) {
+	const page = await componentPage({
+		as: "owner",
+		builtIns: ["mentions", "preferences", "sessions", "things", "transcript"],
+		viewport: width === DESKTOP.width ? DESKTOP : phone(width),
+	});
+	await github(numbers.map((number) => ({ number, title: `Cart ${number}` })));
+	const session = await sessionWith(page.team, { linked: numbers });
+	page.render(<Box model={model} session={session} workspace={page.team} />);
+	await waitFor(() => rect(CHIP));
+	if (numbers.length > 1) await waitFor(() => assert.equal(rect(MORE).height > 0, true));
+	await page.loaded();
+	return page;
+}
+const CHIP = "[data-pull-chip]";
+const MORE = "[data-pull-more]";
+/** Few, many, and numbers as long as they get. */
+const PULLS = {
+	one: [19],
+	several: [11, 12, 13, 14, 15, 16, 17, 18, 19],
+	long: Array.from({ length: 13 }, (_, index) => 12_340 + index),
+};
+
+for (const width of PHONES)
+	for (const [name, numbers] of Object.entries(PULLS))
+		it(`keeps the row under the message box to two tidy lines at ${width} px, with ${name}`, async () => {
+			await boxAt(width, LONG, numbers);
+			const pulls = numbers.length > 1 ? [CHIP, MORE] : [CHIP];
+			assert.deepEqual(lines([...pulls, NAMED, PLACE, FIGURES]), [
+				[...pulls, NAMED],
+				[PLACE, FIGURES],
+			]);
+			const model = document.querySelector<HTMLElement>(NAMED)!;
+			assert.ok(model.scrollWidth > model.clientWidth, "the model's name gives way");
+			const box = inside();
+			// It gives way no more than it must: what is kept free for the numbers is nearly what they take.
+			assert.ok(box.right - rect(NAMED).right <= 8, `${box.right - rect(NAMED).right} px left over`);
+			assert.ok(rect(PLACE).left - box.left <= 8);
+			assert.ok(box.right - rect(FIGURES).right <= 8);
+		});
+
+it("keeps several in no box of their own on a phone, and in one on a desktop", async () => {
+	const page = await boxAt(402, SHORT, PULLS.several);
+	const edge = () => getComputedStyle(document.querySelector(CHIP)!.parentElement!).borderTopWidth;
+	assert.equal(edge(), "0px");
+	await page.setViewport(DESKTOP);
+	await waitFor(() => assert.equal(edge(), "1px"));
+	assert.equal(lines([NAMED, FIGURES]).length, 1);
+	assert.ok(rect(FIGURES).left - rect(PLACE).right < 12, "as it was");
 });

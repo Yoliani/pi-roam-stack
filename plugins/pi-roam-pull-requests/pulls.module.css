@@ -514,3 +514,43 @@
 .linkForm > :first-child {
 	flex: 1;
 }
+
+/*
+ * The row under the message box on a phone: one line where all fits, else two, the model with what stands before it,
+ * then the place and the figures from edge to edge. The name is as wide as the plugins' parts before it leave it
+ * (footer-room.ts; the harnesses and pull requests plugins have this same rule, and either works alone), and is cut
+ * short past that. Pi's parts are found by the attributes it gives them.
+ */
+@media (width < 48rem) {
+	[data-composer-footer]:has([data-pull-chip]) > :has(> [data-providers-picker]) {
+		max-inline-size: max(6rem, calc(100% - var(--footer-room-harnesses, 0px) - var(--footer-room-pulls, 0px) - 1px));
+	}
+
+	[data-composer-footer]:has([data-pull-chip]) > :has(> [data-composer-figures]) {
+		flex-grow: 1;
+		justify-content: space-between;
+		/* The icon starts where the message box does, not its larger target. */
+		padding-inline-start: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	/* No box among parts that have none; the count stands close to its number. */
+	.chips[data-several] {
+		border: 0;
+	}
+
+	.chips {
+		align-items: baseline;
+	}
+
+	.chips > .chip {
+		align-items: baseline;
+	}
+
+	.chips > .chip > .glyph {
+		align-self: center;
+	}
+
+	.chips > .more {
+		padding-inline-start: 0;
+	}
+}
