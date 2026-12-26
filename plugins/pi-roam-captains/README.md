@@ -78,7 +78,7 @@ It is an ordinary role of the captain's chat, set as you while you press, and st
 - A chat that is moved out, deleted or replaced loses it. The new chat has none until a person gives it. Removing the captain leaves no role behind.
 - An archived captain keeps it, and rests. If access ends while one of its projects is archived, Pi keeps that role out of reach: the plugin takes it back when the project is restored, within five seconds and before the captain's next tool call.
 
-**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin never removes or changes such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on.
+**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin doesn't remove or change such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on. One exception stands under the limits below.
 
 **What isn't a lock.** The captain is told to ask you before it deletes, archives or moves anything outside its place, and to give or change no role unless you ask for exactly that. Those are instructions to a model. It reads files, web pages, reports and other sessions' answers, and such text could mislead it into using its access. If that is too much, give it only the projects it needs. Your access isn't checked again later: if you stop being an Admin somewhere, take back what you gave there.
 
@@ -88,6 +88,7 @@ It is an ordinary role of the captain's chat, set as you while you press, and st
 
 - **An open invite link** to the captain's place, or to anything in it, gives nobody a role until it is used. Then the access ends. Revoke such links under Share.
 - **Files on its machine.** The AGENTS.md files and skills of the captain's folder and of its machine's user reach its prompt too. Whoever can change files there, through Pi, a shared repository or the machine itself, can steer it. Pi's roles don't tell who that is. Give access only to a captain whose folder and machine you trust, or turn those files off for it in its place's Settings.
+- **A lower role set by hand under a higher one.** Say the captain has Editor on a project from its settings, and under Share you make it Admin of the whole Pi and then lower it to Participant on that project. If you now give it access to that project in its settings again, that replaces the Participant role instead of being refused, and it goes when the access ends. Set the role under Share again if you want it.
 - **Plugin roles** given above, beside a role ("More roles" under Share), aren't looked at. If a plugin lets such a role change what an agent is told, whoever has it can steer the captain without being named.
 - **Things of other plugins** count as Pi's own do, from Editor on. A plugin that lets Participants change what an agent is told isn't noticed.
 
