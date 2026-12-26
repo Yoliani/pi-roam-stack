@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.annotations",
+	"version": "0.1.0",
+	"title": "Annotations",
+	"description": "Select text in any message of a chat and comment on it. Collect as many comments as you like, then send them all with your next message.",
+	"icon": "chat_bubble",
+	"requires": ["pi.mentions", "pi.sessions", "pi.transcript"]
+}

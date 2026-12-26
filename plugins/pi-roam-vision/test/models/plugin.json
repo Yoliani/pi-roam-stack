@@ -1,0 +1,6 @@
+{
+	"name": "test.models",
+	"version": "0.0.1",
+	"title": "Scripted models",
+	"description": "A blind model that calls the tool as told, and models that see and answer as told. For Vision's tests."
+}

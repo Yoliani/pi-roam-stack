@@ -1,0 +1,167 @@
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	type Access,
+	CheckIcon,
+	CloseIcon,
+	useAction,
+	useCommand,
+	useCommandKeys,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { VoiceChannel, VoiceControlsSettings } from "../contract.ts";
+import { type CallEvent, startVoice } from "../media.ts";
+import { messages } from "../messages.ts";
+import { type Failure, startCall } from "./call.tsx";
+import { commands, useDictationCommand } from "./commands.ts";
+import styles from "./controls.module.css";
+import { FailureText } from "./failure.tsx";
+import { AudioIcon, VoiceButton } from "./icons.tsx";
+
+type Props = Pick<ComposerButtonProps, "insert" | "focus"> & {
+	session: SessionId;
+	send: Access<typeof VoiceChannel, "send">;
+	settings: VoiceControlsSettings;
+	error: Failure | undefined;
+	onEnd: (error?: Failure) => void;
+};
+
+type Phase = "idle" | "startingDictation" | "dictation" | "finishing";
+
+export function VoiceControls({ session, send, settings, error, insert, focus, onEnd }: Props) {
+	const { t } = useMessages(messages);
+	const action = useAction(send);
+
+	const voiceKey = useCommandKeys(commands.voice);
+	const dictateKey = useCommandKeys(commands.dictation);
+	const active = useRef<ReturnType<typeof startVoice>>(undefined);
+	const [phase, setPhase] = useState<Phase>("idle");
+	const [paused, setPaused] = useState(false);
+	const [notice, setNotice] = useState("");
+	const [preview, setPreview] = useState("");
+	const idle = phase === "idle";
+	const previewBox = useRef<HTMLOutputElement>(null);
+	useLayoutEffect(() => {
+		const box = previewBox.current;
+		if (box) box.scrollTop = box.scrollHeight;
+	}, []);
+
+	useLayoutEffect(
+		() => () => {
+			const handle = active.current;
+			active.current = undefined;
+			handle?.close();
+		},
+		[],
+	);
+
+	function end(failure?: Failure, text?: string) {
+		const handle = active.current;
+		active.current = undefined;
+		handle?.close();
+		if (text?.trim()) {
+			insert(text.trim());
+			focus();
+		}
+		onEnd(failure);
+	}
+
+	function dictate() {
+		if (active.current) return;
+		setPhase("startingDictation");
+		function receive(event: CallEvent) {
+			if (!active.current) return;
+			switch (event.type) {
+				case "ready":
+					setPhase("dictation");
+					break;
+				case "preview":
+					setPreview(event.text);
+					break;
+				case "notice":
+					setNotice(event.message);
+					break;
+				case "paused":
+					setPaused(event.paused);
+					break;
+				case "final":
+					end(event.text.trim() ? undefined : { message: t("empty") }, event.text);
+					break;
+				case "error":
+					end({ message: event.message, signIn: event.signIn, reload: event.reload }, event.partial);
+					break;
+				case "ended":
+					end();
+					break;
+			}
+		}
+		try {
+			active.current = startVoice(send, action, settings, "dictation", receive);
+		} catch (reason) {
+			end({ message: reason instanceof Error ? reason.message : t("failed") });
+		}
+	}
+
+	function finish() {
+		// The browser can already be buffering speech before the provider is ready.
+		if (phase !== "dictation" && phase !== "startingDictation") return;
+		setPhase("finishing");
+		active.current?.finish();
+	}
+	const stop = () => end();
+	const call = () => startCall(send, action, settings, session);
+	const dictating = phase === "dictation" || phase === "startingDictation";
+	useCommand(commands.voice, idle ? call : undefined);
+	useCommand(commands.cancel, dictating || phase === "finishing" ? stop : undefined);
+	useDictationCommand(settings.dictationMode === "push", idle ? dictate : dictating ? finish : undefined, finish);
+
+	if (idle) {
+		return (
+			<>
+				{error && <FailureText failure={error} session={session} />}
+
+				<VoiceButton label={t("dictate")} shortcut={dictateKey} onClick={dictate}>
+					<AudioIcon kind="mic" />
+				</VoiceButton>
+				<VoiceButton label={t("call")} shortcut={voiceKey} onClick={call}>
+					<AudioIcon kind="waveform" />
+				</VoiceButton>
+			</>
+		);
+	}
+	const detail = preview || notice;
+	const status = {
+		startingDictation: "connecting",
+		dictation: "recording",
+		finishing: "finishing",
+	} as const;
+	return (
+		<>
+			{detail && (
+				<output ref={previewBox} className={styles.detail} dir="auto">
+					{detail}
+				</output>
+			)}
+			<output
+				className={styles.indicator}
+				data-state={phase}
+				aria-label={t(status[phase])}
+				title={t(status[phase])}
+			/>
+			{paused && phase !== "finishing" && (
+				<VoiceButton label={t("resume")} semantic="information" onClick={() => active.current?.resume()}>
+					<AudioIcon kind="resume" />
+				</VoiceButton>
+			)}
+			<VoiceButton label={t("abort")} onClick={stop}>
+				<CloseIcon />
+			</VoiceButton>
+			{dictating && (
+				<VoiceButton label={t("finish")} shortcut={dictateKey} semantic="positive" onClick={finish}>
+					<CheckIcon />
+				</VoiceButton>
+			)}
+		</>
+	);
+}
