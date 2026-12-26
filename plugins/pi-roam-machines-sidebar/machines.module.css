@@ -223,6 +223,10 @@
 	flex: 0 1 auto;
 }
 
+.end > .inside {
+	display: block;
+}
+
 .end {
 	flex: none;
 	font: var(--semantic-typography-ui-tertiary);
@@ -289,16 +293,16 @@
 	}
 }
 
-/* The usual tree goes only while the machines show and the person left "All places" folded. If the machines can't
- * load, or a later version renames a section, the tree simply stays. */
+/* The usual tree and its Archive go only while the machines show and the person left "All places" folded. If the
+ * machines can't load, or a later version renames a section, they simply stay. */
 [data-coding-section="edgardo.machines.machines"]:has([data-machines-ready])
 	~ [data-coding-section="edgardo.machines.places"]:has([data-machines-places="folded"])
-	~ [data-coding-section="pi.coding.places"] {
+	~ :is([data-coding-section="pi.coding.places"], [data-coding-section="pi.coding.archive-section"]) {
 	display: none;
 }
 
-/* Quiet look's Activity lists the sessions at work once more: their rows here say it. It stays where the machines can't
- * load. */
+/* Quiet look's Activity lists the sessions at work once more: their rows here say it. Since 0.4.0 it is told so and draws
+ * nothing (covers.ts); this hides an older one's, which stays where the machines can't load. */
 [data-coding-section="edgardo.look.activity"]:has(
 		~ [data-coding-section="edgardo.machines.machines"] [data-machines-ready]
 	) {

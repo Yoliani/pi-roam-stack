@@ -1,7 +1,24 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.1]
 
+- Folding All places hides Archive again: in Pi Roam 1.12 it stayed below the machines.
+
+## [0.3.0]
+
+- Pictures and files of another machine's Pi larger than about 64 KB open; they broke off before.
+- A download from another machine's Pi stops there too when you leave it.
+- A page open for more than a day keeps opening another Pi's files and terminals.
+- A machine whose Pi takes the connection but never answers is given up after 30 seconds and tried again. A sign-in
+  that no longer reaches its Pi is made anew.
+- A question you answered no longer stays as "Waiting" when your Inbox could not be read.
+- Another machine's Pi is read once at a time, not once for each part of the page that shows it.
+- A folded project of another machine's Pi has a dot when a session in it works or failed.
+
+## [0.2.0]
+
+- Quiet look's Activity is told when the machines show: from its 0.4.0 on it reads nothing meanwhile, and no longer shows
+  for a moment while they load.
 - A captain's chat and crew show only under Captains, with the Captains plugin.
 - A line under each session with its progress: what its agent does and for how long, its open question, its failure or
   a new answer.

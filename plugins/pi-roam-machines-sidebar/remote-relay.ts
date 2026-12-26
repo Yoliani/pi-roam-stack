@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import {
+	type Context,
 	contribute,
 	type FacetHost,
 	LINK_PROTOCOL,
@@ -33,27 +34,38 @@ const MESSAGE_MAX = 64 * 1024 * 1024;
 const FILE_MAX = 2 * 1024 * 1024 * 1024;
 /** How often the other Pi is asked whether it still stands (a machine asleep closes nothing). */
 const PING_MS = 25_000;
+/** How long the other Pi may take to accept a socket. */
+const HANDSHAKE_MS = 30_000;
 
-type Ticket = { readonly server: string; readonly at: SignIn; readonly until: number };
+type Ticket = { readonly server: string; readonly at: SignIn; until: number };
+/** A connection's ticket, and the one its addresses go by. */
+type WireTicket = Ticket & { readonly there: string };
 
 /** Tickets by their secret, each ended at its time. */
-class Tickets {
-	readonly #tickets = new Map<string, Ticket>();
+class Tickets<T extends Ticket> {
+	readonly #tickets = new Map<string, T>();
 
-	give(server: string, at: SignIn, lasts: number): string {
+	give(ticket: Omit<T, "until">, lasts: number): string {
 		const now = Date.now();
 		for (const [old, { until }] of this.#tickets) if (until < now) this.#tickets.delete(old);
 		const secret = randomBytes(32).toString("base64url");
-		this.#tickets.set(secret, { server, at, until: now + lasts });
+		// Cast: the ticket given, with the one field it lacked.
+		this.#tickets.set(secret, { ...ticket, until: now + lasts } as T);
 		return secret;
 	}
 
-	find(secret: string | undefined): Ticket | undefined {
+	/** Lets a ticket last from now. */
+	renew(secret: string, lasts: number): void {
+		const ticket = this.find(secret);
+		if (ticket !== undefined) ticket.until = Date.now() + lasts;
+	}
+
+	find(secret: string | undefined): T | undefined {
 		const ticket = this.#tickets.get(secret ?? "");
 		return ticket === undefined || ticket.until < Date.now() ? undefined : ticket;
 	}
 
-	use(secret: string | undefined): Ticket | undefined {
+	use(secret: string | undefined): T | undefined {
 		const ticket = this.find(secret);
 		this.#tickets.delete(secret ?? "");
 		return ticket;
@@ -61,8 +73,8 @@ class Tickets {
 }
 
 export function serveRelay(host: FacetHost<PiRoamPrincipal>): void {
-	const wires = new Tickets();
-	const theres = new Tickets();
+	const wires = new Tickets<WireTicket>();
+	const theres = new Tickets<Ticket>();
 	host.serve(
 		RemoteWire,
 		({ server }, _principal, _admitted, self) => {
@@ -75,7 +87,8 @@ export function serveRelay(host: FacetHost<PiRoamPrincipal>): void {
 						return url;
 					};
 					const at = await signIn(server, grant, ctx.abortSignal);
-					return { ticket: wires.give(server, at, TICKET_MS), there: theres.give(server, at, THERE_MS) };
+					const there = theres.give({ server, at }, THERE_MS);
+					return { ticket: wires.give({ server, at, there }, TICKET_MS), there };
 				},
 			};
 		},
@@ -85,7 +98,8 @@ export function serveRelay(host: FacetHost<PiRoamPrincipal>): void {
 		// Public: the addresses are used by pictures, frames and downloads, which carry no sign-in; the ticket in them is
 		// what lets them through, and the other Pi checks the address's own secret too.
 		const there = {
-			handler: (request: HttpRequest) => pass(theres.find(request.params.ticket), request),
+			handler: (request: HttpRequest, ctx: Context) =>
+				pass(theres.find(request.params.ticket), request, ctx.abortSignal),
 			public: true,
 		};
 		self.contribute(Http, {
@@ -94,7 +108,11 @@ export function serveRelay(host: FacetHost<PiRoamPrincipal>): void {
 				[`${WIRE_PATH}/:ticket`]: (socket, request) => {
 					const ticket = wires.use(request.params.ticket);
 					if (ticket === undefined) socket.close(4404, "gone");
-					else relay(socket, ticket, "/chord", [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${ticket.at.token}`]);
+					else
+						relay(socket, ticket, "/chord", [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${ticket.at.token}`], {
+							// A page open for days keeps the addresses it was given.
+							onStanding: () => theres.renew(ticket.there, THERE_MS),
+						});
 				},
 				[`${THERE_PATH}/:ticket/*`]: {
 					handler: (socket, request) => {
@@ -125,12 +143,26 @@ function pathThere(request: HttpRequest): string | undefined {
 	return query === "" ? path : `${path}?${query}`;
 }
 
+type RelayOptions = {
+	readonly handshakeMs?: number;
+	/** Told now and then while the two are joined. */
+	readonly onStanding?: () => void;
+};
+
 /** Joins `page` to `path` on the other Pi, both ways, until either ends. */
-function relay(page: WebSocketHandle, { server, at }: Ticket, path: string, protocols: string[]): void {
+export function relay(
+	page: WebSocketHandle,
+	{ server, at }: Ticket,
+	path: string,
+	protocols: string[],
+	{ handshakeMs = HANDSHAKE_MS, onStanding }: RelayOptions = {},
+): void {
 	const there = new WebSocket(`${at.origin.replace(/^http/, "ws")}${path}`, protocols, {
 		headers: { cookie: at.cookie },
 		origin: at.origin,
 		maxPayload: MESSAGE_MAX,
+		// One that takes the connection and says nothing (a machine asleep behind its tunnel) would hold it for good.
+		handshakeTimeout: handshakeMs,
 	});
 	// What the page says while the other Pi is still being reached.
 	let early: { data: Buffer; binary: boolean }[] | undefined = [];
@@ -151,6 +183,7 @@ function relay(page: WebSocketHandle, { server, at }: Ticket, path: string, prot
 		if (there.readyState !== WebSocket.OPEN) return;
 		answered = false;
 		there.ping();
+		onStanding?.();
 	}, PING_MS);
 	there.on("pong", () => {
 		answered = true;
@@ -160,7 +193,11 @@ function relay(page: WebSocketHandle, { server, at }: Ticket, path: string, prot
 		forgetSignIn(server);
 		there.terminate();
 	});
-	there.on("error", () => page.close(1011, "unreachable"));
+	there.on("error", () => {
+		// Perhaps no longer at the address the sign-in was made at.
+		if (early !== undefined) forgetSignIn(server);
+		page.close(1011, "unreachable");
+	});
 	there.on("close", (code: number, why: Buffer) => {
 		clearInterval(ping);
 		// 1008 and the 4xxx codes: closed for what the sign-in may do, not by the network.
@@ -178,48 +215,71 @@ function relay(page: WebSocketHandle, { server, at }: Ticket, path: string, prot
 /** The file name a `Content-Disposition` gives. */
 function nameIn(disposition: string): string {
 	const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
-	return encoded === undefined
-		? (/filename="([^"]*)"/i.exec(disposition)?.[1] ?? "file")
-		: decodeURIComponent(encoded);
+	if (encoded === undefined) return /filename="([^"]*)"/i.exec(disposition)?.[1] ?? "file";
+	try {
+		return decodeURIComponent(encoded);
+	} catch {
+		return encoded;
+	}
 }
 
-/** Answers `request` as the other Pi answers it, a part of a file (`Range`) too. */
-async function pass(ticket: Ticket | undefined, request: HttpRequest): Promise<HttpResponse> {
+/** Answers `request` as the other Pi answers it, a part of a file (`Range`) too; ends there when `signal` does. */
+export async function pass(
+	ticket: Ticket | undefined,
+	request: HttpRequest,
+	signal: AbortSignal | undefined,
+): Promise<HttpResponse> {
 	const path = pathThere(request);
 	if (ticket === undefined || path === undefined) return { kind: "error", status: 404 };
 	const { at } = ticket;
-	const headers: Record<string, string> = { cookie: at.cookie, origin: at.origin };
+	// Not packed: the length answered is then the one of what is read.
+	const headers: Record<string, string> = { cookie: at.cookie, origin: at.origin, "accept-encoding": "identity" };
 	for (const name of ["range", "content-type", "content-length"]) {
 		const value = request.headers.get(name);
 		if (value !== null) headers[name] = value;
 	}
-	const sends = request.method !== "GET";
+	const sends = request.method !== "GET" && request.method !== "HEAD";
 	const response = await fetch(`${at.origin}${path}`, {
 		method: request.method,
 		headers,
 		redirect: "manual",
+		...(signal === undefined ? {} : { signal }),
 		...(sends ? { body: Readable.toWeb(Readable.from(request.body(FILE_MAX))) as BodyInit, duplex: "half" } : {}),
-	} as RequestInit);
+	} as RequestInit).catch((error: unknown) => {
+		// An upload's own failure (too large, cut short) has a status of its own.
+		if (sends) throw error;
+		return undefined;
+	});
+	if (response === undefined) return { kind: "error", status: 502 };
 	if (!response.ok) {
 		await response.body?.cancel();
 		// A redirect would leave the relay.
 		return { kind: "error", status: response.status >= 400 ? response.status : 502 };
 	}
+	const total = response.headers.get("content-range")?.split("/")[1] ?? response.headers.get("content-length");
+	const size = total === null || !/^\d+$/.test(total) ? undefined : Number(total);
 	const reader = response.body?.getReader();
 	let rest = new Uint8Array();
 	// The body comes once, in order: the first read is where the asked part starts, each next one goes on from it.
+	// Of a known size Pi takes each part whole, and the network's pieces are smaller; without one, what comes goes on at
+	// once.
 	const read = async (_offset: number, length: number) => {
-		while (rest.length === 0) {
-			const next = await reader?.read();
-			if (next === undefined || next.done) return new Uint8Array();
-			rest = next.value;
+		const parts: Uint8Array[] = [];
+		let left = length;
+		while (left > 0 && (parts.length === 0 || size !== undefined)) {
+			if (rest.length === 0) {
+				const next = await reader?.read();
+				if (next === undefined || next.done) break;
+				rest = next.value;
+				continue;
+			}
+			const part = rest.subarray(0, left);
+			rest = rest.subarray(part.length);
+			left -= part.length;
+			parts.push(part);
 		}
-		const part = rest.subarray(0, length);
-		rest = rest.subarray(length);
-		return part;
+		return parts.length === 1 && parts[0] !== undefined ? parts[0] : new Uint8Array(Buffer.concat(parts));
 	};
-	const total = response.headers.get("content-range")?.split("/")[1] ?? response.headers.get("content-length");
-	const size = total === null || !/^\d+$/.test(total) ? undefined : Number(total);
 	// Shown, never run: `inline` adds a sandbox to its policy, so nothing of that machine's is a script of this Pi's page.
 	const policy = response.headers.get("content-security-policy");
 	const saved = response.headers.get("content-disposition");

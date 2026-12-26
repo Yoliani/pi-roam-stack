@@ -1,7 +1,7 @@
 // The sessions waiting for this person's answer, from their Inbox: one reader on the page, for every row.
 
 import { type JsonValue, type MessageData, RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useSyncExternalStore } from "react";
 
 /** What a session asks, in its request's words if it has any. */
@@ -19,6 +19,11 @@ function subscribe(reader: () => void): () => void {
 	return () => readers.delete(reader);
 }
 
+function tell(next: ReadonlyMap<WorkspaceId, Question>): void {
+	asked = next;
+	for (const reader of readers) reader();
+}
+
 /** What `session` waits for this person to answer; `undefined`: nothing. */
 export function useQuestion(session: WorkspaceId): Question | undefined {
 	return useSyncExternalStore(subscribe, () => asked.get(session));
@@ -29,29 +34,37 @@ export function useAsking(): ReadonlyMap<WorkspaceId, Question> {
 	return useSyncExternalStore(subscribe, () => asked);
 }
 
-/** Reads the Inbox whenever it changes; draws nothing. */
+/** Reads the Inbox whenever it changes or the page is connected again; draws nothing. */
 export function AskedHold() {
 	const hold = useHeld(RequestInbox, {}, REVISION);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const revision = held?.data.revision;
+	const refused = hold.kind === "unavailable" || hold.kind === "failed";
+	const connection = useRegistry(PageConnection);
+	const connected = connection === undefined || connection === "connected";
 	const { overlap } = useAction(held);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision is what asks for another read
 	useEffect(() => {
-		if (held === undefined) return;
+		if (refused) return tell(new Map());
+		if (held === undefined || !connected) return;
 		let current = true;
-		void overlap((ctx) => held.plain.actionablePage({ limit: LIMIT }, ctx)).then((reply) => {
-			if (!current || reply.kind !== "done") return;
+		const read = () => overlap((ctx) => held.plain.actionablePage({ limit: LIMIT }, ctx));
+		void (async () => {
+			let reply = await read();
+			if (current && reply.kind === "failed") reply = await read();
+			if (!current) return;
+			// Refused twice: no question rather than one that may be answered already. The Inbox still has them.
+			if (reply.kind === "failed") return tell(new Map());
 			const next = new Map<WorkspaceId, Question>();
 			for (const { conversation, title, input } of reply.value.rows)
 				if (conversation !== undefined && !next.has(conversation.session))
 					next.set(conversation.session, { words: title ?? questionIn(input) });
-			asked = next;
-			for (const reader of readers) reader();
-		});
+			tell(next);
+		})();
 		return () => {
 			current = false;
 		};
-	}, [held, revision, overlap]);
+	}, [held, refused, revision, connected, overlap]);
 	return null;
 }
 

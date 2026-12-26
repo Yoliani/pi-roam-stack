@@ -61,6 +61,8 @@ import { RemoteMachineSessions } from "./remote-section.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
+/** `onShows`: whether the machines show or are about to, `false` where they can't. One function for the page's life. */
+type MachinesProps = SectionProps & { readonly onShows: (shows: boolean) => void };
 type SessionRow = SelectionRow<WorkspaceId>;
 type PlaceRow = RailRow & { readonly kind: "workspace" };
 type Where = ReadonlyMap<WorkspaceId, MachineId | null>;
@@ -70,7 +72,7 @@ type Report = (workspace: WorkspaceId, machine: MachineId | null) => void;
 const PlacesShown = web.pageSlot<boolean>("places", { initial: false, stored: { version: 1, schema: bool() } });
 
 /** The section: the machines, once their list and both lists of what runs on them are in. */
-export function MachinesSection({ root, model }: SectionProps) {
+export function MachinesSection({ root, model, onShows }: MachinesProps) {
 	const { t } = useMessages(messages);
 	const screen = { workspace: root, screen: CodingApp };
 	const machines = useMachines(root);
@@ -108,6 +110,8 @@ export function MachinesSection({ root, model }: SectionProps) {
 			at,
 		});
 	}, [root, machines, sessions, rows, projects, at, thisDevice]);
+	const shows = [machines, sessions, projects].every(({ kind }) => kind === "ready" || kind === "loading");
+	useLayoutEffect(() => onShows(shows), [onShows, shows]);
 	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (projects.kind === "failed") return <ErrorLine text={projects.error} />;

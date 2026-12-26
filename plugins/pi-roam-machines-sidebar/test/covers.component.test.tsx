@@ -1,0 +1,56 @@
+// The sidebar tells Quiet look's Activity that it says the same (`edgardo.look.activity-covered`), and when it can't.
+// roam-test: server test/page-server.ts
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { Machines } from "@earendil-works/pi-roam/v1/environments";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { Covered, look } from "./look.ts";
+import { CODING, SIDEBAR } from "./world.ts";
+
+/** What Look read at each render, in order. */
+const told: (boolean | undefined)[] = [];
+function Page() {
+	const covered = useRegistry(Covered);
+	if (told.at(-1) !== covered) told.push(covered);
+	return <PageView current page={usePageView()} />;
+}
+
+const open = (): Promise<ComponentPage> =>
+	componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look] });
+
+const ready = () => document.querySelector("[data-machines-ready]") !== null;
+
+it("covers Activity from the page's first frame on, also while the machines load", async () => {
+	const page = await open();
+	page.render(<Page />);
+	await waitFor(() => assert.ok(ready()));
+	await page.loaded();
+	assert.deepEqual(told, [true]);
+});
+
+it("uncovers it where the machines can't show", async () => {
+	const page = await open();
+	page.calls.refuseHolds(Machines, "the machines are away");
+	page.render(<Page />);
+	await waitFor(() => assert.equal(told.at(-1), false));
+	await page.loaded();
+	assert.deepEqual(told, [true, false]);
+	assert.ok(!ready());
+});
+
+it("needs no Quiet look", async () => {
+	const page = await componentPage({
+		as: "owner",
+		address: CODING,
+		builtIns: SIDEBAR,
+		expectErrors: "the page notes that nobody declares the registry this plugin adds to",
+	});
+	page.render(<Page />);
+	await waitFor(() => assert.ok(ready()));
+	await page.loaded();
+	assert.deepEqual(page.errors, [
+		{ kind: "registry_undeclared", registry: "edgardo.look.activity-covered", plugins: ["own-0"] },
+	]);
+});

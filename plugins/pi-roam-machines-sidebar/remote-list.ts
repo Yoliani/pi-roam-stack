@@ -25,12 +25,17 @@ function keep(machine: MachineId, list: RemoteList): void {
 	for (const reader of readers) reader();
 }
 
+/** The read under way of each list, for everything that shows it: whether it was answered. */
+const reading = new Map<MachineId, Promise<boolean>>();
+
 /** Who reads each list again when asked (`readAgain`). */
 const rereads = new Map<MachineId, Set<() => Promise<void>>>();
 
 /** Reads the list of `machine` again, where one shows: something was just made there. Resolves once it is read. */
 export async function readAgain(machine: MachineId): Promise<void> {
-	await Promise.all([...(rereads.get(machine) ?? [])].map((again) => again()));
+	// One of them is enough: they show the same list.
+	const [again] = rereads.get(machine) ?? [];
+	await again?.();
 }
 
 /** The sessions and projects of the Pi on `machine`: read when first shown, and on each return to the page. */
@@ -39,9 +44,18 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	const list = useSyncExternalStore(subscribe, () => lists.get(machine) ?? NONE);
-	const read = async () => {
+	const read = async (anew = false) => {
 		if (held === undefined) return;
-		const result = await action.overlap((ctx) => held.plain.list({}, ctx));
+		for (let out = reading.get(machine); out !== undefined && !anew; out = reading.get(machine))
+			// Another's connection may have ended with its read: then this one reads itself.
+			if (await out) return;
+		const mine = action.overlap((ctx) => held.plain.list({}, ctx));
+		const answered = mine.then(({ kind }) => kind === "done");
+		reading.set(machine, answered);
+		const result = await mine;
+		// A later read, asked for because this one may be too old, says it.
+		if (reading.get(machine) !== answered) return;
+		reading.delete(machine);
 		const was = lists.get(machine) ?? NONE;
 		// A read that failed keeps the list shown before.
 		if (result.kind === "failed") keep(machine, { ...was, error: result.error });
@@ -64,11 +78,12 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 		if (held === undefined) return;
 		const again = () => latest.current();
 		void again();
+		const anew = () => latest.current(true);
 		const asked = rereads.get(machine) ?? new Set();
-		rereads.set(machine, asked.add(again));
+		rereads.set(machine, asked.add(anew));
 		window.addEventListener("focus", again);
 		return () => {
-			asked.delete(again);
+			asked.delete(anew);
 			window.removeEventListener("focus", again);
 		};
 	}, [held, machine]);
