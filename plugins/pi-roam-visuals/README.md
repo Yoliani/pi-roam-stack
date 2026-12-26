@@ -12,12 +12,14 @@ The agent decides when to draw. You can also ask it to, or tell it not to.
 ## What you can rely on
 
 - **Missing is not zero.** A missing value says "no data", and a line breaks there. A line whose axis doesn't start at zero says so.
-- **Data that can't be drawn** shows as a table, with the reason.
-- **Only text and numbers reach the drawing**, each within a limit (`LIMITS` in `visual.ts`). No HTML, no code and no links: a web address shows as text, without its `https://`.
+- **Different values never read the same**: numbers get the decimals that tell them apart.
+- **Data that can't be drawn** shows as a table, with the reason. For a slip, such as a missing label, the agent may send one corrected drawing; the table stays.
+- **Only text and numbers reach the drawing**, each within a limit (`LIMITS` in `visual.ts`). No HTML, no code and no links: a web address shows whole, as text you can't press.
 - **Colour never stands alone.** Bars have their names beside them; lines have their own marks and dashes.
+- **Every value of a line** opens as a table with "All values".
 - **Screen readers** get a summary and the data as a table.
 - **It moves once**, as it arrives, and not at all if you asked your device for less motion.
-- **It follows your theme**, in light and dark, and the width of the chat.
+- **It follows your theme**, in light, dark and high contrast, and the width of the chat.
 
 ## Limits
 
@@ -30,7 +32,7 @@ The agent decides when to draw. You can also ask it to, or tell it not to.
 
 - Only a session's main agent draws. Subagents report in text.
 - With the plugin off, a drawing's step still holds its data, but nothing is drawn.
-- The tool adds about 500 tokens to every request, and each drawing one more request to the model.
+- The tool adds about 600 tokens to every request, and each drawing one more request to the model.
 
 ## With other model providers
 
@@ -59,7 +61,7 @@ npm run test:page
 CHROMIUM_BIN=<chromium> npm run shots -- [folder] [--beside=<plugin folder>]
 ```
 
-`shots` takes pictures of every drawing on a throwaway Pi, in light and dark, on a desktop and a phone. `--beside` loads one more plugin, such as a look.
+`shots` takes pictures of every drawing on a throwaway Pi, in light, dark and high contrast, on a desktop and a phone, and fails if something doesn't fit. `--beside` loads one more plugin, such as a look.
 
 ```text
 worker.ts        the tool; its description is the agents' whole rule of when to draw

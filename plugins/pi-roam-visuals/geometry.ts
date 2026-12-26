@@ -4,6 +4,9 @@ import type { Chart, Series, Step } from "./visual.ts";
 
 export type Scale = { readonly from: number; readonly to: number };
 
+/** Values closer than this, as a share of them, are one value: no chart shows the difference. */
+const SAME = 1e-9;
+
 const valuesOf = (chart: Chart) =>
 	chart.series.flatMap(({ values }) => values).filter((value): value is number => value !== null);
 
@@ -24,7 +27,7 @@ export function lineScale(chart: Chart): Scale & { readonly ticks: readonly numb
 	let low = Math.min(...values);
 	let high = Math.max(...values);
 	// A flat line, or one as good as flat: its height above zero is what there is to see.
-	if (high - low <= Math.max(Math.abs(high), Math.abs(low)) * 1e-9) {
+	if (high - low <= Math.max(Math.abs(high), Math.abs(low)) * SAME) {
 		low = Math.min(0, low);
 		high = Math.max(0, high);
 	}
@@ -35,6 +38,19 @@ export function lineScale(chart: Chart): Scale & { readonly ticks: readonly numb
 	const last = Math.max(Math.ceil(high / step - 1e-6), first + 1);
 	const ticks = Array.from({ length: last - first + 1 }, (_, at) => Number(((first + at) * step).toPrecision(12)));
 	return { from: ticks[0]!, to: ticks.at(-1)!, ticks, step };
+}
+
+/**
+ * The step a chart's numbers are written in: a thousandth of its scale, or less where two values are closer, so that no
+ * two of them read the same.
+ */
+export function finest(chart: Chart, { from, to }: Scale): number {
+	const values = valuesOf(chart).sort((a, b) => a - b);
+	const gaps = values.slice(1).flatMap((value, at) => {
+		const gap = value - values[at]!;
+		return gap > Math.max(Math.abs(value), Math.abs(values[at]!)) * SAME ? [gap / 10] : [];
+	});
+	return Math.min((to - from) / 1000, ...gaps);
 }
 
 /** A line's path, broken where a value is missing. */

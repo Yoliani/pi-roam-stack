@@ -42,6 +42,9 @@ it("the agent draws, and data that can't be drawn is no failure", async () => {
 	assert.equal((await harness.ask("How long does the build take?", context)).status, "done");
 	assert.deepEqual(
 		harness.results().map(({ text }) => text),
-		["Drawn.", "Not drawn, shown as a plain table: a value is not a number. Don't draw it again."],
+		[
+			"Drawn.",
+			`Not drawn, shown as a plain table: value 2 of series 1 "Time", "35 to 40", is no number that can be drawn. You may correct this and call once more; if this was that call, don't draw it again.`,
+		],
 	);
 });

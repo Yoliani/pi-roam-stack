@@ -1,7 +1,8 @@
 // Pictures of every drawing in a real chat, on a throwaway Pi with a scripted model:
 // `CHROMIUM_BIN=<chromium> npm run shots -- [folder] [--beside=<plugin folder>]`. `--beside` loads one more plugin (a
-// look). Your own Pi is never touched. It also checks what a page test can't: that all fits, and that a drawing moves
-// once, not after a reload nor for who asked for less motion.
+// look). Your own Pi is never touched. It also checks what a page test can't: that all fits, that a drawing moves
+// once, not after a reload nor for who asked for less motion, and that a narrow comparison keeps its options for screen
+// readers. It fails once all pictures are taken, naming what is wrong.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,8 +32,22 @@ const temporary = await mkdtemp(join(tmpdir(), "visuals-"));
 const plugins = [TEST_MODEL_PROVIDER, await pluginCopy(resolve(import.meta.dirname, ".."), temporary)];
 if (beside !== undefined) plugins.push(await pluginCopy(resolve(beside), temporary));
 
+/** The column headers a screen reader gets; the browser leaves out what is far off screen. */
+async function columnHeaders(browser: Awaited<ReturnType<typeof openPage>>["browser"]): Promise<readonly string[]> {
+	const { nodes } = (await browser.call("Accessibility.getFullAXTree")) as {
+		readonly nodes: readonly {
+			readonly ignored: boolean;
+			readonly role?: { readonly value: string };
+			readonly name?: { readonly value: string };
+		}[];
+	};
+	return nodes.flatMap(({ ignored, role, name }) =>
+		!ignored && role?.value === "columnheader" ? [name?.value ?? ""] : [],
+	);
+}
+
 const DONE = "That is the conclusion.";
-const names = Object.keys(samples);
+const wrong: string[] = [];
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 for (const [size, viewport] of [
@@ -70,7 +85,7 @@ for (const [size, viewport] of [
 		await browser.type("[data-composer-field] [contenteditable]", "Show me");
 		await browser.click("[data-composer-send]");
 		const drawn = async () => {
-			await browser.wait(`document.querySelectorAll("[data-visual]").length === ${names.length}`);
+			await browser.wait(`document.querySelectorAll("[data-visual]").length === ${Object.keys(samples).length}`);
 			await browser.wait(`document.body.innerText.includes(${JSON.stringify(DONE)})`);
 			await wait(1500);
 		};
@@ -80,9 +95,12 @@ for (const [size, viewport] of [
 		await browser.reload();
 		await drawn();
 		assert.equal(await browser.evaluate(`document.querySelectorAll("[data-visual-moves]").length`), 0);
-		for (const scheme of ["dark", "light"] as const) {
-			await browser.colorScheme(scheme);
-			for (const [at, name] of names.entries()) {
+		for (const scheme of ["dark", "light", "contrast"] as const) {
+			if (scheme === "contrast") {
+				const forced = [{ name: "forced-colors", value: "active" }];
+				await browser.call("Emulation.setEmulatedMedia", { features: forced });
+			} else await browser.colorScheme(scheme);
+			for (const [at, [name, sample]] of Object.entries(samples).entries()) {
 				const figure = `document.querySelectorAll("[data-visual]")[${at}]`;
 				await browser.evaluate(`${figure}.scrollIntoView({ block: "center" })`);
 				await wait(400);
@@ -96,13 +114,25 @@ for (const [size, viewport] of [
 						})
 						.map((each) => each.outerHTML.slice(0, 120));
 				})()`);
-				if (out.length > 0) console.log(`${size} ${name}: sticks out`, out);
+				if (out.length > 0) wrong.push(`${size} ${scheme} ${name} sticks out: ${out.join(" ")}`);
+				if ("options" in sample) {
+					const headers = await columnHeaders(browser);
+					for (const option of sample.options)
+						if (!headers.some((header) => header.startsWith(option)))
+							wrong.push(`${size} ${scheme} ${name}: no column header "${option}"`);
+				}
 				await browser.screenshot(join(folder, `${size}-${scheme}-${name.toLowerCase()}.png`));
 			}
 		}
-		console.log(size, "page errors:", browser.errors, "server errors:", server.errors, server.pageErrors);
+		// The values behind their button, last: it changes the page.
+		await browser.click("[data-visual=line] button");
+		await wait(600);
+		await browser.screenshot(join(folder, `${size}-values.png`));
+		for (const error of [...browser.errors, ...server.errors, ...server.pageErrors])
+			wrong.push(`${size}: ${String(error)}`);
 	} finally {
 		await page.close(context);
 	}
 }
 await rm(temporary, { recursive: true, force: true });
+assert.deepEqual(wrong, []);

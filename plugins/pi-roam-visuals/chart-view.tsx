@@ -1,8 +1,9 @@
 // Bars and lines. The drawing is hidden from screen readers, which get a summary and the data as a table instead.
 
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { CSSProperties } from "react";
-import { alone, barScale, lineScale, namedLabels, pathOf, type Scale, share, spread } from "./geometry.ts";
+import { Collapsible, Table } from "@earendil-works/elanor-react";
+import { ExpandMoreIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type CSSProperties, useState } from "react";
+import { alone, barScale, finest, lineScale, namedLabels, pathOf, type Scale, share, spread } from "./geometry.ts";
 import { messages } from "./messages.ts";
 import type { Chart } from "./visual.ts";
 import styles from "./visuals.module.css";
@@ -10,13 +11,14 @@ import styles from "./visuals.module.css";
 const percent = (value: number) => `${Number(value.toFixed(3))}%`;
 
 /** How `chart` writes its values: with its unit, as exactly as its scale asks. */
-function useAmount(chart: Chart, { from, to }: Scale) {
+function useAmount(chart: Chart, scale: Scale) {
 	const { t } = useMessages(messages);
-	return (value: number | null, unit = chart.unit) =>
-		value === null ? t("missing") : t("amount", value, unit, to - from);
+	const step = finest(chart, scale);
+	return (value: number | null, unit = chart.unit) => (value === null ? t("missing") : t("amount", value, unit, step));
 }
 
-function DataTable({ chart, scale }: { readonly chart: Chart; readonly scale: Scale }) {
+/** The chart in a sentence, for screen readers. */
+function Summary({ chart, scale }: { readonly chart: Chart; readonly scale: Scale }) {
 	const { t } = useMessages(messages);
 	const amount = useAmount(chart, scale);
 	const found = chart.series.flatMap(({ name, values }) =>
@@ -27,35 +29,77 @@ function DataTable({ chart, scale }: { readonly chart: Chart; readonly scale: Sc
 	const low = found.reduce((least, each) => (each.value < least.value ? each : least));
 	const high = found.reduce((most, each) => (each.value > most.value ? each : most));
 	const said = (each: typeof low) => `${each.name}, ${amount(each.value)}`;
+	return <p className={styles.hidden}>{t("range", chart.kind, said(low), said(high))}</p>;
+}
+
+function DataTable({ chart, scale }: { readonly chart: Chart; readonly scale: Scale }) {
+	const amount = useAmount(chart, scale);
 	return (
-		<div className={styles.hidden}>
-			<p>{t("range", chart.kind, said(low), said(high))}</p>
-			<table>
-				<thead>
-					<tr>
-						<td />
-						{chart.series.map((each, at) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: a call's series never change
-							<th key={at} scope="col">
-								{each.name || chart.title}
-							</th>
-						))}
-					</tr>
-				</thead>
-				<tbody>
-					{chart.labels.map((label, at) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: a call's labels never change
-						<tr key={at}>
-							<th scope="row">{label}</th>
-							{chart.series.map((each, series) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: a call's series never change
-								<td key={series}>{amount(each.values[at]!)}</td>
-							))}
-						</tr>
+		<Table.Root className={styles.plain}>
+			<Table.Head>
+				<Table.Row>
+					<Table.Cell />
+					{chart.series.map((each, at) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: a call's series never change
+						<Table.HeaderCell align="end" dir="auto" key={at} scope="col">
+							{each.name || chart.title}
+						</Table.HeaderCell>
 					))}
-				</tbody>
-			</table>
-		</div>
+				</Table.Row>
+			</Table.Head>
+			<Table.Body>
+				{chart.labels.map((label, at) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: a call's labels never change
+					<Table.Row key={at}>
+						<Table.HeaderCell dir="auto" scope="row">
+							{label}
+						</Table.HeaderCell>
+						{chart.series.map((each, series) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: a call's series never change
+							<Table.Cell align="end" key={series}>
+								{amount(each.values[at]!)}
+							</Table.Cell>
+						))}
+					</Table.Row>
+				))}
+			</Table.Body>
+		</Table.Root>
+	);
+}
+
+/** A line's values, which it shows only under a mouse: one press for everyone else. Screen readers have them unpressed. */
+function AllValues({ chart, scale }: { readonly chart: Chart; readonly scale: Scale }) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(false);
+	const table = <DataTable chart={chart} scale={scale} />;
+	return (
+		<>
+			<Collapsible.Root onOpenChange={setOpen} open={open}>
+				<Collapsible.Trigger className={styles.toggle}>
+					{t("allValues")}
+					<ExpandMoreIcon />
+				</Collapsible.Trigger>
+				<Collapsible.Panel>
+					{/* Focusable, so it scrolls by keyboard. */}
+					<Table.Container aria-label={t("allValues")} className={styles.values} role="region" tabIndex={0}>
+						{table}
+					</Table.Container>
+				</Collapsible.Panel>
+			</Collapsible.Root>
+			{open ? null : <div className={styles.hidden}>{table}</div>}
+		</>
+	);
+}
+
+/** What a chart's numbers are, above it: a lone series' name, which nothing else shows, and `unit`. */
+function Measure({ chart, unit }: { readonly chart: Chart; readonly unit: string }) {
+	const [first, ...others] = chart.series;
+	const name = others.length > 0 || first!.name === chart.title ? "" : first!.name;
+	const words = [name, unit].filter(Boolean).join(", ");
+	return words === "" ? null : (
+		<p aria-hidden="true" className={styles.measure} dir="auto">
+			{words}
+		</p>
 	);
 }
 
@@ -88,6 +132,7 @@ export function BarsView({ chart }: { readonly chart: Chart }) {
 	);
 	return (
 		<>
+			<Measure chart={chart} unit="" />
 			<div aria-hidden="true" className={styles.bars} data-many={many || undefined}>
 				{chart.labels.map((label, at) =>
 					many ? (
@@ -103,7 +148,10 @@ export function BarsView({ chart }: { readonly chart: Chart }) {
 					),
 				)}
 			</div>
-			<DataTable chart={chart} scale={scale} />
+			<Summary chart={chart} scale={scale} />
+			<div className={styles.hidden}>
+				<DataTable chart={chart} scale={scale} />
+			</div>
 		</>
 	);
 }
@@ -152,11 +200,7 @@ export function LineView({ chart }: { readonly chart: Chart }) {
 					))}
 				</ul>
 			) : null}
-			{chart.unit === "" ? null : (
-				<p aria-hidden="true" className={styles.unit}>
-					{chart.unit}
-				</p>
-			)}
+			<Measure chart={chart} unit={chart.unit} />
 			<div aria-hidden="true" className={styles.plot} dir="ltr">
 				<div className={styles.ticks}>
 					{ticks.map(({ value, words }) => (
@@ -198,7 +242,7 @@ export function LineView({ chart }: { readonly chart: Chart }) {
 						),
 					)}
 					{chart.labels.map((label, at) => (
-						// The values under a mouse; the table has them for screen readers.
+						// The values under a mouse; `AllValues` has them for everyone.
 						<span
 							className={styles.reading}
 							// biome-ignore lint/suspicious/noArrayIndexKey: a call's labels never change
@@ -238,7 +282,8 @@ export function LineView({ chart }: { readonly chart: Chart }) {
 				</div>
 			</div>
 			{caveats.length === 0 ? null : <p className={styles.quiet}>{caveats.join(" ")}</p>}
-			<DataTable chart={chart} scale={scale} />
+			<Summary chart={chart} scale={scale} />
+			<AllValues chart={chart} scale={scale} />
 		</>
 	);
 }

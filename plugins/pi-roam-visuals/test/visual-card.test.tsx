@@ -4,10 +4,11 @@ import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { CardCall, Label, ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { arriving } from "../arrival.ts";
 import { SHOW_TOOL } from "../plugin.ts";
 import { VisualCard } from "../visual-card.tsx";
+import { card } from "../web.tsx";
 import * as samples from "./samples.ts";
 
 let page: PageStandIns;
@@ -63,6 +64,7 @@ it("bars: a length from zero for each value, none for a missing one, and the dat
 	]);
 	assert.match(read(figure), /Bar chart\. Lowest: Cache, Time, 0 s\. Highest: Browser tests, Time, 380 s\./);
 	assert.match(read(figure), /Median of 20 runs/);
+	assert.equal(figure.querySelector("p[aria-hidden]")!.textContent, "Time", "a lone series is named");
 	assert.deepEqual(rows(figure.querySelector("table")!), [
 		["", "Time"],
 		["Install", "48 s"],
@@ -91,11 +93,27 @@ it("bars of several series name each bar", async () => {
 
 it("a line: its names at its ends, its caveats, and the data as a table", async () => {
 	const figure = await show(samples.LINE);
-	assert.equal(figure.querySelectorAll("path").length, 2);
+	assert.equal(figure.querySelectorAll("path[data-series]").length, 2);
 	assert.match(figure.textContent!, /Web505/);
 	assert.match(figure.textContent!, /The axis starts at 500 errors a day, not at zero\. 1 value is missing\./);
 	assert.match(read(figure), /Line chart\. Lowest: 8 Dec, Web, 505 errors a day\. Highest: 2 Dec, Web, 1,320/);
 	assert.deepEqual(rows(figure.querySelector("table")!)[4], ["4 Dec", "no data", "830 errors a day"]);
+});
+
+it("a line's values open for everyone, by keyboard too", async () => {
+	const figure = await show(samples.ONE_LINE);
+	assert.equal(figure.querySelector("p[aria-hidden]")!.textContent, "Memory, MB");
+	assert.equal(figure.querySelectorAll("table").length, 1);
+	assert.equal(page.screen.queryByRole("region"), null);
+	const button = page.screen.getByRole("button", { name: "All values" });
+	assert.equal(button.getAttribute("aria-expanded"), "false");
+	button.focus();
+	await page.user.keyboard("{Enter}");
+	const region = await page.screen.findByRole("region", { name: "All values" });
+	assert.equal(region.tabIndex, 0);
+	assert.equal(figure.querySelectorAll("table").length, 1, "not twice for a screen reader");
+	assert.deepEqual(rows(region)[1], ["00:00", "410 MB"]);
+	assert.equal(rows(region).length, 97);
 });
 
 it("four lines with long names: named above, and a line that stops early says so", async () => {
@@ -124,6 +142,38 @@ it("a comparison: one table, its recommended option said in words", async () => 
 	assert.match(read(figure), /Several machinesYesYesno data/);
 });
 
+it("every option heads its column, and four are stacked at any width", async () => {
+	const four = await show(samples.FOUR_OPTIONS);
+	assert.equal(page.screen.getAllByRole("columnheader").length, 4);
+	assert.match(four.querySelector("table")!.parentElement!.className, /stacked/);
+	await page.close(context);
+	const three = await show(samples.COMPARE);
+	assert.doesNotMatch(three.querySelector("table")!.parentElement!.className, /stacked/);
+});
+
+it("a flow that can't be drawn: its columns are named, its notes kept", async () => {
+	const figure = await show(samples.LOST_STEP);
+	assert.deepEqual(rows(figure.querySelector("table")!), [
+		["Step", "What happens", "Note", "Leads to"],
+		["1", "Ask", "By mail", "yes → 7"],
+		["2", "Wait", "", ""],
+	]);
+});
+
+it("the step says it draws until it has drawn", () => {
+	const { args } = callOf(samples.BARS);
+	const said = (label: Label) => [label.verb.key, label.object];
+	const call = (status: CardCall["status"], value = args): CardCall => ({
+		name: SHOW_TOOL,
+		args: value,
+		status,
+		session: ids.session("s1"),
+	});
+	assert.deepEqual(said(card.running!(call("pending"))), ["drawing", samples.BARS.title]);
+	assert.deepEqual(said(card.running!(call("pending", { kind: "object", value: {} }))), ["drawingPlain", undefined]);
+	assert.deepEqual(said(card.describe!(call("done"))), ["drew", samples.BARS.title]);
+});
+
 it("data that can't be drawn: a table that scrolls by keyboard, with the reason", async () => {
 	const figure = await show(samples.UNUSABLE);
 	assert.equal(figure.dataset.visual, "table");
@@ -139,7 +189,7 @@ it("data that can't be drawn: a table that scrolls by keyboard, with the reason"
 it("a stranger's text stays text", async () => {
 	const figure = await show(samples.HOSTILE);
 	assert.equal(figure.querySelector("a, img, script"), null);
-	assert.doesNotMatch(figure.outerHTML, /:\/\/|javascript:/);
+	assert.match(figure.textContent!, /https:\/\/bad\.example\/steal/, "an address as it was given, not to be pressed");
 });
 
 it("moves as it arrives, and not when shown again or after a reload", async () => {
