@@ -4,6 +4,7 @@
  */
 
 .visual {
+	position: relative;
 	container-type: inline-size;
 	/* A container has no width of its content's: in the transcript's row it is told to fill it. */
 	inline-size: 100%;
@@ -15,7 +16,16 @@
 	user-select: text;
 }
 
+/* At the title's end, which leaves it room. */
+.visual > .copy {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
 .title {
+	padding-inline-end: calc(var(--semantic-dimension-size-x-large) + var(--semantic-dimension-space-gap-small));
 	margin-block-end: var(--semantic-dimension-space-gap-medium);
 	font: var(--semantic-typography-ui-primary);
 	font-weight: var(--semantic-font-weight-ui-emphasis);
@@ -24,7 +34,7 @@
 
 .quiet,
 .missing,
-.unit,
+.measure,
 .visual small {
 	color: var(--semantic-color-text-secondary);
 }
@@ -54,21 +64,21 @@
  * in light and dark, and a theme that recolours Pi recolours them (it leaves the data-viz fills alone). None stands
  * alone: a bar has its series' name beside it, a line its own mark and dash.
  */
-[data-series] {
+.visual [data-series] {
 	--series: var(--semantic-color-text-message-sender-1);
 }
 
-[data-series="1"] {
+.visual [data-series="1"] {
 	--series: var(--semantic-color-text-message-sender-6);
 	--dash: 7 4;
 }
 
-[data-series="2"] {
+.visual [data-series="2"] {
 	--series: var(--semantic-color-text-message-sender-4);
 	--dash: 2 3;
 }
 
-[data-series="3"] {
+.visual [data-series="3"] {
 	--series: var(--semantic-color-text-message-sender-3);
 	--dash: 10 3 2 3;
 }
@@ -179,7 +189,7 @@
 	clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-.unit {
+.measure {
 	margin: 0;
 }
 
@@ -291,6 +301,45 @@
 
 .names [data-edge="end"] {
 	translate: -100% 0;
+}
+
+/* A line's values as a table, behind one press. */
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-medium) 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	cursor: pointer;
+}
+
+.toggle:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.toggle:focus-visible,
+.values:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.toggle > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.toggle[data-panel-open] > svg {
+	rotate: 180deg;
+}
+
+.values {
+	max-block-size: 20rem;
+	overflow: auto;
+	font-variant-numeric: tabular-nums;
 }
 
 /* Flow (`flow-view.tsx` says how its grid works). */
@@ -415,6 +464,12 @@
 	background: var(--semantic-color-background-fill-ghost-information-hover);
 }
 
+/* A container just under where a comparison stacks (below): it stacks however wide the chat is. */
+.stacked {
+	container-type: inline-size;
+	max-inline-size: 29rem;
+}
+
 .visual .compare [data-pick] small {
 	color: var(--semantic-color-text-information);
 }
@@ -440,9 +495,17 @@
 		display: block;
 	}
 
-	/* Each cell says its option; of the head only the recommended one stays, over all. */
+	/*
+	 * Each cell says its option; of the head only the recommended one shows, over all. The others stay for screen
+	 * readers, which name each cell by them.
+	 */
 	.compare thead :is(td, th:not([data-pick])) {
-		display: none;
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
 	.visual .compare tbody td {
@@ -454,6 +517,50 @@
 
 	.option {
 		display: block;
+	}
+}
+
+/* A forced palette drops backgrounds, which are what the shapes are drawn with. */
+@media (forced-colors: active) {
+	.visual [data-series] {
+		--series: CanvasText;
+	}
+
+	.fill,
+	.mark,
+	.grid,
+	.track::before,
+	.next::after,
+	.jump::after {
+		forced-color-adjust: none;
+	}
+
+	.fill {
+		background: Highlight;
+	}
+
+	.grid {
+		background: GrayText;
+	}
+
+	.grid[data-zero],
+	.track::before,
+	.next::after,
+	.jump::after {
+		background: CanvasText;
+	}
+}
+
+/* A finger's target, no larger to look at. */
+@media (pointer: coarse) {
+	.toggle {
+		min-block-size: 44px;
+	}
+
+	.visual > .copy::after {
+		content: "";
+		position: absolute;
+		inset: -8px 0 -8px -16px;
 	}
 }
 

@@ -150,10 +150,37 @@ export const COMPARE = {
 	pick: 1,
 };
 
+/** As many options as fit, with cells that need room. */
+export const FOUR_OPTIONS = {
+	kind: "compare",
+	title: "How to send the reminders",
+	options: ["A queue in the database", "A hosted queue", "A scheduler on each machine", "The mail provider's own"],
+	rows: [
+		{
+			name: "What it takes",
+			cells: [
+				"One table and a worker",
+				"An account and its secrets",
+				"Nothing new to run",
+				"Their templates and interface",
+			],
+		},
+		{ name: "Survives a restart", cells: ["Yes", "Yes", "Only what was already sent", null] },
+	],
+	pick: 1,
+};
+
 export const UNUSABLE = {
 	...BARS,
 	title: "With a value that is no number",
 	series: [{ name: "Time", values: [48, "35 to 40", 110, 380, null, 0] }],
+};
+
+/** A step that leads nowhere, so its steps show as a table. */
+export const LOST_STEP = {
+	kind: "flow",
+	title: "A flow that leads nowhere",
+	steps: [{ text: "Ask", note: "By mail", next: [{ to: 7, label: "yes" }] }, { text: "Wait" }],
 };
 
 export const HOSTILE = {

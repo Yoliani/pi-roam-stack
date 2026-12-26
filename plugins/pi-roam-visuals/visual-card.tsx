@@ -1,10 +1,14 @@
 // A drawing in the transcript: its title, the drawing, what must be known to read it right.
 
+import { CopyButton } from "@earendil-works/elanor-react";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useState } from "react";
 import { arrived, arriving } from "./arrival.ts";
 import { BarsView, LineView } from "./chart-view.tsx";
+import { rowsOf, tabbed } from "./copy.ts";
 import { FlowView } from "./flow-view.tsx";
+import { messages } from "./messages.ts";
 import { CompareView, TableView } from "./table-view.tsx";
 import { readVisual, type Visual } from "./visual.ts";
 import styles from "./visuals.module.css";
@@ -22,6 +26,7 @@ export function VisualCard({ call }: { readonly call: ToolCall }) {
 					{visual.title}
 				</figcaption>
 			)}
+			{visual.kind === "table" && visual.rows.length === 0 ? null : <Copy visual={visual} />}
 			<Drawing visual={visual} />
 			{visual.note === "" ? null : (
 				<p className={styles.quiet} dir="auto">
@@ -29,6 +34,31 @@ export function VisualCard({ call }: { readonly call: ToolCall }) {
 				</p>
 			)}
 		</figure>
+	);
+}
+
+/** Copies the data, for a spreadsheet or a document. Rows that aren't shown aren't there to copy: it says so. */
+function Copy({ visual }: { readonly visual: Visual }) {
+	const { t } = useMessages(messages);
+	const text = () => {
+		const words = { step: t("step"), text: t("stepText"), note: t("stepNote"), leadsTo: t("stepLeadsTo") };
+		const rows = tabbed(rowsOf(visual, words));
+		if (visual.kind !== "table") return rows;
+		const left = [
+			...(visual.moreRows > 0 ? [t("moreRows", visual.moreRows)] : []),
+			...(visual.moreColumns > 0 ? [t("moreColumns", visual.moreColumns)] : []),
+		];
+		return [rows, ...left].join("\n");
+	};
+	return (
+		<CopyButton
+			aria-label={t("copy")}
+			className={styles.copy ?? ""}
+			copiedLabel={t("copied")}
+			errorLabel={t("copyFailed")}
+			hierarchy="tertiary"
+			value={text}
+		/>
 	);
 }
 

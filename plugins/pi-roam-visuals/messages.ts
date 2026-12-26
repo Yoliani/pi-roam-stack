@@ -3,14 +3,18 @@
 import { formatNumber } from "@earendil-works/pi-roam/v1";
 import { visualsPlugin } from "./plugin.ts";
 
-/**
- * A value with its unit. `span` is how far its chart's scale reaches: values close together keep the decimals that tell
- * them apart, and a small one is never rounded to zero.
- */
-export function amount(value: number, unit: string, span: number): string {
-	const decimals = Math.max(2, 3 - Math.floor(Math.log10(span)));
+/** Units written before their number: a currency's sign, maybe with more after it ("$ a month"). */
+const CURRENCY = /^([$€£¥])(.*)$/;
+
+/** A value with its unit. `finest` is the step its chart's numbers are written in: a small one is never rounded to zero. */
+export function amount(value: number, unit: string, finest: number): string {
+	const decimals = Math.max(2, Math.ceil(-Math.log10(finest) - 1e-9));
 	const tiny = value !== 0 && Math.abs(value) < 10 ** -decimals;
-	const number = formatNumber(value, tiny ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: decimals });
+	const write = (each: number) =>
+		formatNumber(each, tiny ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: decimals });
+	const [, sign, rest] = CURRENCY.exec(unit) ?? [];
+	if (sign !== undefined) return `${value < 0 ? "-" : ""}${sign}${write(Math.abs(value))}${rest}`;
+	const number = write(value);
 	return unit === "" ? number : unit === "%" ? `${number}%` : `${number} ${unit}`;
 }
 
@@ -25,12 +29,15 @@ export const messages = visualsPlugin.messages({
 	en: {
 		amount,
 		tick,
+		drawing: (title: string) => `Drawing ${title}`,
+		drawingPlain: "Drawing a visual",
 		drew: (title: string) => `Drew ${title}`,
 		drewPlain: "Drew a visual",
 		drewCount: (count: number, place: "first" | "later") =>
 			`${place === "first" ? "Drew" : "drew"} ${count === 1 ? "a visual" : `${count} visuals`}`,
 		missing: "no data",
 		startsAt: (value: string) => `The axis starts at ${value}, not at zero.`,
+		allValues: "All values",
 		range: (kind: "bars" | "line", low: string, high: string) =>
 			`${kind === "bars" ? "Bar chart" : "Line chart"}. Lowest: ${low}. Highest: ${high}.`,
 		gaps: (count: number) => (count === 1 ? "1 value is missing." : `${count} values are missing.`),
@@ -38,7 +45,14 @@ export const messages = visualsPlugin.messages({
 		leadsTo: (label: string, step: string) => `${label === "" ? "Goes" : `${label}: goes`} to ${step}`,
 		backTo: (label: string, step: string) => `${label === "" ? "Goes" : `${label}: goes`} back to ${step}`,
 		ends: "Ends here",
+		copy: "Copy data",
+		copied: "Data copied",
+		copyFailed: "The data couldn't be copied",
 		recommended: "Recommended",
+		step: "Step",
+		stepText: "What happens",
+		stepNote: "Note",
+		stepLeadsTo: "Leads to",
 		moreRows: (count: number) => (count === 1 ? "1 more row not shown." : `${count} more rows not shown.`),
 		moreColumns: (count: number) => (count === 1 ? "1 more column not shown." : `${count} more columns not shown.`),
 		mismatch: "Shown as a table: the rows and columns don't match in number.",
