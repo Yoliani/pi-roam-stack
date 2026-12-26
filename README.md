@@ -12,7 +12,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Agent harnesses](plugins/pi-roam-harnesses/README.md) | Hand work to Claude Code, Codex, OpenCode or Antigravity in a conversation of its own |
 | [Claude Code](plugins/pi-roam-claude-code/README.md) | Claude models in Pi's model picker, through the Claude Code CLI |
 | [Antigravity](plugins/pi-roam-antigravity/README.md) | Antigravity's models in the model picker, and conversations with its own agent |
-| [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request, in the sidebar and in a tab beside the chat |
+| [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request: its status in the sidebar and under the message box, and all of it in a tab |
 | [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
 | [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
 | [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar's projects and sessions, grouped by machine |
@@ -39,4 +39,5 @@ All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stac
 
 - [Claude Code](plugins/pi-roam-claude-code/LICENSE) is a port of [earendil-works/pi-claude-code](https://github.com/earendil-works/pi-claude-code).
 - [Visuals](plugins/pi-roam-visuals/LICENSE) is based on Ramiro Carnicer Souble's plugin of that name.
+- [Pull requests](plugins/pi-roam-pull-requests/LICENSE) has parts adapted from Martin Gratzer's [pull-request plugin](https://github.com/mgratzer/pi-roam-plugins).
 - [Agent harnesses](plugins/pi-roam-harnesses/LICENSE) and [Usage](plugins/pi-roam-usage/LICENSE) have logos from [Lobe Icons](https://github.com/lobehub/lobe-icons). The logos are their owners' trademarks.
