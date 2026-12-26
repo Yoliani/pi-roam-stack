@@ -156,7 +156,7 @@ export async function testPi(old: Readonly<Record<string, string>> = {}, used?: 
 
 /** Runs `act` as `who` on the crew thing held from `workspace`, over a link signed in as them. */
 export async function onCrew<T>(
-	pi: TestPi,
+	pi: Pick<TestPi, "server">,
 	who: PiRoamPrincipal,
 	workspace: WorkspaceId,
 	act: (

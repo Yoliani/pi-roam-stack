@@ -91,10 +91,11 @@ it("goes from a proposal to work on the terms a person set, which may raise the 
 	);
 	assert.deepEqual([steps[0]!.kind, steps[0]!.note], ["approved", "Not the images."]);
 	assert.equal((await pi.summaryOf(captain))?.proposal, "");
-	const told = await said("Not the images.");
+	// Its prompt is stored after the message: the later of the two is what to wait for.
+	const told = await said("Goal 1, at work: Make the sign-up page fast");
+	assert.match(told, /Not the images\./);
 	assert.match(told, /A person approved goal 1/);
 	assert.match(told, /Crew at work at once, at most: 7/);
-	assert.match(told, /Goal 1, at work: Make the sign-up page fast/, "and in its prompt");
 	assert.match(told, /- Number: from 900 down to 300 ms/);
 });
 

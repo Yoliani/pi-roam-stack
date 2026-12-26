@@ -72,6 +72,7 @@ it("knows whether the crew's default model has a price, and says when it can't",
 	const provider = ids.thing("p1", ModelProvider);
 	const model = (id: string, output: number) => ({
 		...{ model: ids.model(id), name: id.toUpperCase(), reasoning: false, contextWindow: 1 },
+		thinkingLevels: ["off" as const],
 		cost: { input: 0, output, cacheRead: 0, cacheWrite: 0 },
 	});
 	const rows = [{ provider, name: "P", providerName: "P", models: [model("free", 0), model("paid", 5)] }];
