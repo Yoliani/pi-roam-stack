@@ -408,3 +408,29 @@ it("knows a report that ends with a question", () => {
 		assert.equal(asks(text), true, text);
 	for (const text of ["Why? Because.", "Done.", ""]) assert.equal(asks(text), false, text);
 });
+
+it("follows by the newest word given, and forgets what still waited of a session it follows no more", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	try {
+		await on(join(folder, "store.db"), defineFacet(serveStore), async (host) => {
+			const store = await storeOf(host);
+			const crew = ids.thing("t1", CrewKind);
+			const row = { session: ids.session("s2"), crew, captain, person: ids.person("p1"), at: epochOf(1) };
+			await store.follow({ ...row, answeredAt: epochOf(0), endedAt: epochOf(0) }, context);
+			await store.seen({ session: row.session, answeredAt: epochOf(5), endedAt: epochOf(6) }, context);
+			const next = { ...row, person: ids.person("p2"), at: epochOf(9) };
+			await store.follow({ ...next, answeredAt: epochOf(0), endedAt: epochOf(0) }, context);
+			const now = await store.followedRow({ session: row.session }, context);
+			assert.deepEqual([now?.person, now?.answeredAt, now?.endedAt], ["p2", 5, 6], "what was told stays told");
+			await store.hold({ ...report(1), from: "project" }, context);
+			await store.hold(report(2), context);
+			await store.unfollow({ session: row.session, crew, told: false }, context);
+			assert.deepEqual(
+				(await store.waiting({ captain }, context)).map(({ run }) => run),
+				["2"],
+			);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});

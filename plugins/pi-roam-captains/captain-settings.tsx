@@ -41,7 +41,7 @@ import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ModalRouteProps, openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { LocationPicker, useConversationLocation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./captains.module.css";
 import { ABOUT_MAX, Captain, CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
@@ -93,7 +93,7 @@ export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | 
 }
 
 const INFO = ["info"] as const;
-const CREW = ["limit", "files", "followed"] as const;
+const CREW = ["limit", "files"] as const;
 const NO_READ = [] as const;
 
 type Place = { readonly workspace: WorkspaceId };
@@ -168,7 +168,7 @@ function Settings({ workspace }: Place) {
 				</RowList>
 				<ErrorLine text={limit.error} />
 			</section>
-			<Followed crew={crew} edit={edit} sessions={crew.data.followed} />
+			{edit === undefined ? null : <Followed crew={crew} edit={edit} />}
 			<Documents files={crew.data.files} workspace={workspace} />
 		</div>
 	);
@@ -383,20 +383,33 @@ function CrewDefaults({ workspace }: Place) {
 
 type Edit = Access<typeof CrewKind.contract, "edit">;
 
-/** The sessions the captain follows in people's projects, each with the way to end that; nothing while there are none. */
-function Followed({
-	crew,
-	edit,
-	sessions,
-}: {
-	readonly crew: Owned;
-	readonly edit: Edit | undefined;
-	readonly sessions: readonly SessionId[];
-}) {
+/**
+ * The sessions the captain follows in people's projects, each with the way to end that; nothing while there are none.
+ * Asked for as the window opens and after each change here: whether one is still followed is the server's to say.
+ */
+function Followed({ crew, edit }: { readonly crew: Owned; readonly edit: Edit }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
+	const [sessions, setSessions] = useState<readonly SessionId[]>([]);
 	const names = useTargetNames({ workspaces: sessions }).workspaces;
 	const { overlap, error } = useAction(crew);
+	const { followed, unfollow } = edit;
+	useEffect(() => {
+		let current = true;
+		void overlap((ctx) => followed({}, ctx)).then((reply) => {
+			if (current && reply.kind === "done") setSessions(reply.value.sessions);
+		});
+		return () => {
+			current = false;
+		};
+	}, [overlap, followed]);
+	const stop = (session: SessionId) =>
+		void overlap(async (ctx) => {
+			await unfollow({ session }, ctx);
+			return followed({}, ctx);
+		}).then((reply) => {
+			if (reply.kind === "done") setSessions(reply.value.sessions);
+		});
 	if (sessions.length === 0) return null;
 	return (
 		<section data-captain-settings-part="followed">
@@ -412,18 +425,12 @@ function Followed({
 						) : (
 							<a href={links.href({ kind: "workspace", workspace: session })}>{name}</a>
 						);
-					const end =
-						edit === undefined ? undefined : (
-							<Button
-								aria-description={name}
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => void overlap((ctx) => edit.unfollow({ session }, ctx))}
-							>
-								{t("unfollow")}
-							</Button>
-						);
-					return <ValueRow control={end ?? <span />} key={session} label={label} />;
+					const end = (
+						<Button aria-description={name} density="compact" hierarchy="tertiary" onClick={() => stop(session)}>
+							{t("unfollow")}
+						</Button>
+					);
+					return <ValueRow control={end} key={session} label={label} />;
 				})}
 			</RowList>
 			<ErrorLine text={error} />

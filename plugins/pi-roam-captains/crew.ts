@@ -28,12 +28,12 @@ import {
 	type Role,
 } from "./contract.ts";
 import { onSession } from "./control.ts";
-import { FollowedSessions, follow, follows } from "./follow.ts";
+import { FollowedSessions, follow, followedBy, follows } from "./follow.ts";
 import { wrongIn } from "./goals.ts";
 import { HeldReports, tell } from "./held.ts";
 import { crewOf, nameOf, statesOf } from "./members.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
-import { CaptainStore, FOLLOWED_MAX, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
+import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
 import { agentsMayRead, transcriptOf } from "./transcript.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
@@ -63,7 +63,6 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			const row = self.liveQuery(store.captains.ofCrew, { crew: thing }, { first: 1 });
 			const goals = self.liveQuery(store.goals.ofCrew, { crew: thing }, { first: GOALS_SHOWN });
 			const steps = self.liveQuery(store.steps.ofCrew, { crew: thing }, { first: STEPS_SHOWN });
-			const followed = self.liveQuery(store.followed.ofCrew, { crew: thing }, { first: FOLLOWED_MAX });
 			const asServer = <T>(ctx: Ctx<PiRoamPrincipal>, act: (root: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 				runtime.value.host.root(act, ctx);
 			const own =
@@ -116,17 +115,21 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				act: (root: Ctx<PiRoamPrincipal>) => Promise<T>,
 			) =>
 				asCaptain(ctx, async (led, root) => {
-					const mine = memberOf(await crewOf(led, root), session) !== undefined;
-					if (!mine && !(await follows(led, session, root)) && !(await agentsMayRead(led.session, session, root)))
-						throw notReadable(session);
-					return act(root);
+					const mayRead = async () =>
+						memberOf(await crewOf(led, root), session) !== undefined ||
+						(await follows(led.crew, session, root)) ||
+						(await agentsMayRead(led.session, session, root));
+					if (!(await mayRead())) throw notReadable(session);
+					const read = await act(root);
+					// Its worker may have taken a while to start: what was read is given only if it still may be.
+					if (!(await mayRead())) throw notReadable(session);
+					return read;
 				});
 			return {
 				captain: () => self.derive([row], ([{ rows }]) => rows[0]?.session || null),
 				about: () => self.derive([row], ([{ rows }]) => rows[0]?.about ?? ""),
 				files: () => self.derive([row], ([{ rows }]) => rows[0]?.files ?? null),
 				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
-				followed: () => self.derive([followed], ([{ rows }]) => rows.map(({ session }) => session)),
 				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
 				goals: () => self.derive([goals], ([{ rows }]) => rows),
 				steps: () => self.derive([steps], ([{ rows }]) => rows),
@@ -203,10 +206,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					asCaptain(ctx, async (led, root) => ({
 						limit: led.crewLimit,
 						crew: await crewOf(led, root),
-						followed: await statesOf(
-							(await store.allFollowed({}, root)).filter((row) => row.crew === thing).map((row) => row.session),
-							root,
-						),
+						followed: await followedBy(thing, (sessions) => statesOf(sessions, root), root),
 					})),
 				describe: ({ about }, ctx) =>
 					asCaptain(ctx, async (led, root) => {
@@ -260,8 +260,13 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					}),
 				unfollow: ({ session }, ctx) =>
 					asServer(ctx, async (root) => {
-						await store.unfollow({ session, crew: thing }, root);
+						await store.unfollow({ session, crew: thing, told: false }, root);
 						return null;
+					}),
+				followed: (_args, ctx) =>
+					asServer(ctx, async (root) => {
+						const alone = async (sessions: readonly SessionId[]) => sessions.map((session) => ({ session }));
+						return { sessions: (await followedBy(thing, alone, root)).map(({ session }) => session) };
 					}),
 				newChat: async () => {
 					// In the server's own context: a page closed meanwhile must not leave a chat no captain has.

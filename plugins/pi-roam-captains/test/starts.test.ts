@@ -16,12 +16,11 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, within } from "@earendil-works/pi-roam/v1/testing";
 import { CrewKind, CrewKindV1, CrewKindV2, CrewKindV3, type Role } from "../contract.ts";
 import { CaptainStore } from "../store.ts";
-import { eventually, type TestPi, testPi } from "./pi.ts";
+import { eventually, failing, type TestPi, testPi } from "./pi.ts";
 
 type Model = Awaited<ReturnType<TestPi["model"]>>;
 
@@ -164,40 +163,6 @@ it("lets a person change the limit within its bounds, and no agent", async () =>
 	assert.equal((await list()).limit, 7);
 });
 
-/** Has calls of `method` on the objects of `contract` fail with `message`, after they were done when `done`. */
-async function failing(contract: string, method: string, message: string, done: boolean): Promise<() => void> {
-	const { host } = (await pi.server().host.registry(ServerRuntime, context)).value;
-	const { root } = host;
-	type Got = { readonly [member: string]: (args: unknown, ctx: Ctx<PiRoamPrincipal>) => Promise<unknown> };
-	Object.assign(host, {
-		root: (act: (ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>, at: Context) =>
-			root.call(
-				host,
-				async (ctx: Ctx<PiRoamPrincipal>) => {
-					const { get } = ctx;
-					Object.assign(ctx, {
-						get: async (type: typeof SessionControl, params: { session: SessionId }) => {
-							const got = (await get.call(ctx, type, params)) as unknown as Got;
-							if (type.name !== contract || params.session === chat) return got;
-							return new Proxy(got, {
-								get: (target, member: string) =>
-									member !== method
-										? target[member]
-										: async (args: unknown, own: Ctx<PiRoamPrincipal>) => {
-												if (done) await target[method]!(args, own);
-												throw new Error(message);
-											},
-							});
-						},
-					});
-					return act(ctx);
-				},
-				at,
-			),
-	});
-	return () => void Object.assign(host, { root });
-}
-
 for (const [what, contract, method, done] of [
 	["whose brief failed", SessionControl.name, "send", false],
 	["whose brief arrived with its answer lost", SessionControl.name, "send", true],
@@ -205,7 +170,7 @@ for (const [what, contract, method, done] of [
 ] as const)
 	it(`archives a session ${what}, with the first error and its place free`, async () => {
 		await setLimit(1);
-		const restore = await failing(contract, method, "the machine went away", done);
+		const restore = await failing(pi, chat, contract, method, "the machine went away", done);
 		await assert.rejects(start("Doomed", busy, "worker"), /the machine went away/);
 		restore();
 		assert.deepEqual(await names(), ["Web"]);

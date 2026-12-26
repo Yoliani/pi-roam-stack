@@ -413,17 +413,17 @@ export const CrewKind = CrewKindV5.evolve(
 				Transcript,
 			)
 			.changeTick("work", { gives: [...WORK, "transcript"] })
-			/** The sessions in people's projects it follows, the newest first. */
-			.addState("followed", arr(SessionId))
 			.result("list", obj({ limit: Limit, crew: arr(Member), followed: arr(Member) }))
 			/** Starts a crew session a person asked for, within the captain's limit, goal and budget. */
 			.addMethod("startCrew", obj({ ...START, role: opt(Role) }), obj({ session: SessionId }))
-			/** Has the captain follow a session the caller just made and is Admin of, and gives it its first message. */
-			.addMethod("follow", obj({ session: SessionId, brief: Message }), nul())
+			/**
+			 * Has the captain follow a session the caller is Admin of. With `brief`, they just made it: it gets that as their
+			 * first message, and is archived again if it can't.
+			 */
+			.addMethod("follow", obj({ session: SessionId, brief: opt(Message) }), nul())
+			/** The sessions in people's projects it follows at this moment, the newest first. */
+			.addMethod("followed", obj({}), obj({ sessions: arr(SessionId) }))
 			.addMethod("unfollow", obj({ session: SessionId }), nul())
-			.changeTick("read", {
-				gives: ["captain", "about", "files", "limit", "role", "goals", "steps", "spent", "followed"],
-			})
 			.changeTick("edit", {
 				label: messages.message("tickEdit"),
 				gives: [
@@ -436,6 +436,7 @@ export const CrewKind = CrewKindV5.evolve(
 					"settle",
 					"startCrew",
 					"follow",
+					"followed",
 					"unfollow",
 				],
 			}),

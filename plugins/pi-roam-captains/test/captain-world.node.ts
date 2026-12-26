@@ -145,6 +145,7 @@ export async function followed(captain: WorkspaceId, session: SessionId): Promis
 	await caseServer().host.root(async (ctx) => {
 		const store = await ctx.get(CaptainStore, {});
 		const { crew } = (await store.of({ captain }, ctx))!;
-		await store.follow({ session, crew, captain, person, at: epochNow() }, ctx);
+		const at = epochNow();
+		await store.follow({ session, crew, captain, person, at, answeredAt: at, endedAt: at }, ctx);
 	}, context);
 }

@@ -27,6 +27,7 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { ServerInput } from "@earendil-works/pi-roam/v1/sessions";
 import type { Outcome } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { mayTell } from "./follow.ts";
 import { sessionsIn } from "./members.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
 import { CaptainStore, type HeldRow } from "./store.ts";
@@ -73,6 +74,13 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 			);
 		};
 
+		/** Those of `rows` the captain may not be told any more, by their `seq`. */
+		const withdrawn = (rows: readonly HeldRow[], context: Context) =>
+			runtime.value.host.root(async (root) => {
+				const may = await Promise.all(rows.map((row) => mayTell(row, root)));
+				return rows.filter((_row, index) => !may[index]).map(({ seq }) => seq);
+			}, context);
+
 		/** Delivers what is kept for `captain`, a message after the other, until nothing is; `context` ends with the server. */
 		const attend = async (captain: WorkspaceId, context: Context): Promise<void> => {
 			let failed = 0;
@@ -96,8 +104,20 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 						continue;
 					}
 					const chat = await chatOf(captain, waiting);
+					// The chat may have been away for long: what it may hear is asked now.
+					await store.drop(
+						{ captain, seqs: await withdrawn(await store.waiting({ captain }, context), context) },
+						context,
+					);
+					const taken = await store.take({ captain }, context);
+					if (taken.length === 0) continue;
 					sending = true;
-					await send(await store.take({ captain }, context), chat, context);
+					const gone = await withdrawn(taken, context);
+					await send(
+						taken.map((row) => (gone.includes(row.seq) ? withheld(row) : row)),
+						chat,
+						context,
+					);
 					await store.sent({ captain }, context);
 					failed = 0;
 				} catch (error) {
@@ -136,6 +156,16 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("held-reports-kept"), (self) => void self.get(HeldReports, {}));
 }
 
+/**
+ * `row` without a word of its session, for one that was on its way when the captain lost the right to it: it keeps its
+ * place, as the message it is in may have arrived already and is known by the reports in it.
+ */
+const withheld = (row: HeldRow): HeldRow => ({
+	...row,
+	name: "A session",
+	text: "[This report is withheld: you don't follow that session any more.]",
+});
+
 /** What a session did that its captain hears of: `words` alone are looked at for a question, `text` is what it reads. */
 type News = {
 	readonly captain: WorkspaceId;
@@ -146,6 +176,8 @@ type News = {
 	readonly text: string;
 	readonly words: string;
 	readonly outcome: Outcome;
+	/** `project`: it is told only while the captain follows that session. */
+	readonly from?: "crew" | "project";
 };
 
 /** Keeps `news` for its captain, and has it delivered in its turn. `root` is the server's. */
@@ -179,11 +211,11 @@ export function messageOf(rows: readonly HeldRow[]): ServerInput {
 	const whenBusy = "steer" as const;
 	if (rows.length === 1) {
 		const author =
-			first.from === "crew" ? ({ kind: "agent", session: first.session, name: first.name } as const) : CAPTAINS;
+			first.from !== "goal" ? ({ kind: "agent", session: first.session, name: first.name } as const) : CAPTAINS;
 		return { text: textOf(first), author, requestId: `report:${first.run}`, whenBusy };
 	}
 	const parts = rows.map((row, index) => {
-		const from = row.from === "crew" ? `${row.name.replace(/\s+/g, " ")}, session ${row.session}` : row.name;
+		const from = row.from !== "goal" ? `${row.name.replace(/\s+/g, " ")}, session ${row.session}` : row.name;
 		return `[${index + 1} of ${rows.length}] ${from}:\n${textOf(row)}`;
 	});
 	return {

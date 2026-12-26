@@ -15,10 +15,10 @@ import {
 	int,
 	json,
 	method,
-	NO_TIME,
 	nul,
 	num,
 	obj,
+	opt,
 	type PersonId,
 	type PiRoamPrincipal,
 	queries,
@@ -86,7 +86,8 @@ export const HeldRow = obj({
 	away: bool(),
 	urgent: bool(),
 	sending: bool(),
-	from: str<"crew" | "goal">(),
+	/** `project`: of a session it follows, told only while it does. */
+	from: str<"crew" | "goal" | "project">(),
 });
 
 /** What waits for a captain (see `HeldRow`). */
@@ -150,6 +151,8 @@ const Report = obj({
 	heldAt: EpochMs,
 	away: bool(),
 	urgent: bool(),
+	/** Left out: `crew`. */
+	from: opt(str<"crew" | "project">()),
 });
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
@@ -171,14 +174,17 @@ export const CaptainStore = captainsPlugin.local("store", {
 		/** The rows of those of `sessions` that a captain started. */
 		startedOf: method(obj({ sessions: arr(SessionId) }), arr(StartedRow)),
 		dropStarted: method(obj({ session: SessionId })),
-		followed: queries(FollowedRow, { ofCrew: obj({ crew: CrewId }) }),
+		/** What is stored of the sessions a crew's captain follows, the newest first; whether it holds is `follow.ts`'s. */
+		followedOf: method(obj({ crew: CrewId }), arr(FollowedRow)),
 		allFollowed: method(obj({}), arr(FollowedRow)),
 		followedRow: method(obj({ session: SessionId }), union([FollowedRow, nul()])),
-		/** Follows a session, once: by another captain before, it is this one's now. */
-		follow: method(
-			obj({ session: SessionId, crew: CrewId, captain: WorkspaceId, person: str<PersonId>(), at: EpochMs }),
-		),
-		unfollow: method(obj({ session: SessionId, crew: CrewId })),
+		/**
+		 * Follows a session: by another captain before, it is this one's now; followed by this one already, it is by
+		 * `person`'s word from now on, and what was told of it stays told.
+		 */
+		follow: method(FollowedRow),
+		/** Ends that; without `told`, its reports that still wait go too. */
+		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool() })),
 		/** What the captain was told of a session it follows. */
 		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
@@ -191,6 +197,10 @@ export const CaptainStore = captainsPlugin.local("store", {
 		dueIn: method(obj({ captain: WorkspaceId, now: EpochMs }), union([int(), nul()])),
 		/** Those that go to a captain now as one message, the oldest first: the same ones until `sent`. */
 		take: method(obj({ captain: WorkspaceId }), arr(HeldRow)),
+		/** Those kept for a captain, the oldest first. */
+		waiting: method(obj({ captain: WorkspaceId }), arr(HeldRow)),
+		/** Forgets kept ones that are not on their way. */
+		drop: method(obj({ captain: WorkspaceId, seqs: arr(int()) })),
 		/** Forgets those `take` gave: they arrived. */
 		sent: method(obj({ captain: WorkspaceId })),
 		/** The captains that have reports kept. */
@@ -284,7 +294,7 @@ const Held = evolveTable(HeldV1, (t) =>
 		.add("away", bool({ default: true }))
 		.add("urgent", bool({ default: false }))
 		.add("sending", bool({ default: false }))
-		.add("from", str<"crew" | "goal">({ default: "crew" })),
+		.add("from", str<"crew" | "goal" | "project">({ default: "crew" })),
 );
 
 const AmountOrNull = union([num(), nul()]);
@@ -531,23 +541,27 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.delete(spendings, { session });
 					return null;
 				}, ctx),
-			followed: self.queries(
-				followed,
-				{ map: (row) => row },
-				{ ofCrew: ({ crew }: { crew: CrewId }) => followedOf(crew) },
-			),
+			followedOf: ({ crew }, ctx) => self.tx((tx) => all(tx.rows(followed, followedOf(crew))), ctx),
 			allFollowed: (_args, ctx) => self.tx((tx) => all(tx.rows(followed, query(Followed))), ctx),
 			followedRow: ({ session }, ctx) => self.tx(async (tx) => (await tx.get(followed, { session })) ?? null, ctx),
 			follow: (row, ctx) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(followed, { session: row.session }))?.crew === row.crew) return null;
+					if ((await tx.get(followed, { session: row.session }))?.crew === row.crew) {
+						tx.update(followed, { session: row.session }, { person: row.person });
+						return null;
+					}
 					const rows = await all(tx.rows(followed, followedOf(row.crew)));
 					for (const { session } of rows.slice(FOLLOWED_MAX - 1)) tx.delete(followed, { session });
-					tx.put(followed, { ...row, answeredAt: NO_TIME, endedAt: NO_TIME });
+					tx.put(followed, row);
 					return null;
 				}, ctx),
-			unfollow: ({ session, crew }, ctx) =>
+			unfollow: ({ session, crew, told }, ctx) =>
 				self.tx(async (tx) => {
+					const row = await tx.get(followed, { session });
+					if (row?.crew === crew && !told)
+						for (const each of await all(tx.rows(held, heldOf(row.captain))))
+							if (each.session === session && each.from === "project" && !each.sending)
+								tx.delete(held, { captain: row.captain, seq: each.seq });
 					tx.deleteWhere(followed, (row) => and(eq(row.session, session), eq(row.crew, crew)));
 					return null;
 				}, ctx),
@@ -563,7 +577,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (rows.some(({ session, run }) => session === report.session && run === report.run)) return null;
 					if (!(await remember(tx, report.session, report.run))) return null;
 					const seq = (rows.at(-1)?.seq ?? 0) + 1;
-					const newest: HeldRow = { ...report, seq, before: 0, sending: false, from: "crew" };
+					const newest: HeldRow = { ...report, seq, before: 0, sending: false, from: report.from ?? "crew" };
 					tx.put(held, newest);
 					// Only while its chat is away do reports pile up; those on their way may have arrived already.
 					if (!report.away) return null;
@@ -615,6 +629,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					for (const row of taken) tx.put(held, row);
 					return taken;
+				}, ctx),
+			waiting: ({ captain }, ctx) => self.tx((tx) => all(tx.rows(held, heldOf(captain))), ctx),
+			drop: ({ captain, seqs }, ctx) =>
+				self.tx(async (tx) => {
+					for (const { seq, sending } of await all(tx.rows(held, heldOf(captain))))
+						if (!sending && seqs.includes(seq)) tx.delete(held, { captain, seq });
+					return null;
 				}, ctx),
 			sent: ({ captain }, ctx) =>
 				self.tx(async (tx) => {

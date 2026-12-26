@@ -32,9 +32,11 @@ What the captain starts for its own work, such as a probe or a verifier, stays i
 The captain follows a session it got into a project this way. It gets the report of each of its runs, within a few seconds, and reads what was said there. It messages it as any session's agent may, by Pi's Agent to agent.
 
 - **It is yours, not crew.** It doesn't count towards the crew limit, a goal or its budget, and a pause doesn't hold it. The captain can't stop or archive it as it does its crew's.
-- **It follows on your word.** Your name is stored with it, and it holds only while you are an Admin of that session. End it with **Stop following** in the captain's settings.
+- **It follows on your word.** Your name is stored with it, and it holds only while you are an Admin of that session. That is asked each time the captain lists it, reads it or is told of it, also for a report that waited. From then on the captain gets nothing more of it, not even its name; what its chat already says stays there. End it yourself with **Stop following** in the captain's settings.
+- **Moved into the captain's place**, it is crew like any other, and no longer followed.
 - **Who can read the captain's chat reads those reports**, as they stand in it.
-- At most 50 are followed; past that the oldest goes. While a session is archived nothing is told; it goes on once it is restored.
+- At most 50 are followed; past that the oldest goes. While a session is archived nothing is told, a report that still waits neither; it goes on once it is restored.
+- If a session can't be given its first message, it is archived again and the card says why. Should that fail too, or the page be closed half way, the card says so, and the next press in that browser goes on with the same session.
 
 The card takes Editor at the captain, and only a person can press it.
 

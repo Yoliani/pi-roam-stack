@@ -5,14 +5,19 @@ import { afterEach, beforeEach, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
+	type Reference,
 	RequestInbox,
 	type SessionId,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
-import { eventually, onCrew, type TestPi, testPi } from "./pi.ts";
+import { CaptainStore } from "../store.ts";
+import { eventually, failing, onCrew, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
 let captain: WorkspaceId;
@@ -71,7 +76,6 @@ it("gives a session in a person's project its first message as theirs, and the c
 		1,
 		"not again after a restart",
 	);
-	const { SessionControl } = await import("@earendil-works/pi-roam/v1/sessions");
 	await pi.asServer(async (ctx) => {
 		const author = { kind: "person", person: pi.owner.person, name: "Ana" } as const;
 		await (await ctx.get(SessionControl, { session })).send({ text: "Yes", author, requestId: "yes" }, ctx);
@@ -141,7 +145,6 @@ it("offers a session a person asks for instead of starting it, with the folder a
 		callAnswer("codemode", { code: `return await tools.edgardo__captains__crew__offer(${JSON.stringify(args)})` }),
 		"Pick where it goes.",
 	]);
-	const { SessionControl } = await import("@earendil-works/pi-roam/v1/sessions");
 	await pi.asServer(async (ctx) => {
 		const author = { kind: "person", person: pi.owner.person, name: "Ana" } as const;
 		await (await ctx.get(SessionControl, { session: chat })).send(
@@ -172,3 +175,124 @@ it("offers a session a person asks for instead of starting it, with the folder a
 		"nothing was started",
 	);
 });
+
+/** Ben, Editor at the captain, with `role` in `place`. */
+const benIn = async (place: WorkspaceId, role: "admin" | "viewer") => {
+	const ben = await person(pi.server(), { name: "Ben", in: [captain], role: "editor" }, context);
+	await roleIn(place, ben.person, role);
+	return ben;
+};
+const asOwner = <T>(place: WorkspaceId, tick: "share" | "move", act: (at: Workspaces, ctx: never) => Promise<T>) =>
+	pi
+		.server()
+		.client(pi.owner, context)
+		.then((link) =>
+			link.root(
+				async (ctx) => act(withTicks(await ctx.get(Workspace, { workspace: place }), tick) as never, ctx as never),
+				context,
+			),
+		);
+type Workspaces = Required<Reference<typeof Workspace>>;
+const roleIn = (place: WorkspaceId, who: PersonId, role: "admin" | "viewer") =>
+	asOwner(place, "share", (at, ctx) => at.setRole({ party: { kind: "person", person: who }, role }, ctx));
+const moved = (session: SessionId, from: WorkspaceId, to: WorkspaceId) =>
+	asOwner(from, "move", (at, ctx) => at.moveWorkspace({ workspace: session, to }, ctx));
+const archived = (session: SessionId, from: WorkspaceId, archived: boolean) =>
+	asOwner(from, "move", (at, ctx) => at.archiveWorkspace({ workspace: session, archived }, ctx));
+const placeIn = (name: string) =>
+	pi.asServer(async (ctx) => {
+		const by = { kind: "person", person: pi.owner.person } as const;
+		const made = { workspace: pi.root, name, input: { folder: pi.folder }, by };
+		return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
+	});
+const say = (session: SessionId, text: string) =>
+	pi.asServer(async (ctx) => {
+		const author = { kind: "person", person: pi.owner.person, name: "Ana" } as const;
+		await (await ctx.get(SessionControl, { session })).send({ text, author, requestId: text }, ctx);
+	});
+
+it("shows nothing of a session from the moment its approver is no Admin there, without waiting for a run", async () => {
+	const session = await pi.makeSession(pi.root, "Theirs", { model: await pi.model("Mine", ["One."]) });
+	const ben = await benIn(session, "admin");
+	await follow(session, "Go", ben);
+	await told("One.");
+	assert.deepEqual(
+		(await list()).followed.map(({ name }) => name),
+		["Theirs"],
+	);
+	await roleIn(session, ben.person, "viewer");
+	assert.deepEqual((await list()).followed, []);
+});
+
+it("shows nothing of a session moved to where its approver is no Admin", async () => {
+	const [theirs, ours] = [await placeIn("Theirs"), await placeIn("Ours")];
+	const session = await pi.makeSession(theirs, "Fix login", { model: await pi.model("Mine", ["One."]) });
+	const ben = await benIn(theirs, "admin");
+	await follow(session, "Go", ben);
+	await told("One.");
+	await moved(session, theirs, ours);
+	assert.deepEqual((await list()).followed, []);
+	await assert.rejects(read(session), /no role there/);
+});
+
+it("gives the captain no report that still waited when its approver lost Admin", async () => {
+	const session = await pi.makeSession(pi.root, "Theirs", { model: await pi.model("Mine", ["SECRET result."]) });
+	const ben = await benIn(session, "admin");
+	await archived(chat, captain, true);
+	await follow(session, "Go", ben);
+	const waiting = () => pi.asServer(async (ctx) => (await ctx.get(CaptainStore, {})).firstHeld({ captain }, ctx));
+	await eventually("the report waits", waiting);
+	await roleIn(session, ben.person, "viewer");
+	await archived(chat, captain, false);
+	await eventually("nothing waits any more", async () => (await waiting()) === null);
+	assert.doesNotMatch(await pi.transcript(chat), /SECRET/);
+});
+
+it("counts a followed session that is moved into the crew as crew alone, and tells each of its runs once", async () => {
+	const session = await pi.makeSession(pi.root, "Joins", { model: await pi.model("Mine", ["Alpha.", "Beta."]) });
+	await follow(session, "Go");
+	await told("Alpha.");
+	await moved(session, pi.root, captain);
+	const now = await list();
+	assert.deepEqual([now.crew.map(({ name }) => name), now.followed], [["Joins"], []]);
+	await say(session, "Again");
+	await told("Beta.");
+	await pause(6_000);
+	const text = await pi.transcript(chat);
+	assert.equal(text.split("Beta.").length - 1, 1);
+	assert.equal(text.split("Alpha.").length - 1, 1);
+});
+
+it("holds by another Admin's word once they give it", async () => {
+	const session = await pi.makeSession(pi.root, "Theirs", { model: await pi.model("Mine", ["One.", "Two."]) });
+	const ben = await benIn(session, "admin");
+	await follow(session, "Go", ben);
+	await told("One.");
+	await follow(session, "Go");
+	await roleIn(session, ben.person, "viewer");
+	assert.equal(
+		(await read(session)).entries.filter(({ from }) => from === "person").length,
+		1,
+		"its first message once",
+	);
+	await say(session, "Again");
+	await told("Two.");
+});
+
+for (const [what, done] of [
+	["failed", false],
+	["arrived with its answer lost", true],
+] as const)
+	it(`leaves nothing behind of a session whose first message ${what}, and one after another try`, async () => {
+		const project = await placeIn("Webshop");
+		const names = async () => (await pi.sessionsIn(project)).map(({ name }) => name);
+		const busy = await pi.model("Busy", [callAnswer("bash", { command: "sleep 100" })]);
+		const session = await pi.makeSession(project, "Fix login", { model: busy });
+		const restore = await failing(pi, chat, SessionControl.name, "send", "the machine went away", done);
+		await assert.rejects(follow(session, "Go"), /the machine went away/);
+		restore();
+		assert.deepEqual([(await list()).followed, await names()], [[], []]);
+		const again = await pi.makeSession(project, "Fix login", { model: busy });
+		await follow(again, "Go");
+		assert.deepEqual([(await list()).followed.map((each) => each.session), await names()], [[again], ["Fix login"]]);
+	});

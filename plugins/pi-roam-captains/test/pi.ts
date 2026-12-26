@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
@@ -20,8 +21,13 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	AgentConversation,
+	AgentKind,
+	type SessionControl,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,
@@ -171,6 +177,47 @@ export async function onCrew<T>(
 		const at = { workspace, thing: idOf(CrewKind, row!)! };
 		return act(await ctx.get(CrewKind.contract, at), ctx, at);
 	}, context);
+}
+
+/** Has calls of `method` on the objects of `contract` fail with `message`, but on session `chat`'s; after they were done when `done`. */
+export async function failing(
+	pi: Pick<TestPi, "server">,
+	chat: SessionId,
+	contract: string,
+	method: string,
+	message: string,
+	done: boolean,
+): Promise<() => void> {
+	const { host } = (await pi.server().host.registry(ServerRuntime, context)).value;
+	const { root } = host;
+	type Got = { readonly [member: string]: (args: unknown, ctx: Ctx<PiRoamPrincipal>) => Promise<unknown> };
+	Object.assign(host, {
+		root: (act: (ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>, at: Context) =>
+			root.call(
+				host,
+				async (ctx: Ctx<PiRoamPrincipal>) => {
+					const { get } = ctx;
+					Object.assign(ctx, {
+						get: async (type: typeof SessionControl, params: { session: SessionId }) => {
+							const got = (await get.call(ctx, type, params)) as unknown as Got;
+							if (type.name !== contract || params.session === chat) return got;
+							return new Proxy(got, {
+								get: (target, member: string) =>
+									member !== method
+										? target[member]
+										: async (args: unknown, own: Ctx<PiRoamPrincipal>) => {
+												if (done) await target[method]!(args, own);
+												throw new Error(message);
+											},
+							});
+						},
+					});
+					return act(ctx);
+				},
+				at,
+			),
+	});
+	return () => void Object.assign(host, { root });
 }
 
 /** Asks `look` until it answers something, for at most `seconds`. */

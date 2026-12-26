@@ -273,12 +273,17 @@ async function settingsOf(as: ComponentPageOptions["as"] = "editor") {
 	const page = await componentPage({ as, builtIns: SETTINGS_BUILT_INS });
 	await makeProvider(page.team);
 	const made = await makeCaptain(page.team);
-	page.render(<RowMenu captain={made.captain} />);
+	return { page, ...made, ...(await openSettings(page, made.captain)) };
+}
+
+/** Opens the settings of captain `captain` "Storefront" from its row's menu. */
+async function openSettings(page: ComponentPage, captain: WorkspaceId) {
+	page.render(<RowMenu captain={captain} />);
 	await page.user.click(await page.screen.findByRole("button", { name: "edgardo.captains.settings" }));
 	const window = await page.screen.findByRole("dialog", { name: "Storefront: captain settings" });
 	await page.loaded();
 	const part = (name: string) => within(window.querySelector<HTMLElement>(`[data-captain-settings-part="${name}"]`)!);
-	return { page, ...made, window, part };
+	return { window, part };
 }
 
 it("opens a captain's settings from its row's menu, saves each change as it is made, and closes with Back", async () => {
@@ -373,10 +378,12 @@ it("shows a reader a captain's settings without anything to change", async () =>
 });
 
 it("lists the sessions in projects the captain follows, and stops following one", async () => {
-	const { page, captain, window, part } = await settingsOf();
-	assert.equal(window.querySelector('[data-captain-settings-part="followed"]'), null);
+	const page = await componentPage({ builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const { captain } = await makeCaptain(page.team);
 	const session = await makeSession(page, page.team, "Fix login");
 	await followed(captain, session);
+	const { window, part } = await openSettings(page, captain);
 	await within(window).findByRole("link", { name: "Fix login" });
 	await page.loaded();
 	await page.user.click(part("followed").getByRole("button", { name: "Stop following" }));
@@ -403,10 +410,11 @@ async function offered(project: string) {
 	const made = await makeCaptain(page.team);
 	const webshop = await makeProject(page.team, "Webshop");
 	await makeProject(page.team, "Docs");
-	page.render(<Offered request={await offer(made.chat, made.captain, project)} />);
+	const request = await offer(made.chat, made.captain, project);
+	page.render(<Offered request={request} />);
 	await page.screen.findByText("In a project");
 	await page.loaded();
-	return { page, ...made, webshop, sheet: document.body };
+	return { page, ...made, webshop, request, sheet: document.body };
 }
 
 // No session's worker starts here, which gives a session its first message: these cases end where that begins. The rest is
@@ -449,6 +457,43 @@ it("asks which project when the captain's words name none, and says why the crew
 	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Docs" }));
 	await page.loaded();
 	assert.ok(!inProject.disabled && inProject.getAttribute("aria-disabled") !== "true");
+});
+
+it("goes on with the session it made after the card was left and drawn anew, and takes it back for Neither", async () => {
+	const { page, sheet, webshop, request } = await offered("Webshop");
+	page.calls.refuse(CrewKind, "follow", new Error("Not now."));
+	await page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+	await within(sheet).findByText(/Not now\./);
+	page.render(<p>Elsewhere</p>);
+	await page.screen.findByText("Elsewhere");
+	page.render(<Offered request={request} />);
+	await within(sheet).findByText(/is made but not started yet/);
+	await page.loaded();
+	page.calls.refuse(CrewKind, "follow", new Error("Still not."));
+	await page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+	await within(sheet).findByText(/Still not\./);
+	assert.equal(calls(page, "makeWorkspace").length, 1);
+	assert.deepEqual(await sessionsAt(webshop), ["Fix login"]);
+	await page.loaded();
+	await page.user.click(within(sheet).getByRole("button", { name: "Neither" }));
+	await waitFor(() => assert.equal(calls(page, "decline").length, 1));
+	assert.deepEqual(await sessionsAt(webshop), []);
+});
+
+it("makes another session once the one before was taken back", async () => {
+	const { page, sheet, webshop } = await offered("Webshop");
+	for (const words of ["Not now.", "Still not."]) {
+		page.calls.refuse(CrewKind, "follow", new Error(words));
+		await page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+		await within(sheet).findByText(new RegExp(words));
+		// As the server does where a session can't be given its first message.
+		const { session } = calls(page, "follow").at(-1) as { session: SessionId };
+		await archive(page, webshop, session);
+		await page.loaded();
+		assert.equal(within(sheet).queryByText(/is made but not started yet/), null);
+	}
+	assert.equal(calls(page, "makeWorkspace").length, 2);
+	assert.deepEqual(await sessionsAt(webshop), []);
 });
 
 it("starts nothing when the person wants neither", async () => {

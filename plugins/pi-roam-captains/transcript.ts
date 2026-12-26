@@ -92,6 +92,30 @@ export async function transcriptOf(
 	};
 }
 
+/** How many entries back the newest answer is looked for: enough for a run full of tool calls. */
+const ANSWER_ENTRIES = 100;
+
+/** The newest answer of session `session` that ended a run, and its entry; `undefined`: none that near. */
+export async function newestAnswer(
+	host: ServerRuntime["host"],
+	session: SessionId,
+	root: Root,
+): Promise<{ readonly entry: number; readonly text: string } | undefined> {
+	const params = { session, conversation: (await summaryOf(session, root))?.main ?? ROOT_MAIN };
+	return withSession(host, AgentConversation, params, root, async (conversation, ctx) => {
+		const read = withTicks(conversation, "read")!;
+		const { items } = await read.entries({ order: "descending", limit: ANSWER_ENTRIES }, ctx);
+		// Casts: the feed's items are Durable's entries.
+		for (const entry of (items as EntryRecord[]).toSorted((a, b) => b.id - a.id)) {
+			const message = AssistantEntry.is(entry) ? entry.model?.[0] : undefined;
+			if (message?.role !== "assistant" || message.stopReason !== "stop") continue;
+			const text = message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+			if (text.trim() !== "") return { entry: entry.id, text };
+		}
+		return undefined;
+	});
+}
+
 /** `line` with how a request in it stands: what still waits for a person says so. */
 async function withOutcome({ request, ...line }: Said & { readonly request?: RequestId }, root: Root): Promise<Said> {
 	if (request === undefined) return line;

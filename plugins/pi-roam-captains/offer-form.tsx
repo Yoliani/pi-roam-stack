@@ -1,29 +1,42 @@
 // The card of a session a person asked their captain for (`SessionOffer`), in the chat, the Inbox and Needs you alike:
 // its first message, and one button for each place it may go to. In a project it is made here, by the page, as the
 // person who presses: their own make, with their own rights there. Then the captain is let follow it, and the request is
-// answered with what was made. A press that got half way goes on from there when it is pressed again.
+// answered with what was made.
+//
+// What a press made is kept in the browser until the request is answered (`Made`), so a press that failed half way, or a
+// page loaded anew, makes no second session. One whose start failed is archived again; where that fails too, the next
+// press goes on with it.
 
 import { Button, ButtonLink, Heading, Text } from "@earendil-works/elanor-react";
 import {
+	bool,
+	type Context,
 	foldName,
 	idOf,
+	nul,
+	obj,
 	PI_WORKSPACE,
 	type RolePlaceRow,
-	type SessionId,
+	SessionId,
 	type Static,
 	sessionOf,
-	type WorkspaceId,
+	union,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type LocationChoiceOrNull, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ErrorLine,
 	PickRow,
+	plugin,
 	type RequestFormProps,
 	RowList,
+	slotOf,
 	useAction,
+	useHost,
 	useLinks,
 	useMessages,
 	useNames,
+	usePageSlot,
 	useRolePlaces,
 	useThing,
 	useThings,
@@ -31,17 +44,19 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import styles from "./captains.module.css";
 import { Captain, CrewKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { SessionOffer } from "./offer.ts";
+import { type SessionOffer, Where } from "./offer.ts";
+import { captainsPlugin } from "./plugin.ts";
 
 type Input = Static<typeof SessionOffer.input>;
 type Answer = Static<typeof SessionOffer.answer>;
 type Props = RequestFormProps<Input, Answer>;
 
 const NO_READ = [] as const;
+const CHILDREN = ["children"] as const;
 
 /** The offer's line in the Inbox, the card and the sheet. */
 export function OfferDescription({ input }: { readonly input: Input }) {
@@ -53,6 +68,12 @@ export function OfferForm(props: Props) {
 	const { input, mine, canAnswer, refreshing, status } = props;
 	const { t } = useMessages(messages);
 	const links = useLinks();
+	const host = useHost();
+	const open = status === "open";
+	useEffect(() => {
+		// Settled: nothing is left to go on with.
+		if (!open) slotOf(host, Made, props.request).remove();
+	}, [open, host, props.request]);
 	const brief = (
 		<details className={styles.brief}>
 			<summary>{t("offerBrief")}</summary>
@@ -69,7 +90,7 @@ export function OfferForm(props: Props) {
 				{t("offerOpen")}
 			</ButtonLink>
 		);
-	if (status !== "open") return null;
+	if (!open) return null;
 	// A reread keeps what was picked, hidden from presses.
 	if (!canAnswer && !refreshing)
 		return (
@@ -102,46 +123,60 @@ export function projectMeant(
 	return undefined;
 }
 
+/** What was made for an offer: a session, in which project, and whether it is started; `where` as the answer says it. */
+const MadeSession = obj({ session: SessionId, project: WorkspaceId, where: Where, started: bool() });
+type MadeSession = Static<typeof MadeSession>;
+
+const Made = plugin(captainsPlugin.name).pageSlot<MadeSession | null>("offer-made", {
+	initial: null,
+	stored: { version: 1, schema: union([MadeSession, nul()]) },
+});
+
 /**
- * What was started, told to the request. Starting a session has Pi read the request again, and it takes no answer
- * meanwhile: it is sent once it does.
+ * Tells the request what was started, or that the person wants neither. Making or archiving a session has Pi read the
+ * request again, and it takes no reply meanwhile: it is sent once it does.
  */
-function useStarted({ answer, canAnswer, refreshing, pending }: Props) {
-	const [started, setStarted] = useState<Answer>();
-	const [toSend, setToSend] = useState<Answer>();
+function useTold({ answer, decline, canAnswer, refreshing, pending, failed }: Props, made: MadeSession | null) {
+	// The one told already: a refusal waits for another press.
+	const [told, setTold] = useState<SessionId>();
+	const session = made?.started ? made.session : undefined;
+	const where = made?.where;
 	useEffect(() => {
-		if (toSend === undefined || !canAnswer || refreshing || pending) return;
-		setToSend(undefined);
-		void answer(toSend);
-	}, [toSend, canAnswer, refreshing, pending, answer]);
-	return {
-		started,
-		tell: (now: Answer) => {
-			setStarted(now);
-			setToSend(now);
-		},
-	};
+		if (session === undefined || where === undefined || told === session) return;
+		if (!canAnswer || refreshing || pending) return;
+		setTold(session);
+		void answer({ where, session });
+	}, [session, where, told, canAnswer, refreshing, pending, answer]);
+	const [neither, setNeither] = useState(false);
+	useEffect(() => {
+		if (!neither || !canAnswer || refreshing || pending) return;
+		setNeither(false);
+		void decline();
+	}, [neither, canAnswer, refreshing, pending, decline]);
+	return { neither: () => setNeither(true), failed: failed && told !== undefined, again: () => setTold(undefined) };
 }
 
 function Choices(props: Props) {
-	const { input, decline, pending } = props;
-	const { started, tell } = useStarted(props);
+	const { input, pending } = props;
+	const [made, setMade] = usePageSlot(Made, props.request);
+	const told = useTold(props, made);
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	if (started === undefined) return <Places decline={decline} input={input} onStarted={tell} pending={pending} />;
+	if (made?.started !== true)
+		return <Places onNeither={told.neither} input={input} made={made} onMade={setMade} pending={pending} />;
 	return (
 		<div className={styles.acts}>
 			<ButtonLink
 				density="compact"
 				hierarchy="tertiary"
-				href={links.href({ kind: "workspace", workspace: started.session })}
+				href={links.href({ kind: "workspace", workspace: made.session })}
 			>
 				{t("offerOpen")}
 			</ButtonLink>
-			{props.failed ? (
+			{told.failed ? (
 				<>
 					<ErrorLine text={t("offerNotTold")} />
-					<Button density="compact" hierarchy="secondary" onClick={() => tell({ ...started })} pending={pending}>
+					<Button density="compact" hierarchy="secondary" onClick={told.again} pending={pending}>
 						{t("retry")}
 					</Button>
 				</>
@@ -152,10 +187,15 @@ function Choices(props: Props) {
 
 function Places({
 	input,
-	decline,
+	onNeither,
 	pending,
-	onStarted,
-}: Pick<Props, "input" | "decline" | "pending"> & { readonly onStarted: (started: Answer) => void }) {
+	made,
+	onMade,
+}: Pick<Props, "input" | "pending"> & {
+	readonly onNeither: () => void;
+	readonly made: MadeSession | null;
+	readonly onMade: (made: MadeSession | null) => void;
+}) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	const places = useRolePlaces(PI_WORKSPACE, { containers: true, makes: SessionWorkspace });
@@ -178,30 +218,50 @@ function Places({
 	const hold = useThing(CrewKind, input.captain, row === undefined ? undefined : idOf(CrewKind, row), NO_READ);
 	const edit = hold.kind === "ready" ? hold.held.can.edit : undefined;
 	const place = useWorkspace(project, NO_READ);
+	// Where a session made before stands: its own project, whichever is picked now.
+	const before = useWorkspace(made?.project, CHILDREN);
+	const left =
+		before.kind === "ready" && before.held.data.children.rows.some((row) => row.workspace === made?.session);
 	const make = place.kind === "ready" ? place.held.can.make : undefined;
 	const inProject = useAction(place.kind === "ready" ? place.held : undefined);
 	const inCrew = useAction(edit);
-	// Made already by a press that failed after it, and where.
-	const made = useRef<{ readonly project: WorkspaceId; readonly session: SessionId }>(undefined);
+	// Pressed only once it is known whether something is left of an earlier press.
+	const waiting = made !== null && before.kind === "loading";
 	const busy = inProject.pending || inCrew.pending || pending;
 	const model = input.model === null ? {} : { model: input.model };
+	/** Archives what a press made that didn't start, as the person; refused, it stays for the next press to go on with. */
+	const takeBack = async (ctx: Context) => {
+		if (made === null) return;
+		if (left && before.kind === "ready")
+			await before.held.can.move?.archiveWorkspace({ workspace: made.session, archived: true }, ctx);
+		onMade(null);
+	};
 	const startInProject = () =>
 		void inProject.run(async (ctx) => {
 			if (make === undefined || edit === undefined || project === undefined || location === undefined) return;
-			if (made.current?.project !== project) {
+			let session = left && made?.project === project ? made.session : undefined;
+			if (session === undefined) {
+				await takeBack(ctx);
 				const asked = { kind: SessionWorkspace.name, name: input.name, input: { location, ...model } };
-				made.current = { project, session: sessionOf((await make.makeWorkspace(asked, ctx)).workspace) };
+				session = sessionOf((await make.makeWorkspace(asked, ctx)).workspace);
+				onMade({ session, project, where: "project", started: false });
 			}
-			const { session } = made.current;
+			// Where this fails the server archives the session, if it can: then it is no longer in its project.
 			await edit.follow({ session, brief: input.brief }, ctx);
-			onStarted({ where: "project", session });
+			onMade({ session, project, where: "project", started: true });
 		});
 	const startInCrew = () =>
 		void inCrew.run(async (ctx) => {
 			if (edit === undefined) return;
+			await takeBack(ctx);
 			const at = input.location === null ? {} : { location: input.location };
 			const { session } = await edit.startCrew({ name: input.name, brief: input.brief, ...at, ...model }, ctx);
-			onStarted({ where: "crew", session });
+			onMade({ session, project: input.captain, where: "crew", started: true });
+		});
+	const neither = () =>
+		void inCrew.run(async (ctx) => {
+			await takeBack(ctx);
+			onNeither();
 		});
 	const label = useId();
 	const crewLabel = useId();
@@ -243,13 +303,16 @@ function Places({
 				</RowList>
 				<Button
 					data-captain-offer-start="project"
-					disabled={make === undefined || edit === undefined || location === undefined || inCrew.pending}
+					disabled={
+						make === undefined || edit === undefined || location === undefined || waiting || inCrew.pending
+					}
 					hierarchy={input.wants === "crew" ? "secondary" : "primary"}
 					onClick={startInProject}
 					pending={inProject.pending}
 				>
 					{t("offerStart")}
 				</Button>
+				{left && made?.started === false && !inProject.pending ? <Text>{t("offerHalfWay")}</Text> : null}
 				<ErrorLine text={places.kind === "failed" ? places.error : inProject.error} />
 			</section>
 			<section aria-labelledby={crewLabel} className={styles.choice} data-captain-offer-crew="">
@@ -263,14 +326,14 @@ function Places({
 				<div className={styles.acts}>
 					<Button
 						data-captain-offer-start="crew"
-						disabled={edit === undefined || inProject.pending}
+						disabled={edit === undefined || waiting || inProject.pending}
 						hierarchy={input.wants === "crew" ? "primary" : "secondary"}
 						onClick={startInCrew}
 						pending={inCrew.pending}
 					>
 						{t("offerStartCrew")}
 					</Button>
-					<Button disabled={busy} hierarchy="tertiary" onClick={() => void decline()}>
+					<Button disabled={busy || waiting} hierarchy="tertiary" onClick={neither}>
 						{t("offerDecline")}
 					</Button>
 				</div>

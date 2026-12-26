@@ -142,17 +142,31 @@ async function makeMember(
 const ARCHIVE_TRIES = [0, 250, 1_000, 5_000];
 
 /**
- * Takes back a start that failed, in the server's own context, as the caller may be gone. A brief that did arrive, its
- * answer lost, may have the session at work already: archiving ends that too, so the captain can start it again.
+ * Takes back a start that failed. A brief that did arrive, its answer lost, may have the session at work already:
+ * archiving ends that too, so the captain can start it again.
  */
-async function undo(host: Host, captain: WorkspaceId, session: SessionId): Promise<void> {
+const undo = (host: Host, captain: WorkspaceId, session: SessionId): Promise<void> =>
+	// First: without its row, a session that can't be archived holds no place.
+	archiveSoon(host, captain, session, async (root) => {
+		await (await root.get(CaptainStore, {})).dropStarted({ session }, root);
+	});
+
+/**
+ * Archives session `session` right in `place`, just made and not to stay, once Pi takes that; `first` runs before each
+ * try. In the server's own context, as the caller may be gone; a session that stays after all is reported.
+ */
+export async function archiveSoon(
+	host: Host,
+	place: WorkspaceId,
+	session: SessionId,
+	first?: (root: Root) => Promise<void>,
+): Promise<void> {
 	for (const [index, wait] of ARCHIVE_TRIES.entries()) {
 		await pause(wait);
 		try {
 			await host.root(async (root) => {
-				// First: without it, a session that can't be archived holds no place.
-				await (await root.get(CaptainStore, {})).dropStarted({ session }, root);
-				await archive(captain, session, root);
+				await first?.(root);
+				await archive(place, session, root);
 			}, BACKGROUND_CONTEXT);
 			return;
 		} catch (error) {
@@ -162,9 +176,9 @@ async function undo(host: Host, captain: WorkspaceId, session: SessionId): Promi
 	}
 }
 
-/** Archives session `session` of captain `captain`; `root` is the server's. */
-export async function archive(captain: WorkspaceId, session: SessionId, root: Root): Promise<void> {
-	const place = withTicks(await root.get(Workspace, { workspace: captain }), "move");
+/** Archives session `session` right in `at`; `root` is the server's. */
+export async function archive(at: WorkspaceId, session: SessionId, root: Root): Promise<void> {
+	const place = withTicks(await root.get(Workspace, { workspace: at }), "move");
 	if (place === undefined) throw forbidden("captains: this session can't be archived");
 	await place.archiveWorkspace({ workspace: session, archived: true }, root);
 }
