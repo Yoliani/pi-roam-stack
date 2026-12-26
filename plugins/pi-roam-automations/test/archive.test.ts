@@ -140,11 +140,12 @@ it("counts a run as going on while its subagents work, and ends with what it say
 	assert.deepEqual([run.state, run.answer, run.tidy], ["done", "All found.", "archived"]);
 });
 
-it("leaves a session that set itself to be woken", async () => {
-	const set = `return await tools.edgardo__automations__tools__schedule({ name: "Again", task: "Look again", when: { kind: "every", minutes: 60 } })`;
-	await pi.defaults([script(set), "I look again in an hour."]);
+it("leaves a session another automation is to wake", async () => {
+	await pi.defaults([callAnswer("bash", { command: "sleep 3" }), "All sent."]);
 	const id = await make();
 	await pi.runNow(id);
+	const session = await eventually("its session", async () => (await newest(id)).session);
+	await pi.make({ name: "Again", target: wake(session) });
 	await leaves(id, "scheduled");
 });
 

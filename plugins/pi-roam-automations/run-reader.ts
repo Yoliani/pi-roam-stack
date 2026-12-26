@@ -15,7 +15,7 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
-import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
+import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { LiveDoc, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Left, RunEntry, RunReader, type Seen } from "./own.ts";
@@ -35,13 +35,13 @@ export function serveRunReader(host: FacetHost<PiRoamPrincipal>): void {
 		({ session }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const runtime = self.registry(WorkerRuntime);
-			/** Whether the session still waits for a person's answer to something it asked since `since`; asked as its worker. */
-			const asksSince = (since: number, context: Context): Promise<boolean> =>
+			/** When what still waits for a person's answer in the session was asked, since `since`; asked as its worker. */
+			const asksSince = (since: number, context: Context): Promise<number[]> =>
 				runtime.value.host.root(async (root) => {
 					const requests = await root.get(SessionRequests, { session });
-					// The newest first.
-					const { rows } = await requests.page({ closed: false, limit: 1 }, root);
-					return rows.some(({ raisedAt }) => raisedAt >= since);
+					// The newest 100.
+					const { rows } = await requests.page({ closed: false, limit: 100 }, root);
+					return rows.map(({ raisedAt }) => raisedAt).filter((at) => at >= since);
 				}, context);
 			/** The conversation's live state, and what was said after run `run`'s task (`undefined`: it isn't there). */
 			const read = async (conversation: ConversationKey, run: string, ctx: Context) => {
@@ -84,7 +84,7 @@ export function serveRunReader(host: FacetHost<PiRoamPrincipal>): void {
 							// Any work of the session, a subagent's too.
 							running: live.running || open.active.value,
 							scheduled: open.deadline.value.wakeAt !== undefined,
-							asks: await asksSince(0, ctx),
+							asks: (await asksSince(0, ctx)).length > 0,
 						}),
 					};
 				},
@@ -103,8 +103,9 @@ const liveOf = (live: { readonly run?: unknown; readonly runFailure?: { reason: 
 	detail: (live.runFailure?.detail ?? "").slice(0, 500),
 });
 
-/** An entry after the run's task: somebody's input, an answer that ended a run, or something in between. */
-export type Said =
+/** An entry after the run's task, and when it was said (`0`: not known): somebody's input, an answer that ended a run, or something in between. */
+export type Said = { readonly at: number } & SaidThing;
+type SaidThing =
 	| { readonly kind: "input" }
 	| { readonly kind: "answer"; readonly text: string; readonly model: string; readonly asks: boolean }
 	| { readonly kind: "step"; readonly model: string };
@@ -118,7 +119,15 @@ function isTaskOf(run: string, entry: Entry): boolean {
 	return typeof data === "object" && data !== null && "run" in data && data.run === run;
 }
 
-function saidIn(entry: Entry): Said {
+const saidIn = (entry: Entry): Said => ({ ...whatIn(entry), at: timeOf(entry) });
+
+function timeOf(entry: Entry): number {
+	// Cast: only Pi writes this kind, always with its data; it has no message for the model.
+	if (entry.kind === ChatEntry.kind) return (entry.data as unknown as ChatData).sentAt;
+	return entry.model?.[0]?.timestamp ?? 0;
+}
+
+function whatIn(entry: Entry): SaidThing {
 	const author = inputAuthor(entry);
 	// What the run's own subagents report is part of its work.
 	if (author?.kind === "subagent" || author?.kind === "conversation") return { kind: "step", model: "" };
@@ -134,8 +143,11 @@ function saidIn(entry: Entry): Said {
 
 const NOTHING = { answer: "", reason: "", detail: "", model: "", movedOn: false } as const;
 
-/** What `live` and the entries `after` the run's task say (`undefined`: its task isn't there); `asks`: it waits for a person. */
-export function seenIn(live: Live, after: readonly Said[] | undefined, asks: boolean): Seen {
+/**
+ * What `live` and the entries `after` the run's task say (`undefined`: its task isn't there); `asked`: when what still
+ * waits for a person in the session was asked.
+ */
+export function seenIn(live: Live, after: readonly Said[] | undefined, asked: readonly number[]): Seen {
 	if (after === undefined) return { state: live.running ? "queued" : "absent", ...NOTHING };
 	const other = after.findIndex(({ kind }) => kind === "input");
 	const own = other === -1 ? after : after.slice(0, other);
@@ -146,8 +158,13 @@ export function seenIn(live: Live, after: readonly Said[] | undefined, asks: boo
 	const model = last !== undefined && last.kind !== "input" ? last.model : "";
 	const now = { ...NOTHING, answer: answer?.text ?? "", model };
 	const movedOn = other !== -1 && answer !== undefined;
+	// A chat in its session answers no question of its own: one asked before the run came to its end keeps it waiting.
+	const answeredItself = other !== -1 && own.some(({ kind }) => kind === "answer");
+	const ended = !movedOn ? 0 : answeredItself ? after[other]!.at : answer.at;
+	// Not known when: then it may well be its own.
+	const over = ended === 0 ? Number.POSITIVE_INFINITY : ended;
+	if (asked.some((at) => at <= over)) return { state: "waiting", ...now };
 	if (movedOn) return { state: "answered", ...now, movedOn };
-	if (asks) return { state: "waiting", ...now };
 	if (live.running) return { state: "working", ...now };
 	if (answer !== undefined && live.reason === "") return { state: "answered", ...now };
 	if (live.reason === "aborted") return { state: "stopped", ...now };

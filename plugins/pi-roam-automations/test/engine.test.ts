@@ -127,7 +127,7 @@ it("places a task once when the Pi stopped while it was sent, whether it had arr
 		const id = await pi.make({ target: wake(session) });
 		// Claimed and marked as sending, as the engine does right before it sends.
 		const run = await pi.store((store, ctx) => store.claimNow({ automation: id, now: Date.now() as never }, ctx));
-		const sending = { run, session, conversation: "1" as never, now: Date.now() as never };
+		const sending = { run, session, conversation: "1" as never, born: false, now: Date.now() as never };
 		await pi.store((store, ctx) => store.sending(sending, ctx));
 		if (arrived) {
 			const row = (await pi.store((store, ctx) => store.run({ run }, ctx)))!;
@@ -256,20 +256,24 @@ it("makes no session for a run stopped before that", async () => {
 });
 
 it("pauses after three failed runs in a row, and only then", async () => {
-	// No model is chosen for new sessions there.
-	const id = await pi.make({ target: fresh(pi.place) });
+	await pi.defaults(["All quiet."]);
+	// Its folder goes: none of its sessions can be made.
+	const folder = await pi.subfolder("gone");
+	const id = await pi.make({ target: { kind: "new", place: pi.place, location: folder.location, model: null } });
+	await folder.remove();
 	for (const turn of [1, 2, 3]) {
 		assert.equal((await pi.row(id)).paused, "");
 		clock.forward(HOUR + MINUTE);
 		await pi.look();
 		const run = await pi.ended(id, turn);
-		assert.deepEqual([run.state, run.why], ["failed", "noModel"]);
+		assert.deepEqual([run.state, run.why], ["failed", "notMade"]);
 	}
 	assert.equal((await pi.row(id)).paused, "failures");
 	clock.forward(5 * HOUR);
 	await pi.look();
 	assert.equal((await pi.runs(id)).length, 3);
 	// A success in between starts the count anew.
+	await folder.restore();
 	await pi.onMine(pi.owner, async (mine, ctx) => mine.resume({ automation: id }, ctx));
 	const { runs } = { runs: await pi.runs(id) };
 	assert.equal(runs.length, 3);
@@ -364,6 +368,7 @@ it("keeps nothing of a session or a person that is gone", async () => {
 		task: TASK,
 		when: { kind: "every", minutes: 60 },
 		archive: true,
+		maker: "" as never,
 		request: "",
 		now,
 	} as const;

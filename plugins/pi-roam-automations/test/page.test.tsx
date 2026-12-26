@@ -11,7 +11,17 @@ import type { AutomationId, Draft } from "../own.ts";
 import { AutomationsScreen, pageRoute, type Shown } from "../page.tsx";
 import { ProposalForm } from "../proposal-form.tsx";
 import { AUTOMATIONS_SECTION } from "../rail.tsx";
-import { addAutomation, addDone, addRun, isArchived, makeProject, makeSession, propose, stored } from "./world.node.ts";
+import {
+	addAutomation,
+	addDone,
+	addRun,
+	exactTarget,
+	isArchived,
+	makeProject,
+	makeSession,
+	propose,
+	stored,
+} from "./world.node.ts";
 
 const open = () => componentPage({ as: "editor" });
 
@@ -202,6 +212,35 @@ it("makes a proposed automation the approver's with one press, and links to it",
 	page.render(<ProposalForm {...(answered as unknown as ComponentProps<typeof ProposalForm>)} />);
 	const link = await page.screen.findByRole("link", { name: "Open it" });
 	assert.match(link.getAttribute("href") ?? "", /\/w\/[^/]+\/t\/[^/]+/);
+});
+
+it("shows all of what a proposal would run before it is approved", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const session = await makeSession(place, page.person, "Planner");
+	const task = `Look at the reviews.${"\n\nRead them well.".repeat(80)}\n\nThen \u202Esend\u202C them\u200B on.`;
+	const { target, provider } = await exactTarget(place, page.person);
+	page.render(<Asked request={await propose(session, { ...daily(place), task, target })} />);
+	const shown = async (part: string, words: RegExp) =>
+		waitFor(() => assert.match(document.querySelector(`[data-automation-${part}]`)?.textContent ?? "", words));
+	await shown("works-in", /^\/.*automations-exact-\S+ on \S/);
+	await shown("runs-on", new RegExp(`^faux-1 · ${provider} · thinking: high$`));
+	await page.screen.findByText("Holds 3 characters you couldn't see: they are marked below.");
+	assert.equal(document.querySelector("[data-automation-task]")?.textContent?.includes("on."), false);
+	await press(page, new RegExp(`^Show the whole task \\(${task.length.toLocaleString("en")} characters\\)`));
+	const whole = document.querySelector<HTMLElement>("[data-automation-task=all]")!;
+	assert.ok(whole.textContent!.endsWith("Then U+202EsendU+202C themU+200B on."));
+	assert.equal(whole.scrollHeight <= whole.clientHeight + 1 || getComputedStyle(whole).overflowY === "visible", true);
+});
+
+it("names a new empty folder as that", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const session = await makeSession(place, page.person, "Planner");
+	const { scratch } = await exactTarget(place, page.person);
+	page.render(<Asked request={await propose(session, { ...daily(place), target: scratch })} />);
+	await page.screen.findByText(/^A new empty folder on \S/);
+	await page.screen.findByText("None chosen: its runs would fail");
 });
 
 it("reads its own addresses back, and no others", () => {

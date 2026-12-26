@@ -37,7 +37,10 @@ export const RunId = str<RunId>({ min: 1, max: 64 });
 export const NAME_MAX = 100;
 export const TASK_MAX = 20_000;
 
-/** The most automations a person has, and the most a session's agents set for themselves. */
+/**
+ * The most automations a person has, those counted that agents set in sessions they made; and the most a session's
+ * agents set for themselves.
+ */
 export const PERSON_MAX = 100;
 export const SESSION_MAX = 10;
 
@@ -98,6 +101,7 @@ export const LOST = [
 	"placeArchived",
 	"placeAccess",
 	"machineAccess",
+	"modelGone",
 ] as const;
 export type Lost = (typeof LOST)[number];
 export const Paused = oneOf("", "person", "agent", "failures", "limit", ...LOST);

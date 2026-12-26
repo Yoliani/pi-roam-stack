@@ -10,10 +10,13 @@ import {
 	type EpochMs,
 	epochNow,
 	type FacetHost,
+	forbidden,
 	invalid,
 	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AgentAutomations, type AgentRow, type AutomationId, type Owner } from "./own.ts";
+import { makerOf } from "./rights.ts";
 import { type AutomationRecord, AutomationStore, noAutomation, type RunRecord } from "./store.ts";
 import { checkWhen, firstTime, NEVER, type When, whenText } from "./when.ts";
 
@@ -27,6 +30,7 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 		AgentAutomations,
 		(_params, _principal, { session }, self) => {
 			const store = self.get(AutomationStore, {});
+			const runtime = self.registry(ServerRuntime);
 			const owner: Owner = { kind: "agent", session };
 			const own = async (automation: AutomationId, ctx: Parameters<typeof store.get>[1]) => {
 				const row = await store.get({ automation }, ctx);
@@ -34,14 +38,23 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 				return row;
 			};
 			const shown = async (row: AutomationRecord, ctx: Parameters<typeof store.get>[1]) =>
-				agentRow(row, await store.newest({ automation: row.automation }, ctx));
+				agentRow(row, await store.last({ automation: row.automation }, ctx));
 			return {
 				schedule: async ({ name, task, when }, ctx) => {
 					const now = epochNow();
 					checkSoon(when, now);
+					// Only where a person began the session: else runs would make sessions that set automations, without end.
+					const maker = (await store.born({ session }, ctx))
+						? undefined
+						: await runtime.value.host.root((root) => makerOf(session, root), ctx);
+					if (maker === undefined)
+						throw forbidden(
+							"automations: this session was started by an automation or an agent, so you can't set one by yourself " +
+								"here. Use propose, with `session` for this one or `place` for new ones: a person decides.",
+						);
 					const target = { kind: "session", session } as const;
 					return shown(
-						await store.add({ owner, name, task, when, target, archive: true, request: "", now }, ctx),
+						await store.add({ owner, name, task, when, target, archive: true, maker, request: "", now }, ctx),
 						ctx,
 					);
 				},
@@ -52,25 +65,19 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 					await own(automation, ctx);
 					const now = epochNow();
 					if (changes.when !== undefined) checkSoon(changes.when, now);
-					return shown(await store.change({ automation, now, ...changes }, ctx), ctx);
+					return shown(await store.change({ automation, by: "agent", now, ...changes }, ctx), ctx);
 				},
 				pause: async ({ automation }, ctx) => {
 					await own(automation, ctx);
-					return shown(await store.pause({ automation, why: "agent" }, ctx), ctx);
+					return shown(await store.pause({ automation, by: "agent" }, ctx), ctx);
 				},
 				resume: async ({ automation }, ctx) => {
-					const { paused } = await own(automation, ctx);
-					// Its own pauses only: what a person or a limit stopped, a person starts again.
-					if (paused !== "" && paused !== "agent")
-						throw invalid(
-							"args",
-							`automations: it was paused (${paused}): a person resumes it, on their Automations page`,
-						);
-					return shown(await store.resume({ automation, now: epochNow() }, ctx), ctx);
+					await own(automation, ctx);
+					return shown(await store.resume({ automation, by: "agent", now: epochNow() }, ctx), ctx);
 				},
 				remove: async ({ automation }, ctx) => {
 					await own(automation, ctx);
-					await store.remove({ automation }, ctx);
+					await store.remove({ automation, by: "agent" }, ctx);
 					return null;
 				},
 				check: async ({ when }) => {

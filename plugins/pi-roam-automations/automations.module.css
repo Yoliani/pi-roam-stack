@@ -176,9 +176,16 @@
 	overflow-wrap: anywhere;
 }
 
-.task {
-	max-block-size: 16rem;
-	overflow-y: auto;
+.hidden {
+	padding-inline: 0.25em;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-negative, var(--semantic-color-background-fill-secondary));
+	color: var(--semantic-color-text-negative, var(--semantic-color-text-primary));
+	font-family: var(--semantic-font-family-code, monospace);
+	font-size: 0.85em;
+	/* Whatever stands around it, it reads from left to right. */
+	direction: ltr;
+	unicode-bidi: isolate;
 }
 
 .runTask {

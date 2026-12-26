@@ -13,13 +13,14 @@ before(async () => {
 });
 after(() => pi.close());
 
+const { archive: _archive, ...OWN } = DRAFT;
 const agentOf = (session: SessionId) => ({ kind: "worker", session }) as const;
 const asAgent = <T>(session: SessionId, act: (own: Awaited<ReturnType<typeof ownOf>>, ctx: Ctx) => Promise<T>) =>
 	pi.as(agentOf(session), async (ctx) => act(await ownOf(ctx), ctx));
 type Ctx = Parameters<Parameters<TestPi["as"]>[1]>[0];
 const ownOf = (ctx: Ctx) => ctx.get(AgentAutomations, {});
 const schedule = (session: SessionId, name = "Own") =>
-	asAgent(session, async (own, ctx) => (await own.schedule({ ...DRAFT, name }, ctx)).automation);
+	asAgent(session, async (own, ctx) => (await own.schedule({ ...OWN, name }, ctx)).automation);
 
 it("has an agent wake its own session with its tools, without anybody's approval", async () => {
 	const code = `return await tools.edgardo__automations__tools__schedule({ name: "Own", task: "Look again", when: { kind: "clock", time: "09:00", days: ["mon"], zone: "Europe/Madrid" } })`;
@@ -55,7 +56,7 @@ it("keeps an agent to its own session and to what it paused itself", async () =>
 	await pi.onMine(pi.owner, async (mine, ctx) => mine.pause({ automation: id }, ctx));
 	await assert.rejects(
 		asAgent(first, (own, ctx) => own.resume({ automation: id }, ctx)),
-		/a person resumes it/,
+		/[Oo]nly a person resumes/,
 	);
 	// A person may not turn it into one that starts sessions either: it would run with nobody's rights.
 	await assert.rejects(
@@ -65,9 +66,10 @@ it("keeps an agent to its own session and to what it paused itself", async () =>
 	const soon = new Date(Date.now() + 60_000).toISOString();
 	const when = { kind: "once", day: soon.slice(0, 10), time: soon.slice(11, 16), zone: "UTC" } as const;
 	await assert.rejects(
-		asAgent(first, (own, ctx) => own.schedule({ ...DRAFT, when }, ctx)),
+		asAgent(first, (own, ctx) => own.schedule({ ...OWN, when }, ctx)),
 		/5 minutes|has passed/,
 	);
+	await pi.onMine(pi.owner, async (mine, ctx) => mine.resume({ automation: id }, ctx));
 	for (let made = 1; made < 10; made++) await schedule(first, `Own ${made}`);
 	await assert.rejects(schedule(first, "One more"), /10 automations is the most/);
 	// Nobody else holds either object.
@@ -101,7 +103,7 @@ it("refuses a person what they couldn't do themselves", async () => {
 	const none = { provider: "none", model: "none", thinking: "off" } as never;
 	await assert.rejects(
 		pi.make({ target: { kind: "new", place: pi.place, location: null, model: none } }),
-		/not offered/,
+		/modelGone/,
 	);
 });
 

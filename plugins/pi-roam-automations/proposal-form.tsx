@@ -13,13 +13,13 @@ import {
 	useMessages,
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
-import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useState } from "react";
 import styles from "./automations.module.css";
 import { messages } from "./messages.ts";
 import { usePageTarget, whenWords } from "./on-page.ts";
 import { type AutomationId, Mine } from "./own.ts";
 import type { Proposal } from "./proposal.ts";
+import { RunsOn, TaskText, WorksIn } from "./told.tsx";
 
 type Props = RequestFormProps<Static<typeof Proposal.input>, Static<typeof Proposal.answer>>;
 
@@ -42,8 +42,6 @@ export function ProposalForm(props: Props) {
 	const { draft } = input;
 	const { target } = draft;
 	const at = (target.kind === "new" ? target.place : target.session) as string as WorkspaceId;
-	const usual = useNearestDefaults(at);
-	const own = usual.kind === "ready" ? usual.defaults?.model?.model : undefined;
 	const where = useTargetNames({ workspaces: [at] }).workspaces.get(at)?.name;
 	if (mine !== undefined && mine !== null)
 		return page === undefined ? null : (
@@ -71,23 +69,21 @@ export function ProposalForm(props: Props) {
 							{t(draft.archive ? "archives" : "keeps")}
 						</span>
 					) : null}
-					{target.kind === "new" && target.location?.kind === "folder" ? (
-						<span className={styles.quiet}>{target.location.location.folder}</span>
-					) : null}
 				</dd>
+				{target.kind === "new" ? (
+					<>
+						<dt>{t("worksIn")}</dt>
+						<dd>
+							<WorksIn target={target} />
+						</dd>
+					</>
+				) : null}
 				<dt>{t("model")}</dt>
-				<dd>
-					{target.kind === "session"
-						? t("sessionModel")
-						: target.model === null
-							? (own ?? (usual.kind === "ready" ? t("noModel") : null))
-							: target.model.model}
-					{target.kind === "new" && target.model === null && own !== undefined ? (
-						<span className={styles.quiet}>{t("placeDefault")}</span>
-					) : null}
-				</dd>
+				<dd>{target.kind === "session" ? t("sessionModel") : <RunsOn target={target} />}</dd>
 				<dt>{t("task")}</dt>
-				<dd className={styles.task}>{draft.task}</dd>
+				<dd>
+					<TaskText task={draft.task} />
+				</dd>
 			</dl>
 			{status !== "open" ? null : !canAnswer && !refreshing ? (
 				<Text>{t("cantApprove")}</Text>

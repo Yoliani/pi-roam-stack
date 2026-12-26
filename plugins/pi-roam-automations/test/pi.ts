@@ -1,7 +1,7 @@
 // A throwaway Pi with this plugin and a scripted model: the real server in this process, its session workers processes
 // of their own. The server's clock can be moved on (`clock`), as time passes while a Pi is off or a computer sleeps.
 
-import { cp, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import {
 	type Role,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	until,
 	Workspace,
@@ -21,7 +22,8 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	AgentConversation,
 	AgentKind,
@@ -103,7 +105,17 @@ export async function testPi() {
 	) => as(who, async (ctx) => act(await ctx.get(Mine, {}), ctx));
 	const list = (who: PiRoamPrincipal = owner) =>
 		onMine(who, async (mine, ctx) => (await mine.list({}, ctx)).automations);
+	const setDefaults = (fields: object) =>
+		as(owner, async (ctx) => {
+			const things = await ctx.get(ThingsList, { workspace: place, kind: SessionDefaultsKind.name, from: "" });
+			const { rows } = await until(things.list, (found) => found.rows.length > 0, within("the defaults", ctx));
+			const at = { workspace: place, thing: idOf(SessionDefaultsKind, rows.at(-1)!)! };
+			const defaults = await ctx.get(SessionDefaultsKind.contract, at);
+			await withTicks(defaults, "edit")!.setFields(fields, ctx);
+		});
 	const pi = {
+		/** Has new sessions in the project work on machine `machine`. */
+		defaultMachine: (machine: string) => setDefaults({ location: { kind: "scratch", machine } }),
 		root,
 		/** A project with a folder. */
 		place,
@@ -119,16 +131,23 @@ export async function testPi() {
 			model: ids.model("faux-1"),
 			thinking: "off" as const,
 		}),
+		/** A folder of its own on this device, which can go and come back. */
+		subfolder: async (name: string) => {
+			const path = join(folder, name);
+			await mkdir(path);
+			const machine = await asServer(
+				async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId,
+			);
+			return {
+				location: { kind: "folder", location: { machine, folder: ids.folder(path) } } as const,
+				remove: () => rm(path, { recursive: true }),
+				restore: () => mkdir(path),
+			};
+		},
 		/** What new sessions in the project answer with. */
 		defaults: async (script: string[]) => {
 			const model = await pi.model("Default", script);
-			await as(owner, async (ctx) => {
-				const things = await ctx.get(ThingsList, { workspace: place, kind: SessionDefaultsKind.name, from: "" });
-				const { rows } = await until(things.list, (found) => found.rows.length > 0, within("the defaults", ctx));
-				const at = { workspace: place, thing: idOf(SessionDefaultsKind, rows.at(-1)!)! };
-				const defaults = await ctx.get(SessionDefaultsKind.contract, at);
-				await withTicks(defaults, "edit")!.setFields({ model }, ctx);
-			});
+			await setDefaults({ model });
 			return model;
 		},
 		person: (name: string, where: WorkspaceId, role: Exclude<Role, "none"> = "editor") =>
@@ -161,6 +180,8 @@ export async function testPi() {
 				const at = withTicks(await ctx.get(Workspace, { workspace: where }), "move")!;
 				await at.removeWorkspace({ workspace: session as unknown as WorkspaceId }, ctx);
 			}),
+		removeThing: (thing: ThingId) =>
+			asServer(async (ctx) => void (await (await ctx.get(Things, {})).remove({ thing }, ctx))),
 		say: (session: SessionId, text: string) =>
 			asServer(async (ctx) => {
 				const author = { kind: "person", person: owner.person, name: "Ana" } as const;

@@ -102,7 +102,11 @@ it("opens the store 0.1.0 wrote", async () => {
 			defineFacet((host) => serveStore(host)),
 			async (host) => {
 				const store = await host.get(AutomationStore, {}, context);
-				assert.deepEqual(await store.get({ automation: "a" as never }, context), { ...automation, archive: true });
+				assert.deepEqual(await store.get({ automation: "a" as never }, context), {
+					...automation,
+					archive: true,
+					maker: "",
+				});
 				assert.deepEqual(await store.runsOf({ automation: "a" as never }, context), [
 					{ ...run, tidy: "", left: "", home: "" },
 				]);

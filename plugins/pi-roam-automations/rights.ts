@@ -7,17 +7,20 @@ import {
 	type Ctx,
 	callerKeyOf,
 	forbidden,
-	invalid,
 	type MessageData,
+	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
+	ShareList,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
-import { modelOfferedCheck } from "@earendil-works/pi-roam/v1/server/sessions";
+import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
+import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type LocationChoice, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import type { Lost, Owner, Target } from "./own.ts";
@@ -45,6 +48,17 @@ async function standing(workspace: WorkspaceId, root: Root): Promise<"" | "Gone"
 	return found === undefined ? "Gone" : found.archived ? "Archived" : "";
 }
 
+/** The person who made session `session`; `undefined`: an agent, a plugin or a run did. */
+export async function makerOf(session: SessionId, root: Root): Promise<PersonId | undefined> {
+	const list = await root.get(ShareList, { workspace: session as unknown as WorkspaceId, thing: "" as never });
+	const { rows } = await until(list.list, () => true, root);
+	// The Pi's owner is an Admin everywhere, and shown as that: with a row of the session's own where they made it.
+	const maker = rows.find(
+		({ by, rowHere }) => rowHere && by.kind === "system" && (by.as === "maker" || by.as === "owner"),
+	);
+	return maker?.party.kind === "person" ? maker.party.person : undefined;
+}
+
 /** What keeps `owner` from running at `target` now; `""`: nothing. `root` is the server's. */
 export async function lostAt(owner: Owner, target: StoredTarget, root: Root): Promise<"" | Lost> {
 	if (target.kind === "session") {
@@ -63,10 +77,19 @@ export async function lostAt(owner: Owner, target: StoredTarget, root: Root): Pr
 		root,
 	);
 	if (answer?.makes?.includes(SessionWorkspace.name) !== true) return "placeAccess";
-	if (target.location === null) return "";
-	const machine = target.location.kind === "folder" ? target.location.location.machine : target.location.machine;
-	const use = await machineAnswer(things, target.place, machine, owner, root);
-	return machineAvailable(owner, use) ? "" : "machineAccess";
+	// What it leaves to the place is judged as the place says it now: Pi would work elsewhere without a word.
+	const usual =
+		target.location === null || target.model === null ? await nearestDefaults(target.place, root) : undefined;
+	const location = target.location ?? usual?.location ?? null;
+	if (location !== null) {
+		const machine = location.kind === "folder" ? location.location.machine : location.machine;
+		const use = await machineAnswer(things, target.place, machine, owner, root);
+		if (!machineAvailable(owner, use)) return "machineAccess";
+	}
+	const model = target.model ?? usual?.model ?? null;
+	if (model === null) return "";
+	const models = await root.get(SessionModels, { workspace: target.place, agents: "new" });
+	return (await listOffers(models, model, root)) ? "" : "modelGone";
 }
 
 /** The place session `session` stands in now, if `owner` may archive it there; `undefined`: they may not. */
@@ -98,6 +121,7 @@ const LOST_WORDS: Record<Lost, MessageData> = {
 	placeArchived: messages.message("lost", "placeArchived"),
 	placeAccess: messages.message("lost", "placeAccess"),
 	machineAccess: messages.message("lost", "machineAccess"),
+	modelGone: messages.message("lost", "modelGone"),
 };
 
 /** `target` as `owner` may have it stored: refused where they can't run there now, its folder as the machine spells it. */
@@ -111,11 +135,6 @@ export async function placed(owner: Owner, target: Target, root: Root): Promise<
 	if (lost !== "") throw forbidden(`automations: it can't run there (${lost})`, { message: LOST_WORDS[lost] });
 	if (target.kind === "session") return target;
 	const { place, model, location } = target;
-	if (model !== null) {
-		const offered = modelOfferedCheck(place, model);
-		if (offered.kind !== "check") throw invalid("args", "automations: the model can't be checked");
-		await offered.check(root);
-	}
 	const stored: LocationChoice | null =
 		location?.kind === "folder"
 			? { kind: "folder", location: await placedLocation(place, location.location, root) }

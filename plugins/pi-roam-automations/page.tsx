@@ -26,6 +26,7 @@ import { AutomationForm } from "./form.tsx";
 import { messages } from "./messages.ts";
 import { type Calls, inOrder, isOpen, standingOf, useMine, useRuns, whenWords } from "./on-page.ts";
 import type { AutomationId, AutomationRow, RunRow } from "./own.ts";
+import { RunsOn, TaskText, WorksIn } from "./told.tsx";
 
 /** What the page shows. */
 export type Shown =
@@ -235,11 +236,6 @@ function One({
 	const standing = standingOf(row, t);
 	const act = (call: (ctx: Parameters<Calls["pause"]>[1]) => Promise<unknown>) => void action.run(call);
 	const going = isOpen(row.last);
-	// A session that is away tells no model.
-	const away = row.target.kind === "session" && row.model === null;
-	const model = away ? t("sessionModel") : row.model === null ? t("noModel") : row.model.model;
-	const origin =
-		row.target.kind === "session" ? t("sessionModel") : row.target.model === null ? t("placeDefault") : undefined;
 	return (
 		<>
 			<div className={styles.head}>
@@ -319,13 +315,29 @@ function One({
 					) : null}
 					{row.owner.kind === "agent" ? <span className={styles.quiet}>{t("byAgent")}</span> : null}
 				</dd>
+				{row.target.kind === "new" ? (
+					<>
+						<dt>{t("worksIn")}</dt>
+						<dd>
+							<WorksIn target={row.target} />
+						</dd>
+					</>
+				) : null}
 				<dt>{t("model")}</dt>
 				<dd>
-					{model}
-					{origin === undefined || row.model === null ? null : <span className={styles.quiet}>{origin}</span>}
+					{row.target.kind === "new" ? (
+						<RunsOn target={row.target} />
+					) : (
+						<>
+							{row.model === null ? null : <span>{row.model.model}</span>}
+							<span className={row.model === null ? undefined : styles.quiet}>{t("sessionModel")}</span>
+						</>
+					)}
 				</dd>
 				<dt>{t("task")}</dt>
-				<dd className={styles.task}>{row.task}</dd>
+				<dd>
+					<TaskText task={row.task} />
+				</dd>
 			</dl>
 			<History automation={automation} />
 		</>

@@ -83,6 +83,9 @@ const BUSY = 5_000;
 /** The waits before each look at what was lost, in ms: a plugin or a machine just loading is no lost access. */
 const LOOKS = [0, 1_000, 4_000];
 
+/** One more, before a model or a machine counts as gone: after a start these come later. */
+const LAST_LOOK = 10_000;
+
 /** The waits between two looks at a run, in ms; the last one from then on. */
 const PACE = [500, 1_000, 1_000, 2_000, 2_000, 3_000];
 
@@ -144,7 +147,9 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 				found = await asServer((root) => lostAt(ownerOf(of), run.target, root), context);
 				if (found === "") return "";
 			}
-			return found;
+			if (found !== "modelGone" && found !== "machineAccess") return found;
+			await pause(LAST_LOOK, context);
+			return asServer((root) => lostAt(ownerOf(of), run.target, root), context);
 		};
 
 		/** From the claim to a session with a conversation to send to. */
@@ -162,7 +167,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return (facts?.summary as SessionSummary | null | undefined)?.main ?? ROOT_MAIN;
 				}, context);
-				await store.sending({ run: run.run, session, conversation, now: epochNow() }, context);
+				await store.sending({ run: run.run, session, conversation, born: false, now: epochNow() }, context);
 				return;
 			}
 			if (!(await store.making({ run: run.run, now: epochNow(), max: NEW_SESSIONS_MAX }, context)))
@@ -185,10 +190,13 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 				return void (await end(run, { state: "failed", why: "notMade", detail: wordsOf(error) }, context));
 			}
 			await store.sending(
-				{ run: run.run, session: sessionOf(made), conversation: ROOT_MAIN, now: epochNow() },
+				{ run: run.run, session: sessionOf(made), conversation: ROOT_MAIN, born: true, now: epochNow() },
 				context,
 			);
 		};
+
+		const isOpenStill = async ({ run }: RunRecord, context: Context): Promise<boolean> =>
+			(await store.run({ run }, context))?.open === true;
 
 		const send = async (run: RunRecord, context: Context): Promise<void> => {
 			// A session it made is its own: only a session woken may have been closed to it meanwhile.
@@ -196,17 +204,21 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			if (why !== "") return void (await end(run, { state: "failed", why, pause: why }, context));
 			try {
 				await onWorker(runtime.value.host, SessionControl, { session: run.session }, context, (control, root) =>
-					control.send(
-						{
-							conversation: run.conversation,
-							text: taskText(run),
-							author: { kind: "plugin", plugin: automationsPlugin.name, name: run.name },
-							entry: { kind: RunEntry.kind, data: { run: run.run, task: run.task } },
-							requestId: run.run,
-							whenBusy: "followUp",
-						},
-						root,
-					),
+					isOpenStill(run, root).then((goes) => {
+						// Stopped or removed while its session's worker started: it isn't sent any more.
+						if (!goes) return null;
+						return control.send(
+							{
+								conversation: run.conversation,
+								text: taskText(run),
+								author: { kind: "plugin", plugin: automationsPlugin.name, name: run.name },
+								entry: { kind: RunEntry.kind, data: { run: run.run, task: run.task } },
+								requestId: run.run,
+								whenBusy: "followUp",
+							},
+							root,
+						);
+					}),
 				);
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
@@ -215,7 +227,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			await store.going({ run: run.run, state: "working", answer: "", model: "" }, context);
 			// Stopped while its task was on the way: it isn't to begin.
 			const now = await store.run({ run: run.run }, context);
-			if (now?.open === false) await halt(run, context);
+			if (now?.open !== true) await halt(run, context);
 		};
 
 		const lookAt = (run: RunRecord, context: Context): Promise<Seen> =>
@@ -292,7 +304,9 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 					case "failed": {
 						const why = seen.reason === "no_model" ? "noModel" : "model";
 						const detail = seen.detail === "" ? seen.reason : seen.detail;
-						return void (await end(run, { state: "failed", why, detail, answer, model }, context));
+						// The next would find no model either.
+						const pause = why === "noModel" ? "modelGone" : "";
+						return void (await end(run, { state: "failed", why, detail, answer, model, pause }, context));
 					}
 					case "absent":
 					case "quiet":

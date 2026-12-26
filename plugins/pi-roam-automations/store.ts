@@ -51,7 +51,7 @@ import {
 	Tidy,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { firstTime, NEVER, nextTime, StoredWhen, type When } from "./when.ts";
+import { EVERY_MIN, firstTime, NEVER, nextTime, StoredWhen, type When } from "./when.ts";
 
 const Id = str<AutomationId>();
 const Run = str<RunId>();
@@ -102,11 +102,38 @@ export const AutomationsV1 = automationsPlugin.table("automations", {
 	},
 });
 
-/** Version 2: whether its finished sessions are archived; on for those made before. */
-const Automations = evolveTable(AutomationsV1, (t) => t.add("archive", bool({ default: true })));
+/**
+ * Version 2: whether its finished sessions are archived, on for those made before; and for one an agent set, who made
+ * its session (`maker`), among whose automations it counts.
+ */
+const Automations = evolveTable(AutomationsV1, (t) =>
+	t
+		.add("archive", bool({ default: true }))
+		.add("maker", str({ default: "" }))
+		.index("by_maker", ["maker", "madeAt", "automation"])
+		.index("by_request", ["request", "madeAt", "automation"]),
+);
+
+/** The new sessions a person's automations started, a day long: apart from the runs, which go with their automation. */
+const Starts = automationsPlugin.table("starts", {
+	version: 1,
+	columns: { run: Run, person: PersonId, at: EpochMs },
+	key: ["run"],
+	indexes: { by_person: ["person", "at", "run"] },
+});
+
+/**
+ * What is known of a session beside its automations, which its agents may remove: whether a run made it, and when an
+ * automation its agents set last woke it (`0`: never).
+ */
+const Sessions = automationsPlugin.table("sessions", {
+	version: 1,
+	columns: { session: SessionId, born: bool(), wokenAt: EpochMs },
+	key: ["session"],
+});
 
 /** An automation as it is stored. */
-export const AutomationRecord = obj({ ...AUTOMATION, archive: bool(), paused: Paused });
+export const AutomationRecord = obj({ ...AUTOMATION, archive: bool(), maker: PersonId, paused: Paused });
 export type AutomationRecord = Static<typeof AutomationRecord>;
 
 const RUN = {
@@ -188,6 +215,9 @@ const Changes = {
 	archive: opt(bool()),
 };
 
+/** Who changes an automation: the agents of its session may not undo what a person or a limit did. */
+const By = oneOf("person", "agent");
+
 export const AutomationStore = automationsPlugin.local("store", {
 	version: 2,
 	params: {},
@@ -208,18 +238,26 @@ export const AutomationStore = automationsPlugin.local("store", {
 				when: StoredWhen,
 				target: StoredTarget,
 				archive: bool(),
+				/** For an agent's: who made its session. */
+				maker: PersonId,
 				request: str(),
 				now: EpochMs,
 			}),
 			AutomationRecord,
 		),
-		change: method(obj({ automation: Id, now: EpochMs, ...Changes }), AutomationRecord),
-		pause: method(obj({ automation: Id, why: Paused }), AutomationRecord),
-		resume: method(obj({ automation: Id, now: EpochMs }), AutomationRecord),
-		remove: method(obj({ automation: Id })),
+		change: method(obj({ automation: Id, by: By, now: EpochMs, ...Changes }), AutomationRecord),
+		/** One paused already keeps its reason, unless a person pauses it. */
+		pause: method(obj({ automation: Id, by: By }), AutomationRecord),
+		resume: method(obj({ automation: Id, by: By, now: EpochMs }), AutomationRecord),
+		remove: method(obj({ automation: Id, by: By })),
+		/** Whether a run made session `session`. */
+		born: method(obj({ session: SessionId }), bool()),
 		run: method(obj({ run: Run }), union([RunRecord, nul()])),
 		runsOf: method(obj({ automation: Id }), arr(RunRecord)),
-		newest: method(obj({ automation: Id }), union([RunRecord, nul()])),
+		/** Its run under way, else its newest. */
+		last: method(obj({ automation: Id }), union([RunRecord, nul()])),
+		/** Its runs under way: one, or more that an older version let start. */
+		underWay: method(obj({ automation: Id }), arr(RunRecord)),
 		open: method(obj({}), arr(RunRecord)),
 		/**
 		 * Claims what is due at `now`: a run each, and its next time. Where a run is still under way the time is left
@@ -231,7 +269,9 @@ export const AutomationStore = automationsPlugin.local("store", {
 		/** Says that its session is about to be made; `false`: `max` were in the last 24 hours, or it is over. */
 		making: method(obj({ run: Run, now: EpochMs, max: int() }), bool()),
 		/** Its session and conversation, its task on the way. */
-		sending: method(obj({ run: Run, session: SessionId, conversation: str<ConversationKey>(), now: EpochMs })),
+		sending: method(
+			obj({ run: Run, session: SessionId, conversation: str<ConversationKey>(), born: bool(), now: EpochMs }),
+		),
 		going: method(obj({ run: Run, state: oneOf("working", "waiting"), answer: str(), model: str() })),
 		/** Ends it, once; `pause`: its automation too. */
 		end: method(
@@ -259,17 +299,22 @@ export const AutomationStore = automationsPlugin.local("store", {
 	},
 });
 
-/** More than any table holds of what is read whole: an owner's automations, an automation's runs. */
-const WHOLE = 1_000;
+/** How many rows a page of what is read whole has. */
+const PAGE = 500;
+
+/** The shortest time between two runs that a session's agents cause, over all the automations they set, in ms. */
+const APART = EVERY_MIN * 60_000;
 
 /** Casts: only this store writes the texts of these columns. */
-const automationOf = (row: Omit<AutomationRecord, "paused"> & { readonly paused: string }) => row as AutomationRecord;
+const automationOf = (row: { readonly automation: AutomationId }) => row as AutomationRecord;
 const runOf = (row: { readonly run: RunId }) => row as RunRecord;
 
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(AutomationStore, (_params, self) => {
 		const automations = self.table(Automations);
 		const runs = self.table(Runs);
+		const starts = self.table(Starts);
+		const sessions = self.table(Sessions);
 		// A start of its own, so a page from before a restart reads again.
 		const revision = self.writable<number>(epochNow());
 		// Index `by_due`: those not paused, the earliest first.
@@ -300,9 +345,34 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			if (row === undefined) throw noAutomation(automation);
 			return automationOf(row);
 		};
-		const openOf = async (tx: Tx, automation: AutomationId) => {
+		// Index `by_open`: few are, whatever the clock said when they started.
+		const openOf = async (tx: Tx, automation: AutomationId): Promise<RunRecord[]> => {
+			const of = query(Runs)
+				.where((row) => and(eq(row.open, true), eq(row.automation, automation)))
+				.orderBy((row) => row.at, "desc");
+			return (await tx.page(runs, of, PAGE)).items.map(runOf);
+		};
+		const lastOf = async (tx: Tx, automation: AutomationId): Promise<RunRecord | null> => {
+			const [open] = await openOf(tx, automation);
+			if (open !== undefined) return open;
 			const [newest] = (await tx.page(runs, runsOf(automation), 1)).items;
-			return newest?.open === true ? runOf(newest) : undefined;
+			return newest === undefined ? null : runOf(newest);
+		};
+		/** Every automation of `of`, however many. */
+		const every = async (tx: Tx, of: ReturnType<typeof ownedBy>): Promise<AutomationRecord[]> => {
+			const found: AutomationRecord[] = [];
+			let after: string | undefined;
+			do {
+				const page = await tx.page(automations, of, PAGE, after === undefined ? {} : { after });
+				found.push(...page.items.map(automationOf));
+				after = page.next;
+			} while (after !== undefined);
+			return found;
+		};
+		/** Refuses the agents of `session` anything new while something there is paused that isn't theirs to resume. */
+		const checkHeld = async (tx: Tx, session: SessionId) => {
+			const held = (await every(tx, ownedBy({ kind: "agent", session }))).find(({ paused }) => isHeld(paused));
+			if (held !== undefined) throw heldBack(held);
 		};
 		const set = async (tx: Tx, row: AutomationRecord, fields: Partial<AutomationRecord>) => {
 			tx.update(automations, { automation: row.automation }, fields);
@@ -310,8 +380,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		};
 		/** Stores a run of `row`, and drops the oldest past those kept. */
 		const claim = async (tx: Tx, row: AutomationRecord, cause: "time" | "hand", dueAt: EpochMs, now: EpochMs) => {
-			const kept = (await tx.page(runs, runsOf(row.automation), WHOLE)).items;
-			for (const old of kept.slice(RUNS_KEPT - 1)) tx.delete(runs, { run: old.run });
+			const kept = (await tx.page(runs, runsOf(row.automation), PAGE)).items;
+			for (const old of kept.slice(RUNS_KEPT - 1)) if (!old.open) tx.delete(runs, { run: old.run });
 			const run = uuidv7() as RunId;
 			tx.put(runs, {
 				run,
@@ -349,7 +419,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				return null;
 			}, ctx);
 		const removeWith = async (tx: Tx, automation: AutomationId) => {
-			for (const { run } of (await tx.page(runs, runsOf(automation), WHOLE)).items) tx.delete(runs, { run });
+			for (const { run } of (await tx.page(runs, runsOf(automation), PAGE)).items) tx.delete(runs, { run });
 			tx.delete(automations, { automation });
 		};
 		// Index `by_person`, `by_session`: the oldest first.
@@ -370,37 +440,41 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(automations, { automation });
 					return row === undefined ? null : automationOf(row);
 				}, ctx),
-			ofOwner: ({ owner }, ctx) =>
-				self.tx(async (tx) => (await tx.page(automations, ownedBy(owner), WHOLE)).items.map(automationOf), ctx),
-			ofAgents: (_args, ctx) =>
-				self.tx(
-					async (tx) =>
-						(
-							await tx.page(
-								automations,
-								query(Automations)
-									.where((row) => eq(row.person, NO_PERSON))
-									.orderBy((row) => row.madeAt, "asc"),
-								WHOLE,
-							)
-						).items.map(automationOf),
-					ctx,
-				),
-			add: ({ owner, now, request, ...draft }, ctx) =>
+			ofOwner: ({ owner }, ctx) => self.tx((tx) => every(tx, ownedBy(owner)), ctx),
+			ofAgents: (_args, ctx) => self.tx((tx) => every(tx, ownedBy({ kind: "person", person: NO_PERSON })), ctx),
+			add: ({ owner, now, request, maker, ...draft }, ctx) =>
 				write(async (tx) => {
-					const own = (await tx.page(automations, ownedBy(owner), WHOLE)).items;
-					const before = request === "" ? undefined : own.find((row) => row.request === request);
-					if (before !== undefined) return automationOf(before);
-					const max = owner.kind === "person" ? PERSON_MAX : SESSION_MAX;
-					if (own.length >= max)
-						throw invalid("args", `automations: ${max} automations is the most one may have: remove one first`, {
-							message: messages.message("tooMany", max),
-						});
+					if (request !== "") {
+						// Index `by_request`: one proposal makes one automation.
+						const asked = query(Automations)
+							.where((row) => eq(row.request, request))
+							.orderBy((row) => row.madeAt, "asc");
+						const [before] = (await tx.page(automations, asked, 1)).items;
+						if (before !== undefined) {
+							if (owner.kind === "person" && before.person === owner.person) return automationOf(before);
+							throw invalid("args", "automations: somebody else already approved this proposal", {
+								message: messages.message("approvedByOther"),
+							});
+						}
+					}
+					if (owner.kind === "agent") {
+						await checkHeld(tx, owner.session);
+						if ((await every(tx, ownedBy(owner))).length >= SESSION_MAX) throw tooMany(SESSION_MAX);
+					}
+					const person = owner.kind === "person" ? owner.person : maker;
+					// Index `by_maker`.
+					const inTheirs = query(Automations)
+						.where((row) => eq(row.maker, person))
+						.orderBy((row) => row.madeAt, "asc");
+					const theirs =
+						(await every(tx, ownedBy({ kind: "person", person }))).length + (await every(tx, inTheirs)).length;
+					if (theirs >= PERSON_MAX) throw tooMany(PERSON_MAX);
 					const row: AutomationRecord = {
 						...draft,
 						automation: uuidv7() as AutomationId,
 						person: owner.kind === "person" ? owner.person : NO_PERSON,
 						session: owner.kind === "agent" ? owner.session : NO_SESSION,
+						maker: owner.kind === "agent" ? maker : NO_PERSON,
 						nextAt: epochOf(firstTime(draft.when as When, now)),
 						paused: "",
 						failures: 0,
@@ -410,9 +484,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(automations, row);
 					return row;
 				}, ctx),
-			change: ({ automation, now, ...changes }, ctx) =>
+			change: ({ automation, by, now, ...changes }, ctx) =>
 				write(async (tx) => {
 					const row = await found(tx, automation);
+					if (by === "agent") await checkHeld(tx, row.session);
 					const { when } = changes;
 					// The same time given again keeps the next run as it is.
 					const moved = when !== undefined && JSON.stringify(when) !== JSON.stringify(row.when);
@@ -421,21 +496,34 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						...(moved ? { nextAt: epochOf(firstTime(when as When, now)) } : {}),
 					});
 				}, ctx),
-			pause: ({ automation, why }, ctx) =>
-				write(async (tx) => set(tx, await found(tx, automation), { paused: why }), ctx),
-			resume: ({ automation, now }, ctx) =>
+			pause: ({ automation, by }, ctx) =>
 				write(async (tx) => {
 					const row = await found(tx, automation);
+					if (by === "agent" && row.paused !== "") return row;
+					return set(tx, row, { paused: by });
+				}, ctx),
+			resume: ({ automation, by, now }, ctx) =>
+				write(async (tx) => {
+					const row = await found(tx, automation);
+					if (by === "agent") {
+						await checkHeld(tx, row.session);
+						if (row.paused !== "" && row.paused !== "agent") throw heldBack(row);
+					}
 					const when = row.when as When;
 					// What came due while it was paused is not made up for.
 					const nextAt = when.kind === "once" ? firstTime(when, now) : nextTime(when, row.nextAt, now);
 					return set(tx, row, { paused: "", failures: 0, nextAt: epochOf(nextAt) });
 				}, ctx),
-			remove: ({ automation }, ctx) =>
+			remove: ({ automation, by }, ctx) =>
 				write(async (tx) => {
+					if (by === "agent") {
+						const row = await found(tx, automation);
+						if (isHeld(row.paused)) throw heldBack(row);
+					}
 					await removeWith(tx, automation);
 					return null;
 				}, ctx),
+			born: ({ session }, ctx) => self.tx(async (tx) => (await tx.get(sessions, { session }))?.born === true, ctx),
 			run: ({ run }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(runs, { run });
@@ -443,12 +531,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			runsOf: ({ automation }, ctx) =>
 				self.tx(async (tx) => (await tx.page(runs, runsOf(automation), RUNS_KEPT)).items.map(runOf), ctx),
-			newest: ({ automation }, ctx) =>
+			last: ({ automation }, ctx) => self.tx((tx) => lastOf(tx, automation), ctx),
+			underWay: ({ automation }, ctx) => self.tx((tx) => openOf(tx, automation), ctx),
+			open: (_args, ctx) =>
 				self.tx(async (tx) => {
-					const [row] = (await tx.page(runs, runsOf(automation), 1)).items;
-					return row === undefined ? null : runOf(row);
+					const found: RunRecord[] = [];
+					let after: string | undefined;
+					do {
+						const page = await tx.page(runs, openRuns, PAGE, after === undefined ? {} : { after });
+						found.push(...page.items.map(runOf));
+						after = page.next;
+					} while (after !== undefined);
+					return found;
 				}, ctx),
-			open: (_args, ctx) => self.tx(async (tx) => (await tx.page(runs, openRuns, WHOLE)).items.map(runOf), ctx),
 			claimDue: async ({ now }, ctx) => {
 				const claimed: RunId[] = [];
 				let waits = false;
@@ -460,11 +555,25 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Automations)
 							.where((row) => and(eq(row.paused, ""), gt(row.nextAt, epochOf(NEVER)), lte(row.nextAt, now)))
 							.orderBy((row) => row.nextAt, "asc"),
-						WHOLE,
+						// Those past it are due still, and claimed right after.
+						PAGE,
 					);
 					for (const row of page.items.map(automationOf)) {
-						const under = await openOf(tx, row.automation);
+						const [under] = await openOf(tx, row.automation);
 						const when = row.when as When;
+						if (under === undefined && row.person === NO_PERSON) {
+							// An agent's own runs stay apart, whichever of its automations they are: this one is put off. Known by the
+							// session, so changing, removing and making them anew changes nothing.
+							const known = await tx.get(sessions, { session: row.session });
+							// Later than now: the clock went back.
+							const woken = Math.min(known?.wokenAt ?? 0, now);
+							if (woken !== 0 && woken + APART > now) {
+								tx.update(automations, { automation: row.automation }, { nextAt: epochOf(woken + APART) });
+								if (known!.wokenAt > now) tx.update(sessions, { session: row.session }, { wokenAt: now });
+								continue;
+							}
+							tx.put(sessions, { session: row.session, born: known?.born ?? false, wokenAt: now });
+						}
 						if (under === undefined) claimed.push(await claim(tx, row, "time", row.nextAt, now));
 						else if (when.kind === "once") {
 							waits = true;
@@ -483,7 +592,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			claimNow: ({ automation, now }, ctx) =>
 				write(async (tx) => {
 					const row = await found(tx, automation);
-					if ((await openOf(tx, automation)) !== undefined)
+					if ((await openOf(tx, automation)).length > 0)
 						throw invalid("args", "automations: a run of it is still under way", {
 							message: messages.message("underWay"),
 						});
@@ -494,20 +603,27 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(runs, { run });
 					// Stopped, or its automation removed, while its rights were looked at.
 					if (row?.open !== true) return false;
-					// Index `by_new`.
-					const made = await tx.page(
-						runs,
-						query(Runs)
-							.where((each) => and(eq(each.person, row.person), gt(each.newAt, epochOf(now - DAY))))
-							.orderBy((each) => each.newAt, "asc"),
-						max,
-					);
-					if (made.items.length >= max) return false;
+					// Index `by_person`.
+					const of = query(Starts)
+						.where((each) => eq(each.person, row.person))
+						.orderBy((each) => each.at, "asc");
+					const day = (await tx.page(starts, of, PAGE)).items;
+					const counted = day.filter(({ at }) => at > now - DAY);
+					if (counted.length >= max) return false;
+					for (const old of day) if (!counted.includes(old)) tx.delete(starts, { run: old.run });
+					tx.put(starts, { run, person: row.person, at: now });
 					tx.update(runs, { run }, { state: "making", newAt: now });
 					return true;
 				}, ctx),
-			sending: ({ run, session, conversation, now }, ctx) =>
-				onOpen(run, { state: "sending", session, conversation, sentAt: now }, ctx),
+			sending: ({ run, session, conversation, born, now }, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(runs, { run });
+					// Said of a session it made also when it was stopped meanwhile.
+					if (born) tx.put(sessions, { session, born, wokenAt: epochOf(0) });
+					if (row?.open === true)
+						tx.update(runs, { run }, { state: "sending", session, conversation, sentAt: now });
+					return null;
+				}, ctx),
 			going: ({ run, ...now }, ctx) => onOpen(run, now, ctx),
 			end: ({ run, pause, now, ...end }, ctx) =>
 				write(async (tx) => {
@@ -534,7 +650,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						const of = query(Runs)
 							.where((row) => eq(row.tidy, tidy))
 							.orderBy((row) => row.at, "asc");
-						for (const { run } of (await tx.page(runs, of, WHOLE)).items) found.push(run);
+						for (const { run } of (await tx.page(runs, of, PAGE)).items) found.push(run);
 					}
 					return found;
 				}, ctx),
@@ -556,19 +672,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			wakes: ({ session }, ctx) =>
 				self.tx(async (tx) => {
 					// Index `by_due`: all that are to run again.
-					const { items } = await tx.page(
-						automations,
+					const again = await every(
+						tx,
 						query(Automations)
 							.where((row) => and(eq(row.paused, ""), gt(row.nextAt, epochOf(NEVER))))
 							.orderBy((row) => row.nextAt, "asc"),
-						10 * WHOLE,
 					);
-					return items.some(({ target }) => target.kind === "session" && target.session === session);
+					return again.some(({ target }) => target.kind === "session" && target.session === session);
 				}, ctx),
 			forgetSession: ({ session }, ctx) =>
 				write(async (tx) => {
-					for (const { automation } of (await tx.page(automations, ownedBy({ kind: "agent", session }), WHOLE))
-						.items)
+					tx.delete(sessions, { session });
+					for (const { automation } of await every(tx, ownedBy({ kind: "agent", session })))
 						await removeWith(tx, automation);
 					// Index `by_session`: a run keeps its place in the history, without its session.
 					const of = await tx.page(
@@ -576,22 +691,43 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Runs)
 							.where((row) => eq(row.session, session))
 							.orderBy((row) => row.at, "asc"),
-						WHOLE,
+						PAGE,
 					);
 					for (const { run } of of.items) tx.update(runs, { run }, { session: NO_SESSION, answer: "" });
 					return null;
 				}, ctx),
 			forgetPersons: ({ persons }, ctx) =>
 				write(async (tx) => {
-					for (const person of persons)
-						for (const { automation } of (await tx.page(automations, ownedBy({ kind: "person", person }), WHOLE))
-							.items)
+					for (const person of persons) {
+						const of = query(Starts)
+							.where((row) => eq(row.person, person))
+							.orderBy((row) => row.at, "asc");
+						for (const { run } of (await tx.page(starts, of, PAGE)).items) tx.delete(starts, { run });
+						for (const { automation } of await every(tx, ownedBy({ kind: "person", person })))
 							await removeWith(tx, automation);
+					}
 					return null;
 				}, ctx),
 		};
 	});
 }
+
+/** Paused by a person or by what bounds it: its agents may not undo that. */
+const isHeld = (paused: Paused) => paused === "person" || paused === "failures";
+
+function heldBack({ name, paused }: AutomationRecord) {
+	const why = paused === "person" ? "a person paused it" : `it was paused (${paused})`;
+	return invalid(
+		"args",
+		`automations: ${JSON.stringify(name)} stands still in this session: ${why}. Only a person resumes or removes ` +
+			"it, on their page My automations. Until then you may set, change or resume nothing here. Ask them.",
+	);
+}
+
+const tooMany = (max: number) =>
+	invalid("args", `automations: ${max} automations is the most there may be here: remove one first`, {
+		message: messages.message("tooMany", max),
+	});
 
 /** The refusal of an automation that isn't there, or isn't the caller's: the same, so nobody learns of another's. */
 export function noAutomation(automation: AutomationId) {

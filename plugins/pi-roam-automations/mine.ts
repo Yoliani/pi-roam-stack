@@ -10,6 +10,7 @@ import {
 	epochNow,
 	epochOf,
 	type FacetHost,
+	type PersonId,
 	type PiRoamPrincipal,
 	type Reference,
 	type WorkspaceId,
@@ -77,7 +78,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 				};
 			};
 			const rowOf = async (row: AutomationRecord, root: Root): Promise<AutomationRow> => {
-				const last = await store.newest({ automation: row.automation }, root);
+				const last = await store.last({ automation: row.automation }, root);
 				return {
 					automation: row.automation,
 					owner: ownerOf(row),
@@ -114,7 +115,17 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						const target = await placed(me, draft.target, root);
 						const { name, task, when, archive } = draft;
 						const row = await store.add(
-							{ owner: me, name, task, when, target, archive, request: request ?? "", now: epochNow() },
+							{
+								owner: me,
+								name,
+								task,
+								when,
+								target,
+								archive,
+								maker: "" as PersonId,
+								request: request ?? "",
+								now: epochNow(),
+							},
 							root,
 						);
 						return { automation: row.automation };
@@ -126,7 +137,14 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						// Judged for the one it acts for: a session's own stays with that session.
 						const at = target === undefined ? {} : { target: await placed(ownerOf(row), target, root) };
 						await store.change(
-							{ automation, now: epochNow(), ...words, ...(when === undefined ? {} : { when }), ...at },
+							{
+								automation,
+								by: "person",
+								now: epochNow(),
+								...words,
+								...(when === undefined ? {} : { when }),
+								...at,
+							},
 							root,
 						);
 						return null;
@@ -134,7 +152,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 				pause: ({ automation }, ctx) =>
 					asServer(ctx, async (root) => {
 						await mine(automation, root);
-						await store.pause({ automation, why: "person" }, root);
+						await store.pause({ automation, by: "person" }, root);
 						return null;
 					}),
 				resume: ({ automation }, ctx) =>
@@ -142,7 +160,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						const row = await mine(automation, root);
 						// Refused here with why, not paused again at its next run.
 						await placed(ownerOf(row), row.target, root);
-						await store.resume({ automation, now: epochNow() }, root);
+						await store.resume({ automation, by: "person", now: epochNow() }, root);
 						return null;
 					}),
 				runNow: ({ automation }, ctx) =>
@@ -155,15 +173,14 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 				stop: ({ automation }, ctx) =>
 					asServer(ctx, async (root) => {
 						await mine(automation, root);
-						const run = await store.newest({ automation }, root);
-						if (run?.open === true) await engine.stop({ run: run.run }, root);
+						for (const { run } of await store.underWay({ automation }, root)) await engine.stop({ run }, root);
 						return null;
 					}),
 				remove: ({ automation }, ctx) =>
 					asServer(ctx, async (root) => {
 						await mine(automation, root);
 						// What its session does goes on: it is that session's by now.
-						await store.remove({ automation }, root);
+						await store.remove({ automation, by: "person" }, root);
 						return null;
 					}),
 				preview: async ({ when }) => {

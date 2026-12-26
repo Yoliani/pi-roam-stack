@@ -3,6 +3,7 @@
 // their rights: from then on it is theirs, as if they had filled in the form.
 
 import { obj, participant } from "@earendil-works/pi-roam/v1";
+import { plainly } from "./hidden.ts";
 import { messages } from "./messages.ts";
 import { AutomationId, Draft } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
@@ -24,6 +25,6 @@ export const Proposal = automationsPlugin.request("proposal", {
 	workerRaise: true,
 	answeredBy: { atLeast: participant },
 	title: messages.message("proposalTitle"),
-	describe: ({ draft }) => draft.name,
+	describe: ({ draft }) => plainly(draft.name),
 	waiting: "Waiting for a person to approve the automation",
 });

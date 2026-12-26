@@ -22,6 +22,7 @@ import { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
 import { chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AutomationTools } from "./contract.ts";
+import { hidesIn } from "./hidden.ts";
 import { AgentAutomations, AgentRow, AutomationId, type Draft, Name, Task } from "./own.ts";
 import { Proposal } from "./proposal.ts";
 import { When } from "./when.ts";
@@ -53,8 +54,10 @@ export function automationTools() {
 			name: toolName("schedule"),
 			description:
 				"Has you woken in this session with `task`: once (5 minutes from now at the soonest), every so many minutes, or " +
-				"on a clock. A run waits behind work under way, and is left out while the last one still goes on. After 3 " +
-				`failed runs in a row it pauses. At most 10 per session. For a new session each time, use ${toolName("propose")}.`,
+				"on a clock. All that you set here run at least 15 minutes apart: one that comes sooner is put off. A run waits " +
+				"behind work under way, and is left out while the last one still goes on. After 3 failed runs in a row it " +
+				"pauses. At most 10 per session. Refused in a session that no person started, and while something a person " +
+				`paused stands here. For a new session each time, use ${toolName("propose")}.`,
 			parameters: obj({ name: described(Name, "A short name people see."), task: OwnTask, when: TheWhen }),
 			structuredOutputSchema: AgentRow,
 			scope: "main",
@@ -103,6 +106,12 @@ export function automationTools() {
 					throw invalid("args", "automations: give either `place` or `session`");
 				if (session !== undefined && (location !== undefined || model !== undefined))
 					throw invalid("args", "automations: `location` and `model` go with `place`: a session has its own");
+				// The task shows them marked; these two stand in lines that Pi draws.
+				if (hidesIn(name) + hidesIn(why) > 0)
+					throw invalid(
+						"args",
+						"automations: `name` and `why` may hold no invisible or direction-changing characters",
+					);
 				await held((own, ctx) => own.check({ when }, ctx), context);
 				const target =
 					session !== undefined
@@ -154,7 +163,7 @@ export function automationTools() {
 		}),
 		defineTool({
 			name: toolName("remove"),
-			description: "Removes an automation of this session, with its history.",
+			description: "Removes an automation of this session, with its history; not one a person paused.",
 			parameters: obj({ automation: Which }),
 			structuredOutputSchema: obj({}),
 			scope: "main",

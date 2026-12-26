@@ -21,19 +21,23 @@ Runs missed while Pi was off or the computer slept come as one, as soon as it is
 
 A new session is archived once its run is done, so they don't pile up in your sidebar. The result stays in the history, and **Restore and open** beside it brings the session back. A restored one isn't archived again. Nothing is ever deleted.
 
+<img src="docs/form.png" width="820" alt="The form of an automation, with the switch Archive finished sessions on">
+
 **Archive finished sessions** in the form switches this off for an automation. Only sessions the automation made itself are archived, never one you chose, and none whose run failed, was stopped or waits for you. A session also stays, and the history says why, when:
 
 - its answer ends by asking something (a question mark in the last two paragraphs), or a question or approval in it is still open;
 - anybody but its own agents wrote in it since the run began;
-- something still runs in it, such as a subagent, or is to wake it later, such as an automation its agent set;
+- something still runs in it, such as a subagent, or is to wake it later, such as another automation of yours;
 - you may not archive it where it stands now, Pi refused, or Pi stopped in the middle.
 
 While somebody has it open, it waits until they leave. It is tried once: what was left stays yours to archive.
 
 ## Agents
 
-- **For their own session** agents set automations with tools, without asking: they only wake the session they were set in. At most 10 per session. They stand under My automations of everyone who may write to that session, who can change or remove them.
-- **For anything more**, such as new sessions or waking another session, an agent proposes one. A card shows all of it, in the chat and the Inbox, also whether its finished sessions are archived. Approve it, and it is yours, with your rights: the agent can't change it afterwards.
+- **For their own session** agents set automations with tools, without asking: they only wake the session they were set in. At most 10 per session, and all of them together at least 15 minutes apart: one that comes sooner is put off. They stand under My automations of everyone who may write to that session, who can change or remove them.
+- **What you pause stays paused.** The agent can't resume, change or remove it, and sets nothing new in that session until you resume or remove it. The same goes for one paused after failures.
+- **Only in a session a person started.** In one that an automation, an agent or a plugin started, such as a captain's crew, an agent can only propose. Otherwise runs could make automations that make more, without end.
+- **For anything more**, such as new sessions or waking another session, an agent proposes one. A card shows all of it, in the chat and the Inbox: when, where, the machine and folder, the model with its provider and thinking level, whether its finished sessions are archived, and the task to its last character. A long one says how long it is and opens with a press. Characters you couldn't see, or that turn the text around, are marked. One card makes one automation, the first approver's. Approve it, and it is yours, with your rights: the agent can't change it afterwards.
 
 The tools can be switched off one by one in a place's Settings, under Agent tools.
 
@@ -41,7 +45,7 @@ The tools can be switched off one by one in a place's Settings, under Agent tool
 
 ## Rights
 
-An automation may do what you may do, asked again at each run: write to that session, or start sessions in that place, on that machine. If you no longer may, or the session or place is archived or gone, the run fails without starting, the automation pauses and says why. **Resume** works once the cause is gone.
+An automation may do what you may do, asked again at each run: write to that session, or start sessions in that place, on that machine, also where the machine is the place's default. If you no longer may, or the session or place is archived or gone, the run fails without starting, the automation pauses and says why. **Resume** works once the cause is gone.
 
 What the agent of a new session may do is what it could in any session you start there.
 
@@ -49,8 +53,9 @@ What the agent of a new session may do is what it could in any session you start
 
 - At least 15 minutes between two runs.
 - No second run while the last goes on or waits for an answer. The ones left out are counted in the history.
-- At most 20 new sessions in 24 hours for all your automations together; then the one that would start the next pauses.
-- Three failed runs in a row pause it.
+- At most 20 new sessions in 24 hours for all your automations together; then the one that would start the next pauses. Removing or editing automations doesn't start the count anew.
+- At most 100 automations of yours, those agents set in sessions you started counted. One more is refused.
+- Three failed runs in a row pause it. A model that is gone pauses it at once.
 - The model stands on the list, on its page, in the form and beside each run.
 
 There is no budget in money, and nothing ends a run that goes on for long: **Stop this run** does.
@@ -82,6 +87,8 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 - A question without a question mark ("Tell me which one you want") isn't recognised, and a command left running in a terminal isn't seen: such a session is archived. Restore it from the history.
 - What was said in an archived session can't be read until it is restored; the history keeps the first 2,000 characters of the answer.
 - A run counts as going on while its subagents work.
+- A run that asked something waits until that is answered or closed, also when somebody chats in its session meanwhile.
+- If the computer's clock was far ahead for a while, an automation that ran then has its next time that far ahead. Edit its time to set it right.
 - If somebody writes to the session before a run answered, the next answer counts as the run's.
 - A restored session or a role given back doesn't resume an automation by itself.
 - Webhooks and other events don't start runs yet. `When` (`when.ts`) has room for them as another kind.
@@ -99,6 +106,7 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 | `rights.ts` | What an automation may do now |
 | `mine.ts`, `agents.ts` | The people's and the agents' way in, each call checked |
 | `proposal.ts`, `proposal-form.tsx` | An agent's proposal and its card |
+| `told.tsx`, `hidden.ts` | What a person reads of a task, a place and a model before saying yes |
 | `page.tsx`, `form.tsx`, `rail.tsx` | The page, its form, the sidebar's part |
 
 ## License

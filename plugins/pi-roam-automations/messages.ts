@@ -40,6 +40,7 @@ const LOST_EN: Record<Lost, string> = {
 	placeArchived: "the place for its sessions is archived",
 	placeAccess: "you may not start sessions in that place",
 	machineAccess: "you may not use that machine there",
+	modelGone: "its model isn't chosen or available any more",
 };
 const LOST_ES: Record<Lost, string> = {
 	sessionGone: "se eliminó su sesión",
@@ -49,6 +50,7 @@ const LOST_ES: Record<Lost, string> = {
 	placeArchived: "el lugar de sus sesiones está archivado",
 	placeAccess: "no puedes iniciar sesiones en ese lugar",
 	machineAccess: "no puedes usar esa máquina allí",
+	modelGone: "su modelo ya no está elegido o disponible",
 };
 const WHY_EN: Record<RunWhy, string> = {
 	"": "",
@@ -184,7 +186,21 @@ export const messages = automationsPlugin.messages({
 		when: "When",
 		where: "Where",
 		model: "Model",
-		placeDefault: "The place's default",
+		placeDefault: "The place's default, which may change",
+		hides: (count: number) =>
+			count === 1
+				? "Holds 1 character you couldn't see: it is marked below."
+				: `Holds ${formatNumber(count)} characters you couldn't see: they are marked below.`,
+		wholeTask: (length: string) => `Show the whole task (${length} characters)`,
+		lessTask: "Show less",
+		worksIn: "Works in",
+		inFolder: (folder: string, machine: string) => `${folder} on ${machine}`,
+		inScratch: (machine: string) => `A new empty folder on ${machine}`,
+		thisDevice: "this device",
+		unknownMachine: "a machine you can't see",
+		onModel: (model: string, provider: string, thinking: string) => `${model} · ${provider} · thinking: ${thinking}`,
+		unknownProvider: "a provider you can't see",
+		notOffered: "This model isn't available there: it can't run.",
 		sessionModel: "The session's own",
 		noModel: "None chosen: its runs would fail",
 		newIn: (place: string) => `A new session in ${place}`,
@@ -244,7 +260,6 @@ export const messages = automationsPlugin.messages({
 		whereSession: "A session I have",
 		place: "Project",
 		pickPlace: "Choose where",
-		worksIn: "Works in",
 		session: "Session",
 		pickSession: "Choose a session",
 		sessionHint: "Each run waits until the session's agent is free, and uses the session's own model and folder.",
@@ -274,12 +289,14 @@ export const messages = automationsPlugin.messages({
 		decline: "Decline",
 		approved: "Open it",
 		cantApprove: "Someone else decides about this.",
+		approvedByOther: "Somebody else already approved this.",
 
 		// Refusals.
 		noAutomation: "This automation isn't there any more, or isn't yours.",
 		underWay: "Its last run is still going on.",
 		queued: "This run waits behind other work in its session. It can't be taken back.",
-		tooMany: (max: number) => `You have ${formatNumber(max)} automations, the most there may be. Remove one first.`,
+		tooMany: (max: number) =>
+			`You have ${formatNumber(max)} automations, those your sessions' agents set counted: the most there may be. Remove one first.`,
 		noZone: (zone: string) => `“${zone}” is no time zone. Write one like Europe/Madrid.`,
 		noDay: "That day isn't in the calendar.",
 		timePassed: "That time has passed. Choose a later one.",
@@ -342,7 +359,22 @@ export const messages = automationsPlugin.messages({
 		when: "Cuándo",
 		where: "Dónde",
 		model: "Modelo",
-		placeDefault: "El del lugar",
+		placeDefault: "Lo que diga el lugar, que puede cambiar",
+		hides: (count: number) =>
+			count === 1
+				? "Contiene 1 carácter que no verías: está marcado abajo."
+				: `Contiene ${formatNumber(count)} caracteres que no verías: están marcados abajo.`,
+		wholeTask: (length: string) => `Mostrar toda la tarea (${length} caracteres)`,
+		lessTask: "Mostrar menos",
+		worksIn: "Trabaja en",
+		inFolder: (folder: string, machine: string) => `${folder} en ${machine}`,
+		inScratch: (machine: string) => `Una carpeta nueva y vacía en ${machine}`,
+		thisDevice: "este dispositivo",
+		unknownMachine: "una máquina que no puedes ver",
+		onModel: (model: string, provider: string, thinking: string) =>
+			`${model} · ${provider} · razonamiento: ${thinking}`,
+		unknownProvider: "un proveedor que no puedes ver",
+		notOffered: "Este modelo no está disponible allí: no puede ejecutarse.",
 		sessionModel: "El de la sesión",
 		noModel: "Ninguno elegido: sus ejecuciones fallarían",
 		newIn: (place: string) => `Una sesión nueva en ${place}`,
@@ -405,7 +437,6 @@ export const messages = automationsPlugin.messages({
 		whereSession: "Una que ya tengo",
 		place: "Proyecto",
 		pickPlace: "Elige dónde",
-		worksIn: "Trabaja en",
 		session: "Sesión",
 		pickSession: "Elige una sesión",
 		sessionHint:
@@ -435,11 +466,13 @@ export const messages = automationsPlugin.messages({
 		decline: "Rechazar",
 		approved: "Abrirla",
 		cantApprove: "Esto lo decide otra persona.",
+		approvedByOther: "Otra persona ya lo aprobó.",
 
 		noAutomation: "Esta automatización ya no está, o no es tuya.",
 		underWay: "Su última ejecución sigue en marcha.",
 		queued: "Esta ejecución espera detrás de otro trabajo en su sesión. No se puede retirar.",
-		tooMany: (max: number) => `Tienes ${formatNumber(max)} automatizaciones, el máximo. Quita una primero.`,
+		tooMany: (max: number) =>
+			`Tienes ${formatNumber(max)} automatizaciones, contando las que pusieron los agentes de tus sesiones: el máximo. Quita una primero.`,
 		noZone: (zone: string) => `«${zone}» no es una zona horaria. Escribe una como Europe/Madrid.`,
 		noDay: "Ese día no está en el calendario.",
 		timePassed: "Esa hora ya pasó. Elige una posterior.",
