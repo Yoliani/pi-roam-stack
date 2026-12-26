@@ -13,7 +13,9 @@ import {
 	type SessionId,
 	sessionOf,
 	until,
+	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
@@ -121,4 +123,22 @@ async function raise(
 /** Whether `plugin` may read `key`. */
 export async function mayRead(plugin: string, key: string): Promise<boolean> {
 	return caseServer().host.root(async (ctx) => (await ctx.get(KeyStore, {})).mayRead({ plugin, key }, ctx), context);
+}
+
+/** Moves `session` from `parent` to `to`. */
+export async function moveSession(session: SessionId, parent: WorkspaceId, to: WorkspaceId): Promise<void> {
+	const by = await owner(caseServer(), context);
+	await (await caseServer().client(by, context)).root(async (ctx) => {
+		const held = await ctx.get(Workspace, { workspace: parent });
+		await withTicks(held, "move")!.moveWorkspace({ workspace: session, to }, ctx);
+	}, context);
+}
+
+/** The owner renames `workspace`. */
+export async function rename(workspace: WorkspaceId, name: string): Promise<void> {
+	const by = await owner(caseServer(), context);
+	await (await caseServer().client(by, context)).root(async (ctx) => {
+		const held = await ctx.get(Workspace, { workspace });
+		await withTicks(held, "rename")!.setName({ name }, ctx);
+	}, context);
 }

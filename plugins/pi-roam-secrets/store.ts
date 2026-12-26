@@ -24,6 +24,7 @@ import {
 	PluginError,
 	queries,
 	query,
+	type RequestId,
 	type RowOf,
 	reportError,
 	type Static,
@@ -76,7 +77,7 @@ const Grants = secretsPlugin.table("plugin-grants", {
 });
 
 /** What plugins asked for, by name and place (`""`: none): what a key's page and a card show of it. */
-const Wishes = secretsPlugin.table("plugin-wishes", {
+export const WishesV1 = secretsPlugin.table("plugin-wishes", {
 	version: 1,
 	columns: {
 		plugin: str(),
@@ -90,6 +91,9 @@ const Wishes = secretsPlugin.table("plugin-wishes", {
 	},
 	key: ["plugin", "name", "workspace"],
 });
+
+/** Version 2: the card itself, to see what became of it and to close it. One raised before is noted at the next ask. */
+const Wishes = evolveTable(WishesV1, (t) => t.add("request", opt(str<RequestId>())));
 
 /** The most wishes noted of one plugin: past that nothing new is noted, and its cards are refused. */
 export const WISHES_MAX = 200;
@@ -132,8 +136,12 @@ export const KeyStore = secretsPlugin.local("store", {
 		),
 		/** A new card's name for a wish whose card was settled. */
 		askAnew: method(obj({ plugin: str(), name: str(), workspace: str<WorkspaceId | "">() }), obj({ ask: str() })),
+		/** Notes the card raised for a wish. */
+		raised: method(obj({ ask: str(), request: str<RequestId>() })),
+		/** The cards raised for `plugin`'s wishes for `name`, in every place. */
+		cards: method(obj({ plugin: str(), name: str() }), arr(str<RequestId>())),
 		refuse: method(obj({ plugin: str(), name: str() })),
-		/** The wish a card is about. */
+		/** The wish a card is about; `null`: there is none, or the owner said no since. */
 		asked: method(obj({ ask: str() }), union([Wish, nul()])),
 		/** The plugins that asked for the key's name or may read it. */
 		plugins: method(Named, arr(Use)),
@@ -200,11 +208,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				for await (const row of tx.rows(grants, those)) all.push(row);
 				return all;
 			};
-			/** Notes on every wish of `plugin` for `name` whether the owner said no. */
+			/**
+			 * Notes on every wish of `plugin` for `name` whether the owner said no. After a yes the refused ones start
+			 * anew: their cards were declined.
+			 */
 			const answer = async (tx: Tx, plugin: string, name: string, refused: boolean) => {
 				for (const { workspace, ...row } of await wishesOf(tx))
 					if (row.plugin === plugin && row.name === name && row.refused !== refused)
-						tx.update(wishes, { plugin, name, workspace }, { refused });
+						tx.update(
+							wishes,
+							{ plugin, name, workspace },
+							refused ? { refused } : { refused, ask: uuidv7(), request: undefined },
+						);
 			};
 			const found = async (tx: Tx, key: string) => {
 				const row = await tx.get(keys, { key });
@@ -412,9 +427,25 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				askAnew: (at, ctx) =>
 					self.tx(async (tx) => {
 						const ask = uuidv7();
-						tx.update(wishes, at, { ask });
+						tx.update(wishes, at, { ask, request: undefined });
 						return { ask };
 					}, ctx),
+				raised: ({ ask, request }, ctx) =>
+					self.tx(async (tx) => {
+						const row = (await wishesOf(tx)).find((each) => each.ask === ask);
+						if (row === undefined || row.request === request) return null;
+						const { plugin, name, workspace } = row;
+						tx.update(wishes, { plugin, name, workspace }, { request });
+						return null;
+					}, ctx),
+				cards: ({ plugin, name }, ctx) =>
+					self.tx(
+						async (tx) =>
+							(await wishesOf(tx)).flatMap((row) =>
+								row.plugin === plugin && row.name === name && row.request !== undefined ? [row.request] : [],
+							),
+						ctx,
+					),
 				refuse: ({ plugin, name }, ctx) =>
 					self.tx(async (tx) => {
 						await answer(tx, plugin, name, true);
@@ -423,7 +454,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				asked: ({ ask }, ctx) =>
 					self.tx(async (tx) => {
 						const row = (await wishesOf(tx)).find((each) => each.ask === ask);
-						if (row === undefined) return null;
+						if (row === undefined || row.refused) return null;
 						const { plugin, name, workspace, why } = row;
 						return { plugin, name, workspace, why };
 					}, ctx),

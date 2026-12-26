@@ -94,7 +94,8 @@ function pack(text: string): { readonly text: string; readonly at: Uint32Array }
 
 /** The forms `value` is printed in. */
 function formsOf(value: string): readonly string[] {
-	const parts = partsOf(value);
+	// A letter with an accent is one character or two, and some programs and file systems change one into the other.
+	const parts = [...new Set(partsOf(value).flatMap((part) => [part, part.normalize("NFC"), part.normalize("NFD")]))];
 	const encoded = new Set<string>();
 	for (const part of parts) {
 		const json = JSON.stringify(part).slice(1, -1);

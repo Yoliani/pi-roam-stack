@@ -135,6 +135,17 @@ describe("a value in a command's output", () => {
 		assert.equal(await hidden("ab\\u003ccd\\u003eef\\u0026gh", "ab<cd>ef&gh"), "[hidden KEY]");
 	});
 
+	it("is hidden in the other Unicode form of its letters", async () => {
+		const value = "contraseña-pública-é1";
+		const [composed, parted] = [value.normalize("NFC"), value.normalize("NFD")];
+		assert.notEqual(composed, parted);
+		for (const saved of [composed, parted])
+			for (const printed of [composed, parted]) {
+				assert.equal(await hidden(`<${printed}>`, saved), "<[hidden KEY]>");
+				assert.match(await hidden(b64(printed), saved), /^\[hidden KEY\]=*$/);
+			}
+	});
+
 	it("names the key it belongs to", async () => {
 		const keys = [
 			{ name: "FIRST", value: "first-demo-value-1" },

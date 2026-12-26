@@ -179,6 +179,8 @@ for (const [size, viewport, language] of [
 			const plugin = await ctx.get(asksOf("reader"), {});
 			for (const name of ["OPENWEATHER_API_KEY", "MAPS_TOKEN"])
 				await plugin.request({ name, why, workspace: shop }, ctx);
+			// In no project, and a key that isn't there yet.
+			await plugin.request({ name: "NEWS_API_KEY", why }, ctx);
 		}, context);
 		await browser.click("[data-secrets-name=OPENWEATHER_API_KEY]");
 		await there("[data-secrets-page]");
@@ -242,9 +244,15 @@ for (const [size, viewport, language] of [
 			await wait(600);
 		}
 		await browser.click("[data-coding-inbox-entry]");
-		await browser.wait(`document.querySelectorAll("[data-coding-inbox-row]").length === 2`);
+		await browser.wait(`document.querySelectorAll("[data-coding-inbox-row]").length === 3`);
 		await browser.click("[data-coding-inbox-row]");
 		await there("[data-secrets-plugin-request]");
+		await browser.wait(`document.querySelector("[data-secrets-plugin-request] [data-secrets-where]") !== null`);
+		await shot("8-card-no-project");
+		if (size === "phone") await browser.back();
+		await wait(700);
+		await browser.evaluate(`document.querySelectorAll("[data-coding-inbox-row]")[1].click()`);
+		await there("[data-secrets-use]");
 		await shot("7-plugin-card");
 		const left = await browser.evaluate<boolean>(
 			`(document.documentElement.outerHTML + [...document.querySelectorAll("input, textarea")].map((each) => each.value).join() + JSON.stringify({ ...localStorage, ...sessionStorage }) + JSON.stringify(history.state) + location.href).includes(${JSON.stringify(VALUE)})`,

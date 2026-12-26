@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { HeldKeys } from "./key-list.tsx";
 import { messages } from "./messages.ts";
 import { EVERYWHERE, type Scope } from "./own.ts";
-import { WhereField } from "./places.tsx";
+import { usePlaces, useSaveWords, WhereField } from "./places.tsx";
 import { ABOUT_MAX, NAME_MAX, wrongName } from "./rules.ts";
 import styles from "./secrets.module.css";
 import { savable, ValueField } from "./value-field.tsx";
@@ -22,6 +22,7 @@ export function AddKey({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
+	const words = useSaveWords(usePlaces().places);
 	const [name, setName] = useState("");
 	const [value, setValue] = useState("");
 	const [about, setAbout] = useState("");
@@ -89,7 +90,7 @@ export function AddKey({
 							setScope(next);
 							setTaken(false);
 						}}
-						scope={scope ?? { kind: "places", places: [] }}
+						scope={scope}
 					/>
 				</div>
 				<ErrorLine text={taken ? t("taken", name) : action.error} />
@@ -98,7 +99,7 @@ export function AddKey({
 						{t("cancel")}
 					</Button>
 					<Button data-secrets-save="" disabled={!ready} pending={action.pending} type="submit">
-						{t("save")}
+						{words(scope)}
 					</Button>
 				</div>
 			</Stack>

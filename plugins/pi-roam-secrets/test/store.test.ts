@@ -25,7 +25,7 @@ import { callerKey, OneThing, openNodeSqliteDatabase } from "@earendil-works/pi-
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { EVERYWHERE } from "../own.ts";
 import { secretsPlugin } from "../plugin.ts";
-import { KeyStore, KeysV1, serveStore } from "../store.ts";
+import { KeyStore, KeysV1, serveStore, WishesV1 } from "../store.ts";
 
 /** Version 1 writes through an object of the store's own name, so the table is the same one. */
 const OldStore = secretsPlugin.local("store", {
@@ -36,6 +36,7 @@ const OldStore = secretsPlugin.local("store", {
 const old = defineFacet((host) => {
 	host.serve(OldStore, (_params, self) => {
 		const rows = self.table(KeysV1);
+		const wishes = self.table(WishesV1);
 		return {
 			put: ({ key }, ctx) =>
 				self.tx(async (tx) => {
@@ -48,6 +49,8 @@ const old = defineFacet((host) => {
 						token: "ticket",
 					};
 					tx.put(rows, { ...row, savedAt: 5 as EpochMs, usedAt: 7 });
+					const wish = { plugin: "acme.reader", name: "DEMO_KEY", workspace: "" as const, why: "Weather" };
+					tx.put(wishes, { ...wish, ask: "an-ask", refused: false });
 					return null;
 				}, ctx),
 		};
@@ -64,15 +67,19 @@ const now = defineFacet((host) => {
 	serveStore(host);
 });
 
-it("reads the keys version 1 wrote", async () => {
+it("reads what version 1 wrote: a key, and what a plugin asked for", async () => {
 	const folder = await mkdtemp(join(tmpdir(), "secrets-store-"));
 	const path = join(folder, "store.db");
 	await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).put({ key: "a" }, context)));
 	await on(path, now, async (host) => {
-		const rows = await (await host.get(KeyStore, {}, context)).rows({}, context);
+		const store = await host.get(KeyStore, {}, context);
+		const rows = await store.rows({}, context);
 		assert.deepEqual(rows, [
 			{ key: "a", name: "DEMO_KEY", about: "Demo", scope: EVERYWHERE, machines: [], savedAt: 5, usedAt: 7 },
 		]);
+		const wish = { plugin: "acme.reader", name: "DEMO_KEY", workspace: "", why: "Weather" };
+		assert.deepEqual(await store.asked({ ask: "an-ask" }, context), wish);
+		assert.deepEqual(await store.cards({ plugin: "acme.reader", name: "DEMO_KEY" }, context), []);
 	});
 	await rm(folder, { recursive: true, force: true });
 });

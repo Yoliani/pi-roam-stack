@@ -60,12 +60,12 @@ export type Saved = Static<typeof Saved>;
 
 /**
  * How a request stands for its session: the nearest place its keys can be kept to (`null`: in no project), the key it
- * would use now, and with none, those of that name kept elsewhere. A place is named with those it is in ("Work › Shop").
+ * would use now, and with none, those of that name kept elsewhere. Places by id: the page names them, live.
  */
 export const Standing = obj({
-	place: union([obj({ workspace: WorkspaceId, name: str() }), nul()]),
+	place: union([WorkspaceId, nul()]),
 	here: union([KeyRow, nul()]),
-	others: arr(obj({ row: KeyRow, places: arr(str()) })),
+	others: arr(KeyRow),
 });
 export type Standing = Static<typeof Standing>;
 
@@ -110,7 +110,7 @@ export const OwnKeys = secretsPlugin.remote("own", {
 		plugins: method(obj({ key: KeyId }), arr(PluginUse)),
 		allow: method(obj({ key: KeyId, plugin: PluginId })),
 		disallow: method(obj({ key: KeyId, plugin: PluginId })),
-		/** What a plugin's card is about; `null`: Secrets didn't make it, or it is answered. */
+		/** What a plugin's card is about; `null`: Secrets didn't make it, or the owner said no to the plugin since. */
 		asked: method(obj({ ask: str({ min: 1, max: 100 }) }), union([PluginAsk, nul()])),
 	},
 });

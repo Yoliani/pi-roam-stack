@@ -125,6 +125,38 @@ describe("a plugin's card", () => {
 		assert.equal(await pi.requests("DEMO_KEY"), "allowed", "the key's page has the last word");
 	});
 
+	it("declined for one project is declined for all, and the others' cards go", async () => {
+		const [shop, site] = [await pi.makeProject("Shop"), await pi.makeProject("Site")];
+		const key = await add("DEMO_KEY", VALUE);
+		assert.equal(await pi.requests("DEMO_KEY", shop), "asked");
+		assert.equal(await pi.requests("DEMO_KEY", undefined, "other"), "asked");
+		const mine = (
+			await Promise.all((await cards()).map(async (card) => [card, await cardInput(card)] as const))
+		).find(([, { plugin }]) => plugin === READER)!;
+		await answerCard(mine[0], false);
+		assert.equal(await pi.requests("DEMO_KEY", site), "declined");
+		assert.equal(await pi.requests("DEMO_KEY"), "declined");
+		assert.equal((await cards()).length, 1, "another plugin's card stays");
+		await allow(key);
+		assert.equal(await pi.requests("DEMO_KEY", site), "allowed");
+		await pi.own((own, ctx) => own.remove({ key }, ctx));
+		assert.equal(await pi.requests("DEMO_KEY", shop), "asked", "the permission was the last word");
+	});
+
+	it("still open goes when the permission is taken back, and can't be answered with a yes", async () => {
+		const shop = await pi.makeProject("Shop");
+		await add("DEMO_KEY", OTHER, only(shop));
+		const key = await add("DEMO_KEY", VALUE);
+		await allow(key);
+		assert.equal(await pi.requests("DEMO_KEY", shop), "asked");
+		const [card] = await cards();
+		const { ask } = await cardInput(card!);
+		await disallow(key);
+		assert.deepEqual(await cards(), []);
+		assert.equal(await pi.own((own, ctx) => own.asked({ ask }, ctx)), null);
+		assert.equal(await pi.requests("DEMO_KEY", shop), "declined");
+	});
+
 	it("is a new one when the first was answered and the key is gone since", async () => {
 		const key = await add("DEMO_KEY", VALUE);
 		await pi.requests("DEMO_KEY");

@@ -4,7 +4,7 @@ Give your agents API keys without pasting them into a chat. An agent asks with a
 
 - **Asked with a card.** The agent says which key and why, in the chat and in your Inbox. You save it or decline.
 - **Used, not seen.** A command gets the key in its environment. In its output the value shows as `[hidden NAME]`.
-- **For the whole Pi or only some projects.** A card suggests the project you are in. If you keep that key for another project, it offers to use it here too.
+- **For the whole Pi or only some projects.** A card suggests the project you are in; outside one, you choose. If you keep that key for another project, it offers to use it here too.
 - **On this device only**, unless you allow a key on another machine, each by itself.
 - **Other plugins ask too.** One gets a key only if you allow that plugin for that key, and you can take it back.
 - **One list**: Secrets in the sidebar, ⌘K, or Settings under This Pi. Add, show, copy, replace and delete.
@@ -81,7 +81,7 @@ export default defineFacet((host, self) => {
 ```
 
 - `read` answers the value, or `undefined` if there is no such key or you aren't allowed: it doesn't say which.
-- `request` puts a card into the owner's Inbox. Asking again while it waits adds none. After a no, or once the owner took it back, it answers `declined`; they can still allow you on the key's page.
+- `request` puts a card into the owner's Inbox. Asking again while it waits adds none. After a no, in whichever project, or once the owner took it back, it answers `declined`; they can still allow you on the key's page.
 - `workspace` is the project your plugin acts for, or a place or session in it. Without it only a key for everywhere counts.
 - Use the value at once and keep it nowhere: not in state, a table, a log or an error. Read it again next time, so that taking it back works.
 - Both throw if Secrets isn't running (after 10 seconds, while it starts) or the name can't name a key.

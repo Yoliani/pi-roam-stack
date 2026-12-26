@@ -47,9 +47,9 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 - The answer for a key that isn't there, isn't allowed or is kept to another project is the same: nothing. A plugin can't find out which keys you have.
 - A permission holds wherever the key may be used: allow the key in another project later, and the plugin can read it for that one too. And allowing a key in a project from a plugin's card also lets the agents there use it. The card says so.
 - A plugin says for which project it asks. Without one it gets only keys for everywhere. Of two keys of one name the nearer project's counts, and if that one isn't allowed, the other isn't given in its place.
-- Taken back, the next request gets nothing. **A value a plugin already got can't be taken back**: it may still have it in memory, or have stored or sent it. Replace the key where it was issued.
+- Taken back, the next request gets nothing. A request already being answered still gets its value. **A value a plugin already got can't be taken back**: it may still have it in memory, or have stored or sent it. Replace the key where it was issued.
 - It can't list, change or delete keys. Nothing of this reaches a page or a session's worker: what a plugin does there with a value it got is its own doing.
-- A declined card isn't asked again, and neither is a permission you took back. You can still allow the plugin on the key's page.
+- A no holds for that plugin and that key's name in every project: a declined card isn't asked again from another one, and neither is a permission you took back. Its other open cards for the key close then, or can only be declined. You can still allow the plugin on the key's page.
 
 **How sure is it which plugin asks?** Pi itself says from which folder a request comes, and this plugin looks up which plugin runs from there. A plugin can't give another name by what it says. But it needn't ask at all: it runs in the same program and could read this plugin's store, the vault or another plugin's memory directly. So the permission keeps order among plugins that play by the rules. **It is no lock.** What protects you from a bad plugin is not installing it.
 
@@ -59,7 +59,7 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 
 Before output leaves the server, everything that looks like a key given to that command becomes `[hidden NAME]`. The value and the output are compared the same way: without spaces, line breaks, letter case, colours and characters no one sees.
 
-**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON (as JavaScript, Python and Go write it) and HTML form.
+**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON (as JavaScript, Python and Go write it) and HTML form.
 
 **Not recognised:** fewer than 12 characters in a row; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters. A value of 8 to 11 characters is recognised only whole.
 
@@ -67,6 +67,10 @@ Before output leaves the server, everything that looks like a key given to that 
 
 - A value with fewer than 8 characters, not counting spaces. In base64 only the middle of a value is its own, and of a shorter one too little is left to tell it from other text. So a PIN can't be kept here.
 - A value with characters no one sees, such as zero width spaces, soft hyphens or control characters. They nearly always come from copying, and the key wouldn't work with them. The form says so and removes them if you like.
+
+**Not stopped:** a command that already runs goes on with its key when you delete the key, take a place or a machine back, or replace the value.
+
+**Can be guessed from the time it takes:** an answer for a plugin says nothing about which keys there are, but looking for one that is there can take a little longer.
 
 **Not covered at all:** what a command wrote to a file and another tool reads later, what a program it left running prints, and terminals.
 
@@ -83,6 +87,6 @@ An agent that may use a key can take it. Preventing that needs the key to stay o
 
 ## A request can lie
 
-A card grants what its button says and no more: the project it names (with those it is in, as two can have one name), or everywhere if the chat is in no project; and the one machine it names.
+A card names what it grants before you press, and grants no more: the projects or everywhere, and the one machine. The project a chat is in is preset. For a chat or a plugin in no project nothing is preset: Save waits until you choose, and then says where the key will be used. A project is named with those it is in, and with when it was made if two would still read the same. The names follow while the card is open.
 
 A plugin's card names the plugin Pi says is asking; its reason is the plugin's own words. An agent misled by a web page can ask for a key with a good reason and a wrong link. The card shows the link's whole host name and opens nothing by itself. Paste a key only if you know why it is needed.

@@ -6,6 +6,7 @@ import { VALUE_MIN } from "./rules.ts";
 
 const day = (at: number) => formatTime(at, { dateStyle: "medium" });
 const moment = (at: number) => formatTime(at, { dateStyle: "medium", timeStyle: "short" });
+const precise = (at: number) => formatTime(at, { dateStyle: "medium", timeStyle: "medium" });
 
 export const messages = secretsPlugin.messages({
 	en: {
@@ -61,7 +62,12 @@ export const messages = secretsPlugin.messages({
 		noPlaces: "You have no projects yet.",
 		choosePlace: "Choose at least one.",
 		placesCount: (count: number) => `${count} projects`,
-		noPlaceLeft: "Nowhere: its project is gone",
+		noPlaceLeft: "Nowhere: its project is archived or gone",
+		placeGone: "a project that is archived or gone",
+		placeMade: (at: number, order: number) => `made ${precise(at)}, no. ${order}`,
+		chooseWhere: "Choose where it may be used.",
+		saveAll: "Save for everywhere",
+		saveFor: (place: string) => `Save for ${place}`,
 		machines: "Machines",
 		machinesNote: "Commands on this device can always use it. A machine you allow can read it while a command runs.",
 		machinesNone: "Used on this device only. You have no other machines.",
@@ -102,7 +108,10 @@ export const messages = secretsPlugin.messages({
 		askNotTold: (name: string) => `${name} is saved, but the agent wasn't told yet.`,
 		askDecline: "Decline",
 		askReplaceAct: "Replace",
-		askDone: "Saved. The agent can use it without seeing it.",
+		askDone: "Saved. The agent never sees the value.",
+		askTaken: (name: string) =>
+			`There is already a ${name} for one of these places. Change it in Secrets, or choose others.`,
+		askNoPlace: "This chat is in no project. Its agent can use the key only if you choose Everywhere.",
 		askOwner: "Only the owner of this Pi can answer this.",
 		// The agents' tools: their steps in the chat, and their switches.
 		ran: (command: string) => `Ran ${command}`,
@@ -127,6 +136,8 @@ export const messages = secretsPlugin.messages({
 		pluginNoProject:
 			"It asks for no project, so it gets that key only if it is allowed everywhere: in every project and chat.",
 		pluginAgents: "Agents in the place you allow can then use this key in commands too.",
+		pluginNoPlace:
+			"It asks for no project. If you choose projects, it gets the key only when it asks for one of them.",
 		pluginAllow: "Allow",
 		pluginDone: "Answered. You can change it on the key's page.",
 		pluginUnknown: "Secrets didn't make this request, or it is out of date. Decline it.",
@@ -182,7 +193,12 @@ export const messages = secretsPlugin.messages({
 		noPlaces: "Aún no tienes proyectos.",
 		choosePlace: "Elige al menos uno.",
 		placesCount: (count: number) => `${count} proyectos`,
-		noPlaceLeft: "En ninguna parte: su proyecto ya no existe",
+		noPlaceLeft: "En ninguna parte: su proyecto está archivado o ya no existe",
+		placeGone: "un proyecto archivado o que ya no existe",
+		placeMade: (at: number, order: number) => `creado el ${precise(at)}, n.º ${order}`,
+		chooseWhere: "Elige dónde se puede usar.",
+		saveAll: "Guardar para todas partes",
+		saveFor: (place: string) => `Guardar para ${place}`,
 		machines: "Máquinas",
 		machinesNote:
 			"Los comandos en este dispositivo siempre pueden usarla. Una máquina permitida puede leerla mientras corre un comando.",
@@ -202,10 +218,7 @@ export const messages = secretsPlugin.messages({
 		askGet: (host: string) => `Obtenerla en ${host}`,
 		askUse: "Usar en",
 		askReplaces: "Ocupa el lugar del valor actual.",
-		askKept: (name: string, places: string) =>
-			places === ""
-				? `Tienes una ${name}, guardada para ningún proyecto que aún exista.`
-				: `Tienes una ${name} para ${places}.`,
+		askKept: (name: string, places: string) => `Tienes una ${name} para ${places}.`,
 		askNoProject:
 			"Este chat no está en ningún proyecto: el agente solo puede usar esa clave si se permite en todas partes, en cada proyecto y chat.",
 		askAllowIn: (place: string) => `Permitir también en ${place}`,
@@ -222,7 +235,9 @@ export const messages = secretsPlugin.messages({
 		askNotTold: (name: string) => `${name} está guardada, pero aún no se avisó al agente.`,
 		askDecline: "Rechazar",
 		askReplaceAct: "Reemplazar",
-		askDone: "Guardada. El agente puede usarla sin verla.",
+		askDone: "Guardada. El agente nunca ve el valor.",
+		askTaken: (name: string) => `Ya hay una ${name} para uno de estos lugares. Cámbiala en Secretos o elige otros.`,
+		askNoPlace: "Este chat no está en ningún proyecto. Su agente solo puede usar la clave si eliges En todas partes.",
 		askOwner: "Solo el dueño de este Pi puede responder esto.",
 		ran: (command: string) => `Ejecutó ${command}`,
 		running: (command: string) => `Ejecutando ${command}`,
@@ -245,6 +260,8 @@ export const messages = secretsPlugin.messages({
 		pluginNoProject:
 			"No lo pide para un proyecto: solo recibe esa clave si se permite en todas partes, en cada proyecto y chat.",
 		pluginAgents: "Los agentes del lugar que permitas también podrán usar esta clave en comandos.",
+		pluginNoPlace:
+			"No la pide para ningún proyecto. Si eliges proyectos, solo la recibe cuando la pida para uno de ellos.",
 		pluginAllow: "Permitir",
 		pluginDone: "Respondido. Puedes cambiarlo en la página de la clave.",
 		pluginUnknown: "Secretos no hizo esta petición, o está anticuada. Recházala.",

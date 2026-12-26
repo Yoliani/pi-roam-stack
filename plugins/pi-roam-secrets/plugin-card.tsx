@@ -8,7 +8,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { PluginKeyRequest } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { OwnKeys, type PluginAsk } from "./own.ts";
-import { type HeldOwn, NO_READ, Others, ValueForm } from "./request-card.tsx";
+import { usePlaces } from "./places.tsx";
+import { type HeldOwn, NO_READ, Others, usePlacesStamp, ValueForm } from "./request-card.tsx";
 import styles from "./secrets.module.css";
 
 type Props = RequestFormProps<Static<typeof PluginKeyRequest.input>, Static<typeof PluginKeyRequest.answer>>;
@@ -47,8 +48,12 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 		const read = await overlap((ctx) => plain.asked({ ask: form.input.ask }, ctx));
 		if (read.kind === "done") setAsked(read.value);
 	}, [overlap, plain, form.input.ask]);
-	useEffect(() => void load(), [load]);
-	if (asked === undefined) return <ErrorLine text={unread} />;
+	const { places, error: unplaced } = usePlaces();
+	const stamp = usePlacesStamp(places, form.workspace);
+	const [taken, setTaken] = useState(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: read again when a place it speaks of changed.
+	useEffect(() => void load(), [load, stamp]);
+	if (asked === undefined || places === undefined) return <ErrorLine text={unread ?? unplaced} />;
 
 	const pending = action.pending || form.pending;
 	const decline = (
@@ -65,9 +70,10 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 			</>
 		);
 	const { plugin, title, name, standing } = asked;
-	/** Does `act`, which answers the key to allow; then tells the plugin. `undefined`: somebody was faster. */
+	/** Does `act`, which answers the key to allow; then tells the plugin. `undefined`: a key of the name is in one of the places. */
 	const settle = async (act: (ctx: Context) => Promise<string | undefined>): Promise<boolean> => {
 		if (!form.canAnswer) return false;
+		setTaken(false);
 		const done = await action.run(async (ctx) => {
 			const key = await act(ctx);
 			if (key !== undefined) await plain.allow({ key, plugin }, ctx);
@@ -77,6 +83,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 			await form.answer({});
 			return true;
 		}
+		if (done.kind === "done") setTaken(true);
 		// What there is may have changed: a key saved before the permission failed, or by somebody else.
 		await load();
 		return false;
@@ -84,9 +91,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	const { here, others, place } = standing;
 	const kept = here !== null || others.length > 0;
 	const extend = (key: string) =>
-		settle(async (ctx) =>
-			(await plain.extend({ key, place: place?.workspace ?? null }, ctx)).kind === "saved" ? key : undefined,
-		);
+		settle(async (ctx) => ((await plain.extend({ key, place }, ctx)).kind === "saved" ? key : undefined));
 	return (
 		<Stack align="stretch" gap={form.compact ? "small" : "medium"}>
 			<Text className={styles.muted} data-secrets-plugin-line="">
@@ -107,6 +112,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 						noProject={t("pluginNoProject")}
 						onAllow={(row) => void extend(row.key)}
 						pending={pending}
+						places={places}
 						standing={standing}
 					/>
 					<div className={styles.ends}>{decline}</div>
@@ -116,6 +122,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 					compact={form.compact}
 					decline={decline}
 					name={name}
+					noProject={t("pluginNoPlace")}
 					onSave={(value, scope) =>
 						settle(async (ctx) => {
 							const saved = await plain.add({ name, value, about: form.why.trim(), scope }, ctx);
@@ -124,10 +131,11 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 					}
 					pending={pending}
 					place={place}
-					replaces={false}
+					places={places}
+					replaces={null}
 				/>
 			)}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={taken ? t("askTaken", name) : action.error} />
 		</Stack>
 	);
 }

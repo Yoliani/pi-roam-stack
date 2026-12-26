@@ -7,8 +7,9 @@
 - **Changed: each machine is allowed by itself.** A key that was allowed on all other machines is allowed on none after this update: allow the ones you need on the key's page.
 - **Changed: a value has at least 8 characters**, as a shorter one can show in a command's output in base64. Shorter ones saved before stay and still work, but replace them.
 - **Changed: agents run no command with a key where "Run commands" is off in Coding tools.**
-- A card says exactly what it allows, and allows only that: which project, with those it is in; everywhere, for a chat in no project; and which machine.
+- A card says exactly what it allows before you press, and allows only that: which projects, or everywhere, and which machine. For a chat or a plugin in no project nothing is chosen until you do. Two projects of one name are told apart, and a new name shows at once.
 - Fixed: a value with invisible characters wasn't hidden in a command's output. Such characters are now named and refused when you save.
+- Fixed: accented letters are hidden in both of their Unicode forms.
 - Fixed: values are also hidden as HTML's `&apos;` and in Go's JSON.
 - Fixed: a long key no longer holds up Pi while it is looked for in an output.
 - Fixed: a value no longer shows if you left the tab while it loaded.

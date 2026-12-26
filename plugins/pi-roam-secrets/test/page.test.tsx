@@ -11,7 +11,18 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { waitFor } from "@testing-library/dom";
 import { SecretsSheet } from "../key-list.tsx";
 import { OwnKeys } from "../own.ts";
-import { addKey, ask, forgedAsk, kept, makeProject, makeSession, mayRead, pluginAsks } from "./world.node.ts";
+import {
+	addKey,
+	ask,
+	forgedAsk,
+	kept,
+	makeProject,
+	makeSession,
+	mayRead,
+	moveSession,
+	pluginAsks,
+	rename,
+} from "./world.node.ts";
 
 const VALUE = "demo_value_7Qm2Zx9Lk4Rt";
 const OTHER = "demo_other_1Ab8Cd3Ef6Gh";
@@ -444,3 +455,91 @@ function Rail() {
 		</div>
 	);
 }
+
+/** The card's Save, and whether it can be pressed. */
+const saveOf = () => {
+	const button = document.querySelector<HTMLButtonElement>("[data-secrets-save]")!;
+	return [button.textContent, (button.getAttribute("aria-disabled") ?? String(button.disabled)) !== "true"];
+};
+
+for (const by of ["an agent", "a plugin"] as const)
+	it(`${by}'s card from outside any project chooses nothing by itself, and Save says where`, async () => {
+		const page = await componentPage({ as: "owner" });
+		const root = await rootOf(page);
+		const { project } = await makeProject(root, "Coffee shop");
+		const asked = async (name: string) =>
+			by === "an agent" ? ask(await makeSession(root), name) : pluginAsks(PLUGIN, name);
+		page.render(<Card request={await asked("DEMO_KEY")} />);
+		await page.user.type(await find("[data-secrets-value]"), VALUE);
+		await page.screen.findByText(/in no project|for no project/);
+		await page.screen.findByText("Choose where it may be used.");
+		assert.deepEqual(saveOf(), ["Save", false]);
+		await page.user.keyboard("{Enter}");
+		assert.deepEqual(await kept(), [], "Enter saves nothing either");
+		await page.user.click(page.screen.getByRole("button", { name: "Everywhere" }));
+		await waitFor(() => assert.deepEqual(saveOf(), ["Save for everywhere", true]));
+		await page.user.click(page.screen.getByRole("button", { name: "Only in…" }));
+		await waitFor(() => assert.deepEqual(saveOf(), ["Save", false]));
+		await page.loaded();
+		await page.user.click(await find("[data-secrets-place='Coffee shop']"));
+		await waitFor(() => assert.deepEqual(saveOf(), ["Save for Coffee shop", true]));
+		await page.user.click(await find("[data-secrets-save]"));
+		await find("[data-secrets-done]");
+		assert.deepEqual(
+			(await kept()).map(({ scope }) => scope),
+			[only(project)],
+		);
+	});
+
+it("an open card follows a project's new name, and keeps what was typed", async () => {
+	const page = await componentPage({ as: "owner" });
+	const { project, session } = await makeProject(await rootOf(page), "Coffee shop");
+	page.render(<Card request={await ask(session, "DEMO_KEY")} />);
+	await page.user.type(await find("[data-secrets-value]"), VALUE);
+	await waitFor(() => assert.deepEqual(saveOf(), ["Save for Coffee shop", true]));
+	await rename(project, "Tea house");
+	await waitFor(() => assert.deepEqual(saveOf(), ["Save for Tea house", true]));
+	await page.screen.findByText("Only in Tea house");
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-value]")).value, VALUE);
+});
+
+it("an open card follows its chat out of its project: then nothing is chosen any more", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const { project, session } = await makeProject(root, "Coffee shop");
+	page.render(<Card request={await ask(session, "DEMO_KEY")} />);
+	await page.user.type(await find("[data-secrets-value]"), VALUE);
+	await waitFor(() => assert.deepEqual(saveOf(), ["Save for Coffee shop", true]));
+	await moveSession(session, project, root);
+	await waitFor(() => assert.deepEqual(saveOf(), ["Save", false]));
+	await page.screen.findByText("Choose where it may be used.");
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-value]")).value, VALUE);
+});
+
+it("two projects of one name in one place are told apart, on a card and in the list to choose from", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const [first, second] = [await makeProject(root, "Shop"), await makeProject(root, "Shop")];
+	await addKey("DEMO_KEY", VALUE, only(first.project));
+	page.render(<Card request={await ask(second.session, "DEMO_KEY")} />);
+	const there = (await page.screen.findByText(/You have a DEMO_KEY for Shop/)).textContent!;
+	const here = (await find("[data-secrets-use]")).textContent!;
+	const [from, to] = [/Shop.*[^.]/.exec(there)![0], /Shop.*/.exec(here)![0]];
+	assert.notEqual(from, to);
+	assert.match(`${from} ${to}`, /Shop \(made .+\) Shop \(made .+\)/);
+});
+
+it("a card for a missing key names the one machine it would allow", async () => {
+	const page = await componentPage({ as: "owner" });
+	const { session } = await makeProject(await rootOf(page), "Coffee shop");
+	const machine = "another-machine" as MachineId;
+	page.render(<Card request={await ask(session, "DEMO_KEY", { machine })} />);
+	await page.screen.findByText(/on another machine \(another-machine\)/);
+	await page.user.type(await find("[data-secrets-value]"), VALUE);
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-done]");
+	assert.deepEqual(
+		(await kept()).map(({ machines }) => machines),
+		[[machine]],
+	);
+});

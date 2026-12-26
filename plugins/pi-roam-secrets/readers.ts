@@ -4,6 +4,7 @@
 // isn't kept apart (`docs/threat-model.md`).
 
 import {
+	type Ctx,
 	contribute,
 	type FacetHost,
 	invalid,
@@ -14,13 +15,15 @@ import {
 	opt,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	type Reference,
+	type RequestId,
 	reportError,
 	type Static,
 	str,
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { People, raiseAsServer, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { People, RequestOutcomeOf, raiseAsServer, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type ReaderSeat, type SecretsReader, SecretsReaders } from "./contract.server.ts";
 import { KeyName, PluginKeyRequest } from "./contract.ts";
 import { secretsPlugin } from "./plugin.ts";
@@ -49,6 +52,41 @@ const PluginKeys = secretsPlugin.local("plugin-keys", {
 
 /** The plugins that contributed, by the folder Pi says each runs from. */
 type Seats = readonly { readonly plugin: string; readonly value: ReaderSeat }[];
+
+type Asked = { readonly plugin: string; readonly name: string };
+
+/** What became of each card raised for `plugin`'s wishes for `name`. */
+async function outcomes(store: Reference<typeof KeyStore>, { plugin, name }: Asked, ctx: Ctx<PiRoamPrincipal>) {
+	const all = [];
+	for (const request of await store.cards({ plugin, name }, ctx)) {
+		const { outcome } = await ctx.get(RequestOutcomeOf, { request });
+		all.push({ request, kind: outcome.value.kind });
+	}
+	return all;
+}
+
+/** The cards of `asked` that still wait for the owner. */
+export async function openCards(
+	store: Reference<typeof KeyStore>,
+	asked: Asked,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<readonly RequestId[]> {
+	return (await outcomes(store, asked, ctx)).filter(({ kind }) => kind === "open").map(({ request }) => request);
+}
+
+/**
+ * Notes a no the owner gave on any of the plugin's cards for the key: it counts in every place. Looked for when it
+ * matters, as a card can be declined without this plugin's page (the Inbox's own menu). Answers whether there was one.
+ */
+export async function noteNo(
+	store: Reference<typeof KeyStore>,
+	asked: Asked,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
+	const declined = (await outcomes(store, asked, ctx)).some(({ kind }) => kind === "declined");
+	if (declined) await store.refuse({ plugin: asked.plugin, name: asked.name }, ctx);
+	return declined;
+}
 
 export function serveReaders(host: FacetHost<PiRoamPrincipal>): void {
 	/** What each composed value stands for: the value itself is empty, as any plugin can read it. */
@@ -89,7 +127,7 @@ export function serveReaders(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await meant(wish, ctx);
 					if (row !== undefined && (await store.mayRead({ plugin, key: row.key }, ctx))) return "allowed";
 					const kept = await store.wish({ plugin, name, why, workspace: workspace ?? "" }, ctx);
-					if (kept.refused) return "declined";
+					if (kept.refused || (await noteNo(store, { plugin, name }, ctx))) return "declined";
 					const { person } = await people.owner({}, ctx);
 					const place = workspace ?? (await things.pi({}, ctx));
 					const by = { kind: "plugin", plugin: plugin as never } as const;
@@ -106,6 +144,7 @@ export function serveReaders(host: FacetHost<PiRoamPrincipal>): void {
 							{ workspace: place, input, why, by, key: ask, to: [person] },
 							ctx,
 						);
+						await store.raised({ ask, request: raised.request }, ctx);
 						if (raised.status === "open") return "asked";
 						if (raised.status.kind === "declined") {
 							await store.refuse({ plugin, name }, ctx);

@@ -9,9 +9,10 @@ import {
 	defineFacet,
 	deny,
 	invalid,
-	type PathRow,
 	type PiRoamPrincipal,
 	type PluginName,
+	Request,
+	reportError,
 	type SessionId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -33,10 +34,11 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { KeyRequest, PluginKeyRequest, SecretsToolsKind, SWITCHES } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { AgentKeys, type KeyRow, OwnKeys, type Standing } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { placesOf, usable } from "./reach.ts";
-import { serveReaders } from "./readers.ts";
+import { noteNo, openCards, serveReaders } from "./readers.ts";
 import { runWithKeys } from "./run.ts";
 import { KeyStore, serveStore } from "./store.ts";
 
@@ -73,19 +75,17 @@ export default defineFacet((host, self) => {
 					path.map((each) => each.workspace),
 				)[0];
 				// Pi itself is the path's first: a key for it is one for everywhere.
-				const place = path.length > 1 ? path.at(-1)! : null;
-				const others = [];
-				for (const row of here === undefined ? named : []) {
-					const places = [];
-					for (const each of row.scope.kind === "places" ? row.scope.places : [])
-						places.push(pathWords(await placesOf(each, ctx)));
-					others.push({ row, places: places.filter((words) => words !== "") });
-				}
 				return {
-					place: place === null ? null : { workspace: place.workspace, name: pathWords(path) },
+					place: path.length > 1 ? path.at(-1)!.workspace : null,
 					here: here ?? null,
-					others,
+					others: here === undefined ? named : [],
 				};
+			};
+			const keyOf = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<KeyRow> => {
+				const row = (await store.rows({}, ctx)).find((each) => each.key === key);
+				if (row === undefined)
+					throw invalid("args", `secrets: no key ${key}`, { message: messages.message("gone") });
+				return row;
 			};
 			const keys = own.list("keys", [[store.keys.all, {}]], { first: PAGE });
 			return {
@@ -101,9 +101,30 @@ export default defineFacet((host, self) => {
 				standing: ({ name, session }, ctx) => standing(name, session, ctx),
 				plugins: async (args, ctx) =>
 					(await store.plugins(args, ctx)).map((use) => ({ ...use, title: titleOf(use.plugin) ?? null })),
-				allow: (args, ctx) => store.allow(args, ctx),
-				disallow: (args, ctx) => store.disallow(args, ctx),
+				allow: async (args, ctx) => {
+					// A no from before is noted first, so that this yes is the last word.
+					await noteNo(store, { plugin: args.plugin, name: (await keyOf(args.key, ctx)).name }, ctx);
+					return store.allow(args, ctx);
+				},
+				disallow: async (args, ctx) => {
+					await store.disallow(args, ctx);
+					const { name } = await keyOf(args.key, ctx);
+					// The plugin's open cards for the key go with the permission, as the owner's no.
+					for (const request of await openCards(store, { plugin: args.plugin, name }, ctx)) {
+						try {
+							await (await ctx.get(Request, { request })).decline?.({}, ctx);
+						} catch (error) {
+							// It can only be declined by now (`asked`), so one that stays does no harm.
+							reportError("secrets: a plugin's card stays open after its permission was taken back", error, ctx);
+						}
+					}
+					return null;
+				},
 				asked: async (args, ctx) => {
+					const found = await store.asked(args, ctx);
+					if (found === null) return null;
+					// The owner may have declined another of its cards for the key, from the Inbox's list for example.
+					await noteNo(store, found, ctx);
 					const wish = await store.asked(args, ctx);
 					if (wish === null) return null;
 					const { plugin, name, workspace } = wish;
@@ -174,13 +195,6 @@ export default defineFacet((host, self) => {
 		{ admit: sessionOnly, untraced: true },
 	);
 });
-
-/** A place by its whole path without Pi, as two may have one name; empty for one that is gone. */
-const pathWords = (path: readonly PathRow[]): string =>
-	path
-		.slice(1)
-		.map(({ name }) => name)
-		.join(" › ");
 
 /** Lets in a session's worker, for its agents, and nobody else. */
 function sessionOnly(_params: object, principal: PiRoamPrincipal) {
