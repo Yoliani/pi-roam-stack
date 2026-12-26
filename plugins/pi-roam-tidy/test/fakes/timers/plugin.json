@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.automations",
+	"version": "0.1.3",
+	"title": "Automations",
+	"description": "Wakes sessions, for the tests.",
+	"icon": "calendar_month",
+	"requires": ["pi.harness", "pi.sessions"]
+}

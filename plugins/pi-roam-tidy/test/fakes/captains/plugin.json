@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.captains",
+	"version": "0.0.1",
+	"title": "A captain for the tests",
+	"description": "Its place's kind alone.",
+	"icon": "smart_toy",
+	"requires": ["pi.sessions"]
+}
