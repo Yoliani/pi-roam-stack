@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.shell",
+	"version": "0.1.0",
+	"title": "Shell",
+	"description": "Background commands your agents start and are told about when they end, shells that keep their folder, and moving a running bash command to the background. You see what runs and stop it.",
+	"icon": "terminal",
+	"requires": ["pi.coding", "pi.environments", "pi.harness", "pi.sessions", "pi.subagents", "pi.tools"]
+}
