@@ -28,7 +28,6 @@ import styles from "./captains.module.css";
 import { CaptainChat, OpenGoals } from "./composer.tsx";
 import { CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
-import { DRAWN_FACES, faceUrl } from "./faces.ts";
 import { GoalButton, GoalSheet } from "./goal-sheet.tsx";
 import { openIn } from "./goals.ts";
 import { messages } from "./messages.ts";
@@ -47,7 +46,7 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	return (
 		<div className={styles.screen} data-captain-screen={workspace}>
 			<header className={styles.strip}>
-				<HeaderFace crew={crew} face={captain.face} />
+				<HeaderFace chosen={captain.chosen} crew={crew} face={captain.face} />
 				<div className={styles.title}>
 					<Heading level={2} size={6}>
 						{captain.name}
@@ -160,7 +159,7 @@ function ChatAway({ captain, chat, crew }: HeldCrew & { readonly captain: Worksp
 }
 
 /** The captain's face; for a person who may change it, a press opens the faces. */
-function HeaderFace({ crew, face }: HeldCrew & { readonly face: string }) {
+function HeaderFace({ crew, face, chosen }: HeldCrew & { readonly face: string; readonly chosen: string }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const action = useAction(crew);
@@ -184,11 +183,7 @@ function HeaderFace({ crew, face }: HeldCrew & { readonly face: string }) {
 						// Never disabled while a pick is saved: the keyboard would lose its place. The newest pick wins.
 						disabled={false}
 						onPick={(picked) => void action.overlap((ctx) => edit.setFace({ face: picked }, ctx))}
-						value={
-							face.startsWith("data:image/svg")
-								? (DRAWN_FACES.find((one) => faceUrl(one, "") === face) ?? "")
-								: face
-						}
+						value={chosen}
 					/>
 					<ErrorLine text={action.error} />
 				</SheetFrame>

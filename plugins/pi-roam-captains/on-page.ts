@@ -6,7 +6,7 @@ import { useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { markOf, type RowStatus, type SessionStatus } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useMemo } from "react";
 import type { CaptainSummary } from "./contract.ts";
-import { faceUrl } from "./faces.ts";
+import { faceUrl, shownFace } from "./faces.ts";
 
 /** A session's row the reader is present in. */
 export type SessionRow = ChildRow & { readonly presence: Extract<ChildRow["presence"], { readonly kind: "present" }> };
@@ -17,6 +17,8 @@ export type CaptainNow = {
 	readonly about: string;
 	/** Its face as an image's address. */
 	readonly face: string;
+	/** The same face as it is stored, for the faces to choose from. */
+	readonly chosen: string;
 	/** The goal it proposes, by its words; `""`: none. */
 	readonly proposal: string;
 	/** Its chat's id; `null` until it is made. */
@@ -47,6 +49,7 @@ export function useCaptain(captain: WorkspaceId): CaptainNow | undefined {
 			name,
 			about: summary?.about ?? "",
 			face: faceUrl(summary?.face ?? "", captain),
+			chosen: shownFace(summary?.face ?? "", captain),
 			proposal: summary?.proposal ?? "",
 			session,
 			chat: sessions.find((row) => row.workspace === session),

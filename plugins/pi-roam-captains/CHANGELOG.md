@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0]
+
+- Faces: the 163 avatars of the Winkfold library, in eight sets, beside the drawn animals and your own picture.
+- "Captain settings…" in a captain's row menu opens a window with all of its settings: name, line, face, its own model and folder, the crew limit, what new crew sessions start with, and its documents.
+- Ask a captain for a session, and it shows a card: one press starts it in your project, as an ordinary session of yours in its folder, or in the captain's crew. The captain gets the reports of one in a project and can read it, until you stop that in its settings.
+- A captain reads what was said in a session of its crew, page by page, and sees which questions still wait for a person. In other sessions it reads only where its agent has a role.
+- Captains are told that a session at rest is not finished: they read its last exchange before they call it done.
+
 ## [0.7.0]
 
 - Goals: a captain proposes a number to move or an outcome, the parts to count, how each step is checked, the crew size and a budget. You approve, change or decline it on its screen, then see its progress and history there, and pause, resume or end it. Only a person can.

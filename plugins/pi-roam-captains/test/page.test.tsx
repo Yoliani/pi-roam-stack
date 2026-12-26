@@ -5,7 +5,7 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { RequestInbox, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type RequestId, RequestInbox, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -14,24 +14,38 @@ import {
 	type ComponentPageOptions,
 	componentPage,
 } from "@earendil-works/pi-roam/v1/testing/component";
-import { componentOf, type MakeState } from "@earendil-works/pi-roam/v1/web";
-import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
+import {
+	componentOf,
+	type MakeState,
+	RequestSheet,
+	useAction,
+	useHostedRoute,
+	useLinks,
+	useRegistry,
+	useRequest,
+} from "@earendil-works/pi-roam/v1/web";
+import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
+import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
 import { type ComponentProps, useState } from "react";
 import { BudgetNotice } from "../budget.tsx";
 import { CaptainMake } from "../captain-make.tsx";
 import { CaptainScreen } from "../captain-screen.tsx";
-import { type CaptainInput, CrewKind, type GoalTerms } from "../contract.ts";
+import { Captain, type CaptainInput, CrewKind, type GoalTerms } from "../contract.ts";
 import { FacePicker } from "../face-picker.tsx";
-import { DRAWN_FACES } from "../faces.ts";
+import { avatarsIn, DRAWN_FACES, faceUrl, PACKS } from "../faces.ts";
 import {
 	approve,
 	askAll,
+	followed,
 	makeCaptain,
+	makeProject,
 	makeProvider,
+	offer,
 	progress,
 	propose,
+	sessionsAt,
 	settle,
 	tellSpent,
 	thisDevice,
@@ -162,6 +176,9 @@ it("offers the faces as one group: arrows move, a press picks, and an own pictur
 	const group = await page.screen.findByRole("radiogroup", { name: "Face" });
 	const radio = (name: string) => within(group).getByRole("radio", { name });
 	assert.equal(radio("Your picture").getAttribute("aria-checked"), "true");
+	// The sets are one stop, the faces the next.
+	await page.user.tab();
+	assert.equal(document.activeElement?.textContent, "Animals");
 	await page.user.tab();
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Your picture");
 	await page.user.keyboard("{ArrowRight}{ArrowRight}");
@@ -179,6 +196,311 @@ it("offers the faces as one group: arrows move, a press picks, and an own pictur
 		.getAllByRole("radio")
 		.map((each) => each.getAttribute("aria-label"));
 	assert.equal(new Set(names).size, 13);
+	// Another set takes the drawn ones' place; the own picture stays, and looking around picks nothing.
+	await page.user.click(page.screen.getByRole("button", { name: "Blots" }));
+	within(group).getByRole("radio", { name: "Your picture" });
+	assert.equal(within(group).getAllByRole("radio").length, 21);
+	assert.equal(radio("Your picture").getAttribute("aria-checked"), "true");
+	assert.equal(picks.length, 2);
+	await page.user.click(radio("Mlem"));
+	assert.equal(picks.at(-1), "winkfold:blots/mlem");
+	assert.equal(radio("Mlem").getAttribute("aria-checked"), "true");
+});
+
+it("shows every avatar of the library as an image the browser can draw, and opens at the set of the chosen one", async () => {
+	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const every = PACKS.flatMap((pack) => avatarsIn(pack));
+	assert.equal(every.length, 163);
+	for (const { face } of every) {
+		const image = new Image();
+		image.src = faceUrl(face, "");
+		await image.decode();
+	}
+	page.render(<FacePicker disabled={false} onPick={() => {}} value="winkfold:pixels/crown" />);
+	const chosen = await page.screen.findByRole("radio", { name: "Crown" });
+	assert.equal(chosen.getAttribute("aria-checked"), "true");
+	assert.equal(page.screen.getByRole("button", { name: "Pixels" }).getAttribute("aria-pressed"), "true");
+});
+
+const SETTINGS_BUILT_INS = [
+	"things",
+	"coding",
+	"environments",
+	"markdown-documents",
+	"mentions",
+	"preferences",
+	"providers",
+	"sessions",
+	"transcript",
+];
+
+/** The captain's row menu item as the coding app runs it, and the modal route it opens as the chrome draws it. */
+function RowMenu({ captain }: { readonly captain: WorkspaceId }) {
+	const actions = useRegistry(CodingRailRows)?.get(Captain.name)?.actions ?? [];
+	const links = useLinks();
+	const { run } = useAction();
+	const row = {
+		kind: "workspace",
+		workspace: captain,
+		workspaceKind: Captain.name,
+		name: "Storefront",
+		path: [captain],
+		presence: { kind: "present" },
+	} as unknown as RailRow;
+	const shown = useModalRouteView();
+	return (
+		<>
+			{actions
+				.filter((action) => action.appliesTo?.(row) ?? true)
+				.map((action) => (
+					<button key={action.id} onClick={() => void run((ctx) => action.run(row, ctx, links))} type="button">
+						{action.id}
+					</button>
+				))}
+			{shown.kind === "modal-route" ? <Opened shown={shown} /> : null}
+		</>
+	);
+}
+
+function Opened({ shown }: { readonly shown: Extract<ReturnType<typeof useModalRouteView>, { kind: "modal-route" }> }) {
+	const { component: View, route: shape } = shown.modalRoute;
+	const route = useHostedRoute(shape, shown.piece, shown.onPiece);
+	return <View close={() => history.back()} route={route} />;
+}
+
+/** A page at `as` with the settings of a captain "Storefront" opened from its row's menu. */
+async function settingsOf(as: ComponentPageOptions["as"] = "editor") {
+	const page = await componentPage({ as, builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const made = await makeCaptain(page.team);
+	return { page, ...made, ...(await openSettings(page, made.captain)) };
+}
+
+/** Opens the settings of captain `captain` "Storefront" from its row's menu. */
+async function openSettings(page: ComponentPage, captain: WorkspaceId) {
+	page.render(<RowMenu captain={captain} />);
+	await page.user.click(await page.screen.findByRole("button", { name: "edgardo.captains.settings" }));
+	const window = await page.screen.findByRole("dialog", { name: "Storefront: captain settings" });
+	await page.loaded();
+	const part = (name: string) => within(window.querySelector<HTMLElement>(`[data-captain-settings-part="${name}"]`)!);
+	return { window, part };
+}
+
+it("opens a captain's settings from its row's menu, saves each change as it is made, and closes with Back", async () => {
+	const { page, captain, window, part } = await settingsOf();
+	assert.match(location.search, new RegExp(`modal=edgardo\\.captains\\.settings/${captain}$`));
+	const setting = (name: string) => within(window).getByRole<HTMLInputElement>("textbox", { name });
+	// Enter saves, and leaving the field after it doesn't save again.
+	await page.user.clear(setting("Name"));
+	await page.user.type(setting("Name"), " Shop front ");
+	await page.user.keyboard("{Enter}");
+	await page.user.click(setting("The line under its name"));
+	await page.screen.findByRole("dialog", { name: "Shop front: captain settings" });
+	assert.deepEqual(calls(page, "setName"), [{ name: "Shop front" }]);
+	// Leaving it saves too.
+	await page.user.type(setting("The line under its name"), "Sells things");
+	await page.user.click(setting("Name"));
+	await waitFor(() => assert.deepEqual(calls(page, "setAbout"), [{ about: "Sells things" }]));
+	await page.loaded();
+	assert.equal(setting("The line under its name").value, "Sells things");
+	// No name is no change, and Escape puts back what is saved without closing the window.
+	await page.user.clear(setting("Name"));
+	await page.user.click(setting("The line under its name"));
+	assert.equal(setting("Name").value, "Shop front");
+	await page.user.type(setting("The line under its name"), "!!");
+	await page.user.keyboard("{Escape}");
+	assert.equal(setting("The line under its name").value, "Sells things");
+	assert.equal(calls(page, "setName").length + calls(page, "setAbout").length, 2);
+	// A face of the library.
+	await page.user.click(within(window).getByRole("button", { name: "Doodles" }));
+	await page.user.click(within(window).getByRole("radio", { name: "Shy" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setFace"), [{ face: "winkfold:doodles/shy" }]));
+	await page.loaded();
+	assert.equal(within(window).getByRole("radio", { name: "Shy" }).getAttribute("aria-checked"), "true");
+	// The crew limit.
+	await page.user.click(part("crew").getByRole("combobox", { name: /Crew limit/ }));
+	await page.user.click(await page.screen.findByRole("option", { name: "7" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setLimit"), [{ limit: 7 }]));
+	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-limit="7"]') !== null));
+	assert.deepEqual(
+		part("documents")
+			.getAllByRole("link")
+			.map((link) => link.textContent),
+		["Rules", "Crew rules", "Plan"],
+	);
+	history.back();
+	await waitFor(() => assert.equal(page.screen.queryByRole("dialog"), null));
+});
+
+it("changes the model of the captain's own chat and of its new crew sessions, each alone", async () => {
+	const { page, part } = await settingsOf();
+	const pick = async (where: string) => {
+		await page.user.click(part(where).getByRole("combobox", { name: "Model" }));
+		await page.screen.findByRole("option", { name: /faux-thinking/ });
+		await page.loaded();
+		await page.user.click(page.screen.getByRole("option", { name: /faux-thinking/ }));
+		await waitFor(() => assert.equal(page.screen.queryByRole("option"), null));
+		await page.loaded();
+	};
+	await pick("chat");
+	const chosen = (method: string) =>
+		(calls(page, method) as { model?: { model: string } }[]).map(({ model }) => model?.model);
+	assert.deepEqual(chosen("setModel"), ["faux-thinking"]);
+	assert.deepEqual(chosen("setFields"), []);
+	await pick("crew");
+	assert.deepEqual(chosen("setModel"), ["faux-thinking"]);
+	assert.deepEqual(chosen("setFields"), ["faux-thinking"]);
+});
+
+it("says why a change is refused, and keeps what was typed", async () => {
+	const { page, window } = await settingsOf();
+	const line = within(window).getByRole<HTMLInputElement>("textbox", { name: "The line under its name" });
+	page.calls.refuse(CrewKind, "setAbout", new Error("Not now."));
+	await page.user.type(line, "Sells things");
+	await page.user.keyboard("{Enter}");
+	assert.match((await within(window).findByRole("alert")).textContent ?? "", /Not now\./);
+	assert.equal(line.value, "Sells things");
+});
+
+it("shows a reader a captain's settings without anything to change", async () => {
+	const { page, window, part } = await settingsOf("viewer");
+	within(window).getByText("You can look at these settings. Changing them takes Editor here.");
+	for (const box of within(window).getAllByRole<HTMLInputElement>("textbox")) assert.ok(box.readOnly);
+	assert.equal(within(window).queryByRole("radiogroup"), null);
+	assert.equal(part("crew").queryByRole("combobox"), null);
+	assert.deepEqual(
+		within(window)
+			.getAllByRole("button")
+			.map((each) => each.getAttribute("aria-label") ?? each.textContent),
+		["Close"],
+	);
+	await page.loaded();
+});
+
+it("lists the sessions in projects the captain follows, and stops following one", async () => {
+	const page = await componentPage({ builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const { captain } = await makeCaptain(page.team);
+	const session = await makeSession(page, page.team, "Fix login");
+	await followed(captain, session);
+	const { window, part } = await openSettings(page, captain);
+	await within(window).findByRole("link", { name: "Fix login" });
+	await page.loaded();
+	await page.user.click(part("followed").getByRole("button", { name: "Stop following" }));
+	await waitFor(() => assert.equal(window.querySelector('[data-captain-settings-part="followed"]'), null));
+	assert.deepEqual(calls(page, "unfollow"), [{ session }]);
+});
+
+it("says so when the captain's chat is archived, and keeps the rest of its settings", async () => {
+	const { page, captain, chat, part } = await settingsOf();
+	await archive(page, captain, chat);
+	await part("chat").findByText(/archived or gone/);
+	part("crew").getByRole("combobox", { name: /Crew limit/ });
+});
+
+/** An offer's form as the chat's card, the Inbox and Needs you draw it. */
+function Offered({ request }: { readonly request: RequestId }) {
+	return <RequestSheet requester="Storefront" state={useRequest(request)} />;
+}
+
+/** A page with the captain's one offer of a session drawn, for the project `project` names. */
+async function offered(project: string) {
+	const page = await componentPage({ builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const made = await makeCaptain(page.team);
+	const webshop = await makeProject(page.team, "Webshop");
+	await makeProject(page.team, "Docs");
+	const request = await offer(made.chat, made.captain, project);
+	page.render(<Offered request={request} />);
+	await page.screen.findByText("In a project");
+	await page.loaded();
+	return { page, ...made, webshop, request, sheet: document.body };
+}
+
+// No session's worker starts here, which gives a session its first message: these cases end where that begins. The rest is
+// `offer.test.ts`'s, and the whole press `shots.ts`'s.
+it("makes a session a person asked for in their project, as them, once however often its start is tried", async () => {
+	const { page, captain, sheet, webshop } = await offered("webshop");
+	const start = () => page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+	for (const words of ["Not now.", "Still not."]) {
+		page.calls.refuse(CrewKind, "follow", new Error(words));
+		await start();
+		await within(sheet).findByText(new RegExp(words));
+		await page.loaded();
+	}
+	type Made = { kind: string; name: string; input: { location: { kind: string } } };
+	const [make, ...others] = calls(page, "makeWorkspace") as Made[];
+	assert.deepEqual(others, [], "one session");
+	assert.deepEqual(
+		[make!.kind, make!.name, make!.input.location.kind],
+		[SessionWorkspace.name, "Fix login", "folder"],
+	);
+	const [first, second] = calls(page, "follow") as { session: string; brief: string }[];
+	assert.equal(first!.brief, "Fix the login.");
+	assert.deepEqual(second, first);
+	assert.deepEqual(await sessionsAt(webshop), ["Fix login"]);
+	assert.deepEqual(await sessionsAt(captain), ["Storefront"]);
+	assert.deepEqual(calls(page, "answer"), [], "not answered before it is started");
+});
+
+it("asks which project when the captain's words name none, and says why the crew takes no more", async () => {
+	const { page, sheet } = await offered("the shop thing");
+	const inProject = within(sheet).getByRole<HTMLButtonElement>("button", { name: "Start in the project" });
+	assert.ok(inProject.disabled || inProject.getAttribute("aria-disabled") === "true");
+	within(sheet).getByText("Choose a project");
+	page.calls.refuse(CrewKind, "startCrew", new Error("4 of your crew are at work."));
+	await page.user.click(within(sheet).getByRole("button", { name: "Start in the crew" }));
+	await within(sheet).findByText(/4 of your crew are at work\./);
+	assert.deepEqual(calls(page, "startCrew"), [{ name: "Fix login", brief: "Fix the login." }]);
+	assert.deepEqual([calls(page, "makeWorkspace"), calls(page, "answer")], [[], []]);
+	await page.user.click(within(sheet).getByRole("button", { name: /Project/ }));
+	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Docs" }));
+	await page.loaded();
+	assert.ok(!inProject.disabled && inProject.getAttribute("aria-disabled") !== "true");
+});
+
+it("goes on with the session it made after the card was left and drawn anew, and takes it back for Neither", async () => {
+	const { page, sheet, webshop, request } = await offered("Webshop");
+	page.calls.refuse(CrewKind, "follow", new Error("Not now."));
+	await page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+	await within(sheet).findByText(/Not now\./);
+	page.render(<p>Elsewhere</p>);
+	await page.screen.findByText("Elsewhere");
+	page.render(<Offered request={request} />);
+	await within(sheet).findByText(/is made but not started yet/);
+	await page.loaded();
+	page.calls.refuse(CrewKind, "follow", new Error("Still not."));
+	await page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+	await within(sheet).findByText(/Still not\./);
+	assert.equal(calls(page, "makeWorkspace").length, 1);
+	assert.deepEqual(await sessionsAt(webshop), ["Fix login"]);
+	await page.loaded();
+	await page.user.click(within(sheet).getByRole("button", { name: "Neither" }));
+	await waitFor(() => assert.equal(calls(page, "decline").length, 1));
+	assert.deepEqual(await sessionsAt(webshop), []);
+});
+
+it("makes another session once the one before was taken back", async () => {
+	const { page, sheet, webshop } = await offered("Webshop");
+	for (const words of ["Not now.", "Still not."]) {
+		page.calls.refuse(CrewKind, "follow", new Error(words));
+		await page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+		await within(sheet).findByText(new RegExp(words));
+		// As the server does where a session can't be given its first message.
+		const { session } = calls(page, "follow").at(-1) as { session: SessionId };
+		await archive(page, webshop, session);
+		await page.loaded();
+		assert.equal(within(sheet).queryByText(/is made but not started yet/), null);
+	}
+	assert.equal(calls(page, "makeWorkspace").length, 2);
+	assert.deepEqual(await sessionsAt(webshop), []);
+});
+
+it("starts nothing when the person wants neither", async () => {
+	const { page, sheet, webshop } = await offered("Webshop");
+	await page.user.click(within(sheet).getByRole("button", { name: "Neither" }));
+	await waitFor(() => assert.equal(calls(page, "decline").length, 1));
+	assert.deepEqual(await sessionsAt(webshop), []);
 });
 
 it("counts what waits past the Inbox's first page, and says so when it can't be read", async () => {

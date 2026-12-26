@@ -8,6 +8,7 @@
 
 import {
 	type Context,
+	type Ctx,
 	contribute,
 	epochNow,
 	type FacetHost,
@@ -24,7 +25,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { ServerInput } from "@earendil-works/pi-roam/v1/sessions";
+import type { Outcome } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { mayTell } from "./follow.ts";
+import { sessionsIn } from "./members.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
 import { CaptainStore, type HeldRow } from "./store.ts";
 import { crewTool } from "./texts.ts";
@@ -62,13 +66,18 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 				return session;
 			}, context);
 
-		const send = (rows: readonly HeldRow[], chat: SessionId, context: Context) => {
-			const input = messageOf(rows);
-			return runtime.value.host.root(
+		const send = (input: ServerInput, chat: SessionId, context: Context) =>
+			runtime.value.host.root(
 				(root) => onSession(runtime.value.host, chat, root, (control, own) => control.send(input, own)),
 				context,
 			);
-		};
+
+		/** Those of `rows` the captain may not be told any more, by their `seq`. */
+		const withdrawn = (rows: readonly HeldRow[], context: Context) =>
+			runtime.value.host.root(async (root) => {
+				const may = await Promise.all(rows.map((row) => mayTell(row, root)));
+				return rows.filter((_row, index) => !may[index]).map(({ seq }) => seq);
+			}, context);
 
 		/** Delivers what is kept for `captain`, a message after the other, until nothing is; `context` ends with the server. */
 		const attend = async (captain: WorkspaceId, context: Context): Promise<void> => {
@@ -93,8 +102,19 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 						continue;
 					}
 					const chat = await chatOf(captain, waiting);
+					// The chat may have been away for long: what it may hear is asked now.
+					await store.drop(
+						{ captain, seqs: await withdrawn(await store.waiting({ captain }, context), context) },
+						context,
+					);
+					const taken = await store.take({ captain }, context);
+					if (taken.length === 0) continue;
 					sending = true;
-					await send(await store.take({ captain }, context), chat, context);
+					// Tried before, they may have arrived: what is left of them goes as the same message, which the chat takes
+					// once. Nothing left: they are over, arrived or not.
+					const gone = await withdrawn(taken, context);
+					const left = taken.filter(({ seq }) => !gone.includes(seq));
+					if (left.length > 0) await send(messageOf(taken, left), chat, context);
 					await store.sent({ captain }, context);
 					failed = 0;
 				} catch (error) {
@@ -133,8 +153,31 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("held-reports-kept"), (self) => void self.get(HeldReports, {}));
 }
 
+/** What a session did that its captain hears of: `words` alone are looked at for a question, `text` is what it reads. */
+type News = {
+	readonly captain: WorkspaceId;
+	readonly session: SessionId;
+	/** Names the run: told again, it is kept once. */
+	readonly run: string;
+	readonly name: string;
+	readonly text: string;
+	readonly words: string;
+	readonly outcome: Outcome;
+	/** `project`: it is told only while the captain follows that session. */
+	readonly from?: "crew" | "project";
+};
+
+/** Keeps `news` for its captain, and has it delivered in its turn. `root` is the server's. */
+export async function tell({ words, outcome, ...news }: News, root: Ctx<PiRoamPrincipal>): Promise<void> {
+	const store = await root.get(CaptainStore, {});
+	const chat = (await store.of({ captain: news.captain }, root))?.session;
+	const away = !(await sessionsIn(news.captain, root)).some((each) => each.session === chat);
+	await store.hold({ ...news, heldAt: epochNow(), away, urgent: outcome !== "answered" || asks(words) }, root);
+	await (await root.get(HeldReports, {})).look({ captain: news.captain }, root);
+}
+
 /** Waits `ms`, or until `context` ends. */
-async function pause(ms: number, context: Context): Promise<void> {
+export async function pause(ms: number, context: Context): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	await Promise.race([
 		new Promise((done) => {
@@ -147,23 +190,27 @@ async function pause(ms: number, context: Context): Promise<void> {
 
 /**
  * `rows`, the oldest first, as the one input they reach the captain in. A report alone is its session's own message, by
- * the id it always had. The same rows make the same input: sent twice, it is placed once.
+ * the id it always had. The same rows make the same input: sent twice, it is placed once. `left`: those of them it still
+ * says something of. Its author and id stay those of all `rows`, which no words show, so it is still placed once.
  */
-export function messageOf(rows: readonly HeldRow[]): ServerInput {
+export function messageOf(rows: readonly HeldRow[], left: readonly HeldRow[] = rows): ServerInput {
 	const [first] = rows;
 	if (first === undefined) throw new Error("captains: nothing to send");
 	const whenBusy = "steer" as const;
 	if (rows.length === 1) {
 		const author =
-			first.from === "crew" ? ({ kind: "agent", session: first.session, name: first.name } as const) : CAPTAINS;
+			first.from !== "goal" ? ({ kind: "agent", session: first.session, name: first.name } as const) : CAPTAINS;
 		return { text: textOf(first), author, requestId: `report:${first.run}`, whenBusy };
 	}
-	const parts = rows.map((row, index) => {
-		const from = row.from === "crew" ? `${row.name.replace(/\s+/g, " ")}, session ${row.session}` : row.name;
-		return `[${index + 1} of ${rows.length}] ${from}:\n${textOf(row)}`;
+	const parts = left.map((row, index) => {
+		const from = row.from !== "goal" ? `${row.name.replace(/\s+/g, " ")}, session ${row.session}` : row.name;
+		return `${left.length === 1 ? "" : `[${index + 1} of ${left.length}] `}${from}:\n${textOf(row)}`;
 	});
 	return {
-		text: `${rows.length} messages came close together, the oldest first.\n\n${parts.join("\n\n")}`,
+		text:
+			left.length === 1
+				? parts.join()
+				: `${left.length} messages came close together, the oldest first.\n\n${parts.join("\n\n")}`,
 		author: { ...CAPTAINS, name: "Crew" },
 		requestId: `reports:${first.session}:${first.run}`,
 		whenBusy,

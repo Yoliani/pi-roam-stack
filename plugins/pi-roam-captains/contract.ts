@@ -38,8 +38,11 @@ import { captainsPlugin } from "./plugin.ts";
 /** What a captain is for, in its maker's words. */
 export const Purpose = str({ max: 20_000 });
 
-/** The line under a captain's name: what it does now, in its own words. */
-export const About = str({ max: 200 });
+/** The most characters of a captain's line. */
+export const ABOUT_MAX = 200;
+
+/** The line under a captain's name: what it is for, in the captain's own words or a person's. */
+export const About = str({ max: ABOUT_MAX });
 
 /** A message to a session, or a report of one. */
 export const Message = str({ min: 1, max: 100_000 });
@@ -49,13 +52,19 @@ const Name = str({ min: 1, max: 200 });
 /** A captain's own chat; `null` for the moment between its make and its chat's. */
 const Chat = union([SessionId, nul()]);
 
+const PICTURE = "data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+";
+
+/** A captain's face before the library's avatars. */
+const FaceV1 = str({ max: 60_000, pattern: `^(|drawn:[0-9]{1,2}|${PICTURE})$` });
+
 /**
- * A captain's face: a drawn one by its number (`drawn:3`), a picture as a small `data:` image the page made of an
- * upload, or `""` for the drawn one its id picks.
+ * A captain's face: a drawn one by its number (`drawn:3`), an avatar of the Winkfold library by its pack and name there
+ * (`winkfold:doodles/side-eye`), a picture as a small `data:` image the page made of an upload, or `""` for the drawn
+ * one its id picks.
  */
 export const Face = str({
 	max: 60_000,
-	pattern: "^(|drawn:[0-9]{1,2}|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+)$",
+	pattern: `^(|drawn:[0-9]{1,2}|winkfold:[a-z]{1,20}/[a-z0-9-]{1,40}|${PICTURE})$`,
 });
 
 /** What lists show of a captain: its own chat, which its row opens, its line, its face and the goal it proposes, or `""`. */
@@ -233,6 +242,34 @@ export const Outcome = oneOf("answered", "failed", "stopped");
 /** How a crew session's run ended (see `Outcome`). */
 export type Outcome = Static<typeof Outcome>;
 
+/** The most entries of a transcript in one page. */
+export const TRANSCRIPT_MAX = 50;
+
+/**
+ * An entry of a transcript, quoted: who spoke (`agent`: the session's own; `session`: another session's, or a subagent),
+ * by name where one is known, and the words, with the names of the tools it called. `note`: what Pi put there.
+ */
+export const Said = obj({
+	entry: int(),
+	at: union([EpochMs, nul()]),
+	from: oneOf("person", "agent", "session", "plugin", "note"),
+	name: opt(str()),
+	text: str(),
+});
+
+/** An entry of a transcript (see `Said`). */
+export type Said = Static<typeof Said>;
+
+/** A page of a transcript, the newest entry first; `next`: pass it as `before` for the page before this one. */
+export const Transcript = obj({
+	state: oneOf("working", "idle", "failed", "stopped"),
+	entries: arr(Said),
+	next: union([int(), nul()]),
+});
+
+/** A page of a transcript (see `Transcript`). */
+export type Transcript = Static<typeof Transcript>;
+
 /** The tool call a request comes from: the same call seen again places nothing twice. */
 const Call = str({ min: 1, max: 100 });
 
@@ -280,12 +317,12 @@ export const CrewKindV1 = captainsPlugin.thing("crew", {
 export const CrewKindV2 = CrewKindV1.evolve(
 	(e) =>
 		e
-			.addMethod("setFace", obj({ face: Face }), nul())
+			.addMethod("setFace", obj({ face: FaceV1 }), nul())
 			.addTick("edit", { label: messages.message("tickEdit"), gives: ["read", "setFace"] }),
 	{
 		for: { edit: "people" },
 		atLeast: { edit: editor },
-		input: obj({ name: Name, purpose: Purpose, face: opt(Face) }),
+		input: obj({ name: Name, purpose: Purpose, face: opt(FaceV1) }),
 	},
 );
 
@@ -332,7 +369,7 @@ const SEEN = { goal: int(), revision: int() };
  * Version 5: goals and what the crew spent. The captain proposes a goal and records its progress; people at Editor
  * approve, change, decline, pause, resume and end it.
  */
-export const CrewKind = CrewKindV4.evolve((e) =>
+export const CrewKindV5 = CrewKindV4.evolve((e) =>
 	e
 		/** The newest goals, the newest first. */
 		.addState("goals", arr(Goal))
@@ -357,6 +394,53 @@ export const CrewKind = CrewKindV4.evolve((e) =>
 			label: messages.message("tickEdit"),
 			gives: ["read", "setFace", "setLimit", "newChat", "agree", "settle"],
 		}),
+);
+
+/**
+ * Version 6: faces of the Winkfold library; the captain's line, which people at Editor change too; what was said in
+ * another session, for the captain's own agent; and the sessions people start for it, in its crew or in their projects,
+ * those it follows there.
+ */
+export const CrewKind = CrewKindV5.evolve(
+	(e) =>
+		e
+			.args("setFace", obj({ face: Face }))
+			.addMethod("setAbout", obj({ about: About }), nul())
+			/** A page of a session's transcript: one of the crew, or one the captain's agent may read by its role there. */
+			.addMethod(
+				"transcript",
+				obj({ session: SessionId, before: opt(int({ min: 1 })), limit: opt(int({ min: 1, max: TRANSCRIPT_MAX })) }),
+				Transcript,
+			)
+			.changeTick("work", { gives: [...WORK, "transcript"] })
+			.result("list", obj({ limit: Limit, crew: arr(Member), followed: arr(Member) }))
+			/** Starts a crew session a person asked for, within the captain's limit, goal and budget. */
+			.addMethod("startCrew", obj({ ...START, role: opt(Role) }), obj({ session: SessionId }))
+			/**
+			 * Has the captain follow a session the caller is Admin of. With `brief`, they just made it: it gets that as their
+			 * first message, and is archived again if it can't. One that has begun is followed from now on.
+			 */
+			.addMethod("follow", obj({ session: SessionId, brief: opt(Message) }), nul())
+			/** The sessions in people's projects it follows at this moment, the newest first. */
+			.addMethod("followed", obj({}), obj({ sessions: arr(SessionId) }))
+			.addMethod("unfollow", obj({ session: SessionId }), nul())
+			.changeTick("edit", {
+				label: messages.message("tickEdit"),
+				gives: [
+					"read",
+					"setFace",
+					"setAbout",
+					"setLimit",
+					"newChat",
+					"agree",
+					"settle",
+					"startCrew",
+					"follow",
+					"followed",
+					"unfollow",
+				],
+			}),
+	{ input: obj({ name: Name, purpose: Purpose, face: opt(Face) }) },
 );
 
 /** A crew thing's id (see `CrewKind`). */

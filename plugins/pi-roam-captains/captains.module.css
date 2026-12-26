@@ -218,6 +218,12 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+/* On a phone the sets take a second line. */
+.sets {
+	flex-wrap: wrap;
+	max-inline-size: 100%;
+}
+
 .choices {
 	display: flex;
 	flex-wrap: wrap;
@@ -383,6 +389,44 @@
 	text-align: start;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* A captain's settings, in their window. */
+.settings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+/* Where a session a person asked for goes: two places, each with its button. */
+.offer,
+.choice {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.offer {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.choice > button {
+	align-self: flex-start;
+}
+
+.brief > summary {
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.brief > :not(summary) {
+	max-block-size: 16rem;
+	overflow-y: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 /* The goals, in their sheet. */

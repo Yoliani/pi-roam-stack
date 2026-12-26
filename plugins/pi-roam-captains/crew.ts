@@ -28,11 +28,13 @@ import {
 	type Role,
 } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { FollowedSessions, follow, followedBy, follows } from "./follow.ts";
 import { wrongIn } from "./goals.ts";
-import { asks, HeldReports } from "./held.ts";
-import { crewOf, nameOf, sessionsIn } from "./members.ts";
+import { HeldReports, tell } from "./held.ts";
+import { crewOf, nameOf, statesOf } from "./members.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
+import { agentsMayRead, transcriptOf } from "./transcript.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
 const ANSWER_ENTRIES = 40;
@@ -47,7 +49,13 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 	const renewing = new Map<CrewId, Promise<void>>();
 	thingServer(host, CrewKind, {
 		// Sessions still on an older version's code while an update is applied go on directing and reporting.
-		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES, 3: {}, 4: {} },
+		accepts: {
+			1: BEFORE_ROLES,
+			2: { methods: { ...BEFORE_ROLES.methods, ...BEFORE_LIBRARY.methods } },
+			3: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
+			4: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
+			5: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
+		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
 			const runtime = self.registry(ServerRuntime);
@@ -94,8 +102,28 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			) =>
 				asCaptain(ctx, async (led, root) => {
 					if (memberOf(await crewOf(led, root), session) === undefined)
-						throw forbidden(`captains: session ${session} is not in your crew`);
+						throw forbidden(
+							`captains: session ${session} is not in your crew. A session in a person's project is theirs: message it ` +
+								"with pi__agent_to_agent__messages__send.",
+						);
 					return act(led, root);
+				});
+			/** As `asCaptain`, reading session `session`: one of its crew, one it follows, or one its agent has a role in. */
+			const onReadable = <T>(
+				session: SessionId,
+				ctx: Ctx<PiRoamPrincipal>,
+				act: (root: Ctx<PiRoamPrincipal>) => Promise<T>,
+			) =>
+				asCaptain(ctx, async (led, root) => {
+					const mayRead = async () =>
+						memberOf(await crewOf(led, root), session) !== undefined ||
+						(await follows(led.crew, session, root)) ||
+						(await agentsMayRead(led.session, session, root));
+					if (!(await mayRead())) throw notReadable(session);
+					const read = await act(root);
+					// Its worker may have taken a while to start: what was read is given only if it still may be.
+					if (!(await mayRead())) throw notReadable(session);
+					return read;
 				});
 			return {
 				captain: () => self.derive([row], ([{ rows }]) => rows[0]?.session || null),
@@ -152,8 +180,10 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						await onSession(runtime.value.host, session, root, (control, own) => control.send(input, own));
 						return null;
 					}),
+				transcript: (asked, ctx) =>
+					onReadable(asked.session, ctx, (root) => transcriptOf(runtime.value.host, asked, root)),
 				answers: ({ session }, ctx) =>
-					onMember(session, ctx, async (_led, root) =>
+					onReadable(session, ctx, async (root) =>
 						onSession(runtime.value.host, session, root, (control, own) =>
 							control.answer({ entries: ANSWER_ENTRIES }, own),
 						),
@@ -176,6 +206,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					asCaptain(ctx, async (led, root) => ({
 						limit: led.crewLimit,
 						crew: await crewOf(led, root),
+						followed: await followedBy(thing, (sessions) => statesOf(sessions, root), root),
 					})),
 				describe: ({ about }, ctx) =>
 					asCaptain(ctx, async (led, root) => {
@@ -190,10 +221,52 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						if (now !== undefined) await publish(now.captain, root);
 						return null;
 					}),
+				setAbout: ({ about }, ctx) =>
+					asServer(ctx, async (root) => {
+						const [now] = (await store.captains.ofCrew.page({ crew: thing }, 1, root)).items;
+						if (now === undefined) return null;
+						await store.setAbout({ captain: now.captain, about }, root);
+						await publish(now.captain, root);
+						return null;
+					}),
 				setLimit: ({ limit }, ctx) =>
 					asServer(ctx, (root) => {
 						if (caller.kind === "agent") throw forbidden("captains: only a person changes the crew limit");
 						return store.setLimit({ crew: thing, limit }, root);
+					}),
+				startCrew: ({ location, ...asked }, ctx) =>
+					asServer(ctx, async (root) => {
+						if (caller.kind !== "person")
+							throw forbidden("captains: only a person starts a session it was asked for");
+						const led = await ledBy(store, thing, root);
+						if (location !== undefined) {
+							// Where both may work: the person who starts it, and the captain that directs it.
+							const machine = location.kind === "folder" ? location.location.machine : location.machine;
+							for (const each of [caller, { kind: "agent", session: led.session } as const])
+								checkMachine(machine, each, await machineAnswer(things, led.session, machine, each, root));
+						}
+						const start = location === undefined ? asked : { ...asked, location };
+						return { session: await startMember(runtime.value.host, led, start, root) };
+					}),
+				follow: ({ session, brief }, ctx) =>
+					asServer(ctx, async (root) => {
+						if (caller.kind !== "person")
+							throw forbidden("captains: only a person lets a captain follow a session");
+						const led = await ledBy(store, thing, root);
+						const asked = { session, brief, person: caller.person, at: epochNow() };
+						await follow(runtime.value.host, led, asked, root);
+						await (await root.get(FollowedSessions, {})).look({}, root);
+						return null;
+					}),
+				unfollow: ({ session }, ctx) =>
+					asServer(ctx, async (root) => {
+						await store.unfollow({ session, crew: thing, told: false }, root);
+						return null;
+					}),
+				followed: (_args, ctx) =>
+					asServer(ctx, async (root) => {
+						const alone = async (sessions: readonly SessionId[]) => sessions.map((session) => ({ session }));
+						return { sessions: (await followedBy(thing, alone, root)).map(({ session }) => session) };
 					}),
 				newChat: async () => {
 					// In the server's own context: a page closed meanwhile must not leave a chat no captain has.
@@ -223,14 +296,8 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 							return null;
 						}
 						// Stored before anything else: from here on it is delivered once, and in its turn.
-						const away = !(await sessionsIn(captain, root)).some((each) => each.session === led.session);
-						const urgent = outcome !== "answered" || asks(text);
 						const words = reported(outcome, text, from.role);
-						await store.hold(
-							{ captain, session, run, name, text: words, heldAt: epochNow(), away, urgent },
-							root,
-						);
-						await (await root.get(HeldReports, {})).look({ captain }, root);
+						await tell({ captain, session, run, name, text: words, words: text, outcome }, root);
 						return null;
 					}),
 			};
@@ -255,6 +322,24 @@ const BEFORE_ROLES = {
 		},
 	},
 };
+
+/** What holders built before the library's faces send: every face they know still is one. */
+const BEFORE_LIBRARY = { methods: { setFace: { args: <T>(args: T): T => args } } };
+
+/** What holders built before the sessions followed get: the list without them. */
+const BEFORE_FOLLOWED = {
+	methods: {
+		list: { result: <T extends { readonly followed: unknown }>({ followed: _followed, ...before }: T) => before },
+	},
+};
+
+/** The refusal of a session the captain may not read: the same whether there is none or it has no role there. */
+const notReadable = (session: SessionId) =>
+	forbidden(
+		`captains: you can't read session ${session}: it is not in your crew, and you have no role there. A person can move ` +
+			"it into your crew, or give your session's agents Viewer there under Share, which makes this chat Private. " +
+			"Its newest answer may be open to you with pi__agent_to_agent__messages__answer.",
+	);
 
 /** Refuses terms that contradict themselves. */
 function checkTerms(terms: GoalTerms): void {

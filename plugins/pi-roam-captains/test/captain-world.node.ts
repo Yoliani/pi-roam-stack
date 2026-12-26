@@ -1,19 +1,52 @@
 // What a page test does in the test's process: a captain made to its end, and the acts of its agents (a proposal,
 // progress, what they spent, a question), each signed in as that agent, on the case's server.
+import { mkdtemp, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
+	epochNow,
 	Question,
+	type RequestId,
 	type SessionId,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { agentAsks, caseServer, owner, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { agentAsks, caseServer, ids, owner, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { Captain, type CaptainSummary, type GoalTerms } from "../contract.ts";
+import { SessionOffer } from "../offer.ts";
+import { CaptainStore } from "../store.ts";
 import { onCrew } from "./pi.ts";
+
+/** A project "Webshop" in `workspace`, on this device in `folder`, as its person makes one. */
+export async function makeProject(workspace: WorkspaceId, name: string): Promise<WorkspaceId> {
+	const { person } = await owner(caseServer(), context);
+	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "captains-project-"))));
+	return caseServer().host.root(async (ctx) => {
+		const by = { kind: "person", person } as const;
+		const made = { workspace, name, input: { folder }, by };
+		return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
+	}, context);
+}
+
+/** The captain whose chat is `chat` offers a session, as its tool does. */
+export async function offer(chat: SessionId, captain: WorkspaceId, project: string): Promise<RequestId> {
+	const input = {
+		captain,
+		name: "Fix login",
+		brief: "Fix the login.",
+		project,
+		wants: null,
+		location: null,
+		model: null,
+	};
+	return agentAsks(caseServer().host, chat, SessionOffer, { input, why: "" }, context);
+}
 
 /** A captain "Storefront" in `workspace`, and its chat. It has no purpose, so nothing is sent there. */
 export async function makeCaptain(
@@ -96,4 +129,23 @@ export async function settle(
 	await onCrew({ server: caseServer }, await owner(caseServer(), context), captain, (crew, ctx) =>
 		withTicks(crew, "edit")!.settle({ goal, revision, to, note: "" }, ctx),
 	);
+}
+
+/** The names of the sessions right in place `workspace`. */
+export async function sessionsAt(workspace: WorkspaceId): Promise<string[]> {
+	return caseServer().host.root(async (ctx) => {
+		const { rows } = await until((await ctx.get(Workspace, { workspace })).children, () => true, ctx);
+		return rows.map(({ name }) => name);
+	}, context);
+}
+
+/** Captain `captain` follows session `session` by its person's word, as stored once they pressed for it. */
+export async function followed(captain: WorkspaceId, session: SessionId): Promise<void> {
+	const { person } = await owner(caseServer(), context);
+	await caseServer().host.root(async (ctx) => {
+		const store = await ctx.get(CaptainStore, {});
+		const { crew } = (await store.of({ captain }, ctx))!;
+		const at = epochNow();
+		await store.follow({ session, crew, captain, person, at, answeredAt: at, endedAt: at }, ctx);
+	}, context);
 }

@@ -1,5 +1,7 @@
-// The captains' faces: twelve drawn here, animals in a captain's cap, and people's own pictures. All are addresses of
-// inline images, so an `img` and a stylesheet take either.
+// The captains' faces: twelve drawn here, animals in a captain's cap; the still avatars of the Winkfold library; and
+// people's own pictures. All are addresses of inline images, so an `img` and a stylesheet take any.
+
+import { WINKFOLD_ART } from "./winkfold-art.ts";
 
 const INK = "#1d2433";
 
@@ -59,20 +61,57 @@ const DRAWN = FACES.map(([animal, tile, coat, second, band, eyes]) => {
 	const [behind, front] = ANIMALS[animal](coat, second);
 	// A penguin's face is over its eyes' place, a frog's eyes are not: the eyes go last, under the cap.
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M0 0h64v64H0z" fill="${tile}"/>${behind}<ellipse cx="32" cy="41" rx="21" ry="19" fill="${coat}"/>${front}${eyes}${cap(band)}</svg>`;
-	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+	return imageOf(svg);
 });
 
 /** The drawn faces as a captain stores them. */
 export const DRAWN_FACES: readonly string[] = DRAWN.map((_url, index) => `drawn:${index}`);
 
+/** A pack of the Winkfold library. */
+export type Pack = keyof typeof WINKFOLD_ART;
+
+/** The packs, in the order they are offered. */
+// Cast: its keys are the packs.
+export const PACKS = Object.keys(WINKFOLD_ART) as readonly Pack[];
+
+/** An avatar of the library: as a captain stores it, its pack, its name and its image. */
+export type Avatar = { readonly face: string; readonly pack: Pack; readonly name: string; readonly svg: string };
+
+const LIBRARY: ReadonlyMap<string, Avatar> = new Map(
+	PACKS.flatMap((pack) =>
+		WINKFOLD_ART[pack].map(([slug, name, svg]) => {
+			const face = `winkfold:${pack}/${slug}`;
+			return [face, { face, pack, name, svg }] as const;
+		}),
+	),
+);
+
+/** The avatar stored face `face` is; `undefined` for any other face, and for one this version's library doesn't have. */
+export const avatarOf = (face: string): Avatar | undefined => LIBRARY.get(face);
+
+/** The avatars of pack `pack`. */
+export const avatarsIn = (pack: Pack): readonly Avatar[] => [...LIBRARY.values()].filter((each) => each.pack === pack);
+
 /** A drawn face at random, for a new captain's form. */
 export const anyFace = (): string => DRAWN_FACES[Math.floor(Math.random() * DRAWN_FACES.length)]!;
 
-/** The image of stored face `face`; without one, the drawn face captain `id` always gets. */
-export function faceUrl(face: string, id: string): string {
-	if (face.startsWith("data:image/")) return face;
+/** The face captain `id` shows for stored face `face`: itself; for none or an unknown one, the drawn one its id picks. */
+export function shownFace(face: string, id: string): string {
+	if (face.startsWith("data:image/") || LIBRARY.has(face)) return face;
 	const index = face.startsWith("drawn:") ? Number(face.slice("drawn:".length)) : sumOf(id);
-	return DRAWN[index % DRAWN.length]!;
+	return DRAWN_FACES[index % DRAWN_FACES.length]!;
+}
+
+/** The image of stored face `face` for captain `id` (see `shownFace`). */
+export function faceUrl(face: string, id: string): string {
+	const shown = shownFace(face, id);
+	const avatar = LIBRARY.get(shown);
+	if (avatar !== undefined) return imageOf(avatar.svg);
+	return shown.startsWith("drawn:") ? DRAWN[Number(shown.slice("drawn:".length))]! : shown;
+}
+
+function imageOf(svg: string): string {
+	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 const sumOf = (id: string) => [...id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);

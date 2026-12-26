@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
@@ -20,8 +21,13 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	AgentConversation,
+	AgentKind,
+	type SessionControl,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner as machineOwner,
@@ -172,6 +178,59 @@ export async function onCrew<T>(
 		return act(await ctx.get(CrewKind.contract, at), ctx, at);
 	}, context);
 }
+
+type Call = () => Promise<unknown>;
+
+/** Has `around` make the server's calls of `method` on sessions' objects of `contract`, but on session `chat`'s. */
+export async function around(
+	pi: Pick<TestPi, "server">,
+	chat: SessionId | undefined,
+	contract: string,
+	method: string,
+	around: (call: Call) => Promise<unknown>,
+): Promise<() => void> {
+	const { host } = (await pi.server().host.registry(ServerRuntime, context)).value;
+	const { root } = host;
+	type Got = { readonly [member: string]: (args: unknown, ctx: Ctx<PiRoamPrincipal>) => Promise<unknown> };
+	Object.assign(host, {
+		root: (act: (ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>, at: Context) =>
+			root.call(
+				host,
+				async (ctx: Ctx<PiRoamPrincipal>) => {
+					const { get } = ctx;
+					Object.assign(ctx, {
+						get: async (type: typeof SessionControl, params: { session: SessionId }) => {
+							const got = (await get.call(ctx, type, params)) as unknown as Got;
+							if (type.name !== contract || params.session === chat) return got;
+							return new Proxy(got, {
+								get: (target, member: string) =>
+									member !== method
+										? target[member]
+										: (args: unknown, own: Ctx<PiRoamPrincipal>) => around(() => target[method]!(args, own)),
+							});
+						},
+					});
+					return act(ctx);
+				},
+				at,
+			),
+	});
+	return () => void Object.assign(host, { root });
+}
+
+/** As `around`: they fail with `message`, after they were done when `done`. */
+export const failing = (
+	pi: Pick<TestPi, "server">,
+	chat: SessionId | undefined,
+	contract: string,
+	method: string,
+	message: string,
+	done: boolean,
+) =>
+	around(pi, chat, contract, method, async (call) => {
+		if (done) await call();
+		throw new Error(message);
+	});
 
 /** Asks `look` until it answers something, for at most `seconds`. */
 export async function eventually<T>(

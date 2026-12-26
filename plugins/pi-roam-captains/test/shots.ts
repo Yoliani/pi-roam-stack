@@ -1,11 +1,11 @@
 // Pictures of the captains on a throwaway Pi with a scripted model: `npm run shots -- [folder]`. Needs CHROMIUM_BIN.
 // The Machines sidebar and the Quiet look load with it when they stand beside this folder.
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { BACKGROUND_CONTEXT as context, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
-import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { BACKGROUND_CONTEXT as context, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { type SessionDefaultsId, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -140,6 +140,10 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await shot("limit-changed-dark");
 	await browser.click("[data-captain-face]");
 	await shot("face-dark");
+	for (const set of ["profiles", "doodles", "bauhaus"]) {
+		await browser.click(`[data-captain-face-set="${set}"]`);
+		await shot(`face-${set}-dark`);
+	}
 	// A picture as a person's upload gives it: a tall one, cut to its middle.
 	await browser.evaluate(`(async () => {
 		const canvas = Object.assign(document.createElement("canvas"), { width: 300, height: 500 });
@@ -154,6 +158,31 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await shot("uploaded-dark");
 	await browser.escape();
 	await wait(500);
+	// The settings from the row's real menu: over the same page, and gone with Escape and with Back.
+	const settings = "[data-captain-settings]";
+	const openSettings = async () => {
+		await browser.evaluate(
+			`document.querySelector('[data-captain="${workspace}"] [data-coding-row="${workspace}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }))`,
+		);
+		await browser.wait(`document.querySelector('[data-coding-action="edgardo.captains.settings"]') !== null`);
+		await shot("menu-dark");
+		await browser.click('[data-coding-action="edgardo.captains.settings"]');
+		await browser.wait(`document.querySelector("${settings}") !== null`);
+		await browser.wait(`document.querySelector("[data-coding-context-menu][data-open]") === null`);
+	};
+	const inside = `document.querySelector("[data-sheet-frame]").contains(document.activeElement)`;
+	await openSettings();
+	await shot("settings-dark");
+	if ((await browser.evaluate(inside)) !== true) throw new Error("the settings window has no focus");
+	await browser.colorScheme("light");
+	await browser.evaluate(`document.querySelector('[data-captain-settings-part="chat"]').scrollIntoView()`);
+	await shot("settings-light");
+	await browser.colorScheme("dark");
+	await browser.escape();
+	await browser.wait(`document.querySelector("${settings}") === null`);
+	await openSettings();
+	await browser.back();
+	await browser.wait(`document.querySelector("${settings}") === null`);
 	await page.open(`/at/w/${data.workspace}`);
 	await wait(3_000);
 	await shot("needs-dark");
@@ -183,6 +212,54 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	);
 	await wait(4_000);
 	await shot("made-dark");
+	// A session asked for: the captain offers it, one press makes it in the project, and its report comes back.
+	const projectFolder = join(await realpath(await mkdtemp(join(tmpdir(), "captains-shop-"))), "webshop");
+	await mkdir(projectFolder);
+	const webshop = await server.host.root(async (ctx) => {
+		const by = { kind: "person", person: page.as.person } as const;
+		const input = { folder: ids.folder(projectFolder), model: done };
+		return makeWorkspace(await ctx.get(Things, {}), Project, { workspace: root, name: "webshop", input, by }, ctx);
+	}, context);
+	const wanted = {
+		name: "Fix the login",
+		brief: "The login page loops after a wrong password. Find out why and fix it.",
+	};
+	const helm = await other("Helm", "winkfold:doodles/sunglasses", "Offer the session I ask for.", [
+		callAnswer("codemode", {
+			code: `return await tools.edgardo__captains__crew__offer(${JSON.stringify({ ...wanted, project: "webshop", folder: projectFolder })})`,
+		}),
+		"Pick where it goes.",
+		"It runs in webshop. I'll tell you when it is done.",
+		"The login is fixed: it keeps its inputs now.",
+	]);
+	await wait(3_000);
+	await page.open(`/at/w/${helm.workspace}?app=${CodingApp}`);
+	await browser.wait(
+		`document.querySelector('[data-captain-offer-start="project"]:not([disabled], [aria-disabled="true"])') !== null`,
+	);
+	await shot("offer-dark");
+	await browser.colorScheme("light");
+	await browser.size(PHONE);
+	await shot("offer-phone");
+	await browser.size({ ...DESKTOP, width: 1440 });
+	await browser.colorScheme("dark");
+	await wait(1_000);
+	await browser.click('[data-captain-offer-start="project"]');
+	await browser.wait(`document.body.textContent.includes("This project session's report")`);
+	await browser.wait(`document.querySelector("[data-captain-needs]") === null`);
+	await wait(2_000);
+	await shot("offered-dark");
+	const inShop = await server.host.root(async (ctx) => {
+		const { rows } = await until(
+			(await ctx.get(Workspace, { workspace: webshop.workspace })).children,
+			() => true,
+			ctx,
+		);
+		return rows.map(({ name }) => name);
+	}, context);
+	if (inShop.join() !== wanted.name) throw new Error(`the project has: ${inShop.join()}`);
+	if ((await browser.evaluate(`document.querySelector("[data-captain-offer-start]") === null`)) !== true)
+		throw new Error("the offer still stands after it was taken");
 	// Its chat archived, then deleted.
 	const chat = await server.host.root(async (ctx) => {
 		const [facts] = await (await ctx.get(Things, {})).factsOf({ rows: [data.workspace] }, ctx);
@@ -260,6 +337,19 @@ ${parts}`,
 	await page.open(`/at/w/${workspace}`);
 	await wait(2_000);
 	await shot("captain-phone");
+	// On a phone the menu is a sheet: the window takes its place.
+	await browser.evaluate(`document.querySelector('[data-coding-rail-open], [aria-label*="idebar"]')?.click()`);
+	await wait(1_000);
+	await shot("rail-phone");
+	await browser.evaluate(`document.querySelector('[data-captain="${workspace}"] [data-coding-more]').click()`);
+	await browser.wait(`document.querySelector('[data-coding-action="edgardo.captains.settings"]') !== null`);
+	await wait(800);
+	await shot("menu-phone");
+	await browser.click('[data-coding-action="edgardo.captains.settings"]');
+	await browser.wait(`document.querySelector("${settings}") !== null`);
+	await shot("settings-phone");
+	if ((await browser.evaluate(`document.querySelector("${settings}") !== null`)) !== true)
+		throw new Error("the settings window went with the menu's sheet");
 } finally {
 	await page.close(context);
 }
