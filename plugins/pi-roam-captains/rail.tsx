@@ -126,6 +126,9 @@ function CaptainItem({
 	const title = waiting === undefined ? undefined : asked.get(waiting.workspace)?.[0]?.words;
 	const question =
 		waiting === undefined ? undefined : typeof title === "object" ? text(title) : (title ?? t("waiting"));
+	// Nothing to say under its name: then the name stands in the middle of its face.
+	const said =
+		question ?? (captain?.proposal ? t("goalPill", captain.proposal) : (busy?.name ?? captain?.about ?? ""));
 	const askedIn =
 		waiting === undefined || waiting === captain?.chat
 			? undefined
@@ -134,12 +137,12 @@ function CaptainItem({
 		<SideNavigation.Item data-captain={row.row}>
 			<div className={styles.captain}>
 				<img alt="" className={styles.face} src={faceUrl(storedFace(row.summary), row.row)} />
-				<div className={styles.lines}>
+				<div className={styles.lines} data-lone={said === "" ? "" : undefined}>
 					<RailRowView model={model} row={line} />
 					<div className={styles.under}>
 						{question === undefined ? (
 							<span className={styles.now} data-asks={captain?.proposal ? "" : undefined}>
-								{captain?.proposal ? t("goalPill", captain.proposal) : (busy?.name ?? captain?.about)}
+								{said}
 							</span>
 						) : (
 							<a className={styles.now} data-asks="" href={askedIn ?? href}>

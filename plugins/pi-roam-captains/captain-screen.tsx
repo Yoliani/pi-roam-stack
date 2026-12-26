@@ -1,5 +1,6 @@
 // A captain's own screen: its chat, the coding app's whole session frame, under its face, name and line, its crew at
-// work, its goals, its crew limit and its documents; on a phone one low row, its limit and documents in a sheet. While that chat is archived or gone, the way back to one.
+// work, its goals, its crew limit, its documents and what lives in its chat: one low row, on a phone with most of it in
+// a sheet. While that chat is archived or gone, the way back to one.
 
 import { Button, ButtonLink, Dropdown, Heading, IconButton, Text } from "@earendil-works/elanor-react";
 import { compareNames, idOf, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -12,6 +13,7 @@ import {
 	Menu,
 	MoreHorizIcon,
 	PickRow,
+	Popover,
 	RowHeading,
 	RowList,
 	SheetFrame,
@@ -57,14 +59,16 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	const working = workingIn(captain.crew);
 	const spent = crew?.data.spent;
 	const { running } = openIn(crew?.data.goals ?? []);
+	// What changes comes first: the line is cut at its end.
 	const line = [
-		captain.about,
 		working === 0 ? "" : t("working", working),
 		// Without a price there is no sum to show: the goals say so.
 		spent === undefined || spent.dollars === 0 ? "" : t("crewSpent", spent.dollars),
+		captain.about,
 	]
 		.filter((words) => words !== "")
 		.join(" · ");
+	const chat = captain.chat === undefined ? undefined : (captain.session ?? undefined);
 	const face = <HeaderFace chosen={captain.chosen} crew={crew} face={captain.face} />;
 	const name = (
 		<Heading level={2} size={6}>
@@ -83,25 +87,19 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 						</Text>
 					</div>
 					<GoalButton crew={crew} onOpen={openGoals} />
-					<More
-						captain={workspace}
-						chat={captain.chat === undefined ? undefined : (captain.session ?? undefined)}
-						crew={crew}
-						line={line}
-						name={captain.name}
-						side={side}
-					/>
+					<More captain={workspace} chat={chat} crew={crew} line={line} name={captain.name} side={side} />
 				</header>
 			) : (
 				<header className={styles.strip}>
 					{face}
 					<div className={styles.title}>
 						{name}
-						<Text className={styles.about}>{line}</Text>
+						<WholeLine line={line} />
 					</div>
 					<GoalButton crew={crew} onOpen={openGoals} />
 					<CrewLimit crew={crew} />
 					<Documents captain={workspace} crew={crew} />
+					{chat === undefined ? null : <ThingsMenu chat={chat} side={side} />}
 				</header>
 			)}
 			{running === undefined || running.terms.budget === null ? null : (
@@ -282,6 +280,24 @@ function CrewLimit({ crew }: HeldCrew) {
 	);
 }
 
+/** The line under a captain's name, cut to one; a press shows all of it. */
+function WholeLine({ line }: { readonly line: string }) {
+	const popup = usePopup();
+	if (line === "") return null;
+	return (
+		<Popover.Root popup={popup}>
+			<Popover.Trigger className={styles.wholeLine} data-captain-line="" title={line}>
+				{line}
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner align="start" sideOffset={4}>
+					<Popover.Popup className={styles.wholeLinePopup}>{line}</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}
+
 /** The captain's documents, linked in this order. */
 const OWN = ["plan", "rules", "crewRules"] as const;
 
@@ -371,9 +387,56 @@ function More({
 
 const HERE = { from: "here" } as const;
 
+/** What lives in chat `chat` but its fixed parts, or why it can't be listed. */
+function useChatThings(chat: SessionId) {
+	const things = useManagedThings(chat, HERE);
+	return {
+		rows: things.kind === "ready" ? things.rows.filter((row) => !row.fixed) : [],
+		error: things.kind === "failed" ? things.error : undefined,
+	};
+}
+
+/** `ChatThings` behind one control of the header, which says how many there are. */
+function ThingsMenu({
+	chat,
+	side,
+}: {
+	readonly chat: SessionId;
+	readonly side: { readonly current: SessionSide | undefined };
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const { rows, error } = useChatThings(chat);
+	if (rows.length === 0 && error === undefined) return null;
+	return (
+		<Popover.Root popup={popup}>
+			<Popover.Trigger
+				data-captain-things-menu={rows.length}
+				render={
+					<Button
+						className={styles.quiet}
+						density="compact"
+						hierarchy="tertiary"
+						iconEnd={<KeyboardArrowDownIcon />}
+					/>
+				}
+			>
+				{t("thingsCount", rows.length)}
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner align="end" sideOffset={4}>
+					<Popover.Popup aria-label={t("chatThings")} className={styles.thingsPopup}>
+						<ChatThings chat={chat} onOpen={() => popup.onOpenChange(false)} side={side} />
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}
+
 /**
- * What lives in the captain's chat, as Pi's own "Things" lists it, which on a phone would take a row of its own above
- * the chat: a press opens one beside the chat, as there. Nothing while there is none.
+ * What lives in the captain's chat, as Pi's own "Things" lists it, which would take a row of its own above the chat: a
+ * press opens one beside the chat, as there. Nothing while there is none.
  */
 function ChatThings({
 	chat,
@@ -385,7 +448,7 @@ function ChatThings({
 	readonly onOpen: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const things = useManagedThings(chat, HERE);
+	const { rows, error } = useChatThings(chat);
 	const links = useLinks();
 	const host = useMemo<ViewHost>(
 		() => ({
@@ -398,8 +461,7 @@ function ChatThings({
 		}),
 		[side, onOpen, links],
 	);
-	if (things.kind === "failed") return <ErrorLine text={things.error} />;
-	const rows = things.kind === "ready" ? things.rows.filter((row) => !row.fixed) : [];
+	if (error !== undefined) return <ErrorLine text={error} />;
 	if (rows.length === 0) return null;
 	return (
 		<section data-captain-things={rows.length}>
@@ -424,6 +486,7 @@ function Documents({ captain, crew }: HeldCrew & { readonly captain: WorkspaceId
 		<>
 			{own.map((row) => (
 				<ButtonLink
+					className={styles.quiet}
 					data-captain-document=""
 					density="compact"
 					hierarchy="tertiary"
@@ -438,7 +501,14 @@ function Documents({ captain, crew }: HeldCrew & { readonly captain: WorkspaceId
 					<Menu.Trigger
 						aria-label={t("moreDocuments")}
 						data-captain-documents=""
-						render={<Button density="compact" hierarchy="tertiary" iconEnd={<KeyboardArrowDownIcon />} />}
+						render={
+							<Button
+								className={styles.quiet}
+								density="compact"
+								hierarchy="tertiary"
+								iconEnd={<KeyboardArrowDownIcon />}
+							/>
+						}
 					>
 						{t("more")}
 					</Menu.Trigger>

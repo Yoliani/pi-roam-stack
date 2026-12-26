@@ -168,8 +168,16 @@ for (const width of [360, 402, 430])
 		const name = page.screen.getByRole("heading", { name: "Storefront" });
 		assert.ok(name.scrollWidth <= name.clientWidth, "the name is whole");
 		for (const target of targets) {
-			const { width: wide, height } = target.getBoundingClientRect();
-			assert.ok(wide >= 44 && height >= 44, `${target.ariaLabel}: ${wide} x ${height}`);
+			const { left, right, top, bottom } = target.getBoundingClientRect();
+			const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+			// Where a finger lands, not what is drawn: 21 px to each side of the middle, as the page ends at 22.
+			for (const [dx, dy] of [
+				[-21, 0],
+				[21, 0],
+				[0, -21],
+				[0, 21],
+			] as const)
+				assert.ok(target.contains(document.elementFromPoint(x + dx, y + dy)), `${target.ariaLabel}: ${dx}, ${dy}`);
 		}
 		assert.equal(page.screen.queryAllByRole("link").length, 0);
 		await page.user.click(page.screen.getByRole("button", { name: "Más de este capitán" }));
@@ -227,16 +235,83 @@ it("lists what lives in the captain's chat in its sheet on a phone, and opens it
 	assert.deepEqual(opened, [thing]);
 });
 
-it("keeps a captain's header on a desktop as it was", async () => {
+for (const width of [1280, 1728])
+	it(`keeps a captain's header to one low row on a desktop of ${width} px, with all of it in reach`, async () => {
+		const opened: unknown[] = [];
+		const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
+		const page = await componentPage({
+			as: "editor",
+			builtIns: ["things", "coding"],
+			viewport: { width, height: 900, phone: false },
+			components: [
+				componentOf(
+					SessionFrame,
+					({ session }) => (
+						<SessionSideProvider value={side}>
+							<SessionComposer {...({ session } as ComponentProps<typeof SessionComposer>)} />
+						</SessionSideProvider>
+					),
+					{ replaces: true },
+				),
+				componentOf(Composer, () => null),
+				componentOf(SessionComposer, () => <p>The chat</p>),
+			],
+		});
+		const { captain, chat } = await makeCaptain(page.team);
+		await setAbout(captain, `${ABOUT}. ${ABOUT}.`.slice(0, 200));
+		await propose(chat, TERMS);
+		const note = {
+			kind: DocumentKind.name,
+			workspace: chat,
+			name: "Findings",
+			input: { markdown: "" },
+			by: by(page),
+		};
+		const thing = await page.things.make(note);
+		show(page, captain);
+		await page.screen.findByText("The chat");
+		await page.loaded();
+		const header = boxOf("[data-captain-screen] > header");
+		assert.ok(header.height <= 56, `${header.height} px`);
+		assert.ok(document.documentElement.scrollWidth <= width, "nothing stands out of the page");
+		const middles = [...document.querySelectorAll("[data-captain-screen] > header > :not([aria-hidden])")].map(
+			(each) => {
+				const { top, bottom } = each.getBoundingClientRect();
+				return (top + bottom) / 2;
+			},
+		);
+		assert.ok(Math.max(...middles) - Math.min(...middles) <= 2, `one row: ${middles}`);
+		assert.deepEqual(
+			page.screen.getAllByRole("link").map((link) => link.textContent),
+			["Plan", "Rules", "Crew rules"],
+		);
+		page.screen.getByRole("combobox");
+		page.screen.getByRole("button", { name: "Goal to approve" });
+		const line = document.querySelector<HTMLElement>("[data-captain-line]")!;
+		assert.ok(line.scrollWidth > line.clientWidth, "the description is cut");
+		await page.user.click(line);
+		await waitFor(() => assert.equal(page.screen.getAllByText(new RegExp(ABOUT)).length, 2));
+		await page.user.keyboard("{Escape}");
+		await press(page, "Things · 1");
+		await page.user.click(await page.screen.findByText("Findings"));
+		await waitFor(() => assert.deepEqual(opened, [thing]));
+	});
+
+it("says first what changes in the line under a captain's name", async () => {
 	const { page, captain } = await opened();
 	await setAbout(captain, ABOUT);
+	const helper = await makeSession(page, captain, "Helper");
+	// What it says first is what it had spent before it joined.
+	await tellSpent(helper, 0, false);
+	await tellSpent(helper, 1.5, false);
 	show(page, captain);
 	await page.screen.findByText("The chat");
-	await page.loaded();
-	assert.equal(page.screen.getAllByRole("link").length, 3);
-	page.screen.getByText(ABOUT);
-	page.screen.getByRole("combobox");
-	assert.equal(page.screen.queryAllByRole("button", { name: "More about this captain" }).length, 0);
+	await waitFor(() =>
+		assert.match(
+			document.querySelector("[data-captain-line]")?.textContent ?? "",
+			/^Crew spent \$1\.50 · Keeps track/,
+		),
+	);
 });
 
 /** An answer of the captain's as the transcript draws it: `note` while it is written, `final` once it is done. */
