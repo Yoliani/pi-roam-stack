@@ -1,0 +1,396 @@
+/* The page: one column, as wide as Settings' own. It scrolls with the main area. */
+.page {
+	flex: 1;
+	min-block-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--pane-inset, var(--semantic-dimension-space-padding-large));
+}
+
+.column,
+.form,
+.part,
+.history,
+.proposal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.column {
+	max-inline-size: 44rem;
+	margin-inline: auto;
+}
+
+.form {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.back {
+	align-self: flex-start;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.title {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 12rem;
+	overflow-wrap: anywhere;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rows,
+.runs {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows > li + li,
+.runs > li + li {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.row:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.row:focus-visible,
+.day:focus-visible,
+.railTitle:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-halo);
+}
+
+.name {
+	overflow: hidden;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.standing {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.standing[data-standing="look"],
+.railStanding[data-standing="look"],
+.railLooks,
+.runState[data-run="failed"],
+.why {
+	color: var(--semantic-color-text-negative, var(--semantic-color-text-primary));
+}
+
+.standing[data-standing="asks"],
+.railStanding[data-standing="asks"],
+.standing[data-standing="busy"],
+.railStanding[data-standing="busy"],
+.runState[data-run="waiting"] {
+	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
+}
+
+.facts {
+	grid-column: 1 / -1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* On a phone, and in a narrow pane, how it stands comes below its name. */
+@container (width < 36rem) {
+	.row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (width < 48rem) {
+	.row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.terms {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.terms dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.terms dd {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.task,
+.answer,
+.runTask {
+	-webkit-user-select: text;
+	user-select: text;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.hidden {
+	padding-inline: 0.25em;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-negative, var(--semantic-color-background-fill-secondary));
+	color: var(--semantic-color-text-negative, var(--semantic-color-text-primary));
+	font-family: var(--semantic-font-family-code, monospace);
+	font-size: 0.85em;
+	/* Whatever stands around it, it reads from left to right. */
+	direction: ltr;
+	unicode-bidi: isolate;
+}
+
+.runTask {
+	margin: 0;
+}
+
+.run {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	min-inline-size: 0;
+}
+
+.runHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.runHead > :last-child:not(:first-child) {
+	margin-inline-start: auto;
+}
+
+.runHead > .quiet:last-child {
+	margin-inline-start: 0;
+}
+
+.runState {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.why,
+.answer {
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* The start of a long answer: the session has it whole. */
+.answer {
+	max-block-size: 12rem;
+	overflow-y: auto;
+	white-space: normal;
+}
+
+.field {
+	inline-size: 100%;
+}
+
+.ways {
+	flex-wrap: wrap;
+	max-inline-size: 100%;
+	align-self: flex-start;
+}
+
+.fields {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.short {
+	flex: 0 1 12rem;
+	min-inline-size: 8rem;
+}
+
+.units {
+	flex: none;
+}
+
+.days {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.day {
+	min-inline-size: 2.75rem;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.day[aria-pressed="true"] {
+	border-color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.previewRoom {
+	min-block-size: 2lh;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (width < 48rem) {
+	.previewRoom {
+		min-block-size: 3lh;
+	}
+}
+
+.preview {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The sidebar's section stands on the coding app's row grid (its `--rail-*` properties). */
+.railHead {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+}
+
+.railTitle {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.railTitle:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.railLooks,
+.railWhen {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.railWhen {
+	color: var(--semantic-color-text-secondary);
+}
+
+.railFold[aria-expanded="false"] svg {
+	rotate: -90deg;
+}
+
+.railLink {
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.railRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+}
+
+/* Beside its time it is cut where that starts, never put on a line of its own. */
+.railName {
+	flex: 1 1 0;
+	min-inline-size: 50%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.railLink {
+		font: var(--semantic-typography-ui-primary);
+	}
+}
+
+/* How it stands takes a line of its own: it says why, and mustn't be cut away. */
+.railStanding {
+	flex: 0 0 100%;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: normal;
+}
+
+.clocked {
+	flex: none;
+	inline-size: auto;
+}
+
+.why::first-letter {
+	text-transform: uppercase;
+}
+
+.restore {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+}
