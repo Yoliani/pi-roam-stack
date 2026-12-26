@@ -13,6 +13,7 @@ import { automationsPlugin } from "./plugin.ts";
 import { Proposal } from "./proposal.ts";
 import { AllSessions } from "./selections.ts";
 import { AutomationStore, serveStore } from "./store.ts";
+import { serveWoken } from "./wakes.ts";
 
 const ToolSwitches = automationsPlugin.thingValue(AutomationTools, "switches", switchesValue(SWITCHES));
 
@@ -21,6 +22,7 @@ export default defineFacet((host, self) => {
 	serveEngine(host);
 	serveMine(host);
 	serveAgents(host);
+	serveWoken(host);
 	thingServer(host, AutomationsPage, { implement: () => ({}) });
 	serveToolSwitches(host, AutomationTools, SWITCHES, ToolSwitches);
 	serveRequestTypes(self, [Proposal]);
