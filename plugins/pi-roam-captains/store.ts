@@ -3,6 +3,7 @@
 // captain's chat is away (`held.ts`).
 
 import {
+	and,
 	arr,
 	bool,
 	type ColumnsOf,
@@ -131,8 +132,8 @@ export const AccessRow = obj({
 /** What a person allowed a captain at a place (see `AccessRow`). */
 export type AccessRow = Static<typeof AccessRow>;
 
-/** How long what a person chose as they made a captain waits for their browser to give it, in ms. */
-const WISH = 3_600_000;
+/** What a person chose as they made a captain, until it is given. */
+const WishRow = obj({ crew: CrewId, person: str<PersonId>(), access: AccessWish, at: EpochMs });
 
 /** The most sessions a captain follows; past that the oldest goes. */
 export const FOLLOWED_MAX = 50;
@@ -212,7 +213,8 @@ export const CaptainStore = captainsPlugin.local("store", {
 		 * newer one stays.
 		 */
 		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId | "">()) })),
-		access: queries(AccessRow, { ofCrew: obj({ crew: CrewId }) }),
+		/** What was given and isn't known to be gone. */
+		access: queries(AccessRow, { standing: obj({ crew: CrewId }) }),
 		accessOf: method(obj({ captain: WorkspaceId }), arr(AccessRow)),
 		/** The captains with access, or with some that ended and isn't known to be gone. */
 		withAccess: method(obj({}), arr(WorkspaceId)),
@@ -232,9 +234,9 @@ export const CaptainStore = captainsPlugin.local("store", {
 		/** Remembers that the role of what ended at `place` is gone. */
 		clearAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
 		dropAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
-		/** Keeps what person `person` chose as they made a captain; `wished` gives it to them once, for an hour. */
-		wish: method(obj({ crew: CrewId, person: str<PersonId>(), access: AccessWish, at: EpochMs })),
-		wished: method(obj({ crew: CrewId, person: str<PersonId>(), now: EpochMs }), union([AccessWish, nul()])),
+		wish: method(WishRow),
+		wishOf: method(obj({ crew: CrewId }), union([WishRow, nul()])),
+		dropWish: method(obj({ crew: CrewId })),
 		/** What the captain was told of a session it follows. */
 		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
@@ -602,7 +604,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					))
 						tx.deleteWhere(held, (row) => eq(row.captain, captain));
 					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
-					tx.deleteWhere(access, (row) => eq(row.crew, crew));
+					// One whose place is archived is still to be taken back once that is restored.
+					for (const { captain, place, cleared } of await all(
+						tx.rows(
+							access,
+							query(Access).where((row) => eq(row.crew, crew)),
+						),
+					))
+						if (cleared) tx.delete(access, { captain, place });
+						else tx.update(access, { captain, place }, { ended: "chat" });
 					tx.delete(wishes, { crew });
 					tx.deleteWhere(goals, (row) => eq(row.crew, crew));
 					tx.deleteWhere(steps, (row) => eq(row.crew, crew));
@@ -655,7 +665,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			access: self.queries(
 				access,
 				{ map: (row) => row },
-				{ ofCrew: ({ crew }: { crew: CrewId }) => query(Access).where((row) => eq(row.crew, crew)) },
+				{
+					standing: ({ crew }: { crew: CrewId }) =>
+						query(Access).where((row) => and(eq(row.crew, crew), eq(row.cleared, false))),
+				},
 			),
 			accessOf: ({ captain }, ctx) =>
 				self.tx(
@@ -675,6 +688,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			allowAccess: ({ places, ...given }, ctx) =>
 				self.tx(async (tx) => {
+					// What ended before and is gone says nothing any more.
+					tx.deleteWhere(access, (row) => and(eq(row.captain, given.captain), eq(row.cleared, true)));
 					for (const place of places) tx.put(access, { ...given, place, ended: "", cleared: false });
 					return null;
 				}, ctx),
@@ -685,7 +700,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			clearAccess: ({ captain, place }, ctx) =>
 				self.tx(async (tx) => {
-					tx.update(access, { captain, place }, { cleared: true });
+					// A captain that is no more has nobody to tell why.
+					if ((await tx.get(captains, { captain })) === undefined) tx.delete(access, { captain, place });
+					else tx.update(access, { captain, place }, { cleared: true });
 					return null;
 				}, ctx),
 			dropAccess: ({ captain, place }, ctx) =>
@@ -698,12 +715,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(wishes, row);
 					return null;
 				}, ctx),
-			wished: ({ crew, person, now }, ctx) =>
+			wishOf: ({ crew }, ctx) => self.tx(async (tx) => (await tx.get(wishes, { crew })) ?? null, ctx),
+			dropWish: ({ crew }, ctx) =>
 				self.tx(async (tx) => {
-					const row = await tx.get(wishes, { crew });
-					if (row === undefined || row.person !== person) return null;
 					tx.delete(wishes, { crew });
-					return now - row.at > WISH ? null : row.access;
+					return null;
 				}, ctx),
 			seen: ({ session, answeredAt, endedAt }, ctx) =>
 				self.tx(async (tx) => {

@@ -1,17 +1,9 @@
 // What a captain may do outside its own place, as a person chooses it: in the New captain form and in its settings. Only
-// what they may give is offered, with why the rest is missing, and what it means is said before it is confirmed. The
-// roles are set here, by the page, as the person who chose them; the server only allows it (`allowAccess`).
+// what they may give is offered, with why the rest is missing, and what it means is said before it is confirmed. One
+// call gives it (`giveAccess`): the server sets the roles in it, as the person who calls.
 
 import { Button } from "@earendil-works/elanor-react";
-import {
-	type Context,
-	PI_WORKSPACE,
-	type SessionId,
-	ShareList,
-	type ThingId,
-	Workspace,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { PI_WORKSPACE, type RolePlaceRow, ShareList, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	type Access,
 	CheckRow,
@@ -22,7 +14,6 @@ import {
 	RowList,
 	RowNote,
 	useAction,
-	useHeld,
 	useHeldEach,
 	useMe,
 	useMessages,
@@ -42,10 +33,13 @@ type Edit = Access<typeof CrewKind.contract, "edit">;
 /** What a person chose: Editor or Admin on the whole Pi, Editor at some places, or nothing outside its own. */
 type Chosen = { readonly kind: "editor" | "admin" | "places" | "none"; readonly places: readonly WorkspaceId[] };
 
-const NO_READ = [] as const;
 /** One array for every render: another each time would tell the form of a change without end. */
 const NO_PLACES: readonly WorkspaceId[] = [];
+const NO_NAMES: readonly string[] = [];
+const NO_ROWS: readonly RolePlaceRow[] = [];
 const LIST = ["list"] as const;
+
+const NOTHING: Chosen = { kind: "none", places: NO_PLACES };
 
 /** The places person who looks may give a role at: the whole Pi, `undefined` if not, and the others. */
 function useGivable() {
@@ -66,57 +60,89 @@ function useGivable() {
  * while it is read or no place is picked yet. Editor on the whole Pi unless the person can't give that; Admin is never
  * preselected.
  */
-export function useAccessChoice(given?: Chosen) {
+export function useAccessChoice(given?: Chosen, isStopped: boolean | undefined = false) {
 	const { list, root, places } = useGivable();
 	const [picked, setPicked] = useState<Chosen | undefined>(given);
-	const chosen: Chosen = picked ?? { kind: root === undefined ? "none" : "editor", places: NO_PLACES };
+	const chosen: Chosen = isStopped
+		? NOTHING
+		: (picked ?? { kind: root === undefined ? "none" : "editor", places: NO_PLACES });
 	const wish = useMemo((): AccessWish | null | undefined => {
 		// What can't be read can't be given: a captain is made all the same.
 		if (list.kind === "failed") return null;
-		if (list.kind !== "ready") return undefined;
+		if (list.kind !== "ready" || isStopped === undefined) return undefined;
 		if (chosen.kind === "none") return null;
 		if (chosen.kind === "places")
 			return chosen.places.length === 0 ? undefined : { role: "editor", places: [...chosen.places] };
 		return root === undefined ? null : { role: chosen.kind, places: [root.workspace] };
-	}, [list, root, chosen.kind, chosen.places]);
+	}, [list, root, isStopped, chosen.kind, chosen.places]);
 	return { list, root, places, chosen, setPicked, wish };
 }
 
-/** Who besides the person who looks is an Admin at `workspace`: whoever can't be shut out of a captain there. */
-function useAdminsAbove(workspace: WorkspaceId): readonly string[] {
+/**
+ * Who stands above a captain to be made in `workspace`, as the person who looks may see it: its Admins, whom nothing
+ * shuts out, and those who are none and can change what comes down to it; `undefined` while it is read. The server
+ * looks again, with all there is, as the access is given.
+ */
+function useAbove(
+	workspace: WorkspaceId,
+): { readonly admins: readonly string[]; readonly editors: readonly string[] } | undefined {
 	const me = useMe();
+	const places = useRolePlaces(PI_WORKSPACE, { containers: true });
+	const rows = places.kind === "ready" ? places.rows : NO_ROWS;
+	const path = useMemo(
+		() =>
+			rows
+				.find((row) => row.workspace === workspace || (workspace === PI_WORKSPACE && row.path.length === 1))
+				?.path.map((step) => step.workspace) ?? NO_PLACES,
+		[rows, workspace],
+	);
 	// Cast: `""` is the place itself, as Pi's Share asks for it.
-	const hold = useHeld(ShareList, { workspace, thing: "" as ThingId }, LIST);
-	if (hold.kind !== "ready") return [];
-	return hold.held.data.list.rows
-		.filter(
-			({ role, party }) =>
-				role === "admin" && !(party.kind === "person" && me?.kind === "person" && party.person === me.person),
-		)
-		.map(({ name }) => name);
+	const lists = useHeldEach(
+		ShareList,
+		path.map((each) => ({ workspace: each, thing: "" as ThingId })),
+		LIST,
+	);
+	return useMemo(() => {
+		if (places.kind === "loading" || lists.some(({ kind }) => kind === "loading")) return undefined;
+		const all = lists.flatMap((hold) => (hold.kind === "ready" ? hold.held.data.list.rows : []));
+		const others = all.filter(
+			({ party }) => !(party.kind === "person" && me?.kind === "person" && party.person === me.person),
+		);
+		const admins = new Map(others.filter(({ role }) => role === "admin").map((row) => [row.partyKey, row.name]));
+		const editors = new Map(
+			others
+				.filter(({ role, party, partyKey }) => role === "editor" && party.kind !== "agent" && !admins.has(partyKey))
+				.map((row) => [row.partyKey, row.name]),
+		);
+		return { admins: [...admins.values()], editors: [...editors.values()] };
+	}, [places.kind, lists, me]);
 }
 
 /** The Access rows of a form at `workspace`, and what the choice means. */
 export function AccessChoice({
 	choice: { list, root, places, chosen, setPicked },
 	above,
+	editors,
 }: {
 	readonly choice: ReturnType<typeof useAccessChoice>;
 	/** Who could steer the captain from above. */
 	readonly above: readonly string[];
+	/** Who could change what comes down to it, and is no Admin: with any, nothing can be given. */
+	readonly editors: readonly string[];
 }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	if (list.kind === "failed") return <ErrorLine text={list.error} />;
 	if (list.kind !== "ready") return null;
+	const isStopped = editors.length > 0;
 	const options = [
-		...(root === undefined
+		...(root === undefined || isStopped
 			? []
 			: [
 					{ value: "editor" as const, label: t("accessEditor") },
 					{ value: "admin" as const, label: t("accessAdmin") },
 				]),
-		...(places.length === 0 ? [] : [{ value: "places" as const, label: t("accessPlaces") }]),
+		...(places.length === 0 || isStopped ? [] : [{ value: "places" as const, label: t("accessPlaces") }]),
 		{ value: "none" as const, label: t("accessNone") },
 	];
 	const toggle = (place: WorkspaceId, on: boolean) =>
@@ -145,7 +171,10 @@ export function AccessChoice({
 							/>
 						))}
 			</RowList>
-			{root !== undefined ? null : <RowNote>{t(places.length === 0 ? "accessOnlyNone" : "accessNoPi")}</RowNote>}
+			{isStopped ? <RowNote>{t("accessEditors", editors.join(", "))}</RowNote> : null}
+			{root !== undefined || isStopped ? null : (
+				<RowNote>{t(places.length === 0 ? "accessOnlyNone" : "accessNoPi")}</RowNote>
+			)}
 			{chosen.kind === "none" ? null : (
 				<>
 					<RowNote>{t(chosen.kind === "admin" ? "accessAdminRisk" : "accessEditorRisk")}</RowNote>
@@ -157,59 +186,52 @@ export function AccessChoice({
 	);
 }
 
-/** `AccessChoice` in the form of a captain to be made in `workspace`. */
-export function NewAccess({
-	choice,
-	workspace,
-}: {
-	readonly choice: ReturnType<typeof useAccessChoice>;
-	readonly workspace: WorkspaceId;
-}) {
-	return <AccessChoice above={useAdminsAbove(workspace)} choice={choice} />;
+/** The access choice in the form of a captain to be made in `workspace`; `undefined` names while they are read. */
+export function useNewAccess(workspace: WorkspaceId) {
+	const above = useAbove(workspace);
+	const choice = useAccessChoice(undefined, above === undefined ? undefined : above.editors.length > 0);
+	return { choice, admins: above?.admins ?? NO_NAMES, editors: above?.editors ?? NO_NAMES };
 }
 
 /**
- * Gives session `session`'s agents what `wish` says, as the person on this page: `give` once the places are held, else
- * `undefined`.
+ * Gives a captain just made what its person chose in the form, as they first see it with its chat. Until that is done it
+ * says so, with why it was refused and one press to finish.
  */
-function useGive(edit: Edit | undefined, session: SessionId | undefined, wish: AccessWish | null | undefined) {
-	const { t } = useMessages(messages);
-	const holds = useHeldEach(
-		Workspace,
-		(wish?.places ?? []).map((workspace) => ({ workspace })),
-		NO_READ,
-	);
-	if (edit === undefined || session === undefined || !wish || holds.some(({ kind }) => kind === "loading"))
-		return undefined;
-	return async (ctx: Context) => {
-		const shares = holds.map((hold) => (hold.kind === "ready" ? hold.held.can.share : undefined));
-		if (shares.includes(undefined)) throw new Error(t("accessNotYours"));
-		await edit.allowAccess({ wish }, ctx);
-		for (const share of shares) await share?.setRole({ party: { kind: "agent", session }, role: wish.role }, ctx);
-	};
-}
-
-/** Gives a captain just made what its person chose in the form, as they first see it with its chat; draws a refusal. */
 export function ChosenAccess({ captain, crew, edit }: { captain: CaptainNow; crew: Owned; edit: Edit }) {
-	const { overlap, error } = useAction(crew);
-	const [wish, setWish] = useState<AccessWish | null>(null);
-	const { wished } = edit;
-	const session = captain.chat === undefined ? undefined : (captain.session ?? undefined);
-	const ready = session !== undefined;
+	const { t } = useMessages(messages);
+	const { overlap, error, pending } = useAction(crew);
+	const [wish, setWish] = useState<AccessNow["wish"]>(null);
+	const { access, giveAccess } = edit;
+	const isReady = captain.chat !== undefined;
+	const finish = useCallback(
+		(chosen: AccessWish) =>
+			overlap((ctx) => giveAccess({ wish: chosen }, ctx)).then((reply) => {
+				if (reply.kind === "done") setWish(null);
+			}),
+		[overlap, giveAccess],
+	);
+	const asked = useRef(false);
 	useEffect(() => {
-		if (ready)
-			void overlap((ctx) => wished({}, ctx)).then((reply) => {
-				if (reply.kind === "done" && reply.value.wish !== null) setWish(reply.value.wish);
-			});
-	}, [ready, overlap, wished]);
-	const give = useGive(edit, session, wish);
-	const given = useRef<AccessWish>(undefined);
-	useEffect(() => {
-		if (give === undefined || wish === null || given.current === wish) return;
-		given.current = wish;
-		void overlap(give);
-	}, [give, wish, overlap]);
-	return <ErrorLine text={error} />;
+		if (!isReady || asked.current) return;
+		asked.current = true;
+		void overlap((ctx) => access({}, ctx)).then((reply) => {
+			if (reply.kind !== "done" || reply.value.wish === null) return;
+			setWish(reply.value.wish);
+			if (reply.value.wish.isNew) void finish(reply.value.wish.access);
+		});
+	}, [isReady, overlap, access, finish]);
+	if (wish === null || pending) return null;
+	return (
+		<div className={styles.notices} data-captain-access-unfinished="">
+			<RowNote>{t("accessUnfinished")}</RowNote>
+			<ErrorLine text={error} />
+			<div className={styles.acts}>
+				<Button density="compact" hierarchy="secondary" onClick={() => void finish(wish.access)}>
+					{t("accessFinish")}
+				</Button>
+			</div>
+		</div>
+	);
 }
 
 /**
@@ -221,7 +243,7 @@ export function AccessPart({ captain, crew, edit }: { captain: CaptainNow; crew:
 	const { overlap, error, pending } = useAction(crew);
 	const [now, setNow] = useState<AccessNow>();
 	const [changing, setChanging] = useState(false);
-	const { access, endAccess } = edit;
+	const { access, endAccess, giveAccess } = edit;
 	const read = useCallback(
 		() =>
 			overlap((ctx) => access({}, ctx)).then((reply) => {
@@ -233,7 +255,7 @@ export function AccessPart({ captain, crew, edit }: { captain: CaptainNow; crew:
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another chat has other roles.
 	useEffect(() => void read(), [read, session]);
 	const places = useMemo(
-		() => (now === undefined ? [] : [...now.given, ...now.waiting, ...now.byHand].map(({ place }) => place)),
+		() => (now === undefined ? [] : [...now.given, ...now.away, ...now.byHand].map(({ place }) => place)),
 		[now],
 	);
 	const names = useTargetNames({ workspaces: places }).workspaces;
@@ -242,7 +264,13 @@ export function AccessPart({ captain, crew, edit }: { captain: CaptainNow; crew:
 	const nameOf = (place: WorkspaceId) =>
 		place === root?.workspace ? t("accessWholePi") : (names.get(place)?.name ?? t("accessSomewhere"));
 	const roleName = (role: AccessNow["byHand"][number]["role"]) => t("roleName", role);
-	const has = now.given.length + now.waiting.length > 0;
+	const has = now.given.length + now.away.length > 0;
+	const { wish } = now;
+	const finish = () =>
+		void overlap((ctx) => (wish === null ? undefined : giveAccess({ wish: wish.access }, ctx))).then((reply) => {
+			// A refusal stays to be read.
+			if (reply.kind === "done") void read();
+		});
 	const takeBack = () => void overlap((ctx) => endAccess({}, ctx)).then(() => read());
 	return (
 		<section data-captain-settings-part="access">
@@ -252,8 +280,8 @@ export function AccessPart({ captain, crew, edit }: { captain: CaptainNow; crew:
 				{now.given.map(({ place, role }) => (
 					<ValueRow key={place} label={nameOf(place)} value={roleName(role)} />
 				))}
-				{now.waiting.map(({ place, role }) => (
-					<ValueRow description={t("accessWaiting")} key={place} label={nameOf(place)} value={roleName(role)} />
+				{now.away.map(({ place, role }) => (
+					<ValueRow description={t("accessAway")} key={place} label={nameOf(place)} value={roleName(role)} />
 				))}
 				{now.byHand.map(({ place, role }) => (
 					<ValueRow description={t("accessShared")} key={place} label={nameOf(place)} value={roleName(role)} />
@@ -262,9 +290,19 @@ export function AccessPart({ captain, crew, edit }: { captain: CaptainNow; crew:
 			</RowList>
 			{has || now.ended === "" ? null : <Ended why={now.ended} />}
 			{has || now.others.length === 0 ? null : <RowNote>{t("accessOthers", now.others.join(", "))}</RowNote>}
+			{has || now.editors.length === 0 ? null : <RowNote>{t("accessEditors", now.editors.join(", "))}</RowNote>}
+			{wish === null || changing ? null : (
+				<>
+					<RowNote>{t("accessUnfinished")}</RowNote>
+					<div className={styles.acts}>
+						<Button disabled={pending} onClick={finish}>
+							{t("accessFinish")}
+						</Button>
+					</div>
+				</>
+			)}
 			{changing ? (
 				<Change
-					above={now.above}
 					captain={captain}
 					crew={crew}
 					edit={edit}
@@ -294,6 +332,7 @@ function Ended({ why }: { readonly why: string }) {
 	const { t } = useMessages(messages);
 	if (why.startsWith("others:"))
 		return <RowNote>{t("accessEndedOthers", why.slice("others:".length).trim())}</RowNote>;
+	if (why.startsWith("above:")) return <RowNote>{t("accessEndedAbove", why.slice("above:".length).trim())}</RowNote>;
 	const words = why === "chat" ? "accessEndedChat" : why === "open" ? "accessEndedOpen" : "accessEndedTaken";
 	return <RowNote>{t(words)}</RowNote>;
 }
@@ -303,33 +342,34 @@ type ChangeProps = {
 	readonly crew: Owned;
 	readonly edit: Edit;
 	readonly now: AccessNow;
-	readonly above: readonly string[];
 	readonly onGiven: () => void;
 	readonly onClose: () => void;
 };
 
 /** The choice in the settings, starting from what the captain has now, and the button that gives it. */
-function Change({ captain, crew, edit, now, above, onGiven, onClose }: ChangeProps) {
+function Change({ captain, crew, edit, now, onGiven, onClose }: ChangeProps) {
 	const { t } = useMessages(messages);
 	const { root } = useGivable();
-	const choice = useAccessChoice(chosenNow(now, root?.workspace));
+	const choice = useAccessChoice(chosenNow(now, root?.workspace), now.editors.length > 0);
 	const { run, pending, error } = useAction(crew);
-	const session = captain.chat === undefined ? undefined : (captain.session ?? undefined);
-	const give = useGive(edit, session, choice.wish);
-	const none = choice.wish === null;
+	const { wish } = choice;
+	const none = wish === null;
+	const hasChat = captain.chat !== undefined;
 	const save = () =>
-		void run(async (ctx) => (none ? edit.endAccess({}, ctx) : give?.(ctx))).then((reply) => {
+		void run(async (ctx) =>
+			wish === undefined ? undefined : wish === null ? edit.endAccess({}, ctx) : edit.giveAccess({ wish }, ctx),
+		).then((reply) => {
 			onGiven();
 			if (reply.kind === "done") onClose();
 		});
 	return (
 		<>
-			<AccessChoice above={above} choice={choice} />
-			{session === undefined ? <RowNote>{t("accessNoChat")}</RowNote> : null}
+			<AccessChoice above={now.above} choice={choice} editors={now.editors} />
+			{!hasChat ? <RowNote>{t("accessNoChat")}</RowNote> : null}
 			<div className={styles.acts}>
 				<Button
 					data-captain-access-give=""
-					disabled={!none && give === undefined}
+					disabled={!none && (wish === undefined || !hasChat)}
 					hierarchy="primary"
 					onClick={save}
 					pending={pending}

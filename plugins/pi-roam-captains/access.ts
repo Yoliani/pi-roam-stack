@@ -1,17 +1,19 @@
 // A captain's access outside its own place: ordinary Pi roles of its chat's agents, which a person gives it as
-// themselves. This file keeps what was given and by whom, and takes it back once somebody else could steer the captain:
-// whoever can write to it, its rules or its crew could act through that role. Pi makes the chat Private by itself; here
-// the captain's whole place is, and nobody but the giver may have a role in it, in its sessions or on its documents.
+// themselves. This file keeps what was given and by whom, and takes it back once somebody else could steer the captain
+// (`steerers.ts`): they could act through that role. Pi makes the chat Private by itself; here the whole place is.
 //
-// The end is asked for in three ways, each enough alone but for its delay: a watch of the place (some milliseconds), a
-// look every few seconds and at the server's start, and before each tool the captain calls (`standing`).
+// The server sets the roles during the person's own call, and as them: through the same `Workspace.setRole` that Share
+// calls, in a scope with the caller's principal (`as`), so Pi checks their right and writes the row as theirs. A role and
+// its record so come in one turn: nothing given can arrive after it was taken back, whatever the page does meanwhile.
+//
+// The end is asked for in three ways, each enough alone but for its delay: a watch (some milliseconds), a look every few
+// seconds and at the server's start, and before each tool the captain calls (`standing`).
 //
 // Only what was given here is ever taken back by itself. A role someone gave under Share is shown, and left alone.
 
 import {
 	type Context,
 	type Ctx,
-	callerKeyOf,
 	contribute,
 	epochNow,
 	type FacetHost,
@@ -24,11 +26,6 @@ import {
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
-	ShareList,
-	type ShareRow,
-	type Static,
-	sessionOf,
-	ThingsList,
 	until,
 	untilAborted,
 	Workspace,
@@ -43,31 +40,26 @@ import { sessionsIn } from "./members.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
 import type { Led } from "./starts.ts";
+import { isAdminAt, onSteerers, rolesAt, type Shared, type Steerers, steerersOf } from "./steerers.ts";
 import { type AccessRow, CaptainStore } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
-type Shared = Static<typeof ShareRow>;
 
 /** How long between two looks at the captains with access, in ms. */
 const EVERY = 5_000;
 
-/**
- * How long what was allowed may take to become a role, and what was ended is still taken back when it appears, in ms: the
- * person's browser sets the role itself, right after it was allowed.
- */
-const SETTLING = 15_000;
+/** How long after a make its page gives what was chosen in it without asking again, in ms. */
+const A_WHILE = 3_600_000;
 
-/** Whether person `person` is an Admin of `workspace` now: who may give roles there. */
-export async function isAdminAt(person: PersonId, workspace: WorkspaceId, root: Root): Promise<boolean> {
-	const key = callerKeyOf({ kind: "person", person });
-	const answer = await (await root.get(Things, {})).answerOf({ workspace, thing: workspace, callerKey: key }, root);
-	return answer?.ticks.includes("share") === true;
-}
+/** What touches a captain's access, one after the other: this server's memory, as what waits for its turn is. */
+const turns = new Map<WorkspaceId, Promise<unknown>>();
 
-/** Everyone with a role at `workspace`, or on `thing` there. */
-async function rolesAt(workspace: WorkspaceId, root: Root, thing = ""): Promise<readonly Shared[]> {
-	const list = await root.get(ShareList, { workspace, thing } as never);
-	return (await until(list.list, () => true, root)).rows;
+function inTurn<T>(captain: WorkspaceId, act: () => Promise<T>): Promise<T> {
+	const turn = (turns.get(captain) ?? Promise.resolve()).then(act);
+	const settled = turn.catch(() => undefined);
+	turns.set(captain, settled);
+	void settled.then(() => turns.get(captain) === settled && turns.delete(captain));
+	return turn;
 }
 
 /** The role the agents of session `session` were given right at `workspace`. */
@@ -75,28 +67,6 @@ async function roleOf(session: SessionId, workspace: WorkspaceId, root: Root): P
 	return (await rolesAt(workspace, root)).find(
 		({ party, rowHere }) => rowHere && party.kind === "agent" && party.session === session,
 	);
-}
-
-/** The names of those besides `person` who have a role in captain `captain`'s place, its sessions or its things. */
-async function othersIn(captain: WorkspaceId, person: PersonId, chat: SessionId, root: Root): Promise<string[]> {
-	const found = new Map<string, string>();
-	const add = (rows: readonly Shared[], own: SessionId) => {
-		for (const { party, rowHere, elevation, partyKey, name, unnamed } of rows) {
-			if (!rowHere && elevation?.from !== null) continue;
-			if (party.kind === "person" && party.person === person) continue;
-			// A session's own agents, and the captain's.
-			if (party.kind === "agent" && (party.session === own || party.session === chat)) continue;
-			found.set(partyKey, unnamed || name === "" ? "?" : name);
-		}
-	};
-	add(await rolesAt(captain, root), chat);
-	const place = await root.get(Workspace, { workspace: captain });
-	const { rows } = await until(place.children, () => true, root);
-	for (const { workspace } of rows) add(await rolesAt(workspace, root), sessionOf(workspace));
-	const things = await root.get(ThingsList, { workspace: captain, kind: "", from: "here" } as never);
-	for (const { thing } of (await until(things.list, () => true, root)).rows)
-		add(await rolesAt(captain, root, thing), chat);
-	return [...found.values()];
 }
 
 /**
@@ -140,16 +110,17 @@ const isGiven = (role: Shared | undefined, row: AccessRow): boolean =>
  * Looks at the access of captain `captain` and takes back what may not stand; answers why, `""` while it stands or there
  * is none.
  */
-export async function settle(captain: WorkspaceId, root: Root): Promise<string> {
+export const settle = (captain: WorkspaceId, root: Root): Promise<string> =>
+	inTurn(captain, () => settleNow(captain, root));
+
+async function settleNow(captain: WorkspaceId, root: Root): Promise<string> {
 	const store = await root.get(CaptainStore, {});
 	const rows = await store.accessOf({ captain }, root);
 	const live = rows.filter(({ ended }) => ended === "");
-	for (const row of rows) {
-		if (row.ended === "" || row.cleared) continue;
-		const isGone = await takeBack(row, root);
-		// For a while longer: a browser that was told yes just before the end may set it yet.
-		if (isGone && epochNow() - row.at > SETTLING) await store.clearAccess({ captain, place: row.place }, root);
-	}
+	// Its place was archived as it ended: it goes once that is restored.
+	for (const row of rows)
+		if (row.ended !== "" && !row.cleared && (await takeBack(row, root)))
+			await store.clearAccess({ captain, place: row.place }, root);
 	const [first] = live;
 	if (first === undefined) return "";
 	const why = await whyNot(captain, first, root);
@@ -159,42 +130,32 @@ export async function settle(captain: WorkspaceId, root: Root): Promise<string> 
 		return why;
 	}
 	for (const row of live) {
-		let role: Shared | undefined;
+		let isStanding: boolean;
 		try {
-			role = await roleOf(row.session, row.place, root);
+			isStanding = isGiven(await roleOf(row.session, row.place, root), row);
 		} catch (error) {
 			if (!isAway(error)) throw error;
 			// Archived, it keeps the role, and this must know of it when it is restored.
-			if (!(await isKept(row.place, root))) await store.dropAccess({ captain, place: row.place }, root);
-			continue;
+			isStanding = await isKept(row.place, root);
 		}
-		// Taken back or changed under Share meanwhile: that is someone's own act, and theirs from now on.
-		if (!isGiven(role, row) && (role !== undefined || epochNow() - row.at > SETTLING))
-			await store.dropAccess({ captain, place: row.place }, root);
+		// Taken back or changed under Share: that is someone's own act, and theirs from now on.
+		if (!isStanding) await store.dropAccess({ captain, place: row.place }, root);
 	}
 	return "";
 }
 
 /** Why captain `captain` may not keep what `row` is part of; `""`: it may; `undefined`: it can't be told now. */
 async function whyNot(captain: WorkspaceId, row: AccessRow, root: Root): Promise<string | undefined> {
-	const store = await root.get(CaptainStore, {});
-	const led = await store.of({ captain }, root);
+	const led = await (await root.get(CaptainStore, {})).of({ captain }, root);
 	const { session, person } = row;
 	if (led?.session !== session) return "chat";
-	const things = await root.get(Things, {});
 	// An archived captain, or one whose chat is, rests, and Pi holds its roles back until it is restored.
-	const [place, chat] = await things
-		.archivedOf({ workspaces: [captain, session] }, root)
-		.then((found) => [
-			found.find((each) => each.workspace === captain),
-			found.find((each) => each.workspace === session),
-		]);
-	if (place?.archived === true || chat?.archived === true) return undefined;
+	if ((await isArchived(captain, root)) || (await isArchived(session, root))) return undefined;
 	if (!(await sessionsIn(captain, root)).some((each) => each.session === session)) return "chat";
-	const info = await until((await root.get(Workspace, { workspace: captain })).info, () => true, root);
-	if (!info.present || !info.private) return "open";
-	const others = await othersIn(captain, person, session, root);
-	return others.length === 0 ? "" : `others:${others.join(", ")}`;
+	const { isPrivate, others, editors } = await steerersOf(captain, person, session, root);
+	if (!isPrivate) return "open";
+	if (others.length > 0) return `others:${others.join(", ")}`;
+	return editors.length > 0 ? `above:${editors.join(", ")}` : "";
 }
 
 /** Takes back the roles `rows` were stored for, and keeps why. */
@@ -203,22 +164,17 @@ async function end(captain: WorkspaceId, rows: readonly AccessRow[], why: string
 	for (const row of rows) {
 		// Stored first: stopped in between, the next look takes the role back.
 		await store.endAccess({ captain, place: row.place, why, at: epochNow() }, root);
-		const isGone = await takeBack(row, root);
-		// A person's own word: a role they give under Share a moment later is meant.
-		if (isGone && (why === "taken" || why === "changed"))
-			await store.clearAccess({ captain, place: row.place }, root);
+		if (await takeBack(row, root)) await store.clearAccess({ captain, place: row.place }, root);
 	}
 }
 
-/** Takes back what was given to captain `captain`, all of it or at `at`: a person wants it so, or it gets another chat. */
-export async function endAll(captain: WorkspaceId, why: string, root: Root, at?: WorkspaceId): Promise<void> {
+/** Takes back what was given to captain `captain`: a person wants it so, or it gets another chat. */
+export const endAll = (captain: WorkspaceId, why: string, root: Root): Promise<void> =>
+	inTurn(captain, async () => end(captain, await liveOf(captain, root), why, root));
+
+async function liveOf(captain: WorkspaceId, root: Root): Promise<AccessRow[]> {
 	const rows = await (await root.get(CaptainStore, {})).accessOf({ captain }, root);
-	await end(
-		captain,
-		rows.filter(({ ended, place }) => ended === "" && (at === undefined || place === at)),
-		why,
-		root,
-	);
+	return rows.filter(({ ended }) => ended === "");
 }
 
 /** Whether the places `places` may be given: each one a place that holds others, none of it in a captain. */
@@ -241,14 +197,19 @@ async function kindOf(workspace: WorkspaceId, root: Root) {
 }
 
 /**
- * Allows person `person` to give captain `led` role `wish.role` at `wish.places`, in place of what it was given before,
- * and makes its place Private. The person's own browser then sets the roles, as them; nothing is given here. Refused with
- * the names of those who could steer it besides them.
+ * Gives captain `led` role `wish.role` at `wish.places` for person `person`, who asked for it, in place of what it was
+ * given before, and makes its place Private. Refused with the names of those who could steer it besides them.
  */
-export async function allow(led: Led, wish: AccessWish, person: PersonId, root: Root): Promise<void> {
+export const give = (led: Led, wish: AccessWish, person: PersonId, as: As, root: Root): Promise<void> =>
+	inTurn(led.captain, () => giveNow(led, wish, person, as, root));
+
+/** Runs an act as the person whose call this is, with what Pi lets them do. */
+export type As = <T>(act: (own: Root) => Promise<T>) => Promise<T>;
+
+async function giveNow(led: Led, wish: AccessWish, person: PersonId, as: As, root: Root): Promise<void> {
 	const { captain, crew, session } = led;
 	const places = [...new Set(wish.places)];
-	await settle(captain, root);
+	await settleNow(captain, root);
 	await checkPlaces(places, person, root);
 	if (!(await isAdminAt(person, captain, root)))
 		throw forbidden("captains: making the captain's place Private takes Admin there", {
@@ -256,13 +217,9 @@ export async function allow(led: Led, wish: AccessWish, person: PersonId, root: 
 		});
 	if (!(await sessionsIn(captain, root)).some((each) => each.session === session))
 		throw forbidden("captains: this captain has no chat now", { message: messages.message("accessNoChat") });
-	const others = await othersIn(captain, person, session, root);
-	if (others.length > 0)
-		throw forbidden(`captains: others could steer this captain: ${others.join(", ")}`, {
-			message: messages.message("accessOthers", others.join(", ")),
-		});
-	const store = await root.get(CaptainStore, {});
-	const before = (await store.accessOf({ captain }, root)).filter(({ ended }) => ended === "");
+	const steerers = await steerersOf(captain, person, session, root);
+	refuse(steerers);
+	const before = await liveOf(captain, root);
 	for (const place of places) {
 		const role = await roleOf(session, place, root);
 		const own = before.find((row) => row.place === place);
@@ -271,24 +228,54 @@ export async function allow(led: Led, wish: AccessWish, person: PersonId, root: 
 				message: messages.message("accessByHand"),
 			});
 	}
-	const place = withTicks(await root.get(Workspace, { workspace: captain }), "share");
-	await place?.setPrivate({ private: true }, root);
-	await end(
-		captain,
-		before.filter((row) => !places.includes(row.place)),
-		"changed",
-		root,
-	);
+	const store = await root.get(CaptainStore, {});
+	/** What the person's Share of `workspace` lets them do. */
+	const shareOf = async (workspace: WorkspaceId, own: Root) => {
+		const share = withTicks(await own.get(Workspace, { workspace }), "share");
+		if (share === undefined)
+			throw forbidden("captains: you can give a captain only what you are an Admin of", {
+				message: messages.message("accessNotYours"),
+			});
+		return share;
+	};
+	await as(async (own) => (await shareOf(captain, own)).setPrivate({ private: true }, own));
+	const dropped = before.filter((row) => !places.includes(row.place));
+	await end(captain, dropped, "changed", root);
+	// Stored first: stopped in between, what was set already is known, and the rest is dropped.
 	const at = epochNow();
 	await store.allowAccess({ captain, crew, session, person, role: wish.role, places, at }, root);
+	try {
+		const party = { kind: "agent", session } as const;
+		for (const place of places)
+			await as(async (own) => (await shareOf(place, own)).setRole({ party, role: wish.role }, own));
+		// Somebody let in meanwhile.
+		refuse(await steerersOf(captain, person, session, root));
+	} catch (error) {
+		await end(captain, await liveOf(captain, root), "changed", root);
+		throw error;
+	}
+	await store.dropWish({ crew }, root);
 	await (await root.get(AccessGuard, {})).look({}, root);
+}
+
+/** Throws with the names of those who could steer a captain, if there are any. */
+function refuse({ others, editors }: Steerers): void {
+	if (others.length > 0)
+		throw forbidden(`captains: others could steer this captain: ${others.join(", ")}`, {
+			message: messages.message("accessOthers", others.join(", ")),
+		});
+	if (editors.length > 0)
+		throw forbidden(`captains: others can change what this captain gets from above: ${editors.join(", ")}`, {
+			message: messages.message("accessEditors", editors.join(", ")),
+		});
 }
 
 /** What the captain `led` may do outside its place, who else is there, and what ended, for person `person`. */
 export async function accessNow(led: Led, person: PersonId, root: Root): Promise<AccessNow> {
 	const { captain, session } = led;
 	const ended = await settle(captain, root);
-	const rows = await (await root.get(CaptainStore, {})).accessOf({ captain }, root);
+	const store = await root.get(CaptainStore, {});
+	const rows = await store.accessOf({ captain }, root);
 	const live = rows.filter((row) => row.ended === "");
 	const given: AccessNow["given"][number][] = [];
 	const byHand: AccessNow["byHand"][number][] = [];
@@ -297,21 +284,18 @@ export async function accessNow(led: Led, person: PersonId, root: Root): Promise
 		if (row !== undefined && isGiven(place.role, row)) given.push({ place: place.workspace, role: row.role });
 		else byHand.push({ place: place.workspace, role: place.role.role });
 	}
-	const waiting = live.filter((row) => !given.some(({ place }) => place === row.place));
+	const away = live.filter((row) => !given.some(({ place }) => place === row.place));
+	const wish = await store.wishOf({ crew: led.crew }, root);
+	const { others, editors, admins } = await steerersOf(captain, person, session, root);
 	const newest = rows.filter((row) => row.ended !== "" && row.ended !== "changed").sort((a, b) => b.at - a.at)[0];
-	const above = (await rolesAt(captain, root)).filter(
-		({ party, rowHere, role }) =>
-			!rowHere &&
-			role === "admin" &&
-			!(party.kind === "person" && party.person === person) &&
-			!(party.kind === "agent" && party.session === session),
-	);
 	return {
 		given,
-		waiting: waiting.map(({ place, role }) => ({ place, role })),
+		away: away.map(({ place, role }) => ({ place, role })),
 		byHand,
-		others: await othersIn(captain, person, session, root),
-		above: above.map(({ name }) => name),
+		others: [...others],
+		editors: [...editors],
+		above: [...admins],
+		wish: wish?.person === person ? { access: wish.access, isNew: epochNow() - wish.at < A_WHILE } : null,
 		ended: ended !== "" ? ended : live.length > 0 ? "" : (newest?.ended ?? ""),
 	};
 }
@@ -341,7 +325,7 @@ export const AccessGuard = captainsPlugin.local("access-guard", {
 	version: 1,
 	params: {},
 	members: {
-		/** Looks from now on: a captain was just allowed some. */
+		/** Looks from now on: a captain was just given some. */
 		look: method(obj({})),
 	},
 });
@@ -364,39 +348,12 @@ export function serveAccess(host: FacetHost<PiRoamPrincipal>): void {
 						reportError(`captains: the access of ${captain} could not be looked at`, error, context);
 				});
 
-		/** Settles captain `captain` as soon as who has a role in its place, or what is in it, changes. */
+		/** Settles captain `captain` as soon as who could steer it changes. */
 		const watch = (captain: WorkspaceId, context: Context) => {
 			if (watched.has(captain)) return;
 			const scope = withCancel(context);
 			watched.set(captain, () => scope.cancel());
-			void runtime.value.host
-				.root(async (root) => {
-					const place = await root.get(Workspace, { workspace: captain });
-					const list = await root.get(ShareList, { workspace: captain, thing: "" } as never);
-					const things = (await root.get(ThingsList, { workspace: captain, kind: "", from: "here" } as never))
-						.list;
-					const { rows } = await until(things, () => true, root);
-					// Who may open one document alone stands in no list but its own.
-					const own = await Promise.all(
-						rows.map(async ({ thing }) => (await root.get(ShareList, { workspace: captain, thing })).list),
-					);
-					const over = Promise.withResolvers<void>();
-					// Another document: the next look watches it too.
-					const known = rows.map(({ thing }) => thing).join();
-					const again = await things.watch(root);
-					again.start(async () => {
-						const now = await until(things, () => true, root);
-						if (now.rows.map(({ thing }) => thing).join() !== known) over.resolve();
-					});
-					for (const value of [list.list, place.children, place.info, ...own]) {
-						const watching = await value.watch(root);
-						watching.start(async (call) => {
-							if (call.kind !== "value") over.resolve();
-							await settled(captain, context);
-						});
-					}
-					await Promise.race([over.promise, untilAborted(root)]);
-				}, scope.context)
+			void onSteerers(runtime.value.host, captain, () => settled(captain, context), scope.context)
 				// Archived or gone: the next look decides.
 				.catch(() => undefined)
 				.finally(() => {

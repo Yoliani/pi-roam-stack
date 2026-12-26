@@ -100,7 +100,7 @@ export const CaptainInput = obj({
 	model: opt(ModelChoiceOrNull),
 	private: opt(bool()),
 	face: opt(Face),
-	/** Only a person's make may say it; their browser gives it once the captain has its chat. */
+	/** Only a person's make may say it; their page gives it once the captain has its chat. */
 	access: opt(AccessWish),
 });
 
@@ -476,17 +476,21 @@ export const CrewKindV6 = CrewKindV5.evolve(
 const AT = { place: WorkspaceId, role: oneOf("viewer", "participant", "editor", "admin") };
 
 /**
- * A captain's access outside its place, as a person sees it: what was given here, what was allowed and isn't a role yet,
- * and the roles someone gave it under Share; who else could steer it (`others`), and who can from above (`above`); and why
- * the last one ended: `""`, `chat`, `open`, `taken`, or `others:` with their names.
+ * A captain's access outside its place, as a person sees it: what was given here, what of it is archived now
+ * (`away`), and the roles someone gave it under Share; who else could steer it from within (`others`) or by what comes down
+ * to it (`editors`), and the Admins above, whom nothing shuts out (`above`); why the last one ended: `""`, `chat`, `open`,
+ * `taken`, or `others:` or `above:` with their names; and what the reader chose as they made it and isn't given yet.
  */
 export const AccessNow = obj({
 	given: arr(obj(AT)),
-	waiting: arr(obj(AT)),
+	away: arr(obj(AT)),
 	byHand: arr(obj(AT)),
 	others: arr(str()),
+	editors: arr(str()),
 	above: arr(str()),
 	ended: str(),
+	/** `isNew`: within an hour of the make. */
+	wish: union([obj({ access: AccessWish, isNew: bool() }), nul()]),
 });
 
 /** A captain's access outside its place (see `AccessNow`). */
@@ -507,18 +511,16 @@ export const CrewKind = CrewKindV6.evolve(
 			.addMethod("track", obj({ session: SessionId, fresh: bool() }), nul())
 			.changeTick("work", { gives: [...WORK, "transcript", "standing", "track"] })
 			.addMethod("access", obj({}), AccessNow)
-			/** Allows the caller to set these roles themselves, in place of those given before; it gives nothing. */
-			.addMethod("allowAccess", obj({ wish: AccessWish }), nul())
-			/** Takes back what was given here, all of it or at `place`. */
-			.addMethod("endAccess", obj({ place: opt(WorkspaceId) }), nul())
-			/** What the caller chose as they made this captain, once. */
-			.addMethod("wished", obj({}), obj({ wish: union([AccessWish, nul()]) }))
+			/** Gives these roles as the caller, in place of those given before. */
+			.addMethod("giveAccess", obj({ wish: AccessWish }), nul())
+			/** Takes back what was given here, and what was chosen at the make and isn't given yet. */
+			.addMethod("endAccess", obj({}), nul())
 			.changeTick("read", {
 				gives: ["captain", "about", "files", "limit", "role", "goals", "steps", "spent", "guarded"],
 			})
 			.changeTick("edit", {
 				label: messages.message("tickEdit"),
-				gives: [...EDIT, "access", "allowAccess", "endAccess", "wished"],
+				gives: [...EDIT, "access", "giveAccess", "endAccess"],
 			}),
 	{
 		input: obj({

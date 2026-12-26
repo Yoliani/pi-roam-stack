@@ -13,6 +13,7 @@ import {
 	RequestInbox,
 	type SessionId,
 	ShareList,
+	type ThingId,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -20,10 +21,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { makeThing, makeWorkspace, People, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
+import { type As, endAll, give as giveAs } from "../access.ts";
 import { type AccessWish, Captain, CrewKindV6 } from "../contract.ts";
+import type { Led } from "../starts.ts";
 import { CaptainStore } from "../store.ts";
 import { eventually, onCrew, type TestPi, testPi } from "./pi.ts";
 
@@ -78,11 +83,9 @@ const edit = <T>(act: (crew: Edit, ctx: Ctx<PiRoamPrincipal>) => Promise<T>, who
 type Edit = NonNullable<ReturnType<typeof editOf>>;
 const editOf = (crew: Parameters<Parameters<typeof onCrew>[3]>[0]) => withTicks(crew, "edit");
 
-/** Gives the captain access as a person's browser does: allowed by the server, then set by them. */
-const give = async (role: AccessWish["role"], places: WorkspaceId[], who: PiRoamPrincipal = pi.owner) => {
-	await edit((crew, ctx) => crew.allowAccess({ wish: { role, places } }, ctx), who);
-	for (const place of places) await share(who, place, agents(chat), role);
-};
+/** Gives the captain access as its page does: one call. */
+const give = (role: AccessWish["role"], places: WorkspaceId[], who: PiRoamPrincipal = pi.owner) =>
+	edit((crew, ctx) => crew.giveAccess({ wish: { role, places } }, ctx), who);
 const access = () => edit((crew, ctx) => crew.access({}, ctx));
 
 /** The role the agents of `session` were given right at `place`, and by whom. */
@@ -121,12 +124,21 @@ const named = async (name: string, place: WorkspaceId[], role: Role) =>
 	person(pi.server(), { name, in: place, role }, context);
 
 it("gives the role a person chose as them, and lets nobody else in", async () => {
-	assert.deepEqual(await access(), { given: [], waiting: [], byHand: [], others: [], above: [], ended: "" });
+	assert.deepEqual(await access(), {
+		given: [],
+		away: [],
+		byHand: [],
+		others: [],
+		editors: [],
+		above: [],
+		ended: "",
+		wish: null,
+	});
 	await give("editor", [pi.root]);
 	assert.deepEqual(await roleAt(pi.root), ["editor", "person"]);
 	assert.deepEqual([await isPrivate(captain), await isPrivate(chat)], [true, true]);
 	const now = await access();
-	assert.deepEqual([now.given, now.waiting, now.byHand], [[{ place: pi.root, role: "editor" }], [], []]);
+	assert.deepEqual([now.given, now.away, now.byHand], [[{ place: pi.root, role: "editor" }], [], []]);
 	// Nobody else gains by it: not its crew, not an ordinary session.
 	const crew = await pi.makeSession(captain, "Helper", {});
 	const other = await pi.makeSession(project, "Ordinary", {});
@@ -138,7 +150,7 @@ it("gives the role a person chose as them, and lets nobody else in", async () =>
 it("lets nobody give what they are no Admin of, and no agent give any", async () => {
 	const ed = await named("Ed", [pi.root], "editor");
 	const allow = (who: PiRoamPrincipal, places: WorkspaceId[], role: AccessWish["role"] = "editor") =>
-		edit((crew, ctx) => crew.allowAccess({ wish: { role, places } }, ctx), who);
+		edit((crew, ctx) => crew.giveAccess({ wish: { role, places } }, ctx), who);
 	await assert.rejects(allow(ed, [pi.root]), /only what you are an Admin of/);
 	// An Admin of a project gives that project, not more; and only for a captain whose place they may close.
 	const ada = await named("Ada", [project], "admin");
@@ -166,26 +178,120 @@ it("gives a captain an agent made nothing, whatever its make asks for", async ()
 	);
 	captain = (await makeAs({})).workspace;
 	chat = await chatNow();
-	assert.deepEqual(await edit((crew, ctx) => crew.wished({}, ctx)), { wish: null });
-	assert.deepEqual([await roleAt(pi.root), (await access()).given], [null, []]);
+	assert.deepEqual([await roleAt(pi.root), (await access()).given, (await access()).wish], [null, [], null]);
 });
 
-it("keeps what a person chose at the make for them alone, once", async () => {
+it("keeps what a person chose at the make, for them alone, until it is given or turned down", async () => {
 	const wish = { role: "editor" as const, places: [pi.root] };
-	captain = await pi.makeCaptain("New", { location: pi.at(), access: wish });
+	const wished = async (who: PiRoamPrincipal = pi.owner) =>
+		(await edit((crew, ctx) => crew.access({}, ctx), who)).wish;
+	for (const end of ["given", "turned down"] as const) {
+		captain = await pi.makeCaptain(end, { location: pi.at(), access: wish });
+		chat = await chatNow();
+		assert.equal(await isPrivate(captain), true, "from its first commit on");
+		assert.equal(await roleAt(pi.root), null, "the make itself gives nothing");
+		// Asked for and the page closed: it is there the next time too.
+		for (const _again of [1, 2]) assert.deepEqual(await wished(), { access: wish, isNew: true });
+		const ben = await named("Ben", [captain], "viewer");
+		await assert.rejects(give("editor", [pi.root]), /Ben/);
+		assert.deepEqual(await wished(), { access: wish, isNew: true }, "refused, it stays unfinished");
+		await at(pi.owner, captain, (there, ctx) => there.unsetRole({ party: people(ben.person) }, ctx));
+		if (end === "given") await give("editor", [pi.root]);
+		else await edit((crew, ctx) => crew.endAccess({}, ctx));
+		assert.deepEqual([await wished(), (await roleAt(pi.root)) !== null], [null, end === "given"]);
+	}
+	captain = await pi.makeCaptain("Another's", { location: pi.at(), access: wish });
 	chat = await chatNow();
-	assert.equal(await isPrivate(captain), true, "from its first commit on");
-	const root = await named("Root", [pi.root], "admin");
-	const wished = (who: PiRoamPrincipal) => edit((crew, ctx) => crew.wished({}, ctx), who);
-	assert.deepEqual(await wished(root), { wish: null });
-	assert.equal(await roleAt(pi.root), null, "the make itself gives nothing");
-	assert.deepEqual(await wished(pi.owner), { wish });
-	assert.deepEqual(await wished(pi.owner), { wish: null });
+	assert.equal(await wished(await named("Root", [pi.root], "admin")), null);
+});
+
+/** Whether every role the captain has is known as given here: none stands that nobody looks after. */
+const isTracked = async () => {
+	const { given, byHand } = await access();
+	assert.deepEqual(byHand, [], "a role nobody looks after");
+	assert.equal(
+		await roleAt(pi.root).then((role) => role !== null),
+		given.some(({ place }) => place === pi.root),
+	);
+	assert.equal(
+		await roleAt(project).then((role) => role !== null),
+		given.some(({ place }) => place === project),
+	);
+	return given.length;
+};
+
+it("leaves no role behind, however two pages give, narrow and take back at once", async () => {
+	const back = () => edit((crew, ctx) => crew.endAccess({}, ctx));
+	for (let round = 0; round < 12; round++) {
+		const acts = [() => give("editor", [pi.root, project]), () => give("editor", [project]), back];
+		// Each order, and a little apart.
+		const order = [acts[round % 3]!, acts[(round + 1) % 3]!, acts[(round + (round % 2) + 1) % 3]!];
+		await Promise.all(
+			order.map(async (act, index) => {
+				await new Promise((done) => setTimeout(done, (index * round) % 7));
+				await act();
+			}),
+		);
+		await isTracked();
+	}
+	await Promise.all([give("editor", [pi.root]), back()]);
+	await back();
+	assert.equal(await isTracked(), 0);
+});
+
+// One each: the turns are those of this process's copy of `access.ts`, and the server's own looks only from the first
+// access on.
+for (const then of ["taken back", "narrowed"] as const)
+	it(`has access that is ${then} wait for a giving that is held up right before its role is set`, async () => {
+		const link = await pi.server().client(pi.owner, context);
+		const led = () =>
+			pi.asServer(async (ctx) => (await (await ctx.get(CaptainStore, {})).of({ captain }, ctx)) as Led);
+		const everywhere = { role: "editor" as const, places: [pi.root, project] };
+		const giving = async (wish: AccessWish, as: As) =>
+			pi.asServer(async (ctx) => giveAs(await led(), wish, pi.owner.person, as, ctx));
+		const own: As = (act) => link.root(act, context);
+		const held = Promise.withResolvers<void>();
+		const reached = Promise.withResolvers<void>();
+		let step = 0;
+		const slow = giving(everywhere, async (act) => {
+			// First the place is made Private, then come the roles.
+			if (++step === 2) {
+				reached.resolve();
+				await held.promise;
+			}
+			return own(act);
+		});
+		await reached.promise;
+		const second =
+			then === "narrowed"
+				? giving({ role: "editor", places: [project] }, own)
+				: pi.asServer((ctx) => endAll(captain, "taken", ctx));
+		await new Promise((done) => setTimeout(done, 300));
+		held.resolve();
+		await Promise.all([slow, second]);
+		assert.deepEqual([await roleAt(pi.root), (await roleAt(project)) !== null], [null, then === "narrowed"], then);
+		assert.equal(await isTracked(), then === "narrowed" ? 1 : 0);
+	});
+
+it("gives all or knows of what it gave when the page goes away in the middle", async () => {
+	for (const after of [0, 1, 2, 4, 8, 16]) {
+		const link = await pi.server().client(pi.owner, context);
+		const asking = onCrew({ server: () => ({ client: async () => link }) } as never, pi.owner, captain, (crew, ctx) =>
+			withTicks(crew, "edit")!.giveAccess({ wish: { role: "editor", places: [pi.root, project] } }, ctx),
+		).catch(() => undefined);
+		await new Promise((done) => setTimeout(done, after));
+		await link.close(context);
+		await asking;
+		await new Promise((done) => setTimeout(done, 300));
+		assert.ok([0, 2].includes(await isTracked()));
+		await edit((crew, ctx) => crew.endAccess({}, ctx));
+		assert.equal(await isTracked(), 0);
+	}
 });
 
 it("names who else could steer the captain, wherever they were let in, and gives nothing", async () => {
 	const crew = await pi.makeSession(captain, "Helper", {});
-	const allow = () => edit((c, ctx) => c.allowAccess({ wish: { role: "editor", places: [pi.root] } }, ctx));
+	const allow = () => edit((c, ctx) => c.giveAccess({ wish: { role: "editor", places: [pi.root] } }, ctx));
 	const ben = await named("Ben", [captain], "viewer");
 	await assert.rejects(allow(), /others could steer this captain: Ben/);
 	await at(pi.owner, captain, (there, ctx) => there.unsetRole({ party: people(ben.person) }, ctx));
@@ -335,10 +441,10 @@ const archive = (parent: WorkspaceId, workspace: WorkspaceId, archived: boolean)
 it("brings no role back with a project that was archived as the access ended", async () => {
 	const { person: ben } = await named("Ben", [], "viewer");
 	const party = people(ben);
-	// Past the 15 s a browser may take to set a role, before and after the end: it stays known while its project is away.
+	// Longer than a few looks, before and after the end: it stays known while its project is away.
 	for (const [why, seconds, stop] of [
 		["taken", 1, () => edit((crew, ctx) => crew.endAccess({}, ctx))],
-		["others:Ben", 21, () => share(pi.owner, captain, party, "viewer")],
+		["others:Ben", 11, () => share(pi.owner, captain, party, "viewer")],
 	] as const) {
 		await give("editor", [project]);
 		await archive(pi.root, project, true);
@@ -364,7 +470,11 @@ it("brings no role back with a chat that was archived as the access ended", asyn
 	assert.equal(await roleAt(pi.root), null);
 });
 
-it("leaves a role given under Share right after the access was taken back", async () => {
+it("leaves a role given under Share right after the access was taken back or ended by itself", async () => {
+	await give("editor", [project]);
+	const { person: ben } = await named("Ben", [captain], "viewer");
+	await gone(project);
+	await at(pi.owner, captain, (there, ctx) => there.unsetRole({ party: people(ben) }, ctx));
 	await give("editor", [project]);
 	await edit((crew, ctx) => crew.endAccess({}, ctx));
 	await share(pi.owner, project, agents(chat), "editor");
@@ -485,4 +595,132 @@ it("goes on serving a session still on version 6", async () => {
 		const old = withTicks(await ctx.get(CrewKindV6.contract, where), "work")!;
 		assert.equal((await old.list({}, ctx)).limit, 4);
 	});
+});
+
+const instructions = (workspace: WorkspaceId, name: string, by: PersonId = pi.owner.person) =>
+	pi.asServer(async (ctx) => {
+		const made = { workspace, name, input: { text: "Be brief." }, by: people(by) } as const;
+		return (await makeThing(await ctx.get(Things, {}), InstructionsKind, made, ctx)).thing;
+	});
+const allowed = () => edit((c, ctx) => c.giveAccess({ wish: { role: "editor", places: [pi.root] } }, ctx));
+const onThing = (place: WorkspaceId, thing: ThingId, party: Party, role: Role) =>
+	at(pi.owner, place, (there, ctx) => there.setRole({ party, role, thing }, ctx));
+const offThing = (place: WorkspaceId, thing: ThingId, party: Party) =>
+	at(pi.owner, place, (there, ctx) => there.unsetRole({ party, thing }, ctx));
+
+it("counts a role on what is in its chat or a crew session, when giving and while it stands", async () => {
+	const { person: ben } = await named("Ben", [], "viewer");
+	const party = people(ben);
+	const crew = await pi.makeSession(captain, "Helper", {});
+	for (const place of [chat, crew] as WorkspaceId[]) {
+		const thing = await instructions(place, "House rules");
+		await onThing(place, thing, party, "editor");
+		await assert.rejects(allowed(), /others could steer this captain: Ben/);
+		assert.equal(await roleAt(pi.root), null);
+		await offThing(place, thing, party);
+		await give("editor", [pi.root]);
+		const since = performance.now();
+		await onThing(place, thing, party, "editor");
+		await gone();
+		assert.ok(performance.now() - since < 2_000, `${performance.now() - since} ms`);
+		assert.equal((await access()).ended, "others:Ben");
+		await offThing(place, thing, party);
+		// One made while the access stands, and shared at once.
+		await give("editor", [pi.root]);
+		const later = await instructions(place, "Later");
+		await onThing(place, later, party, "viewer");
+		await gone();
+		await offThing(place, later, party);
+	}
+});
+
+it("counts who can use an invite link to a thing in its chat once they used it", async () => {
+	const thing = await instructions(chat, "House rules");
+	await give("editor", [pi.root]);
+	const { url } = await at(pi.owner, chat, (there, ctx) => there.invite({ target: { thing }, role: "editor" }, ctx));
+	await new Promise((done) => setTimeout(done, 500));
+	assert.notEqual(await roleAt(pi.root), null, "an open link alone is nobody yet");
+	await pi.asServer(async (ctx) => {
+		// Cast: the link is what comes after the invite's address.
+		const link = new URL(url, "http://pi").hash.slice(1) || new URL(url, "http://pi").pathname.split("/").at(-1);
+		const joined = await (await ctx.get(People, {})).redeemInvite({ link: link as never, name: "Ben" }, ctx);
+		assert.equal(joined.kind, "made", url);
+	});
+	await gone();
+	assert.equal((await access()).ended, "others:Ben");
+});
+
+it("counts a role in places below its own at any depth", async () => {
+	const inner = await make(Project, "Inner", { folder: pi.folder }, captain);
+	const deep = await pi.makeSession(inner, "Deep", {});
+	const { person: ben } = await named("Ben", [deep], "participant");
+	await assert.rejects(allowed(), /others could steer this captain: Ben/);
+	await at(pi.owner, deep, (there, ctx) => there.unsetRole({ party: people(ben) }, ctx));
+	await give("editor", [pi.root]);
+	const thing = await instructions(deep, "Deep rules");
+	await onThing(deep, thing, people(ben), "editor");
+	await gone();
+	assert.equal((await access()).ended, "others:Ben");
+});
+
+it("gives nothing while someone who is no Admin can change what reaches its prompt from above", async () => {
+	const { person: eve } = await named("Eve", [pi.root], "editor");
+	await assert.rejects(allowed(), /from above: Eve/);
+	assert.deepEqual([await roleAt(pi.root), (await access()).editors], [null, ["Eve"]]);
+	await at(pi.owner, pi.root, (there, ctx) => there.setRole({ party: people(eve), role: "participant" }, ctx));
+	await give("editor", [pi.root]);
+	// Let in later, it ends.
+	await share(pi.owner, pi.root, people(eve), "editor");
+	await gone();
+	assert.equal((await access()).ended, "above:Eve");
+	// An Admin above can't be shut out: named, not refused.
+	await share(pi.owner, pi.root, people(eve), "admin");
+	await give("editor", [pi.root]);
+	assert.deepEqual([(await access()).above, (await access()).editors], [["Eve"], []]);
+});
+
+it("looks at every place above it, also at one it is moved into", async () => {
+	await named("Eve", [project], "editor");
+	await give("editor", [pi.root]);
+	assert.deepEqual((await access()).editors, []);
+	const since = performance.now();
+	await at(pi.owner, pi.root, (there, ctx) => there.moveWorkspace({ workspace: captain, to: project }, ctx));
+	await gone();
+	assert.ok(performance.now() - since < 2_000, `${performance.now() - since} ms`);
+	assert.equal((await access()).ended, "above:Eve");
+});
+
+it("counts one thing above alone, also one its maker kept, but no plain document", async () => {
+	const { person: eve } = await named("Eve", [pi.root], "editor");
+	const hers = await instructions(pi.root, "Hers", eve);
+	await share(pi.owner, pi.root, people(eve), "participant");
+	await assert.rejects(allowed(), /from above: Eve/, "she is Admin of what she made");
+	await offThing(pi.root, hers, people(eve));
+	await give("editor", [pi.root]);
+	const note = await pi.asServer(async (ctx) => {
+		const made = { workspace: pi.root, name: "Note", input: { markdown: "" }, by: people(pi.owner.person) } as const;
+		return (await makeThing(await ctx.get(Things, {}), DocumentKind, made, ctx)).thing;
+	});
+	await onThing(pi.root, note, people(eve), "editor");
+	await new Promise((done) => setTimeout(done, 1_000));
+	assert.notEqual(await roleAt(pi.root), null);
+	await onThing(pi.root, hers, people(eve), "editor");
+	await gone();
+	assert.equal((await access()).ended, "above:Eve");
+});
+
+it("lets two captains of one person have access side by side", async () => {
+	await give("editor", [pi.root]);
+	const first = chat;
+	captain = await pi.makeCaptain("Second", { location: pi.at() });
+	chat = await chatNow();
+	await give("editor", [pi.root]);
+	await new Promise((done) => setTimeout(done, 1_000));
+	assert.deepEqual(
+		[await roleAt(pi.root, first), await roleAt(pi.root)],
+		[
+			["editor", "person"],
+			["editor", "person"],
+		],
+	);
 });

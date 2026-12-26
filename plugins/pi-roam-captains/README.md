@@ -67,19 +67,28 @@ A captain has no role outside its own place unless a person gives it one. The Ne
 - **Editor in projects you choose.**
 - **Only its own place.**
 
-It is an ordinary role of the captain's chat, set by your browser as you, and stands under Share like any other. So you can give only what you are an Admin of, and the form says why a choice is missing. A captain that an agent made has none until a person gives it. Captains made before 0.9.0 don't change by themselves.
+It is an ordinary role of the captain's chat, set as you while you press, and stands under Share like any other. So you can give only what you are an Admin of, and the form says why a choice is missing. A captain that an agent made has none until a person gives it. Captains made before 0.9.0 don't change by themselves.
 
 **Whoever steers the captain could use its access.** So with access:
 
-- Its chat and its whole place are Private, and nobody but you may have a role there: not in the place, its crew sessions or its documents. If someone has, the access is refused with their names.
-- Admins above the captain's place can't be shut out. The form names them.
-- If someone is let in later, or the place is opened again, the captain loses the access by itself, most often within a fraction of a second. The server also looks every five seconds and at its start. Before each of its tool calls the captain asks the server whether its access still stands, and does nothing if not. A command already running at that moment goes on.
+- Its chat and its whole place are Private, and nobody but you may have a role there: not in the place, nor in or on anything below it, such as a document inside a crew session. If someone has, the access is refused with their names.
+- Nobody who isn't an Admin may change what comes down to it from above. Private stops people from above, not their things: a person or group with Editor at a place above the captain can add Instructions or skills there, and it would follow them. The same goes for one with Editor on such a thing alone, and for whoever made it, who stays its Admin. They are named too. Documents, boards and widgets above don't count: they reach the captain only if it reads them.
+- Admins above the captain's place can't be shut out. The form names them. Another session's agent counts there only as an Admin, as Pi lets agents change such things from Admin on; so your captains with Editor don't get in each other's way.
+- If someone is let in later, gets such a role above, or the place is opened again, the captain loses the access by itself, most often within a fraction of a second. The server also looks every five seconds and at its start. Before each of its tool calls the captain asks the server whether its access still stands, and does nothing if not. A command already running at that moment goes on.
 - A chat that is moved out, deleted or replaced loses it. The new chat has none until a person gives it. Removing the captain leaves no role behind.
 - An archived captain keeps it, and rests. If access ends while one of its projects is archived, Pi keeps that role out of reach: the plugin takes it back when the project is restored, within five seconds and before the captain's next tool call.
 
-**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin never removes or changes such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on. One exception: for 15 seconds after an access ended by itself, the same role given again by the same person is taken for the old one, and removed.
+**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin never removes or changes such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on.
 
 **What isn't a lock.** The captain is told to ask you before it deletes, archives or moves anything outside its place, and to give or change no role unless you ask for exactly that. Those are instructions to a model. It reads files, web pages, reports and other sessions' answers, and such text could mislead it into using its access. If that is too much, give it only the projects it needs. Your access isn't checked again later: if you stop being an Admin somewhere, take back what you gave there.
+
+**What was chosen in the form** is given by your page once the captain has its chat, as you. Until then, or if it is refused, the captain's screen and its settings say that it isn't given yet, with one press to finish. A captain with a purpose starts at once, so its first run may still be without it.
+
+**What the plugin can't see:**
+
+- **An open invite link** to the captain's place, or to anything in it, gives nobody a role until it is used. Then the access ends. Revoke such links under Share.
+- **Files on its machine.** The AGENTS.md files and skills of the captain's folder and of its machine's user reach its prompt too. Whoever can change files there, through Pi, a shared repository or the machine itself, can steer it. Pi's roles don't tell who that is. Give access only to a captain whose folder and machine you trust, or turn those files off for it in its place's Settings.
+- **Things of other plugins** count as Pi's own do, from Editor on. A plugin that lets Participants change what an agent is told isn't noticed.
 
 By Agent to agent, a session's agent can write to a Private chat only after that chat wrote to it, unless someone set the chat's inbox to open. Leave it closed.
 
@@ -159,7 +168,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it
-access.ts        what a person gave a captain outside its place, and what ends it; direct.ts starting and finding sessions there by that role
+access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
 worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)

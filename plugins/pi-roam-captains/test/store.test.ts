@@ -545,7 +545,7 @@ it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, an
 			const store = await storeOf(host);
 			assert.deepEqual(await store.withAccess({}, context), []);
 			assert.deepEqual(await store.accessOf({ captain }, context), []);
-			assert.equal(await store.wished({ crew, person, now: epochOf(0) }, context), null);
+			assert.equal(await store.wishOf({ crew }, context), null);
 			assert.deepEqual(
 				(await store.allFollowed({}, context)).map((each) => [each.session, each.person]),
 				[["s20", "p1"]],
@@ -567,11 +567,14 @@ it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, an
 			const access = { role: "editor" as const, places: [ids.workspace("w8")] };
 			await store.wish({ crew, person, access, at: epochOf(10) }, context);
 			await store.setMade({ captain, session: ids.session("s2"), files: FILES }, context);
-			assert.equal(await store.wished({ crew, person, now: epochOf(11) }, context), null);
+			assert.equal(await store.wishOf({ crew }, context), null);
 			await store.wish({ crew, person, access, at: epochOf(10) }, context);
-			assert.equal(await store.wished({ crew, person, now: epochOf(3_600_011) }, context), null, "an hour at most");
+			assert.deepEqual((await store.wishOf({ crew }, context))?.access, access);
 			await store.remove({ crew }, context);
-			assert.deepEqual(await store.accessOf({ captain }, context), []);
+			assert.deepEqual(
+				[await store.accessOf({ captain }, context), await store.wishOf({ crew }, context)],
+				[[], null],
+			);
 		});
 	} finally {
 		await rm(folder, { recursive: true, force: true });

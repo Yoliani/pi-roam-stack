@@ -175,7 +175,7 @@ export const messages = captainsPlugin.messages({
 			"Changes here apply at once. It asks its person before it deletes, archives or moves anything outside its place.",
 		accessWholePi: "The whole Pi",
 		accessSomewhere: "A place you can't open",
-		accessWaiting: "Not in effect now: not given yet, or this place is archived.",
+		accessAway: "Not in effect while this place is archived.",
 		accessShared: "Given under Share. Change it or take it back there.",
 		accessGive: "Give access…",
 		accessGiveNow: "Give access",
@@ -195,6 +195,12 @@ export const messages = captainsPlugin.messages({
 		accessNoChat: "This captain has no chat now. Start or restore it first.",
 		accessOthers: (names: string) =>
 			`Others have a role in this captain's place and could steer it: ${names}. Remove them under Share first.`,
+		accessEditors: (names: string) =>
+			`These people aren't Admins, but can change instructions or skills above this captain, which it reads too: ${names}. Make them Participants there, or put the captain elsewhere.`,
+		accessEndedAbove: (names: string) =>
+			`Its access was taken back, as people who aren't Admins can change what it gets from above: ${names}.`,
+		accessUnfinished: "What you chose as you made it isn't given yet.",
+		accessFinish: "Finish giving access",
 		accessByHand: "Someone gave this captain a role there under Share. Take that back first.",
 		captainSettings: "Captain settings…",
 		settingsOf: (name: string) => `${name}: captain settings`,
@@ -359,7 +365,7 @@ export const messages = captainsPlugin.messages({
 			"Los cambios se aplican al momento. Pregunta a su persona antes de borrar, archivar o mover algo fuera de su lugar.",
 		accessWholePi: "Todo Pi",
 		accessSomewhere: "Un lugar que no puedes abrir",
-		accessWaiting: "Sin efecto ahora: todavía sin dar, o este lugar está archivado.",
+		accessAway: "Sin efecto mientras este lugar esté archivado.",
 		accessShared: "Dado desde Compartir. Cámbialo o quítalo allí.",
 		accessGive: "Dar acceso…",
 		accessGiveNow: "Dar acceso",
@@ -379,6 +385,12 @@ export const messages = captainsPlugin.messages({
 		accessNoChat: "Este capitán no tiene chat ahora. Primero inícialo o restáuralo.",
 		accessOthers: (names: string) =>
 			`Otros tienen un rol en el lugar de este capitán y podrían dirigirlo: ${names}. Quítalos antes en Compartir.`,
+		accessEditors: (names: string) =>
+			`Estas personas no son Admins, pero pueden cambiar instrucciones o skills por encima de este capitán, que él también lee: ${names}. Hazlas Participantes allí, o pon el capitán en otro lugar.`,
+		accessEndedAbove: (names: string) =>
+			`Se le quitó el acceso porque personas que no son Admins pueden cambiar lo que recibe de más arriba: ${names}.`,
+		accessUnfinished: "Lo que elegiste al crearlo todavía no está dado.",
+		accessFinish: "Terminar de dar acceso",
 		accessByHand: "Alguien dio a este capitán un rol allí desde Compartir. Quítalo antes.",
 		captainSettings: "Ajustes del capitán…",
 		settingsOf: (name: string) => `${name}: ajustes del capitán`,
