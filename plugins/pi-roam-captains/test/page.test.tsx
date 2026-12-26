@@ -28,7 +28,7 @@ import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-r
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { BudgetNotice } from "../budget.tsx";
 import { CaptainMake } from "../captain-make.tsx";
 import { CaptainScreen } from "../captain-screen.tsx";
@@ -389,6 +389,196 @@ it("lists the sessions in projects the captain follows, and stops following one"
 	await page.user.click(part("followed").getByRole("button", { name: "Stop following" }));
 	await waitFor(() => assert.equal(window.querySelector('[data-captain-settings-part="followed"]'), null));
 	assert.deepEqual(calls(page, "unfollow"), [{ session }]);
+});
+
+/** The form as Pi's own make sheet holds it: each state it tells draws it again. */
+function Form({
+	told,
+	...props
+}: Omit<ComponentProps<typeof CaptainMake>, "onState"> & { told: (state: MakeState<CaptainInput>) => void }) {
+	const [, setState] = useState<MakeState<CaptainInput>>();
+	const onState = useCallback(
+		(state: MakeState<CaptainInput>) => {
+			told(state);
+			setState(state);
+		},
+		[told],
+	);
+	return <CaptainMake {...props} onState={onState} />;
+}
+
+/** The New captain form in `workspace` for the person of `page`, and what it would make. */
+async function formAt(page: ComponentPage, workspace: WorkspaceId) {
+	await makeProvider(page.team);
+	const states: MakeState<CaptainInput>[] = [];
+	const model = {
+		provider: await makeProvider(page.team),
+		model: ids.model("faux-thinking"),
+		thinking: "low",
+	} as const;
+	const told = (state: MakeState<CaptainInput>) => void states.push(state);
+	page.render(
+		<Form
+			blocked={false}
+			told={told}
+			prefill={{ model, access: { role: "admin", places: [workspace] } }}
+			workspace={workspace}
+		/>,
+	);
+	await page.screen.findByRole("button", { name: /^Access/ });
+	await page.loaded();
+	const now = () => {
+		const state = states.at(-1);
+		return state?.kind === "ready" ? (state.input.access ?? null) : state;
+	};
+	const pick = async (name: string) => {
+		await page.user.click(page.screen.getByRole("button", { name: /^Access/ }));
+		await page.user.click(await page.screen.findByRole("menuitemradio", { name }));
+		await page.loaded();
+	};
+	return { now, pick, box: () => page.screen.getByRole("button", { name: /^Access/ }) };
+}
+
+it("chooses Editor on the whole Pi for a new captain, says what each choice means, and offers the others", async () => {
+	const page = await componentPage({ as: "owner", builtIns: SETTINGS_BUILT_INS });
+	const docs = await makeProject(page.team, "Docs");
+	const { now, pick, box } = await formAt(page, page.team);
+	// Admin was suggested: it is never chosen for the person.
+	assert.match(box().textContent ?? "", /Editor on the whole Pi/);
+	const root = (now() as { places: WorkspaceId[] }).places;
+	assert.deepEqual(now(), { role: "editor", places: root });
+	assert.equal(root.length, 1);
+	page.screen.getByText(/can change and delete sessions and whole projects/);
+	page.screen.getByText(/become Private, and only you may have a role there/);
+	assert.equal(page.screen.queryByRole("checkbox", { name: /Private/ }), null, "it is Private anyway");
+	await pick("Admin on the whole Pi");
+	page.screen.getByText(/nobody can promise that this captain stays the only one/);
+	assert.deepEqual(now(), { role: "admin", places: root });
+	await pick("Editor in projects you choose");
+	assert.deepEqual(now(), { kind: "missing", line: "Choose at least one project for its access." });
+	await page.user.click(page.screen.getByRole("checkbox", { name: "Docs" }));
+	await page.loaded();
+	assert.deepEqual(now(), { role: "editor", places: [docs] });
+	await pick("Only its own place");
+	assert.equal(now(), null);
+	page.screen.getByRole("checkbox", { name: /Private/ });
+});
+
+for (const [as, words, offered] of [
+	["admin", /You aren't an Admin of the whole Pi, so/, ["Editor in projects you choose", "Only its own place"]],
+	["editor", /You aren't an Admin of the whole Pi or of any project/, ["Only its own place"]],
+] as const)
+	it(`offers the ${as} of a team only what they may give, and says why the rest is missing`, async () => {
+		const page = await componentPage({ as, builtIns: SETTINGS_BUILT_INS });
+		const { now, box } = await formAt(page, page.team);
+		page.screen.getByText(words);
+		assert.equal(now(), null, "nothing is chosen for them");
+		await page.user.click(box());
+		await page.screen.findByRole("menuitemradio", { name: "Only its own place" });
+		assert.deepEqual(
+			page.screen.getAllByRole("menuitemradio").map((each) => each.textContent),
+			offered,
+		);
+		if (as !== "admin") return;
+		// Whoever stands above the captain can't be shut out: they are named before it is made.
+		await page.user.click(page.screen.getByRole("menuitemradio", { name: "Editor in projects you choose" }));
+		await page.screen.findByText(/Admins above it can't be shut out and could steer it too: \S/);
+	});
+
+it("gives a captain access in its settings as the person, changes it and takes it back", async () => {
+	const { page, part } = await settingsOf("owner");
+	const press = async (name: string) => {
+		await page.user.click(await part("access").findByRole("button", { name }));
+		await page.loaded();
+	};
+	await part("access").findByText("Only its own place");
+	await press("Give access…");
+	await press("Give access");
+	await part("access").findByText("The whole Pi");
+	part("access").getByText("Editor");
+	const [root] = (calls(page, "giveAccess") as { wish: { places: WorkspaceId[] } }[])[0]!.wish.places;
+	assert.deepEqual(calls(page, "giveAccess"), [{ wish: { role: "editor", places: [root] } }]);
+	await press("Change access…");
+	await page.user.click(part("access").getByRole("button", { name: /^Access/ }));
+	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Admin on the whole Pi" }));
+	await press("Give access");
+	await part("access").findByText("Admin");
+	assert.deepEqual(calls(page, "giveAccess").at(-1), { wish: { role: "admin", places: [root] } });
+	assert.deepEqual(calls(page, "setRole"), [], "the page sets no role itself: one could land late");
+	await press("Take access back");
+	await part("access").findByText("Its access was taken back in these settings.");
+	await part("access").findByText("Only its own place");
+});
+
+it("gives what was chosen in the form once the captain has its chat, or says it isn't given and finishes it", async () => {
+	const page = await componentPage({ as: "owner", builtIns: ["things", "coding"], components: CHAT });
+	const access = { role: "editor" as const, places: [page.team] };
+	const first = await makeCaptain(page.team, { access });
+	show(page, first.captain);
+	await waitFor(() => assert.deepEqual(calls(page, "giveAccess"), [{ wish: access }]));
+	await page.loaded();
+	assert.equal(page.screen.queryByText(/isn't given yet/), null);
+	page.render(<p>Elsewhere</p>);
+	await page.screen.findByText("Elsewhere");
+	// As if the page went away before it was given: the next one still knows.
+	const { captain } = await makeCaptain(page.team, { access });
+	page.calls.refuse(CrewKind, "giveAccess", new Error("Not now."));
+	show(page, captain);
+	await page.screen.findByText("What you chose as you made it isn't given yet.");
+	await page.screen.findByText(/Not now\./);
+	await press(page, "Finish giving access");
+	await waitFor(() => assert.equal(page.screen.queryByText(/isn't given yet/), null));
+	assert.equal(calls(page, "giveAccess").length, 3);
+	page.render(<p>Elsewhere</p>);
+	await page.screen.findByText("Elsewhere");
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await page.loaded();
+	assert.equal(calls(page, "giveAccess").length, 3, "once given, not again");
+});
+
+it("doesn't carry what was chosen for one captain over to the next one shown", async () => {
+	const page = await componentPage({ as: "owner", builtIns: ["things", "coding"], components: CHAT });
+	const access = { role: "editor" as const, places: [page.team] };
+	const first = await makeCaptain(page.team, { access });
+	const second = await makeCaptain(page.team);
+	page.calls.refuse(CrewKind, "giveAccess", new Error("Not now."));
+	show(page, first.captain);
+	await page.screen.findByText(/isn't given yet/);
+	// The same screen, as a press in the sidebar shows the other.
+	show(page, second.captain);
+	await waitFor(() => assert.equal(page.screen.queryByText(/isn't given yet/), null));
+	await page.loaded();
+	assert.equal(page.screen.queryByRole("button", { name: "Finish giving access" }), null);
+	show(page, first.captain);
+	await page.screen.findByText("The chat");
+	await waitFor(() => assert.equal(calls(page, "giveAccess").length, 2));
+});
+
+it("finishes in its settings what was chosen in the form", async () => {
+	const page = await componentPage({ as: "owner", builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const access = { role: "editor" as const, places: [page.team] };
+	const { captain } = await makeCaptain(page.team, { access });
+	const { part } = await openSettings(page, captain);
+	await part("access").findByText("What you chose as you made it isn't given yet.");
+	await page.user.click(part("access").getByRole("button", { name: "Finish giving access" }));
+	await part("access").findByRole("button", { name: "Take access back" });
+	assert.equal(part("access").queryByText(/isn't given yet/), null);
+});
+
+it("offers no access while someone who is no Admin can change what comes from above, and names them", async () => {
+	const page = await componentPage({ as: "owner", builtIns: SETTINGS_BUILT_INS });
+	const group = await page.things.makeGroup({ name: "Writers", managedBy: { kind: "people" } });
+	const by = { kind: "person", person: page.person } as const;
+	const party = { kind: "group", group } as const;
+	await page.things.setRole({ workspace: page.team, party, role: "editor", source: by, by });
+	const { now, box } = await formAt(page, page.team);
+	page.screen.getByText(/can change instructions or skills above this captain, which it reads too: Writers\./);
+	assert.equal(now(), null);
+	await page.user.click(box());
+	await page.screen.findByRole("menuitemradio", { name: "Only its own place" });
+	assert.equal(page.screen.getAllByRole("menuitemradio").length, 1);
 });
 
 it("says so when the captain's chat is archived, and keeps the rest of its settings", async () => {

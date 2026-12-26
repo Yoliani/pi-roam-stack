@@ -536,3 +536,10 @@
 .strip + .notices {
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
+
+/* What a captain may do outside its place, and what that means. */
+.access {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}

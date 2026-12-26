@@ -15,6 +15,7 @@ import {
 	method,
 	obj,
 	openStore,
+	type PersonId,
 	type PiRoamPrincipal,
 	Server,
 	SessionId,
@@ -522,6 +523,57 @@ it("follows by the newest word given, and forgets what still waited of a session
 			assert.deepEqual(
 				(await store.waiting({ captain }, context)).map(({ run }) => run),
 				["2"],
+			);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, and access is kept over a restart", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	try {
+		const db = new DatabaseSync(path);
+		db.exec(await readFile(new URL("./old/store-0.8.0.sql", import.meta.url), "utf8"));
+		db.close();
+		const [captain, session] = [ids.workspace("w1"), ids.session("s1")];
+		const crew = ids.thing("t1", CrewKind);
+		const person = "p1" as PersonId;
+		const row = { captain, crew, session, person, role: "editor" as const, at: epochOf(5) };
+		await on(path, defineFacet(serveStore), async (host) => {
+			const store = await storeOf(host);
+			assert.deepEqual(await store.withAccess({}, context), []);
+			assert.deepEqual(await store.accessOf({ captain }, context), []);
+			assert.equal(await store.wishOf({ crew }, context), null);
+			assert.deepEqual(
+				(await store.allFollowed({}, context)).map((each) => [each.session, each.person]),
+				[["s20", "p1"]],
+			);
+			await store.allowAccess({ ...row, places: [ids.workspace("w8"), ids.workspace("w9")] }, context);
+			await store.endAccess({ captain, place: ids.workspace("w9"), why: "chat", at: epochOf(9) }, context);
+		});
+		await on(path, defineFacet(serveStore), async (host) => {
+			const store = await storeOf(host);
+			assert.deepEqual(await store.accessOf({ captain }, context), [
+				{ ...row, had: [], place: ids.workspace("w8"), ended: "", cleared: false },
+				{ ...row, had: [], place: ids.workspace("w9"), ended: "chat", at: epochOf(9), cleared: false },
+			]);
+			await store.dropAccess({ captain, place: ids.workspace("w8") }, context);
+			assert.deepEqual(await store.withAccess({}, context), [captain], "what ended is looked at until it is gone");
+			await store.clearAccess({ captain, place: ids.workspace("w9") }, context);
+			assert.deepEqual(await store.withAccess({}, context), []);
+			// What a person chose at the make isn't for another chat than the one it was chosen for.
+			const access = { role: "editor" as const, places: [ids.workspace("w8")] };
+			await store.wish({ crew, person, access, at: epochOf(10) }, context);
+			await store.setMade({ captain, session: ids.session("s2"), files: FILES }, context);
+			assert.equal(await store.wishOf({ crew }, context), null);
+			await store.wish({ crew, person, access, at: epochOf(10) }, context);
+			assert.deepEqual((await store.wishOf({ crew }, context))?.access, access);
+			await store.remove({ crew }, context);
+			assert.deepEqual(
+				[await store.accessOf({ captain }, context), await store.wishOf({ crew }, context)],
+				[[], null],
 			);
 		});
 	} finally {

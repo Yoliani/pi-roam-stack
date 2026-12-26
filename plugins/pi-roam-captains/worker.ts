@@ -11,7 +11,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { chord, type PromptSection, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import { chord, hook, type PromptSection, ToolTask, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
 	getThingWith,
@@ -74,6 +74,7 @@ export default defineFacet((host) => {
 				description:
 					"Your crew: start, message, read and stop its sessions; your goal and its progress; and reminders that wake you.",
 				tools: [...crewTools(crew.thing, here, agent), ...reminderTools(harness)],
+				hooks: guardHooks(crew),
 				prompt: [captainSection(crew)],
 			};
 		});
@@ -81,6 +82,35 @@ export default defineFacet((host) => {
 });
 
 type Crew = HeldThing<typeof CrewKind>;
+
+/**
+ * While the captain has access that was given to it, each of its tool calls asks first whether that still stands: from
+ * the moment somebody else is let in, it does nothing more with it. Not to be told, it doesn't act.
+ */
+function guardHooks(crew: Crew) {
+	return [
+		hook(ToolTask, {
+			beforeTool: async (_call, _api, context) => {
+				if (readOf(crew)?.guarded.value !== true) return undefined;
+				try {
+					const { why } = await chord(
+						async (ctx) => (await getThingWith(CrewKind, crew.thing, "work", ctx)).standing({}, ctx),
+						context,
+					);
+					if (why === "") return undefined;
+				} catch (error) {
+					if (context.abortSignal?.aborted === true) throw error;
+					return { block: "captains: whether your access still stands can't be read now. Try again in a moment." };
+				}
+				return {
+					block:
+						"captains: your access outside your place was just taken back, as someone else could steer you or your " +
+						"chat changed. Nothing was done. Go on within your place, and tell your person.",
+				};
+			},
+		}),
+	];
+}
 
 const readOf = (crew: Crew) => withTicks(crew.ref, "read");
 

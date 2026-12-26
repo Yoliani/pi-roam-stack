@@ -3,6 +3,7 @@
 // captain's chat is away (`held.ts`).
 
 import {
+	and,
 	arr,
 	bool,
 	type ColumnsOf,
@@ -30,6 +31,8 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
+	type AccessRole,
+	AccessWish,
 	CrewId,
 	DEFAULT_LIMIT,
 	Files,
@@ -93,14 +96,14 @@ export const HeldRow = obj({
 export type HeldRow = Static<typeof HeldRow>;
 
 /**
- * A session in a person's project that a captain follows, as stored: by whose word, since when, and what the captain
+ * A session in a person's project that a captain follows, as stored: by whose word (`""`: by its own role there), since when, and what the captain
  * was told of it last: up to which answer, and which activity of a run that broke.
  */
 export const FollowedRow = obj({
 	session: SessionId,
 	crew: CrewId,
 	captain: WorkspaceId,
-	person: str<PersonId>(),
+	person: str<PersonId | "">(),
 	at: EpochMs,
 	answeredAt: EpochMs,
 	endedAt: EpochMs,
@@ -108,6 +111,37 @@ export const FollowedRow = obj({
 
 /** A session a captain follows (see `FollowedRow`). */
 export type FollowedRow = Static<typeof FollowedRow>;
+
+/** A role as a person gave it: by both it is known again among Pi's. */
+const GivenRole = obj({ role: str<AccessRole>(), person: str<PersonId>() });
+
+/** A role as a person gave it (see `GivenRole`). */
+export type GivenRole = Static<typeof GivenRole>;
+
+/**
+ * What a person allowed a captain at a place outside its own, as stored: the chat it was for, whether it is over
+ * (`ended`: why, `""` while it is not) and since when either is so. The role itself is Pi's.
+ */
+export const AccessRow = obj({
+	captain: WorkspaceId,
+	place: WorkspaceId,
+	crew: CrewId,
+	session: SessionId,
+	person: str<PersonId>(),
+	role: str<AccessRole>(),
+	/** While it is being changed to that: what may stand still, as it was given before. */
+	had: arr(GivenRole),
+	at: EpochMs,
+	ended: str(),
+	/** Whether, once it is over, the role is known to be gone; not while its place is archived, which would bring it back. */
+	cleared: bool(),
+});
+
+/** What a person allowed a captain at a place (see `AccessRow`). */
+export type AccessRow = Static<typeof AccessRow>;
+
+/** What a person chose as they made a captain, until it is given. */
+const WishRow = obj({ crew: CrewId, person: str<PersonId>(), access: AccessWish, at: EpochMs });
 
 /** The most sessions a captain follows; past that the oldest goes. */
 export const FOLLOWED_MAX = 50;
@@ -156,7 +190,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 5,
+	version: 6,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -186,7 +220,33 @@ export const CaptainStore = captainsPlugin.local("store", {
 		 * Ends that; without `told`, its reports that still wait go too. With `person`, only while it is by their word: a
 		 * newer one stays.
 		 */
-		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId>()) })),
+		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId | "">()) })),
+		/** What was given and isn't known to be gone. */
+		access: queries(AccessRow, { standing: obj({ crew: CrewId }) }),
+		accessOf: method(obj({ captain: WorkspaceId }), arr(AccessRow)),
+		/** The captains with access, or with some that ended and isn't known to be gone. */
+		withAccess: method(obj({}), arr(WorkspaceId)),
+		/** Stores what a person allows, one role at each place; what ended there before is forgotten. */
+		allowAccess: method(
+			obj({
+				captain: WorkspaceId,
+				crew: CrewId,
+				session: SessionId,
+				person: str<PersonId>(),
+				role: str<AccessRole>(),
+				places: arr(WorkspaceId),
+				at: EpochMs,
+			}),
+		),
+		/** Remembers which of the roles a row knows stands at `place`: the others are over. */
+		knowAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId, stands: GivenRole })),
+		endAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId, why: str(), at: EpochMs })),
+		/** Remembers that the role of what ended at `place` is gone. */
+		clearAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
+		dropAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
+		wish: method(WishRow),
+		wishOf: method(obj({ crew: CrewId }), union([WishRow, nul()])),
+		dropWish: method(obj({ crew: CrewId })),
 		/** What the captain was told of a session it follows. */
 		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
@@ -267,12 +327,42 @@ const Followed = captainsPlugin.table("followed", {
 		session: SessionId,
 		crew: str<CrewId>(),
 		captain: WorkspaceId,
-		person: str<PersonId>(),
+		person: str<PersonId | "">(),
 		at: int<EpochMs>(),
 		answeredAt: int<EpochMs>(),
 		endedAt: int<EpochMs>(),
 	},
 	key: ["session"],
+});
+
+/** What people allowed captains outside their places. */
+const Access = captainsPlugin.table("access", {
+	version: 1,
+	columns: {
+		captain: WorkspaceId,
+		place: WorkspaceId,
+		crew: str<CrewId>(),
+		session: SessionId,
+		person: str<PersonId>(),
+		role: str<AccessRole>(),
+		had: json(arr(GivenRole), { version: 1 }),
+		at: int<EpochMs>(),
+		ended: str(),
+		cleared: bool(),
+	},
+	key: ["captain", "place"],
+});
+
+/** What a person chose as they made a captain, until their browser gives it. */
+const Wishes = captainsPlugin.table("wishes", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		person: str<PersonId>(),
+		access: json(AccessWish, { version: 1 }),
+		at: int<EpochMs>(),
+	},
+	key: ["crew"],
 });
 
 export const HeldV1 = captainsPlugin.table("held", {
@@ -387,6 +477,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const steps = self.table(Steps);
 		const spendings = self.table(Spendings);
 		const followed = self.table(Followed);
+		const access = self.table(Access);
+		const wishes = self.table(Wishes);
 		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
 		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
 			const found: T[] = [];
@@ -489,6 +581,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			setMade: ({ captain, session, files }, ctx) =>
 				self.tx(async (tx) => {
+					const row = await tx.get(captains, { captain });
+					// Chosen for the chat before this one: another gets access by a new word alone.
+					if (row !== undefined && row.session !== "") tx.delete(wishes, { crew: row.crew });
 					tx.update(captains, { captain }, { session, files });
 					return null;
 				}, ctx),
@@ -520,6 +615,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					))
 						tx.deleteWhere(held, (row) => eq(row.captain, captain));
 					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
+					// One whose place is archived is still to be taken back once that is restored.
+					for (const { captain, place, cleared } of await all(
+						tx.rows(
+							access,
+							query(Access).where((row) => eq(row.crew, crew)),
+						),
+					))
+						if (cleared) tx.delete(access, { captain, place });
+						else tx.update(access, { captain, place }, { ended: "chat" });
+					tx.delete(wishes, { crew });
 					tx.deleteWhere(goals, (row) => eq(row.crew, crew));
 					tx.deleteWhere(steps, (row) => eq(row.crew, crew));
 					tx.deleteWhere(captains, (row) => eq(row.crew, crew));
@@ -566,6 +671,77 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							if (each.session === session && each.from === "project" && !each.sending)
 								tx.delete(held, { captain: row.captain, seq: each.seq });
 					tx.delete(followed, { session });
+					return null;
+				}, ctx),
+			access: self.queries(
+				access,
+				{ map: (row) => row },
+				{
+					standing: ({ crew }: { crew: CrewId }) =>
+						query(Access).where((row) => and(eq(row.crew, crew), eq(row.cleared, false))),
+				},
+			),
+			accessOf: ({ captain }, ctx) =>
+				self.tx(
+					(tx) =>
+						all(
+							tx.rows(
+								access,
+								query(Access).where((row) => eq(row.captain, captain)),
+							),
+						),
+					ctx,
+				),
+			withAccess: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(tx.rows(access, query(Access)));
+					return [...new Set(rows.filter(({ cleared }) => !cleared).map((row) => row.captain))];
+				}, ctx),
+			allowAccess: ({ places, ...given }, ctx) =>
+				self.tx(async (tx) => {
+					const { captain } = given;
+					const before = await Promise.all(places.map((place) => tx.get(access, { captain, place })));
+					// What ended before and is gone says nothing any more.
+					tx.deleteWhere(access, (row) => and(eq(row.captain, captain), eq(row.cleared, true)));
+					for (const [index, place] of places.entries()) {
+						const row = before[index];
+						const had =
+							row === undefined || row.cleared ? [] : [...row.had, { role: row.role, person: row.person }];
+						tx.put(access, { ...given, place, had, ended: "", cleared: false });
+					}
+					return null;
+				}, ctx),
+			knowAccess: ({ captain, place, stands }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(access, { captain, place }, { ...stands, had: [] });
+					return null;
+				}, ctx),
+			endAccess: ({ captain, place, why, at }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(access, { captain, place }, { ended: why, at });
+					return null;
+				}, ctx),
+			clearAccess: ({ captain, place }, ctx) =>
+				self.tx(async (tx) => {
+					// A captain that is no more has nobody to tell why.
+					if ((await tx.get(captains, { captain })) === undefined) tx.delete(access, { captain, place });
+					else tx.update(access, { captain, place }, { cleared: true });
+					return null;
+				}, ctx),
+			dropAccess: ({ captain, place }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(access, { captain, place });
+					return null;
+				}, ctx),
+			wish: (row, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(wishes, row);
+					return null;
+				}, ctx),
+			wishOf: ({ crew }, ctx) => self.tx(async (tx) => (await tx.get(wishes, { crew })) ?? null, ctx),
+			dropWish: ({ crew }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(wishes, { crew });
 					return null;
 				}, ctx),
 			seen: ({ session, answeredAt, endedAt }, ctx) =>
