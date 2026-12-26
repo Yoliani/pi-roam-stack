@@ -4,8 +4,8 @@ Tasks that run by themselves: once, every so often, or on a clock ("weekdays at 
 
 <img src="docs/list.png" width="820" alt="My automations: one paused because its session is archived, one that waits for an answer, one at work and two with their next time">
 
-- **Make one** with the **+** beside **My automations** in the coding app's sidebar. Give it a name and a task, and say when and where. The form shows the next three runs before you save.
-- **The sidebar** shows first what waits for your answer, then what failed or stopped, then what runs next. Folded, it still says how many need a look. It is there on a phone too.
+- **Make one** with **New automation** on the page that **My automations** in the coding app's sidebar opens. Give it a name and a task, and say when and where. The form shows the next three runs before you save.
+- **The page** lists first what waits for your answer, then what failed or stopped, then what runs next. The sidebar's row, above the captains, says how many need a look. It is there on a phone too.
 - **An automation's page** has its history, with a link to each run's session, and **Run now**, **Stop this run**, **Pause**, **Resume**, **Edit** and **Remove**.
 - **It is yours alone.** Nobody else sees it, not even the Pi's owner. The sessions it starts are ordinary sessions of yours: who may see that project sees them.
 

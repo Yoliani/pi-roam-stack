@@ -135,7 +135,7 @@ it("says why a session was not archived", async () => {
 	await page.screen.findByRole("link", { name: "Open session" });
 });
 
-it("puts what failed or waits first, on the page and in the sidebar, folded too", async () => {
+it("puts what failed or waits first on the page, and says how many in the sidebar", async () => {
 	const page = await open();
 	const place = await makeProject(page.team, page.person);
 	const session = await makeSession(place, page.person, "Desk");
@@ -156,12 +156,9 @@ it("puts what failed or waits first, on the page and in the sidebar, folded too"
 	assert.ok(link.getAttribute("href")?.includes(session));
 	const Section = AUTOMATIONS_SECTION.component;
 	page.render(<Section model={undefined as never} root={page.team} />);
-	await waitFor(() => assert.equal(document.querySelectorAll("[data-automation-line]").length, 3));
-	for (const line of document.querySelectorAll("[data-automation-line]"))
-		assert.match(line.getAttribute("href") ?? "", /\/w\/[^/]+\/t\//);
-	await press(page, "Hide automations");
 	await page.screen.findByText("2 need a look");
-	assert.equal(document.querySelectorAll("[data-automation-line]").length, 0);
+	const row = page.screen.getByRole("link", { name: /^My automations/ });
+	assert.match(row.getAttribute("href") ?? "", /\/w\/[^/]+\/t\//);
 });
 
 it("wakes a session the person picks among theirs", async () => {
