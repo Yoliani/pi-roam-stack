@@ -8,6 +8,7 @@ import {
 	type Ctx,
 	isChordError,
 	type PiRoamPrincipal,
+	type Reference,
 	type SessionId,
 	sessionOf,
 	until,
@@ -29,6 +30,7 @@ import type { StartBody } from "./bodies.ts";
 import type { Visitor } from "./guard.ts";
 import { isOver, type Line, lineOf, messageOf, type Outcome, outcomeOf } from "./outcome.ts";
 import { Sent } from "./own.ts";
+import { sessionAt } from "./places.ts";
 import { Refusal } from "./refusal.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -95,7 +97,7 @@ export async function transcriptOf(
 	);
 	const items = page.items as EntryRecord[];
 	return {
-		messages: items.flatMap((entry) => lineOf(entry) ?? []),
+		messages: items.flatMap((entry) => lineOf(entry, visitor.key.projects !== null) ?? []),
 		before: page.more && items[0] !== undefined ? Number(items[0].id) : null,
 	};
 }
@@ -228,26 +230,40 @@ export async function send(
 	}: { readonly message: string; readonly text: string; readonly whenBusy?: "steer" | "queue" },
 	ctx: Root,
 ): Promise<void> {
-	if ((await accessOf(visitor, session, ctx))?.ticks.includes("send") !== true) throw noSend();
 	const { person, name } = visitor.person;
+	const key = visitor.key.name;
 	const input = {
 		text,
-		author: { kind: "person", person, name },
-		entry: { kind: Sent.kind, data: { message, key: visitor.key.name, text } },
+		// The name is what the agent reads of its sender: it is told that nobody typed this.
+		author: { kind: "person", person, name: `${name}, through a script with the API key ${JSON.stringify(key)}` },
+		entry: { kind: Sent.kind, data: { message, key, person: name, text } },
 		requestId: message,
 		whenBusy: whenBusy === "steer" ? "steer" : "followUp",
 	} as const;
-	await host.root(async (root) => (await root.get(SessionControl, { session })).send(input, root), ctx);
+	await controlled(host, visitor, session, "send", ctx, (control, root) => control.send(input, root));
 }
 
 /** Stops what the session's main agent does now; whether something ran. */
 export async function stop(host: Host, visitor: Visitor, session: SessionId, ctx: Root): Promise<boolean> {
-	if ((await accessOf(visitor, session, ctx))?.ticks.includes("stop") !== true) throw noSend();
-	const { stopped } = await host.root(
-		async (root) => (await root.get(SessionControl, { session })).stop({}, root),
-		ctx,
-	);
-	return stopped;
+	return (await controlled(host, visitor, session, "stop", ctx, (control, root) => control.stop({}, root))).stopped;
 }
 
-const noSend = () => new Refusal("not_allowed", "The person who made this key may not do this in that session.");
+/**
+ * Runs `act` on the session as the server. Reaching it may start its worker, which takes seconds: only then is it asked,
+ * right before the act, whether the session is still the key's and its person may do this there. `ctx` is that person's.
+ */
+const controlled = <T>(
+	host: Host,
+	visitor: Visitor,
+	session: SessionId,
+	tick: "send" | "stop",
+	ctx: Root,
+	act: (control: Reference<typeof SessionControl>, root: Root) => Promise<T>,
+): Promise<T> =>
+	host.root(async (root) => {
+		const control = await root.get(SessionControl, { session });
+		await sessionAt(visitor.key, session, ctx);
+		if ((await accessOf(visitor, session, ctx))?.ticks.includes(tick) !== true)
+			throw new Refusal("not_allowed", "The person who made this key may not do this in that session.");
+		return act(control, root);
+	}, ctx);

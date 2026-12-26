@@ -121,7 +121,7 @@ it("shows nothing of it to anyone but an owner", async () => {
 
 it("says which key a message came with, and keeps its words as sent", async () => {
 	const { page } = await opened();
-	const data: SentData = { message: "m", key: "Nightly", text: "<b>Two</b>\nlines" };
+	const data: SentData = { message: "m", key: "Nightly", person: "Ann", text: "<b>Two</b>\nlines" };
 	// Cast: the body reads the entry's data alone.
 	page.render(<SentBody {...({ entry: { data } } as unknown as EntryRendererProps<SentData>)} />);
 	await page.screen.findByText("Sent with the API key “Nightly”");

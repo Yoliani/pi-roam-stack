@@ -36,12 +36,12 @@ A key that only reads is not harmless either: transcripts hold whatever was said
 ## What keeps it safe
 
 - **It acts for the owner who made the key, and never beyond them.** Every request is run as that person, so Pi decides anew each time what they may see and do. If they stop being an owner, their keys stop too.
-- **Outside a key's projects there is nothing.** Another project's session is answered like one that doesn't exist. A key limited to projects can't choose a machine or folder either, only where its projects start sessions anyway. But an agent it talks to can still reach what that session's machine allows.
+- **Outside a key's projects there is nothing.** No answer names a place beyond them, not even the project around them, and another project's session is answered like one that doesn't exist. If a session moves out, it is gone for the key, also when an earlier request is repeated. What was said in a session is given as it is, though, and may mention other places. A key limited to projects can't choose a machine or folder either, only where its projects start sessions anyway. But an agent it talks to can still reach what that session's machine allows.
 - **Only a hash of each key is kept**, compared in constant time. Keys and messages are in no log, error or table of this plugin. A message is in its session, as any other.
-- **A repeat acts once.** Whatever starts or sends something carries an id. Sent again with the same id, it gives the first answer, for 30 days. If the server stopped in the middle of a start, a repeat is refused rather than started twice.
+- **A repeat acts once.** Whatever starts or sends something carries an id. Sent again with the same id, it gives the first answer, for 30 days, while the key still reaches the session. If the server stopped in the middle of a start, a repeat is refused rather than started twice.
 - **Other websites are refused**, and your own sign-in counts for nothing here: without a key, a signed-in browser gets no answer.
-- **There are limits:** 300 requests a minute for a key, 20 of them that start, send or stop; 8 that wait at once; bodies up to 256 KiB.
-- **You see it.** A message sent with a key says so in the transcript, with the key's name.
+- **There are limits:** 300 requests a minute for a key, 20 of them that start, send or stop; 8 that wait at once, and 40 of all keys together; bodies up to 256 KiB.
+- **You and the agent see it.** A message sent with a key says so in the transcript, and the agent reads that it came through a script, with the key's name.
 - **Sessions' agents can't make keys** or turn the API on: only an owner can, on the page.
 
 ## Reached from outside
@@ -61,7 +61,8 @@ A reverse proxy on the same device must pass on the host name it was asked for. 
 - A message that waits behind a run stays queued when you stop the run, as Pi keeps it. It goes to the agent with the session's next run.
 - Machines are those a project's sessions can use. Only a key for all projects can choose one.
 - Up to 50 keys, revoked ones among them until you remove them.
-- The counts per minute are in memory: a restart starts them over.
+- The counts per minute are in memory: a restart starts them over. When over 1,000 addresses try wrong keys in one minute, the later ones share a count.
+- A session's place is checked right before each act and each answer. One that moves in that very instant may still get the message.
 
 There is no MCP server yet.
 

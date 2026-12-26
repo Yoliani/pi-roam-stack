@@ -49,13 +49,15 @@ export function serveRoutes(host: FacetHost<PiRoamPrincipal>): void {
 		const route =
 			(act: (request: HttpRequest, visitor: Visitor, ctx: Ctx) => Promise<Answer>) =>
 			async (request: HttpRequest, ctx: Ctx): Promise<HttpResponse> => {
+				let limited = true;
 				try {
 					const visitor = await asServer(ctx, (root) => gate.enter(request, root));
+					limited = visitor.key.projects !== null;
 					const { status = 200, value } = await act(request, visitor, ctx);
 					// Cast: every answer is built of JSON; an `undefined` field is left out.
 					return { kind: "json", status, value: value as JsonValue };
 				} catch (error) {
-					const refusal = refusalOf(error);
+					const refusal = refusalOf(error, limited);
 					if (refusal !== undefined) return refused(refusal);
 					// The caller hung up: nobody reads an answer.
 					if (ctx.abortSignal?.aborted === true) throw error;
@@ -72,6 +74,21 @@ export function serveRoutes(host: FacetHost<PiRoamPrincipal>): void {
 
 		const session = (request: HttpRequest, { key }: Visitor, ctx: Root) =>
 			sessionAt(key, request.params.session as WorkspaceId, ctx);
+
+		/**
+		 * What `act` reads of the request's session. A read may wait for its worker to start: its place is asked again
+		 * before the answer goes out.
+		 */
+		const ofSession = async <T>(
+			request: HttpRequest,
+			visitor: Visitor,
+			ctx: Root,
+			act: (found: Awaited<ReturnType<typeof sessionAt>>) => Promise<T>,
+		): Promise<T> => {
+			const read = await act(await session(request, visitor, ctx));
+			await session(request, visitor, ctx);
+			return read;
+		};
 
 		const project = async (request: HttpRequest, { key }: Visitor, ctx: Root): Promise<WorkspaceId> => {
 			const id = request.params.project as WorkspaceId;
@@ -137,28 +154,33 @@ export function serveRoutes(host: FacetHost<PiRoamPrincipal>): void {
 				const limit = numberIn(request, "limit", 1, 200, 50);
 				return sessionsOf(key, { limit, ...(state && { state }), ...(project && { project }) }, ctx);
 			}),
-			"sessions/:session": reading(async (request, visitor, ctx) => {
-				const { session: id, ...found } = await session(request, visitor, ctx);
-				return { id, ...found, ...(await standOf(visitor, id, ctx)) };
-			}),
+			"sessions/:session": reading((request, visitor, ctx) =>
+				ofSession(request, visitor, ctx, async ({ session: id, ...found }) => ({
+					id,
+					...found,
+					...(await standOf(visitor, id, ctx)),
+				})),
+			),
 			"sessions/:session/messages": reading(async (request, visitor, ctx) => {
 				const page = {
 					limit: numberIn(request, "limit", 1, 100, 50),
 					before: numberIn(request, "before", 1, Number.MAX_SAFE_INTEGER, undefined),
 				};
-				return transcriptOf(visitor, (await session(request, visitor, ctx)).session, page, ctx);
+				return ofSession(request, visitor, ctx, (found) => transcriptOf(visitor, found.session, page, ctx));
 			}),
 			"sessions/:session/messages/:message": route(async (request, visitor, ctx) => {
 				const { message = "" } = request.params;
 				const wait = numberIn(request, "wait", 0, WAIT_MAX, 0);
 				const outcome = () =>
-					asPerson(runtime.value.host, visitor, ctx, async (as) =>
-						outcomeAt(
-							visitor,
-							(await session(request, visitor, as)).session,
-							message,
-							wait === 0 ? AbortSignal.abort() : AbortSignal.timeout(wait * 1_000),
-							as,
+					asPerson(runtime.value.host, visitor, ctx, (as) =>
+						ofSession(request, visitor, as, (found) =>
+							outcomeAt(
+								visitor,
+								found.session,
+								message,
+								wait === 0 ? AbortSignal.abort() : AbortSignal.timeout(wait * 1_000),
+								as,
+							),
 						),
 					);
 				if (wait === 0) return { value: { id: message, ...(await outcome()) } };
@@ -182,10 +204,13 @@ export function serveRoutes(host: FacetHost<PiRoamPrincipal>): void {
 					throw new Refusal("not_allowed", "A key limited to projects can't choose the machine or folder.");
 				const made = await started(visitor, id, asked, printOf("start", asked));
 				const text = asked.message;
-				if (text === undefined) return { status: 201, value: { session: made } };
-				const message = messageIdOf(key.id, id);
-				await toItsEnd(host, visitor, (ctx) => send(host, visitor, made, { message, text }, ctx));
-				return { status: 201, value: { session: made, message } };
+				const message = text === undefined ? undefined : messageIdOf(key.id, id);
+				await toItsEnd(host, visitor, async (ctx) => {
+					// Made by an earlier request, it may be beyond this key by now.
+					await sessionAt(key, made, ctx);
+					if (text !== undefined && message !== undefined) await send(host, visitor, made, { message, text }, ctx);
+				});
+				return { status: 201, value: { session: made, ...(message && { message }) } };
 			}),
 			"sessions/:session/messages": route(async (request, visitor) => {
 				const { host } = runtime.value;

@@ -87,8 +87,16 @@ export const ApiSettings = apiPlugin.remote("settings", {
 	},
 });
 
-/** What a message sent with a key keeps: its id, by which its answer is asked for, and the key's name then. */
-export type SentData = { readonly message: string; readonly key: string; readonly text: string };
+/**
+ * What a message sent with a key keeps: its id, by which its answer is asked for, its words, and the names of the key and
+ * of the person it acts for, as they were then.
+ */
+export type SentData = {
+	readonly message: string;
+	readonly key: string;
+	readonly person: string;
+	readonly text: string;
+};
 
 /** A message sent with a key, in a session's transcript: its person's message, marked with the key. */
 export const Sent = apiPlugin.entry<SentData>("sent");

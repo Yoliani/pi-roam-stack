@@ -67,8 +67,11 @@ export type Line =
 			readonly at: number;
 	  };
 
-/** `entry` as a line; `undefined` for one the API leaves out: a tool's result, a system entry. */
-export function lineOf(entry: EntryRecord): Line | undefined {
+/**
+ * `entry` as a line; `undefined` for one the API leaves out: a tool's result, a system entry. `limited`: for a key
+ * limited to projects, which isn't told the name of another session that wrote here: it may be beyond them.
+ */
+export function lineOf(entry: EntryRecord, limited: boolean): Line | undefined {
 	const id = Number(entry.id);
 	const said = wordsOf(entry);
 	if (said !== undefined) {
@@ -81,7 +84,10 @@ export function lineOf(entry: EntryRecord): Line | undefined {
 	if (author === undefined || message?.role !== "user") return undefined;
 	const parts = typeof message.content === "string" ? [] : saidParts(message.content, entry);
 	const text = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-	return { id, from: FROM[author.kind], name: author.name, text, at: epochOf(message.timestamp) };
+	// Cast: as in `messageOf`.
+	const sent = entry.kind === Sent.kind ? (drawnInput(entry)?.data as SentData | undefined) : undefined;
+	const name = author.kind === "agent" && limited ? "" : (sent?.person ?? author.name);
+	return { id, from: FROM[author.kind], name, text, at: epochOf(message.timestamp) };
 }
 
 /** Who said a line, in the API's words: another session's agent is told apart from the session's own. */

@@ -35,18 +35,25 @@ export class Refusal extends Error {
 	}
 }
 
-/** `error` as the refusal it is; `undefined` for a fault of the server's. */
-export function refusalOf(error: unknown): Refusal | undefined {
+/**
+ * `error` as the refusal it is; `undefined` for a fault of the server's. `limited`: its key is limited to projects, or
+ * not known; it gets none of Pi's own words, which may name places beyond them.
+ */
+export function refusalOf(error: unknown, limited: boolean): Refusal | undefined {
 	if (error instanceof Refusal) return error;
 	if (error instanceof HttpFailure)
 		return error.status === 413
 			? new Refusal("too_large", "The body is too large.")
 			: new Refusal("bad_request", "The body is not JSON.");
 	// Pi's own answers: to the person the key acts for, in its own words.
-	if (isChordError(error, "forbidden")) return new Refusal("not_allowed", error.message);
-	if (isChordError(error, "invalid")) return new Refusal("bad_request", error.message);
+	const said = (message: string) => (limited ? PI_REFUSED : message);
+	if (isChordError(error, "forbidden")) return new Refusal("not_allowed", said(error.message));
+	if (isChordError(error, "invalid")) return new Refusal("bad_request", said(error.message));
 	return undefined;
 }
+
+const PI_REFUSED =
+	"Pi refused this: the person who made this key may not do it, or what you asked for (a model, say) isn't offered there.";
 
 /** `refusal` as the answer to a request. */
 export function refused({ code, message, headers }: Refusal): HttpResponse {

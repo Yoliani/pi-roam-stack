@@ -53,35 +53,42 @@ async function placesOf(kind: string, activity: boolean, ctx: Root) {
 	return places === undefined ? [] : (await look(places.list, ctx)).rows;
 }
 
-/** Whether `path`, a place's from Pi down to itself, is where `key` may act. */
-const within = (key: KeyRow, path: readonly { readonly workspace: WorkspaceId }[]): boolean =>
-	key.projects === null || path.some(({ workspace }) => key.projects?.includes(workspace) === true);
+/**
+ * The part of `path`, a place's from Pi down to itself, that is `key`'s to know: from the first of its projects on.
+ * `undefined` where none is on it. Only this part may go into an answer or decide one.
+ */
+function reach<P extends { readonly workspace: WorkspaceId }>(
+	{ projects }: KeyRow,
+	path: readonly P[],
+): readonly P[] | undefined {
+	if (projects === null) return path;
+	const from = path.findIndex(({ workspace }) => projects.includes(workspace));
+	return from < 0 ? undefined : path.slice(from);
+}
 
 /** The projects `key` reaches, by name. */
 export async function projectsOf(key: KeyRow, ctx: Root) {
 	const rows = await placesOf(Project.name, false, ctx);
 	return rows
-		.filter(({ path }) => within(key, path))
-		.map(({ workspace, name, path }) => ({
-			id: workspace,
-			name,
-			path: path.map((each) => each.name),
-		}))
+		.flatMap(({ workspace, name, path }) => {
+			const known = reach(key, path);
+			return known === undefined ? [] : [{ id: workspace, name, path: known.map((each) => each.name) }];
+		})
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Refuses a project `key` doesn't reach. */
 export async function checkProject(key: KeyRow, project: WorkspaceId, ctx: Root): Promise<void> {
-	const path = await pathOf(project, ctx);
-	if (path?.at(-1)?.kind !== Project.name || !within(key, path)) throw new Refusal("not_found", "No such project.");
+	if ((await pathOf(key, project, ctx))?.at(-1)?.kind !== Project.name)
+		throw new Refusal("not_found", "No such project.");
 }
 
-/** The path from Pi down to `workspace`; `undefined` where its person can't be. */
-async function pathOf(workspace: WorkspaceId, ctx: Root) {
+/** `key`'s part of the path down to `workspace` (`reach`); `undefined` where it or its person can't be. */
+async function pathOf(key: KeyRow, workspace: WorkspaceId, ctx: Root) {
 	const place = await letIn(ctx.get(Locate, { workspace, ...NOT_ASKED }));
 	if (place === undefined) return undefined;
 	const answer = await until(place.located, (now) => now !== undefined, ctx);
-	return answer.kind === "ready" && answer.path.at(-1)?.present === true ? answer.path : undefined;
+	return answer.kind === "ready" && answer.path.at(-1)?.present === true ? reach(key, answer.path) : undefined;
 }
 
 /** How a listed session stands, in the API's words; no session of Pi says `needs-you` yet. */
@@ -99,30 +106,31 @@ export async function sessionsOf(
 	]);
 	const names = new Map(projects.map(({ workspace, name }) => [workspace, name]));
 	const found = rows
-		.filter(({ path }) => within(key, path))
-		.map(({ workspace, name, path, activity }) => {
-			const nearest = path.findLast((each) => names.has(each.workspace));
-			return {
+		.flatMap(({ workspace, name, path, activity }) => {
+			const known = reach(key, path);
+			if (known === undefined) return [];
+			const nearest = known.findLast((each) => names.has(each.workspace));
+			const row = {
 				id: workspace,
 				name,
 				project: nearest === undefined ? null : { id: nearest.workspace, name: nearest.name },
 				state: STATE[activity?.attention ?? "none"],
 				madeAt: activity?.madeAt ?? 0,
 				activeAt: activity?.touchedAt ?? 0,
-				path: path.map((each) => each.workspace as string),
+				places: known.map((each) => each.workspace as string),
 			};
+			return [row];
 		})
-		.filter((row) => (project === undefined || row.path.includes(project)) && (state ?? row.state) === row.state)
+		.filter((row) => (project === undefined || row.places.includes(project)) && (state ?? row.state) === row.state)
 		.sort((a, b) => b.activeAt - a.activeAt);
-	return { sessions: found.slice(0, limit).map(({ path: _path, ...row }) => row), more: found.length > limit };
+	return { sessions: found.slice(0, limit).map(({ places: _places, ...row }) => row), more: found.length > limit };
 }
 
 /** Session `id`, its name and project; refused where `key` doesn't reach it. */
 export async function sessionAt(key: KeyRow, id: WorkspaceId, ctx: Root) {
-	const path = await pathOf(id, ctx);
+	const path = await pathOf(key, id, ctx);
 	const self = path?.at(-1);
-	if (path === undefined || self?.kind !== SessionWorkspace.name || !within(key, path))
-		throw new Refusal("not_found", "No such session.");
+	if (path === undefined || self?.kind !== SessionWorkspace.name) throw new Refusal("not_found", "No such session.");
 	const project = path.findLast(({ kind }) => kind === Project.name);
 	return {
 		session: sessionOf(id) as SessionId,
