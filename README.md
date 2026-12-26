@@ -14,6 +14,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Antigravity](plugins/pi-roam-antigravity/README.md) | Antigravity's models in the model picker, and conversations with its own agent |
 | [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request: its status in the sidebar and under the message box, and all of it in a tab |
 | [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
+| [Secrets](plugins/pi-roam-secrets/README.md) | API keys your agents use in commands without seeing them |
 | [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
 | [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar's projects and sessions, grouped by machine |
 
