@@ -3,7 +3,6 @@
 // captain's chat is away (`held.ts`).
 
 import {
-	and,
 	arr,
 	bool,
 	type ColumnsOf,
@@ -183,8 +182,11 @@ export const CaptainStore = captainsPlugin.local("store", {
 		 * `person`'s word from now on, and what was told of it stays told.
 		 */
 		follow: method(FollowedRow),
-		/** Ends that; without `told`, its reports that still wait go too. */
-		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool() })),
+		/**
+		 * Ends that; without `told`, its reports that still wait go too. With `person`, only while it is by their word: a
+		 * newer one stays.
+		 */
+		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId>()) })),
 		/** What the captain was told of a session it follows. */
 		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
@@ -555,14 +557,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(followed, row);
 					return null;
 				}, ctx),
-			unfollow: ({ session, crew, told }, ctx) =>
+			unfollow: ({ session, crew, told, person }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(followed, { session });
-					if (row?.crew === crew && !told)
+					if (row?.crew !== crew || (person !== undefined && row.person !== person)) return null;
+					if (!told)
 						for (const each of await all(tx.rows(held, heldOf(row.captain))))
 							if (each.session === session && each.from === "project" && !each.sending)
 								tx.delete(held, { captain: row.captain, seq: each.seq });
-					tx.deleteWhere(followed, (row) => and(eq(row.session, session), eq(row.crew, crew)));
+					tx.delete(followed, { session });
 					return null;
 				}, ctx),
 			seen: ({ session, answeredAt, endedAt }, ctx) =>

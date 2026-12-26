@@ -516,6 +516,8 @@ it("follows by the newest word given, and forgets what still waited of a session
 			assert.deepEqual([now?.person, now?.answeredAt, now?.endedAt], ["p2", 5, 6], "what was told stays told");
 			await store.hold({ ...report(1), from: "project" }, context);
 			await store.hold(report(2), context);
+			await store.unfollow({ session: row.session, crew, told: false, person: ids.person("p1") }, context);
+			assert.equal((await store.followedRow({ session: row.session }, context))?.person, "p2", "a newer word stays");
 			await store.unfollow({ session: row.session, crew, told: false }, context);
 			assert.deepEqual(
 				(await store.waiting({ captain }, context)).map(({ run }) => run),

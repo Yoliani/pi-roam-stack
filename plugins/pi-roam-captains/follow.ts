@@ -18,6 +18,7 @@ import {
 	type EpochMs,
 	type FacetHost,
 	forbidden,
+	isChordError,
 	method,
 	NO_TIME,
 	obj,
@@ -29,8 +30,9 @@ import {
 	untilAborted,
 	Workspace,
 	type WorkspaceId,
+	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { People, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { Gives, People, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import type { CrewId } from "./contract.ts";
 import { onSession } from "./control.ts";
@@ -104,7 +106,7 @@ export async function mayTell({ from, captain, session }: HeldRow, root: Root): 
 /**
  * Has captain `led` follow session `session` by `person`'s word; the newest word given is the one that counts. With
  * `brief`, they just made the session: it gets that as their first message, which they read and pressed the button to
- * send. Without, it has begun already, and the captain hears of its runs from now on. Safe to repeat.
+ * send. Without, or where it has begun already, the captain hears of its runs from now on. Safe to repeat.
  *
  * It is followed only once it has its first message. Where that fails, the session is taken back.
  */
@@ -124,9 +126,13 @@ export async function follow(
 		});
 	const store = await root.get(CaptainStore, {});
 	const row = { session, crew: led.crew, captain: led.captain, person, at };
-	const known = (await store.followedRow({ session }, root))?.crew === led.crew;
-	if (brief === undefined || known) {
-		const summary = await summaryOf(session, root);
+	const before = await store.followedRow({ session }, root);
+	const known = before?.crew === led.crew;
+	// A word that holds no more ends what was followed by it: this one starts anew, from now.
+	if (known && !(await holds(before, root))) await store.unfollow({ session, crew: led.crew, told: false }, root);
+	const summary = await summaryOf(session, root);
+	const begun = summary !== undefined && (summary.run !== "idle" || summary.answeredAt > NO_TIME);
+	if (brief === undefined || known || begun) {
 		await store.follow({ ...row, answeredAt: summary?.answeredAt ?? NO_TIME, endedAt: at }, root);
 		return;
 	}
@@ -179,20 +185,86 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 		/** The sessions a look failed at, and when to try them again. */
 		const resting = new Map<SessionId, number>();
 
+		/** The sessions watched for the end of their approval, each with what ends the watch. */
+		const guarded = new Map<SessionId, Pick<FollowedRow, "crew" | "person"> & { stop(): void }>();
+
+		/**
+		 * Ends following the session of `row` as soon as its approver is no Admin there or it is in the captain's place,
+		 * also when that lasts less than the time between two looks. One archived is not over: its watch ends with it, and
+		 * the next look at it, once it is back, watches it again.
+		 */
+		const guard = (row: FollowedRow, context: Context) => {
+			const { session, captain, crew, person } = row;
+			const now = guarded.get(session);
+			if (now?.person === person && now.crew === crew) return;
+			now?.stop();
+			const scope = withCancel(context);
+			const entry = { crew, person, stop: () => scope.cancel() };
+			guarded.set(session, entry);
+			const watching = runtime.value.host.root(async (root) => {
+				const key = callerKeyOf({ kind: "person", person });
+				const gives = await root.get(Gives, { workspace: session, callerKey: key });
+				const place = await root.get(Workspace, { workspace: session });
+				const over = Promise.withResolvers<void>();
+				const end = async (told: boolean) => {
+					const live = (await summaryOf(session, root)) !== undefined;
+					if (live) await store.unfollow({ session, crew, told, person }, root);
+					over.resolve();
+				};
+				const answers = await gives.answers.watch(root);
+				const mayStill = () => answers.value[session]?.ticks.includes("share") === true;
+				const info = await place.info.watch(root);
+				const joined = () => info.value.parent === captain;
+				answers.start(async (call) => {
+					if (call.kind !== "value" || !mayStill()) await end(false);
+				});
+				info.start(async (call) => {
+					if (call.kind !== "value") over.resolve();
+					// What it answered just before it joined is told first, if it stays.
+					else if (joined()) await lookNow(row, root, true).then(over.resolve, over.reject);
+				});
+				if (!mayStill()) await end(false);
+				await Promise.race([over.promise, untilAborted(root)]);
+			}, scope.context);
+			void watching
+				.catch((error) => {
+					// Archived or gone while it was reached: the next look decides.
+					if (scope.context.abortSignal?.aborted !== true && !isChordError(error, "forbidden"))
+						reportError(`captains: session ${session} could not be watched`, error, context);
+				})
+				.finally(() => {
+					scope.cancel();
+					if (guarded.get(session) === entry) guarded.delete(session);
+				});
+		};
+
+		const lookNow = async (row: FollowedRow, root: Root, joined: boolean) => {
+			const [now] = await (await root.get(Things, {})).factsOf({ rows: [row.session] }, root);
+			// Cast: Pi checks a session's summary against its kind's.
+			if (now?.summary != null) await lookAt(row, now.summary as SessionSummary, now.touchedAt, root, joined);
+		};
+
 		/** Tells what is new in the session of `row`, if a run of it ended since it was told last. */
-		const lookAt = async (row: FollowedRow, summary: SessionSummary, touchedAt: EpochMs, root: Root) => {
-			const { session, captain, crew } = row;
+		const lookAt = async (
+			row: FollowedRow,
+			summary: SessionSummary,
+			touchedAt: EpochMs,
+			root: Root,
+			wasIn = false,
+		) => {
+			const { session, captain, crew, person } = row;
 			if (!(await mayShare(row.person, session, root))) {
 				// Archived just now, it is nobody's to read, and still followed once it is back.
 				if ((await summaryOf(session, root)) !== undefined)
-					await store.unfollow({ session, crew, told: false }, root);
+					await store.unfollow({ session, crew, told: false, person }, root);
 				return;
 			}
-			const joined = await isIn(captain, session, root);
+			const joined = wasIn || (await isIn(captain, session, root));
 			const answered = summary.answeredAt > row.answeredAt;
 			// One that joined the crew tells of its runs itself; an answer from just before is told here, by the same run.
 			const broke = !joined && (summary.run === "failed" || summary.run === "stopped") && touchedAt > row.endedAt;
-			if (!answered && !broke && joined) return void (await store.unfollow({ session, crew, told: true }, root));
+			if (!answered && !broke && joined)
+				return void (await store.unfollow({ session, crew, told: true, person }, root));
 			if (summary.run === "busy" || (!answered && !broke)) return;
 			const answer = answered ? await newestAnswer(runtime.value.host, session, root) : undefined;
 			const words = answered
@@ -210,7 +282,7 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 				{ captain, session, run, name, text: `${head}\n${text}`, outcome, words: text, from: "project" },
 				root,
 			);
-			if (joined) return void (await store.unfollow({ session, crew, told: true }, root));
+			if (joined) return void (await store.unfollow({ session, crew, told: true, person }, root));
 			await store.seen({ session, answeredAt: summary.answeredAt, endedAt: touchedAt }, root);
 		};
 
@@ -223,6 +295,7 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 			try {
 				while (context.abortSignal?.aborted !== true) {
 					const rows = await store.allFollowed({}, context);
+					for (const [session, { stop }] of guarded) if (!rows.some((row) => row.session === session)) stop();
 					// Nothing to look at: the next one added starts it again.
 					if (rows.length === 0 && !again) return;
 					again = false;
@@ -237,6 +310,7 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 							if (now === undefined || now.summary === null || (resting.get(row.session) ?? 0) > Date.now())
 								return;
 							resting.delete(row.session);
+							guard(row, context);
 							try {
 								// Cast: Pi checks a session's summary against its kind's.
 								await lookAt(row, now.summary as SessionSummary, now.touchedAt, root);
@@ -266,6 +340,7 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 			start();
 			await untilAborted(ctx).finally(() => {
 				life = undefined;
+				guarded.clear();
 			});
 		});
 		return {

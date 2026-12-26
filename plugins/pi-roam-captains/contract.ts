@@ -418,7 +418,7 @@ export const CrewKind = CrewKindV5.evolve(
 			.addMethod("startCrew", obj({ ...START, role: opt(Role) }), obj({ session: SessionId }))
 			/**
 			 * Has the captain follow a session the caller is Admin of. With `brief`, they just made it: it gets that as their
-			 * first message, and is archived again if it can't.
+			 * first message, and is archived again if it can't. One that has begun is followed from now on.
 			 */
 			.addMethod("follow", obj({ session: SessionId, brief: opt(Message) }), nul())
 			/** The sessions in people's projects it follows at this moment, the newest first. */

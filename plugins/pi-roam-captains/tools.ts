@@ -148,7 +148,8 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 		defineTool({
 			name: crewTool("read"),
 			description:
-				`A crew session's newest final answers (${SESSION_FROM}), without waking it: \`{ state, answers }\`. \`idle\` ` +
+				`The newest final answers of a session of your crew (${SESSION_FROM}), one you follow in a project, or any other ` +
+				`where your agent has a role, without waking it: \`{ state, answers }\`. \`idle\` ` +
 				`only says that no run is under way, not that the work is finished: ${crewTool("transcript")} shows that.`,
 			parameters: obj({ session: SessionId }),
 			structuredOutputSchema: ControlAnswer,

@@ -36,9 +36,12 @@ The captain follows a session it got into a project this way. It gets the report
 - **Moved into the captain's place**, it is crew like any other, and no longer followed.
 - **Who can read the captain's chat reads those reports**, as they stand in it.
 - At most 50 are followed; past that the oldest goes. While a session is archived nothing is told, a report that still waits neither; it goes on once it is restored.
+- A new approval counts from then on: of what ran while none held, the captain is told nothing. An approval that lapsed, or a session that was in the captain's place, doesn't come back by itself, however short that was.
 - If a session can't be given its first message, it is archived again and the card says why. Should that fail too, or the page be closed half way, the card says so, and the next press in that browser goes on with the same session.
 
 The card takes Editor at the captain, and only a person can press it.
+
+Limits for now: there is no button for another Admin to approve following a session again, once the first approval has ended. And if the page is closed while a session is being started in the crew, the card can be pressed again, which starts a second one; the first stands in the crew.
 
 ## What a captain reads
 

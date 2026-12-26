@@ -179,14 +179,15 @@ export async function onCrew<T>(
 	}, context);
 }
 
-/** Has calls of `method` on the objects of `contract` fail with `message`, but on session `chat`'s; after they were done when `done`. */
-export async function failing(
+type Call = () => Promise<unknown>;
+
+/** Has `around` make the server's calls of `method` on sessions' objects of `contract`, but on session `chat`'s. */
+export async function around(
 	pi: Pick<TestPi, "server">,
-	chat: SessionId,
+	chat: SessionId | undefined,
 	contract: string,
 	method: string,
-	message: string,
-	done: boolean,
+	around: (call: Call) => Promise<unknown>,
 ): Promise<() => void> {
 	const { host } = (await pi.server().host.registry(ServerRuntime, context)).value;
 	const { root } = host;
@@ -205,10 +206,7 @@ export async function failing(
 								get: (target, member: string) =>
 									member !== method
 										? target[member]
-										: async (args: unknown, own: Ctx<PiRoamPrincipal>) => {
-												if (done) await target[method]!(args, own);
-												throw new Error(message);
-											},
+										: (args: unknown, own: Ctx<PiRoamPrincipal>) => around(() => target[method]!(args, own)),
 							});
 						},
 					});
@@ -219,6 +217,20 @@ export async function failing(
 	});
 	return () => void Object.assign(host, { root });
 }
+
+/** As `around`: they fail with `message`, after they were done when `done`. */
+export const failing = (
+	pi: Pick<TestPi, "server">,
+	chat: SessionId | undefined,
+	contract: string,
+	method: string,
+	message: string,
+	done: boolean,
+) =>
+	around(pi, chat, contract, method, async (call) => {
+		if (done) await call();
+		throw new Error(message);
+	});
 
 /** Asks `look` until it answers something, for at most `seconds`. */
 export async function eventually<T>(

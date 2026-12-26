@@ -66,13 +66,11 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 				return session;
 			}, context);
 
-		const send = (rows: readonly HeldRow[], chat: SessionId, context: Context) => {
-			const input = messageOf(rows);
-			return runtime.value.host.root(
+		const send = (input: ServerInput, chat: SessionId, context: Context) =>
+			runtime.value.host.root(
 				(root) => onSession(runtime.value.host, chat, root, (control, own) => control.send(input, own)),
 				context,
 			);
-		};
 
 		/** Those of `rows` the captain may not be told any more, by their `seq`. */
 		const withdrawn = (rows: readonly HeldRow[], context: Context) =>
@@ -112,12 +110,11 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 					const taken = await store.take({ captain }, context);
 					if (taken.length === 0) continue;
 					sending = true;
+					// Tried before, they may have arrived: what is left of them goes as the same message, which the chat takes
+					// once. Nothing left: they are over, arrived or not.
 					const gone = await withdrawn(taken, context);
-					await send(
-						taken.map((row) => (gone.includes(row.seq) ? withheld(row) : row)),
-						chat,
-						context,
-					);
+					const left = taken.filter(({ seq }) => !gone.includes(seq));
+					if (left.length > 0) await send(messageOf(taken, left), chat, context);
 					await store.sent({ captain }, context);
 					failed = 0;
 				} catch (error) {
@@ -156,16 +153,6 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("held-reports-kept"), (self) => void self.get(HeldReports, {}));
 }
 
-/**
- * `row` without a word of its session, for one that was on its way when the captain lost the right to it: it keeps its
- * place, as the message it is in may have arrived already and is known by the reports in it.
- */
-const withheld = (row: HeldRow): HeldRow => ({
-	...row,
-	name: "A session",
-	text: "[This report is withheld: you don't follow that session any more.]",
-});
-
 /** What a session did that its captain hears of: `words` alone are looked at for a question, `text` is what it reads. */
 type News = {
 	readonly captain: WorkspaceId;
@@ -203,9 +190,10 @@ export async function pause(ms: number, context: Context): Promise<void> {
 
 /**
  * `rows`, the oldest first, as the one input they reach the captain in. A report alone is its session's own message, by
- * the id it always had. The same rows make the same input: sent twice, it is placed once.
+ * the id it always had. The same rows make the same input: sent twice, it is placed once. `left`: those of them it still
+ * says something of. Its author and id stay those of all `rows`, which no words show, so it is still placed once.
  */
-export function messageOf(rows: readonly HeldRow[]): ServerInput {
+export function messageOf(rows: readonly HeldRow[], left: readonly HeldRow[] = rows): ServerInput {
 	const [first] = rows;
 	if (first === undefined) throw new Error("captains: nothing to send");
 	const whenBusy = "steer" as const;
@@ -214,12 +202,15 @@ export function messageOf(rows: readonly HeldRow[]): ServerInput {
 			first.from !== "goal" ? ({ kind: "agent", session: first.session, name: first.name } as const) : CAPTAINS;
 		return { text: textOf(first), author, requestId: `report:${first.run}`, whenBusy };
 	}
-	const parts = rows.map((row, index) => {
+	const parts = left.map((row, index) => {
 		const from = row.from !== "goal" ? `${row.name.replace(/\s+/g, " ")}, session ${row.session}` : row.name;
-		return `[${index + 1} of ${rows.length}] ${from}:\n${textOf(row)}`;
+		return `${left.length === 1 ? "" : `[${index + 1} of ${left.length}] `}${from}:\n${textOf(row)}`;
 	});
 	return {
-		text: `${rows.length} messages came close together, the oldest first.\n\n${parts.join("\n\n")}`,
+		text:
+			left.length === 1
+				? parts.join()
+				: `${left.length} messages came close together, the oldest first.\n\n${parts.join("\n\n")}`,
 		author: { ...CAPTAINS, name: "Crew" },
 		requestId: `reports:${first.session}:${first.run}`,
 		whenBusy,
