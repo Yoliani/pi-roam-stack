@@ -15,6 +15,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request: its status in the sidebar and under the message box, and all of it in a tab |
 | [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
 | [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
+| [Annotations](plugins/pi-roam-annotations/README.md) | Comment on passages of any messages in a chat, and send all your comments with your next message |
 | [Vision](plugins/pi-roam-vision/README.md) | Agents whose model can't see pictures ask one that can, about a screenshot or an attached picture |
 | [Generative UI](plugins/pi-roam-genui/README.md) | Agents answer with tables, forms, choices and a panel you can use, drawn in the chat |
 | [Pi Roam Live Voice](plugins/pi-roam-live-voice/README.md) | Talk to Pi or dictate with OpenAI, Grok or Gemini; a forgotten call hangs up by itself |
