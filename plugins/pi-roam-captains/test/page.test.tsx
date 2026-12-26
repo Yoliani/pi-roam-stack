@@ -14,15 +14,23 @@ import {
 	type ComponentPageOptions,
 	componentPage,
 } from "@earendil-works/pi-roam/v1/testing/component";
-import { componentOf, type MakeState } from "@earendil-works/pi-roam/v1/web";
-import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
+import {
+	componentOf,
+	type MakeState,
+	useAction,
+	useHostedRoute,
+	useLinks,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
+import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
+import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
 import { type ComponentProps, useState } from "react";
 import { BudgetNotice } from "../budget.tsx";
 import { CaptainMake } from "../captain-make.tsx";
 import { CaptainScreen } from "../captain-screen.tsx";
-import { type CaptainInput, CrewKind, type GoalTerms } from "../contract.ts";
+import { Captain, type CaptainInput, CrewKind, type GoalTerms } from "../contract.ts";
 import { FacePicker } from "../face-picker.tsx";
 import { avatarsIn, DRAWN_FACES, faceUrl, PACKS } from "../faces.ts";
 import {
@@ -206,6 +214,163 @@ it("shows every avatar of the library as an image the browser can draw, and open
 	const chosen = await page.screen.findByRole("radio", { name: "Crown" });
 	assert.equal(chosen.getAttribute("aria-checked"), "true");
 	assert.equal(page.screen.getByRole("button", { name: "Pixels" }).getAttribute("aria-pressed"), "true");
+});
+
+const SETTINGS_BUILT_INS = [
+	"things",
+	"coding",
+	"environments",
+	"markdown-documents",
+	"mentions",
+	"preferences",
+	"providers",
+	"sessions",
+	"transcript",
+];
+
+/** The captain's row menu item as the coding app runs it, and the modal route it opens as the chrome draws it. */
+function RowMenu({ captain }: { readonly captain: WorkspaceId }) {
+	const actions = useRegistry(CodingRailRows)?.get(Captain.name)?.actions ?? [];
+	const links = useLinks();
+	const { run } = useAction();
+	const row = {
+		kind: "workspace",
+		workspace: captain,
+		workspaceKind: Captain.name,
+		name: "Storefront",
+		path: [captain],
+		presence: { kind: "present" },
+	} as unknown as RailRow;
+	const shown = useModalRouteView();
+	return (
+		<>
+			{actions
+				.filter((action) => action.appliesTo?.(row) ?? true)
+				.map((action) => (
+					<button key={action.id} onClick={() => void run((ctx) => action.run(row, ctx, links))} type="button">
+						{action.id}
+					</button>
+				))}
+			{shown.kind === "modal-route" ? <Opened shown={shown} /> : null}
+		</>
+	);
+}
+
+function Opened({ shown }: { readonly shown: Extract<ReturnType<typeof useModalRouteView>, { kind: "modal-route" }> }) {
+	const { component: View, route: shape } = shown.modalRoute;
+	const route = useHostedRoute(shape, shown.piece, shown.onPiece);
+	return <View close={() => history.back()} route={route} />;
+}
+
+/** A page at `as` with the settings of a captain "Storefront" opened from its row's menu. */
+async function settingsOf(as: ComponentPageOptions["as"] = "editor") {
+	const page = await componentPage({ as, builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const made = await makeCaptain(page.team);
+	page.render(<RowMenu captain={made.captain} />);
+	await page.user.click(await page.screen.findByRole("button", { name: "edgardo.captains.settings" }));
+	const window = await page.screen.findByRole("dialog", { name: "Storefront: captain settings" });
+	await page.loaded();
+	const part = (name: string) => within(window.querySelector<HTMLElement>(`[data-captain-settings-part="${name}"]`)!);
+	return { page, ...made, window, part };
+}
+
+it("opens a captain's settings from its row's menu, saves each change as it is made, and closes with Back", async () => {
+	const { page, captain, window, part } = await settingsOf();
+	assert.match(location.search, new RegExp(`modal=edgardo\\.captains\\.settings/${captain}$`));
+	const setting = (name: string) => within(window).getByRole<HTMLInputElement>("textbox", { name });
+	// Enter saves, and leaving the field after it doesn't save again.
+	await page.user.clear(setting("Name"));
+	await page.user.type(setting("Name"), " Shop front ");
+	await page.user.keyboard("{Enter}");
+	await page.user.click(setting("The line under its name"));
+	await page.screen.findByRole("dialog", { name: "Shop front: captain settings" });
+	assert.deepEqual(calls(page, "setName"), [{ name: "Shop front" }]);
+	// Leaving it saves too.
+	await page.user.type(setting("The line under its name"), "Sells things");
+	await page.user.click(setting("Name"));
+	await waitFor(() => assert.deepEqual(calls(page, "setAbout"), [{ about: "Sells things" }]));
+	await page.loaded();
+	assert.equal(setting("The line under its name").value, "Sells things");
+	// No name is no change, and Escape puts back what is saved without closing the window.
+	await page.user.clear(setting("Name"));
+	await page.user.click(setting("The line under its name"));
+	assert.equal(setting("Name").value, "Shop front");
+	await page.user.type(setting("The line under its name"), "!!");
+	await page.user.keyboard("{Escape}");
+	assert.equal(setting("The line under its name").value, "Sells things");
+	assert.equal(calls(page, "setName").length + calls(page, "setAbout").length, 2);
+	// A face of the library.
+	await page.user.click(within(window).getByRole("button", { name: "Doodles" }));
+	await page.user.click(within(window).getByRole("radio", { name: "Shy" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setFace"), [{ face: "winkfold:doodles/shy" }]));
+	await page.loaded();
+	assert.equal(within(window).getByRole("radio", { name: "Shy" }).getAttribute("aria-checked"), "true");
+	// The crew limit.
+	await page.user.click(part("crew").getByRole("combobox", { name: /Crew limit/ }));
+	await page.user.click(await page.screen.findByRole("option", { name: "7" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setLimit"), [{ limit: 7 }]));
+	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-limit="7"]') !== null));
+	assert.deepEqual(
+		part("documents")
+			.getAllByRole("link")
+			.map((link) => link.textContent),
+		["Rules", "Crew rules", "Plan"],
+	);
+	history.back();
+	await waitFor(() => assert.equal(page.screen.queryByRole("dialog"), null));
+});
+
+it("changes the model of the captain's own chat and of its new crew sessions, each alone", async () => {
+	const { page, part } = await settingsOf();
+	const pick = async (where: string) => {
+		await page.user.click(part(where).getByRole("combobox", { name: "Model" }));
+		await page.screen.findByRole("option", { name: /faux-thinking/ });
+		await page.loaded();
+		await page.user.click(page.screen.getByRole("option", { name: /faux-thinking/ }));
+		await waitFor(() => assert.equal(page.screen.queryByRole("option"), null));
+		await page.loaded();
+	};
+	await pick("chat");
+	const chosen = (method: string) =>
+		(calls(page, method) as { model?: { model: string } }[]).map(({ model }) => model?.model);
+	assert.deepEqual(chosen("setModel"), ["faux-thinking"]);
+	assert.deepEqual(chosen("setFields"), []);
+	await pick("crew");
+	assert.deepEqual(chosen("setModel"), ["faux-thinking"]);
+	assert.deepEqual(chosen("setFields"), ["faux-thinking"]);
+});
+
+it("says why a change is refused, and keeps what was typed", async () => {
+	const { page, window } = await settingsOf();
+	const line = within(window).getByRole<HTMLInputElement>("textbox", { name: "The line under its name" });
+	page.calls.refuse(CrewKind, "setAbout", new Error("Not now."));
+	await page.user.type(line, "Sells things");
+	await page.user.keyboard("{Enter}");
+	assert.match((await within(window).findByRole("alert")).textContent ?? "", /Not now\./);
+	assert.equal(line.value, "Sells things");
+});
+
+it("shows a reader a captain's settings without anything to change", async () => {
+	const { page, window, part } = await settingsOf("viewer");
+	within(window).getByText("You can look at these settings. Changing them takes Editor here.");
+	for (const box of within(window).getAllByRole<HTMLInputElement>("textbox")) assert.ok(box.readOnly);
+	assert.equal(within(window).queryByRole("radiogroup"), null);
+	assert.equal(part("crew").queryByRole("combobox"), null);
+	assert.deepEqual(
+		within(window)
+			.getAllByRole("button")
+			.map((each) => each.getAttribute("aria-label") ?? each.textContent),
+		["Close"],
+	);
+	await page.loaded();
+});
+
+it("says so when the captain's chat is archived, and keeps the rest of its settings", async () => {
+	const { page, captain, chat, part } = await settingsOf();
+	await archive(page, captain, chat);
+	await part("chat").findByText(/archived or gone/);
+	part("crew").getByRole("combobox", { name: /Crew limit/ });
 });
 
 it("counts what waits past the Inbox's first page, and says so when it can't be read", async () => {

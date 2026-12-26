@@ -196,6 +196,14 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						if (now !== undefined) await publish(now.captain, root);
 						return null;
 					}),
+				setAbout: ({ about }, ctx) =>
+					asServer(ctx, async (root) => {
+						const [now] = (await store.captains.ofCrew.page({ crew: thing }, 1, root)).items;
+						if (now === undefined) return null;
+						await store.setAbout({ captain: now.captain, about }, root);
+						await publish(now.captain, root);
+						return null;
+					}),
 				setLimit: ({ limit }, ctx) =>
 					asServer(ctx, (root) => {
 						if (caller.kind === "agent") throw forbidden("captains: only a person changes the crew limit");

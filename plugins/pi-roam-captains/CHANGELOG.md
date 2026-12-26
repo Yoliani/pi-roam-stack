@@ -3,6 +3,7 @@
 ## [0.8.0]
 
 - Faces: the 163 avatars of the Winkfold library, in eight sets, beside the drawn animals and your own picture.
+- "Captain settings…" in a captain's row menu opens a window with all of its settings: name, line, face, its own model and folder, the crew limit, what new crew sessions start with, and its documents.
 
 ## [0.7.0]
 

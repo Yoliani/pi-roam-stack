@@ -18,6 +18,7 @@ import {
 import { type CodingRailRow, type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { type RowStatus, reasonOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useId, useMemo, useState } from "react";
+import { CAPTAIN_SETTINGS } from "./captain-settings.tsx";
 import styles from "./captains.module.css";
 import { Captain } from "./contract.ts";
 import { Crew, More } from "./crew-list.tsx";
@@ -194,4 +195,5 @@ export const CAPTAIN_ROWS: CodingRailRow = {
 	icon: CaptainFace,
 	mark: CaptainMark,
 	line: CaptainLine,
+	actions: [CAPTAIN_SETTINGS],
 };

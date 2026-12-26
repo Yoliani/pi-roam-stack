@@ -158,6 +158,31 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await shot("uploaded-dark");
 	await browser.escape();
 	await wait(500);
+	// The settings from the row's real menu: over the same page, and gone with Escape and with Back.
+	const settings = "[data-captain-settings]";
+	const openSettings = async () => {
+		await browser.evaluate(
+			`document.querySelector('[data-captain="${workspace}"] [data-coding-row="${workspace}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }))`,
+		);
+		await browser.wait(`document.querySelector('[data-coding-action="edgardo.captains.settings"]') !== null`);
+		await shot("menu-dark");
+		await browser.click('[data-coding-action="edgardo.captains.settings"]');
+		await browser.wait(`document.querySelector("${settings}") !== null`);
+		await browser.wait(`document.querySelector("[data-coding-context-menu][data-open]") === null`);
+	};
+	const inside = `document.querySelector("[data-sheet-frame]").contains(document.activeElement)`;
+	await openSettings();
+	await shot("settings-dark");
+	if ((await browser.evaluate(inside)) !== true) throw new Error("the settings window has no focus");
+	await browser.colorScheme("light");
+	await browser.evaluate(`document.querySelector('[data-captain-settings-part="chat"]').scrollIntoView()`);
+	await shot("settings-light");
+	await browser.colorScheme("dark");
+	await browser.escape();
+	await browser.wait(`document.querySelector("${settings}") === null`);
+	await openSettings();
+	await browser.back();
+	await browser.wait(`document.querySelector("${settings}") === null`);
 	await page.open(`/at/w/${data.workspace}`);
 	await wait(3_000);
 	await shot("needs-dark");
@@ -264,6 +289,19 @@ ${parts}`,
 	await page.open(`/at/w/${workspace}`);
 	await wait(2_000);
 	await shot("captain-phone");
+	// On a phone the menu is a sheet: the window takes its place.
+	await browser.evaluate(`document.querySelector('[data-coding-rail-open], [aria-label*="idebar"]')?.click()`);
+	await wait(1_000);
+	await shot("rail-phone");
+	await browser.evaluate(`document.querySelector('[data-captain="${workspace}"] [data-coding-more]').click()`);
+	await browser.wait(`document.querySelector('[data-coding-action="edgardo.captains.settings"]') !== null`);
+	await wait(800);
+	await shot("menu-phone");
+	await browser.click('[data-coding-action="edgardo.captains.settings"]');
+	await browser.wait(`document.querySelector("${settings}") !== null`);
+	await shot("settings-phone");
+	if ((await browser.evaluate(`document.querySelector("${settings}") !== null`)) !== true)
+		throw new Error("the settings window went with the menu's sheet");
 } finally {
 	await page.close(context);
 }

@@ -38,8 +38,11 @@ import { captainsPlugin } from "./plugin.ts";
 /** What a captain is for, in its maker's words. */
 export const Purpose = str({ max: 20_000 });
 
-/** The line under a captain's name: what it does now, in its own words. */
-export const About = str({ max: 200 });
+/** The most characters of a captain's line. */
+export const ABOUT_MAX = 200;
+
+/** The line under a captain's name: what it is for, in the captain's own words or a person's. */
+export const About = str({ max: ABOUT_MAX });
 
 /** A message to a session, or a report of one. */
 export const Message = str({ min: 1, max: 100_000 });
@@ -365,10 +368,18 @@ export const CrewKindV5 = CrewKindV4.evolve((e) =>
 		}),
 );
 
-/** Version 6: faces of the Winkfold library. */
-export const CrewKind = CrewKindV5.evolve((e) => e.args("setFace", obj({ face: Face })), {
-	input: obj({ name: Name, purpose: Purpose, face: opt(Face) }),
-});
+/** Version 6: faces of the Winkfold library, and the captain's line, which people at Editor change too. */
+export const CrewKind = CrewKindV5.evolve(
+	(e) =>
+		e
+			.args("setFace", obj({ face: Face }))
+			.addMethod("setAbout", obj({ about: About }), nul())
+			.changeTick("edit", {
+				label: messages.message("tickEdit"),
+				gives: ["read", "setFace", "setAbout", "setLimit", "newChat", "agree", "settle"],
+			}),
+	{ input: obj({ name: Name, purpose: Purpose, face: opt(Face) }) },
+);
 
 /** A crew thing's id (see `CrewKind`). */
 export type CrewId = IdOf<typeof CrewKind>;

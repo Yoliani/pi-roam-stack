@@ -391,6 +391,14 @@
 	white-space: nowrap;
 }
 
+/* A captain's settings, in their window. */
+.settings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
 /* The goals, in their sheet. */
 .goals,
 .goal {

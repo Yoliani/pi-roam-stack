@@ -16,7 +16,7 @@ import {
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { CrewKind } from "../contract.ts";
-import { eventually, type TestPi, testPi } from "./pi.ts";
+import { eventually, onCrew, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
 beforeEach(async () => {
@@ -71,6 +71,7 @@ it("keeps the face a person picks, and takes nothing that is no picture", async 
 		const edit = withTicks(crew, "edit")!;
 		await edit.setFace({ face: "winkfold:doodles/side-eye" }, ctx);
 		assert.equal((await pi.summaryOf(captain))?.face, "winkfold:doodles/side-eye");
+		await edit.setAbout({ about: "The web app" }, ctx);
 		await edit.setFace({ face: picture }, ctx);
 		for (const face of [
 			"https://example.com/track.png",
@@ -80,8 +81,14 @@ it("keeps the face a person picks, and takes nothing that is no picture", async 
 		])
 			await assert.rejects(edit.setFace({ face }, ctx));
 	}, context);
+	// Its line is people's and its own to write, no other agent's.
+	const chat = (await pi.summaryOf(captain))!.session!;
+	await onCrew(pi, { kind: "worker", session: chat }, chat, async (crew) => {
+		assert.equal(withTicks(crew, "edit"), undefined);
+	});
 	await pi.restart();
 	assert.equal((await pi.summaryOf(captain))?.face, picture);
+	assert.equal((await pi.summaryOf(captain))?.about, "The web app");
 });
 
 it("starts a crew session elsewhere and is woken by its report", async () => {
