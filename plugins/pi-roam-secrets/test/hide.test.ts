@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { hide } from "../hide.ts";
+import { VALUE_MIN } from "../rules.ts";
 
 const TOKEN = "demo_live_4f7A1c9E2b/Xy+Zw==";
 const KEY_FILE = [
@@ -25,13 +26,13 @@ function gone(text: string, value: string, length = 12) {
 }
 
 describe("a value in a command's output", () => {
-	it("is hidden as it is, wherever it stands, and nothing else is", () => {
-		assert.equal(hidden(`token=${TOKEN}; ok`), "token=[hidden KEY]; ok");
-		assert.equal(hidden(`${TOKEN}${TOKEN}`), "[hidden KEY]");
-		assert.equal(hidden("Bearer demo_live\n31 payments"), "Bearer demo_live\n31 payments");
+	it("is hidden as it is, wherever it stands, and nothing else is", async () => {
+		assert.equal(await hidden(`token=${TOKEN}; ok`), "token=[hidden KEY]; ok");
+		assert.equal(await hidden(`${TOKEN}${TOKEN}`), "[hidden KEY]");
+		assert.equal(await hidden("Bearer demo_live\n31 payments"), "Bearer demo_live\n31 payments");
 	});
 
-	it("is hidden in the forms programs print it in", () => {
+	it("is hidden in the forms programs print it in", async () => {
 		const forms = {
 			base64: b64(TOKEN),
 			"base64 with a line break": b64(`${TOKEN}\n`),
@@ -47,64 +48,103 @@ describe("a value in a command's output", () => {
 			coloured: `\u001b[31m${TOKEN.slice(0, 9)}\u001b[0m${TOKEN.slice(9)}`,
 		};
 		for (const [form, text] of Object.entries(forms))
-			assert.equal(hidden(`<${text}>`).replace(/=*>$/, ">"), "<[hidden KEY]>", form);
+			assert.equal((await hidden(`<${text}>`)).replace(/=*>$/, ">"), "<[hidden KEY]>", form);
 	});
 
-	it("is hidden inside a longer text's base64, at every offset", () => {
+	it("is hidden inside a longer text's base64, at every offset", async () => {
 		for (const user of ["", "a", "ab", "abc", "user@example.com:"]) {
-			const text = hidden(`Authorization: Basic ${b64(`${user}${TOKEN}`)}`);
+			const text = await hidden(`Authorization: Basic ${b64(`${user}${TOKEN}`)}`);
 			assert.match(text, /\[hidden KEY\]/);
 			for (const piece of [b64(TOKEN), b64(` ${TOKEN}`), b64(`  ${TOKEN}`)]) gone(text, piece.slice(4, -4));
 		}
 	});
 
-	it("is hidden in a dump of its bytes", () => {
+	it("is hidden in a dump of its bytes", async () => {
 		const bytes = Buffer.from(TOKEN);
 		const rows = [0, 16].map((from) => {
 			const row = bytes.subarray(from, from + 16);
 			const pairs = row.toString("hex").match(/.{1,4}/g)!;
 			return `${from.toString(16).padStart(8, "0")}: ${pairs.join(" ").padEnd(40)} ${row.toString("latin1")}`;
 		});
-		const text = hidden(rows.join("\n"));
+		const text = await hidden(rows.join("\n"));
 		gone(text, bytes.toString("hex"), 24);
 		gone(text, TOKEN);
 	});
 
-	it("of several lines is hidden whole, by its lines and by a piece of one", () => {
+	it("of several lines is hidden whole, by its lines and by a piece of one", async () => {
 		const [, first, second, last] = KEY_FILE.split("\n") as [string, string, string, string];
 		assert.equal(
-			hidden(KEY_FILE, KEY_FILE),
+			await hidden(KEY_FILE, KEY_FILE),
 			"-----BEGIN PRIVATE KEY-----\n[hidden KEY]\n-----END PRIVATE KEY-----\n",
 		);
-		assert.equal(hidden(`1: ${second}`, KEY_FILE), "1: [hidden KEY]");
-		assert.equal(hidden(`…${first.slice(20, 40)}…`, KEY_FILE), "…[hidden KEY]…");
-		assert.equal(hidden(last, KEY_FILE), "[hidden KEY]");
-		const json = hidden(JSON.stringify({ key: KEY_FILE }), KEY_FILE);
+		assert.equal(await hidden(`1: ${second}`, KEY_FILE), "1: [hidden KEY]");
+		assert.equal(await hidden(`…${first.slice(20, 40)}…`, KEY_FILE), "…[hidden KEY]…");
+		assert.equal(await hidden(last, KEY_FILE), "[hidden KEY]");
+		const json = await hidden(JSON.stringify({ key: KEY_FILE }), KEY_FILE);
 		for (const line of [first, second, last]) gone(json, line);
-		gone(hidden(b64(KEY_FILE).replace(/(.{76})/g, "$1\n"), KEY_FILE), b64(KEY_FILE).slice(0, -4));
+		gone(await hidden(b64(KEY_FILE).replace(/(.{76})/g, "$1\n"), KEY_FILE), b64(KEY_FILE).slice(0, -4));
 	});
 
-	it("leaves a key file's first and last line alone: they are in every key", () => {
+	it("leaves a key file's first and last line alone: they are in every key", async () => {
 		const other = "-----BEGIN PRIVATE KEY-----\n(another)\n-----END PRIVATE KEY-----";
-		assert.equal(hidden(other, KEY_FILE), other);
+		assert.equal(await hidden(other, KEY_FILE), other);
 	});
 
-	it("shorter than 12 characters is hidden whole, as it stands", () => {
-		assert.equal(hidden("pin 4711-ab, PIN 4711-AB", "4711-ab"), "pin [hidden KEY], PIN [hidden KEY]");
-		assert.equal(hidden("late step", "test"), "late step", "not across a space");
-		assert.equal(hidden("4711 47", "4711"), "[hidden KEY] 47");
+	it("shorter than 12 characters is hidden whole, also spaced and in another case", async () => {
+		assert.equal(await hidden("pin 4711-abc, PIN 4711-ABC", "4711-abc"), "pin [hidden KEY], PIN [hidden KEY]");
+		assert.equal(await hidden("4711- abc", "4711-abc"), "[hidden KEY]");
+		assert.equal(await hidden("4711-ab 4711", "4711-abc"), "4711-ab 4711");
 	});
 
-	it("names the key it belongs to", () => {
+	it("saved when shorter ones were still taken is hidden as it is", async () => {
+		assert.equal(await hidden("pin 4711, late step", "4711"), "pin [hidden KEY], late step");
+	});
+
+	it("doesn't hold up the server while a long one is looked for", async () => {
+		let turns = 0;
+		const ticking = setInterval(() => turns++, 1);
+		const value = Array.from({ length: 1800 }, (_, at) => (at * 7919 + 104729).toString(36).padStart(9, "x")).join(
+			"/",
+		);
+		const text = `${"lorem ipsum ".repeat(20_000)}${value}`;
+		assert.ok((await hidden(text, value)).endsWith("ipsum [hidden KEY]"));
+		clearInterval(ticking);
+		assert.ok(turns > 5, `${turns} turns`);
+	});
+
+	it("is hidden when it has invisible or control characters itself", async () => {
+		for (const odd of ["\u200b", "\u00ad", "\u0007", "\u001b", "\u2066", "\ufe0f", "\u{e0041}"]) {
+			const value = `demo_key1${odd}_secret99`;
+			assert.equal(await hidden(`<${value}>`, value), "<[hidden KEY]>", JSON.stringify(odd));
+			assert.equal(await hidden("<demo_key1_secret99>", value), "<[hidden KEY]>", JSON.stringify(odd));
+		}
+	});
+
+	it("of the shortest length is hidden in base64 at every offset, in hexadecimal and wrapped", async () => {
+		const value = "a7-Kp?2x".slice(0, VALUE_MIN);
+		assert.equal(value.length, VALUE_MIN);
+		for (const before of ["", "a", "a:", "abc:", "user:"])
+			for (const after of ["", "\n", "ab", "abc"])
+				assert.match(await hidden(`Basic ${b64(before + value + after)}`, value), /\[hidden KEY\]/, before + after);
+		assert.equal(await hidden(Buffer.from(value).toString("hex"), value), "[hidden KEY]");
+		assert.equal(await hidden([...value].join("\n"), value), "[hidden KEY]");
+	});
+
+	it("is hidden as HTML's &apos; and as Go's JSON writes < > and &", async () => {
+		assert.equal(await hidden("ab&apos;cd&apos;ef&apos;gh", "ab'cd'ef'gh"), "[hidden KEY]");
+		assert.equal(await hidden("ab\\u003ccd\\u003eef\\u0026gh", "ab<cd>ef&gh"), "[hidden KEY]");
+	});
+
+	it("names the key it belongs to", async () => {
 		const keys = [
 			{ name: "FIRST", value: "first-demo-value-1" },
 			{ name: "SECOND", value: "second-demo-value-2" },
 		];
-		assert.equal(hide("first-demo-value-1 second-demo-value-2", keys), "[hidden FIRST] [hidden SECOND]");
+		assert.equal(await hide("first-demo-value-1 second-demo-value-2", keys), "[hidden FIRST] [hidden SECOND]");
 	});
 
-	it("is not recognised in the forms the threat model names", () => {
+	it("is not recognised in the forms the threat model names", async () => {
 		const unseen = [[...TOKEN].reverse().join(""), TOKEN.slice(0, 11), [...TOKEN].join("-"), b64(b64(TOKEN))];
-		for (const text of unseen) assert.equal(hidden(text), text);
+		for (const text of unseen) assert.equal(await hidden(text), text);
 	});
 });

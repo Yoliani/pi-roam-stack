@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Request, RequestInbox } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, Request, RequestInbox, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { type TestHarness, testHarness } from "@earendil-works/pi-roam/v1/testing";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { EVERYWHERE } from "../own.ts";
 import { type TestPi, testPi } from "./pi.ts";
@@ -58,9 +60,7 @@ it("asks for a missing key, is told it is there, and uses it without ever gettin
 		assert.equal(rows.length, 1);
 		return rows[0]!.request;
 	});
-	await pi.own((own, ctx) =>
-		own.add({ name: "DEMO_KEY", value: VALUE, about: why, scope: EVERYWHERE, elsewhere: false }, ctx),
-	);
+	await pi.own((own, ctx) => own.add({ name: "DEMO_KEY", value: VALUE, about: why, scope: EVERYWHERE }, ctx));
 	harness.respond([fauxAssistantMessage([fauxText("Thanks.")])]);
 	await pi.as(pi.owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: {} }, ctx));
 	assert.match(
@@ -80,4 +80,24 @@ it("asks for a missing key, is told it is there, and uses it without ever gettin
 	assert.ok(heard.includes("DEMO_KEY") && !heard.includes(VALUE));
 	assert.deepEqual(await tracesOf(VALUE, pi.server().dataDir), []);
 	assert.ok(!JSON.stringify([...harness.errors, ...pi.server().errors].map(String)).includes(VALUE));
+});
+
+it("runs nothing where a person switched the shell off for the agents", async () => {
+	await pi.add("DEMO_KEY", VALUE);
+	const run = `return await ${TOOLS}run({ command: "echo ran", keys: ["DEMO_KEY"] })`;
+	assert.match(await script(run), /ran/);
+	await pi.server().host.root(async (ctx) => {
+		const thing = await until(
+			(await ctx.get(OneThing, { kind: CodingToolsKind.name })).thing,
+			(id) => id !== "",
+			ctx,
+		);
+		await (await pi.server().client(pi.owner, context)).root(async (asOwner) => {
+			const tools = await asOwner.get(CodingToolsKind.contract, { workspace: pi.root, thing: thing as never });
+			await withTicks(tools, "edit")!.switchTool({ tool: "bash", on: false }, asOwner);
+		}, context);
+	}, context);
+	const answer = await script(run);
+	assert.match(answer, /switched off/);
+	assert.doesNotMatch(answer, /"output"/);
 });

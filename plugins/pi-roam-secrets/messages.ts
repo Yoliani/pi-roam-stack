@@ -62,14 +62,18 @@ export const messages = secretsPlugin.messages({
 		choosePlace: "Choose at least one.",
 		placesCount: (count: number) => `${count} projects`,
 		noPlaceLeft: "Nowhere: its project is gone",
-		elsewhere: "Also on other machines",
-		elsewhereHint: "Off, it is used on This device only. Any machine it runs on can read it.",
+		machines: "Machines",
+		machinesNote: "Commands on this device can always use it. A machine you allow can read it while a command runs.",
+		machinesNone: "Used on this device only. You have no other machines.",
+		machineGone: "A machine that isn't there any more",
 		// What went wrong.
 		taken: (name: string) => `There is already a ${name} for one of these places. Open it to change it.`,
 		gone: "This key isn't there any more.",
 		tooShort: `Too short: with fewer than ${VALUE_MIN} characters it couldn't be hidden in a command's output.`,
 		tooLong: "Too long: a value has at most 64 KB.",
-		notText: "This isn't text, so a command can't take it.",
+		unseen: "This has characters no one can see, usually from copying it from a page or a chat.",
+		unseenAct: "Remove them",
+		valueHint: `At least ${VALUE_MIN} characters`,
 		lost: "This value can't be opened on this Pi any more. Replace it.",
 		// The card an agent's request shows.
 		request: "Secret",
@@ -78,13 +82,20 @@ export const messages = secretsPlugin.messages({
 		askGet: (host: string) => `Get it at ${host}`,
 		askUse: "Use in",
 		askReplaces: "It takes the place of the present value.",
-		askOther: (name: string) => `You have a ${name} already, for other places. Use it here too?`,
-		askOtherUse: "Use it here too",
+		askKept: (name: string, places: string) =>
+			places === ""
+				? `You have a ${name}, kept to no project that is still there.`
+				: `You have a ${name} for ${places}.`,
+		askNoProject:
+			"This chat is in no project, so the agent can use that key only if it is allowed everywhere: in every project and chat.",
+		askAllowIn: (place: string) => `Also allow in ${place}`,
+		askAllowAll: "Allow everywhere",
 		askAnother: "Enter another",
-		askMachine: (machine: string) => `Commands here run on ${machine}. Saving allows the key there.`,
+		askMachine: (machine: string) =>
+			`Commands here run on ${machine}. Your yes also allows the key on that machine, and on no other.`,
 		askAllow: (name: string, machine: string) =>
-			`${name} is saved, but only for This device. Commands here run on ${machine}.`,
-		askAllowAct: "Allow it there",
+			`${name} is saved, but not allowed on ${machine}, where commands here run. That machine could then read it.`,
+		askAllowAct: (machine: string) => `Allow on ${machine}`,
 		anotherMachine: "another machine",
 		askThere: (name: string) => `${name} is already there for this session.`,
 		askTell: "Tell the agent",
@@ -102,6 +113,23 @@ export const messages = secretsPlugin.messages({
 		toolList: "See the names of your keys",
 		toolRequest: "Ask you for a key",
 		toolRun: "Run commands with your keys",
+		toolRunLine: "Not where “Run commands” is off in Coding tools",
+		// Other plugins.
+		plugins: "Plugins that may read it",
+		pluginsNone: "No plugin has asked for it.",
+		pluginsNote:
+			"An allowed plugin gets the value itself. This keeps order among your plugins; it is no lock, as every installed plugin can reach all of this Pi's data.",
+		pluginGone: "Not installed",
+		pluginRead: (at: number) => `Last read ${moment(at)}`,
+		pluginAsk: (plugin: string, name: string) => `Let ${plugin} read ${name}`,
+		pluginAskLine: (plugin: string) => `The plugin ${plugin} would get the value itself, each time it needs it.`,
+		pluginAskSave: (plugin: string) => `Saving also lets the plugin ${plugin} read it.`,
+		pluginNoProject:
+			"It asks for no project, so it gets that key only if it is allowed everywhere: in every project and chat.",
+		pluginAgents: "Agents in the place you allow can then use this key in commands too.",
+		pluginAllow: "Allow",
+		pluginDone: "Answered. You can change it on the key's page.",
+		pluginUnknown: "Secrets didn't make this request, or it is out of date. Decline it.",
 	},
 	es: {
 		secrets: "Secretos",
@@ -155,13 +183,18 @@ export const messages = secretsPlugin.messages({
 		choosePlace: "Elige al menos uno.",
 		placesCount: (count: number) => `${count} proyectos`,
 		noPlaceLeft: "En ninguna parte: su proyecto ya no existe",
-		elsewhere: "También en otras máquinas",
-		elsewhereHint: "Si está desactivado, solo se usa en este dispositivo. La máquina donde se usa puede leerla.",
+		machines: "Máquinas",
+		machinesNote:
+			"Los comandos en este dispositivo siempre pueden usarla. Una máquina permitida puede leerla mientras corre un comando.",
+		machinesNone: "Solo se usa en este dispositivo. No tienes otras máquinas.",
+		machineGone: "Una máquina que ya no existe",
 		taken: (name: string) => `Ya hay una ${name} para uno de estos lugares. Ábrela para cambiarla.`,
 		gone: "Esta clave ya no existe.",
 		tooShort: `Demasiado corto: con menos de ${VALUE_MIN} caracteres no se podría ocultar en la salida de un comando.`,
 		tooLong: "Demasiado largo: un valor tiene como máximo 64 KB.",
-		notText: "Esto no es texto, así que un comando no puede recibirlo.",
+		unseen: "Tiene caracteres que no se ven, normalmente por copiarlo de una página o un chat.",
+		unseenAct: "Quitarlos",
+		valueHint: `Al menos ${VALUE_MIN} caracteres`,
 		lost: "Este valor ya no se puede abrir en este Pi. Reemplázalo.",
 		request: "Secreto",
 		askSave: (name: string) => `Guardar ${name}`,
@@ -169,13 +202,20 @@ export const messages = secretsPlugin.messages({
 		askGet: (host: string) => `Obtenerla en ${host}`,
 		askUse: "Usar en",
 		askReplaces: "Ocupa el lugar del valor actual.",
-		askOther: (name: string) => `Ya tienes una ${name} para otros lugares. ¿Usarla también aquí?`,
-		askOtherUse: "Usarla también aquí",
+		askKept: (name: string, places: string) =>
+			places === ""
+				? `Tienes una ${name}, guardada para ningún proyecto que aún exista.`
+				: `Tienes una ${name} para ${places}.`,
+		askNoProject:
+			"Este chat no está en ningún proyecto: el agente solo puede usar esa clave si se permite en todas partes, en cada proyecto y chat.",
+		askAllowIn: (place: string) => `Permitir también en ${place}`,
+		askAllowAll: "Permitir en todas partes",
 		askAnother: "Escribir otra",
-		askMachine: (machine: string) => `Aquí los comandos corren en ${machine}. Al guardar permites la clave allí.`,
+		askMachine: (machine: string) =>
+			`Aquí los comandos corren en ${machine}. Tu sí también permite la clave en esa máquina, y en ninguna otra.`,
 		askAllow: (name: string, machine: string) =>
-			`${name} está guardada, pero solo para este dispositivo. Aquí los comandos corren en ${machine}.`,
-		askAllowAct: "Permitirla allí",
+			`${name} está guardada, pero no permitida en ${machine}, donde corren aquí los comandos. Esa máquina podría leerla.`,
+		askAllowAct: (machine: string) => `Permitir en ${machine}`,
 		anotherMachine: "otra máquina",
 		askThere: (name: string) => `${name} ya está disponible para esta sesión.`,
 		askTell: "Avisar al agente",
@@ -192,5 +232,21 @@ export const messages = secretsPlugin.messages({
 		toolList: "Ver los nombres de tus claves",
 		toolRequest: "Pedirte una clave",
 		toolRun: "Ejecutar comandos con tus claves",
+		toolRunLine: "No donde “Ejecutar comandos” esté desactivado en Coding tools",
+		plugins: "Plugins que pueden leerla",
+		pluginsNone: "Ningún plugin la ha pedido.",
+		pluginsNote:
+			"Un plugin permitido recibe el valor mismo. Esto pone orden entre tus plugins; no es un candado, porque todo plugin instalado puede llegar a todos los datos de este Pi.",
+		pluginGone: "No está instalado",
+		pluginRead: (at: number) => `Última lectura: ${moment(at)}`,
+		pluginAsk: (plugin: string, name: string) => `Dejar que ${plugin} lea ${name}`,
+		pluginAskLine: (plugin: string) => `El plugin ${plugin} recibiría el valor mismo, cada vez que lo necesite.`,
+		pluginAskSave: (plugin: string) => `Al guardar, el plugin ${plugin} también podrá leerla.`,
+		pluginNoProject:
+			"No lo pide para un proyecto: solo recibe esa clave si se permite en todas partes, en cada proyecto y chat.",
+		pluginAgents: "Los agentes del lugar que permitas también podrán usar esta clave en comandos.",
+		pluginAllow: "Permitir",
+		pluginDone: "Respondido. Puedes cambiarlo en la página de la clave.",
+		pluginUnknown: "Secretos no hizo esta petición, o está anticuada. Recházala.",
 	},
 });

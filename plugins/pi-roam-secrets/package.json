@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-secrets",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "API keys your agents use in commands without seeing them. Kept encrypted in Pi's own vault, for the whole Pi or only in chosen projects.",
 	"private": true,
 	"type": "module",

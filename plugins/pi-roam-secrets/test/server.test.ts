@@ -45,7 +45,7 @@ const keyOf = (saved: { readonly kind: string; readonly key: string }) => {
 describe("the owner", () => {
 	it("adds, reads, changes, replaces and deletes a key", async () => {
 		const key = keyOf(await pi.add("DEMO_KEY", `  ${VALUE}\n`));
-		const row = { key, name: "DEMO_KEY", about: "For DEMO_KEY", scope: EVERYWHERE, elsewhere: false, usedAt: 0 };
+		const row = { key, name: "DEMO_KEY", about: "For DEMO_KEY", scope: EVERYWHERE, machines: [], usedAt: 0 };
 		assert.deepEqual(await listed(), [row]);
 		assert.equal((await pi.own((own, ctx) => own.read({ key }, ctx))).value, VALUE);
 		await pi.own((own, ctx) => own.change({ key, about: "Reads payments" }, ctx));
@@ -71,7 +71,10 @@ describe("the owner", () => {
 		const cases: readonly (readonly [string, string])[] = [
 			["PATH", VALUE],
 			["LD_PRELOAD", VALUE],
-			["DEMO_KEY", " q9 "],
+			["DEMO_KEY", " q9-7k2x "],
+			["DEMO_KEY", "a b c d e f"],
+			["DEMO_KEY", `demo\u200b${VALUE}`],
+			["DEMO_KEY", `demo\u0007${VALUE}`],
 			["DEMO_KEY", `${VALUE}\0${VALUE}`],
 			["DEMO_KEY", VALUE.repeat(4000)],
 			["DEMO_KEY", VALUE.repeat(20_000)],
@@ -241,29 +244,49 @@ describe("where a key may be used", () => {
 			(await look()).keys.map(({ ready }) => ready),
 			[false],
 		);
-		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], box), /may be used on This device only/);
-		await pi.own((own, ctx) => own.change({ key, elsewhere: true }, ctx));
+		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], box), /may not be used on the machine you work on/);
+		await pi.own((own, ctx) => own.extend({ key, machine: box }, ctx));
 		const ran = await run(session, `${SHOW}; ps -axww -o command= > seen.txt`, ["DEMO_KEY"], box);
 		assert.deepEqual(ran, { exitCode: 0, output: "[hidden DEMO_KEY]", cut: false });
 		assert.deepEqual(await tracesOf(VALUE, pi.folder), []);
+		const second = await pi.makeBox();
+		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], second), /may not be used/, "that one machine, no other");
+		await pi.own((own, ctx) => own.dropMachine({ key, machine: box }, ctx));
+		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], box), /may not be used/);
 	});
 
 	it("a machine the session's agents may not work on: none", async () => {
-		await pi.add("DEMO_KEY", VALUE, EVERYWHERE, true);
+		await pi.add("DEMO_KEY", VALUE, EVERYWHERE, "no-such-machine" as MachineId);
 		const session = await pi.makeSession();
 		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], "no-such-machine" as MachineId), /not available/);
 	});
 
-	it("what a request finds: the key in use here, else one of that name kept elsewhere, and the place to keep it to", async () => {
-		const [shop, site] = [await pi.makeProject("Shop"), await pi.makeProject("Site")];
-		const key = keyOf(await pi.add("DEMO_KEY", VALUE, { kind: "places", places: [shop] }));
+	it("what a request finds: the key in use here, else those of that name kept elsewhere, each with where", async () => {
+		const [north, south] = [await pi.makeProject("North"), await pi.makeProject("South")];
+		const [shop, other] = [await pi.makeProject("Shop", north), await pi.makeProject("Shop", south)];
+		const first = keyOf(await pi.add("DEMO_KEY", VALUE, { kind: "places", places: [shop] }));
+		const second = keyOf(await pi.add("DEMO_KEY", OTHER, { kind: "places", places: [other, north] }));
 		const standing = async (session: SessionId) => {
 			const found = await pi.own((own, ctx) => own.standing({ name: "DEMO_KEY", session }, ctx));
-			return [found.place?.name, found.here?.key, found.other?.key];
+			return [found.place?.name, found.here?.key, found.others.map(({ row, places }) => [row.key, places])];
 		};
-		assert.deepEqual(await standing(await pi.makeSession(shop)), ["Shop", key, undefined]);
-		assert.deepEqual(await standing(await pi.makeSession(site)), ["Site", undefined, key]);
-		assert.deepEqual(await standing(await pi.makeSession()), [undefined, undefined, key]);
+		const all = [
+			[first, ["North › Shop"]],
+			[second, ["South › Shop", "North"]],
+		];
+		assert.deepEqual(await standing(await pi.makeSession(shop)), ["North › Shop", first, []]);
+		assert.deepEqual(await standing(await pi.makeSession(south)), ["South", undefined, all]);
+		assert.deepEqual(await standing(await pi.makeSession()), [undefined, undefined, all]);
+	});
+
+	it("extending a key allows that place alone, and is refused where another of its name is", async () => {
+		const [shop, site] = [await pi.makeProject("Shop"), await pi.makeProject("Site")];
+		const key = keyOf(await pi.add("DEMO_KEY", VALUE, { kind: "places", places: [shop] }));
+		await pi.own((own, ctx) => own.extend({ key, place: site }, ctx));
+		assert.deepEqual((await listed())[0]!.scope, { kind: "places", places: [shop, site] });
+		const everywhere = keyOf(await pi.add("DEMO_KEY", OTHER));
+		const refusal = await pi.own((own, ctx) => own.extend({ key, place: null }, ctx));
+		assert.deepEqual(refusal, { kind: "taken", key: everywhere });
 	});
 });
 

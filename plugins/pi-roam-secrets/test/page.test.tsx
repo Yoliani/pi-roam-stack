@@ -6,11 +6,12 @@ import { it } from "node:test";
 import { PI_WORKSPACE, Request, type RequestId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { RequestSheet, useRequest, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { RequestSheet, useRegistry, useRequest, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { waitFor } from "@testing-library/dom";
 import { SecretsSheet } from "../key-list.tsx";
 import { OwnKeys } from "../own.ts";
-import { addKey, ask, kept, makeProject } from "./world.node.ts";
+import { addKey, ask, forgedAsk, kept, makeProject, makeSession, mayRead, pluginAsks } from "./world.node.ts";
 
 const VALUE = "demo_value_7Qm2Zx9Lk4Rt";
 const OTHER = "demo_other_1Ab8Cd3Ef6Gh";
@@ -81,7 +82,7 @@ it("a new key: its form says what is wrong, saves, and opens the key; no value s
 	await find("[data-secrets-page=DEMO_KEY]");
 	assert.ok(!holds(VALUE));
 	assert.deepEqual(await kept(), [
-		{ name: "DEMO_KEY", about: "Reads payments", scope: only(project), elsewhere: false, value: VALUE },
+		{ name: "DEMO_KEY", about: "Reads payments", scope: only(project), machines: [], value: VALUE },
 	]);
 });
 
@@ -91,6 +92,7 @@ it("a value shows when asked for, one key at a time, and is gone with its page",
 	await openList(page);
 	assert.ok(!holds(VALUE));
 	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.loaded();
 	await page.user.click(await find("[data-secrets-show]"));
 	assert.equal((await find("[data-secrets-shown]")).textContent, VALUE);
 	await page.user.click(await find("[data-secrets-show]"));
@@ -107,12 +109,50 @@ it("a value hides once its tab is out of sight", async () => {
 	await addKey("DEMO_KEY", VALUE, EVERYWHERE);
 	await openList(page);
 	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.loaded();
 	await page.user.click(await find("[data-secrets-show]"));
 	await find("[data-secrets-shown]");
 	Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
 	document.dispatchEvent(new Event("visibilitychange"));
 	delete (document as { visibilityState?: unknown }).visibilityState;
 	await waitFor(() => assert.ok(!holds(VALUE)));
+});
+
+it("a value with characters no one sees is named before it is saved, and one press removes them", async () => {
+	const page = await componentPage({ as: "owner" });
+	await openList(page);
+	await page.user.click(await find("[data-secrets-add]"));
+	await page.user.type(await find("[data-secrets-name-field]"), "DEMO_KEY");
+	await page.screen.findByText("At least 8 characters");
+	const field = await find<HTMLTextAreaElement>("[data-secrets-value]");
+	await page.user.type(field, "short");
+	await page.screen.findByText(/fewer than 8 characters/);
+	await page.user.clear(field);
+	await page.user.type(field, `demo\u200b${VALUE}`);
+	await page.screen.findByText(/characters no one can see/);
+	const save = document.querySelector<HTMLButtonElement>("[data-secrets-save]")!;
+	assert.equal(save.getAttribute("aria-disabled") ?? String(save.disabled), "true");
+	await page.user.click(await find("[data-secrets-unseen]"));
+	await page.user.click(save);
+	await find("[data-secrets-page=DEMO_KEY]");
+	assert.equal((await kept())[0]!.value, `demo${VALUE}`);
+});
+
+it("a value that arrives after its tab went out of sight isn't shown", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addKey("DEMO_KEY", VALUE, EVERYWHERE);
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.loaded();
+	const reading = page.calls.holdAnswer(OwnKeys, "read");
+	await page.user.click(await find("[data-secrets-show]"));
+	await reading.answered;
+	Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+	document.dispatchEvent(new Event("visibilitychange"));
+	reading.release();
+	await page.loaded();
+	assert.ok(!holds(VALUE));
+	delete (document as { visibilityState?: unknown }).visibilityState;
 });
 
 it("copies without showing", async () => {
@@ -125,6 +165,7 @@ it("copies without showing", async () => {
 	Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
 	await openList(page);
 	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.loaded();
 	await page.user.click(await find("[data-secrets-copy]"));
 	await waitFor(() => assert.equal(text("[data-secrets-copy]"), "Copied"));
 	assert.deepEqual(written, [VALUE]);
@@ -142,6 +183,7 @@ it("a key's page changes one thing at a time, replaces a value, and deletes only
 	await addKey("DEMO_KEY", VALUE, EVERYWHERE);
 	await openList(page);
 	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.loaded();
 	await page.user.click(await find("[data-secrets-about]"));
 	const about = await find<HTMLInputElement>("[data-secrets-about-field]");
 	await page.user.clear(about);
@@ -152,8 +194,7 @@ it("a key's page changes one thing at a time, replaces a value, and deletes only
 	await page.user.click(await find("[data-secrets-place='Coffee shop']"));
 	await waitFor(async () => assert.deepEqual((await kept())[0]!.scope, only(project)));
 	await page.loaded();
-	await page.user.click(page.screen.getByText("Also on other machines"));
-	const row = { name: "DEMO_KEY", about: "Refunds", scope: only(project), elsewhere: true };
+	const row = { name: "DEMO_KEY", about: "Refunds", scope: only(project), machines: [] };
 	await waitFor(async () => assert.deepEqual(await kept(), [{ ...row, value: VALUE }]));
 	await page.user.click(await find("[data-secrets-place='Coffee shop']"));
 	await page.screen.findByText("Choose at least one.");
@@ -190,7 +231,7 @@ it("a card saves for the session's project alone, tells the agent, and keeps no 
 	await page.user.click(await find("[data-secrets-save]"));
 	await find("[data-secrets-done]");
 	assert.deepEqual(await kept(), [
-		{ name: "DEMO_KEY", about: "Reads the payments", scope: only(project), elsewhere: false, value: VALUE },
+		{ name: "DEMO_KEY", about: "Reads the payments", scope: only(project), machines: [], value: VALUE },
 	]);
 	assert.ok(!holds(VALUE));
 });
@@ -236,13 +277,31 @@ it("a card offers a key kept to another project, without its value being typed a
 	const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
 	await addKey("DEMO_KEY", VALUE, only(shop.project));
 	page.render(<Card request={await ask(blog.session, "DEMO_KEY")} />);
-	await find("[data-secrets-other]");
+	await page.screen.findByText("You have a DEMO_KEY for Coffee shop.");
 	assert.equal(document.querySelectorAll("[data-secrets-value]").length, 0);
-	await page.user.click(await find("[data-secrets-use]"));
+	await page.user.click(page.screen.getByRole("button", { name: "Also allow in Travel blog" }));
 	await find("[data-secrets-done]");
 	assert.deepEqual(
 		(await kept()).map(({ scope, value }) => [scope, value]),
 		[[only(shop.project, blog.project), VALUE]],
+	);
+});
+
+it("a card says that a key would go from one project to everywhere, and names the project whole", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const [north, south] = [await makeProject(root, "North"), await makeProject(root, "South")];
+	const shop = await makeProject(north.project, "Shop");
+	await makeProject(south.project, "Shop");
+	await addKey("DEMO_KEY", VALUE, only(shop.project));
+	page.render(<Card request={await ask(await makeSession(root), "DEMO_KEY")} />);
+	await page.screen.findByText(/for North › Shop/);
+	await page.screen.findByText(/in no project/);
+	await page.user.click(page.screen.getByRole("button", { name: "Allow everywhere" }));
+	await find("[data-secrets-done]");
+	assert.deepEqual(
+		(await kept()).map(({ scope }) => scope),
+		[EVERYWHERE],
 	);
 });
 
@@ -257,17 +316,18 @@ it("a card for a new value replaces the one in use, and one for another machine 
 	await page.user.click(await find("[data-secrets-save]"));
 	await find("[data-secrets-done]");
 	assert.deepEqual(
-		(await kept()).map(({ scope, value, elsewhere }) => [scope, value, elsewhere]),
-		[[EVERYWHERE, OTHER, false]],
+		(await kept()).map(({ scope, value, machines }) => [scope, value, machines]),
+		[[EVERYWHERE, OTHER, []]],
 	);
 	page.render(null);
 	const machine = "another-machine" as MachineId;
 	page.render(<Card request={await ask(session, "DEMO_KEY", { machine })} />);
+	await page.screen.findByText(/not allowed on another machine/);
 	await page.user.click(await find("[data-secrets-allow]"));
 	await find("[data-secrets-done]");
 	assert.deepEqual(
-		(await kept()).map(({ value, elsewhere }) => [value, elsewhere]),
-		[[OTHER, true]],
+		(await kept()).map(({ value, machines }) => [value, machines]),
+		[[OTHER, [machine]]],
 	);
 });
 
@@ -281,3 +341,106 @@ it("a link that isn't plainly a web page is no link", async () => {
 		page.render(null);
 	}
 });
+
+const PLUGIN = "acme.forecast";
+/** The key of `name`, as the tests' server has it. */
+const saved = async (name: string) => (await kept()).filter((row) => row.name === name);
+
+it("a key's page lists the plugins that asked, none allowed at first, and allows and takes back one", async () => {
+	const page = await componentPage({ as: "owner" });
+	const key = await addKey("DEMO_KEY", VALUE, EVERYWHERE);
+	const other = await addKey("QUIET_KEY", OTHER, EVERYWHERE);
+	await pluginAsks(PLUGIN, "DEMO_KEY");
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name=QUIET_KEY]"));
+	await page.screen.findByText("No plugin has asked for it.");
+	await page.user.click(await find("[data-secrets-back]"));
+	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.screen.findByText(/it is no lock/);
+	await page.screen.findByText("Not installed · Shows the weather");
+	const row = () => page.screen.getByRole("switch", { name: new RegExp(PLUGIN) });
+	assert.equal(row().getAttribute("aria-checked"), "false");
+	await page.loaded();
+	await page.user.click(page.screen.getByText(PLUGIN));
+	await waitFor(() => assert.equal(row().getAttribute("aria-checked"), "true"));
+	assert.deepEqual([await mayRead(PLUGIN, key), await mayRead(PLUGIN, other)], [true, false]);
+	await page.user.click(page.screen.getByText(PLUGIN));
+	await waitFor(() => assert.equal(row().getAttribute("aria-checked"), "false"));
+	assert.equal(await mayRead(PLUGIN, key), false);
+});
+
+it("a plugin's card allows a key there is, with a press and without its value", async () => {
+	const page = await componentPage({ as: "owner" });
+	const key = await addKey("DEMO_KEY", VALUE, EVERYWHERE);
+	page.render(<Card request={await pluginAsks(PLUGIN, "DEMO_KEY")} />);
+	const line = await page.screen.findByText(/would get the value itself/);
+	assert.doesNotMatch(line.textContent, /Agents in the place/, "where agents may use it stays");
+	assert.equal(document.querySelectorAll("[data-secrets-value]").length, 0);
+	assert.equal(await mayRead(PLUGIN, key), false);
+	await page.user.click(await find("[data-secrets-plugin-allow]"));
+	await find("[data-secrets-done]");
+	assert.equal(await mayRead(PLUGIN, key), true);
+	assert.ok(!holds(VALUE));
+});
+
+it("a plugin's card takes a missing key, for its project alone, and says when it would widen another", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
+	page.render(<Card request={await pluginAsks(PLUGIN, "DEMO_KEY", shop.project)} />);
+	await page.screen.findByText(/Saving also lets the plugin/);
+	await page.user.type(await find("[data-secrets-value]"), VALUE);
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-done]");
+	assert.deepEqual(
+		(await saved("DEMO_KEY")).map(({ scope }) => scope),
+		[only(shop.project)],
+	);
+	assert.ok(!holds(VALUE));
+	page.render(null);
+	page.render(<Card request={await pluginAsks("acme.maps", "DEMO_KEY", blog.project)} />);
+	await page.screen.findByText("You have a DEMO_KEY for Coffee shop.");
+	await page.screen.findByText(/Agents in the place you allow can then use this key/);
+	await page.user.click(page.screen.getByRole("button", { name: "Also allow in Travel blog" }));
+	await find("[data-secrets-done]");
+	assert.deepEqual(
+		(await saved("DEMO_KEY")).map(({ scope }) => scope),
+		[only(shop.project, blog.project)],
+	);
+});
+
+it("a card that Secrets didn't make can only be declined", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addKey("DEMO_KEY", VALUE, EVERYWHERE);
+	page.render(<Card request={await forgedAsk(PLUGIN, "DEMO_KEY")} />);
+	await find("[data-secrets-plugin-unknown]");
+	assert.equal(document.querySelectorAll("[data-secrets-plugin-allow], [data-secrets-value]").length, 0);
+});
+
+it("the sidebar's row is the owner's alone, and opens the list", async () => {
+	const page = await componentPage({ as: "owner" });
+	page.render(<Rail />);
+	await page.user.click(await page.screen.findByRole("button", { name: "Secrets" }));
+	await find("[data-secrets-none]");
+	assert.ok(document.querySelector("[data-secrets-rail]") !== null, "the page under it stays");
+});
+
+it("the sidebar has no row for anybody else, an Admin either", async () => {
+	const page = await componentPage({ as: "admin" });
+	page.render(<Rail />);
+	await find("[data-rail]");
+	await page.loaded();
+	assert.equal(document.querySelectorAll("[data-secrets-rail]").length, 0);
+});
+
+/** This plugin's part of the coding app's sidebar, without the rest. */
+function Rail() {
+	const section = useRegistry(CodingRailSections)?.find(({ part }) => part === "edgardo.secrets.rail");
+	if (section === undefined) return null;
+	const { component: Section } = section;
+	return (
+		<div data-rail="">
+			<Section model={undefined as never} root={PI_WORKSPACE} />
+		</div>
+	);
+}

@@ -6,35 +6,44 @@
 import {
 	arr,
 	bool,
+	type ColumnsOf,
 	type EpochMs,
 	epochNow,
+	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
 	json,
 	type MessageData,
 	method,
+	nul,
 	obj,
 	opt,
 	type PiRoamPrincipal,
 	PluginError,
 	queries,
 	query,
+	type RowOf,
 	reportError,
+	type Static,
 	str,
+	union,
 	until,
 	uuidv7,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, valueUnavailable, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SecretsToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { KeyRow, Saved, Scope } from "./own.ts";
+import { EVERYWHERE, KeyRow, Saved, Scope } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { tidied, wrongName, wrongValue } from "./rules.ts";
 
-const Keys = secretsPlugin.table("keys", {
+export const KeysV1 = secretsPlugin.table("keys", {
 	version: 1,
 	columns: {
 		key: str(),
@@ -51,10 +60,47 @@ const Keys = secretsPlugin.table("keys", {
 	indexes: { by_name: ["name", "key"] },
 });
 
+/**
+ * Version 2: each machine by itself, no longer all of them at once. A key allowed on all is on none after it, so that
+ * nothing is allowed that the owner didn't say of that machine.
+ */
+const Keys = evolveTable(KeysV1, (t) =>
+	t.add("machines", opt(json(arr(str<MachineId>()), { version: 1 }))).drop("elsewhere"),
+);
+
+/** Which plugin may read which key: a row is a permission. */
+const Grants = secretsPlugin.table("plugin-grants", {
+	version: 1,
+	columns: { key: str(), plugin: str(), readAt: int() },
+	key: ["key", "plugin"],
+});
+
+/** What plugins asked for, by name and place (`""`: none): what a key's page and a card show of it. */
+const Wishes = secretsPlugin.table("plugin-wishes", {
+	version: 1,
+	columns: {
+		plugin: str(),
+		name: str(),
+		workspace: str<WorkspaceId | "">(),
+		why: str(),
+		/** Names its card. */
+		ask: str(),
+		/** The owner said no, or took the permission back. */
+		refused: bool(),
+	},
+	key: ["plugin", "name", "workspace"],
+});
+
+/** The most wishes noted of one plugin: past that nothing new is noted, and its cards are refused. */
+export const WISHES_MAX = 200;
+
 /** How long a key's last use stands before another writes it again, in ms. */
 const USE_NOTED_MS = 60_000;
 
 const Named = obj({ key: str() });
+
+const Wish = obj({ plugin: str(), name: str(), workspace: str<WorkspaceId | "">(), why: str() });
+const Use = obj({ plugin: str(), why: str(), allowed: bool(), readAt: int() });
 
 /** The keys, for this plugin's server code. */
 export const KeyStore = secretsPlugin.local("store", {
@@ -66,11 +112,31 @@ export const KeyStore = secretsPlugin.local("store", {
 		rows: method(obj({}), arr(KeyRow)),
 		/** One value, decrypted now. */
 		read: method(Named, str()),
-		add: method(obj({ name: str(), value: str(), about: str(), scope: Scope, elsewhere: bool() }), Saved),
+		add: method(obj({ name: str(), value: str(), about: str(), scope: Scope, machine: opt(MachineId) }), Saved),
 		replace: method(obj({ key: str(), value: str() })),
-		change: method(obj({ key: str(), about: opt(str()), scope: opt(Scope), elsewhere: opt(bool()) }), Saved),
+		change: method(obj({ key: str(), about: opt(str()), scope: opt(Scope) }), Saved),
+		extend: method(obj({ key: str(), place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }), Saved),
+		dropMachine: method(obj({ key: str(), machine: MachineId })),
 		remove: method(Named),
 		used: method(Named),
+		/** Whether `plugin` may read the key. */
+		mayRead: method(obj({ key: str(), plugin: str() }), bool()),
+		/** One value for `plugin`; `null`: it may not read it. */
+		readFor: method(obj({ key: str(), plugin: str() }), union([str(), nul()])),
+		allow: method(obj({ key: str(), plugin: str() })),
+		disallow: method(obj({ key: str(), plugin: str() })),
+		/** Notes what a plugin asks for. */
+		wish: method(
+			obj({ plugin: str(), name: str(), workspace: str<WorkspaceId | "">(), why: str() }),
+			obj({ ask: str(), refused: bool() }),
+		),
+		/** A new card's name for a wish whose card was settled. */
+		askAnew: method(obj({ plugin: str(), name: str(), workspace: str<WorkspaceId | "">() }), obj({ ask: str() })),
+		refuse: method(obj({ plugin: str(), name: str() })),
+		/** The wish a card is about. */
+		asked: method(obj({ ask: str() }), union([Wish, nul()])),
+		/** The plugins that asked for the key's name or may read it. */
+		plugins: method(Named, arr(Use)),
 	},
 });
 
@@ -83,13 +149,21 @@ function sharing<Row extends Pick<KeyRow, "key" | "scope">>(rows: readonly Row[]
 	);
 }
 
+type Stored = RowOf<ColumnsOf<typeof Keys>>;
+
+/** `scope` with `place` in it too; `null`: everywhere. */
+function widened(scope: Scope, place: WorkspaceId | null): Scope {
+	if (place === null || scope.kind === "everywhere") return EVERYWHERE;
+	return { kind: "places", places: [...new Set([...scope.places, place])] };
+}
+
 /** A row without its ticket. */
-const shown = ({ key, name, about, scope, elsewhere, savedAt, usedAt }: KeyRow): KeyRow => ({
+const shown = ({ key, name, about, scope, machines, savedAt, usedAt }: Omit<Stored, "token">): KeyRow => ({
 	key,
 	name,
 	about,
 	scope,
-	elsewhere,
+	machines: machines ?? [],
 	savedAt,
 	usedAt,
 });
@@ -103,6 +177,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		KeyStore,
 		(_params, self) => {
 			const keys = self.table(Keys);
+			const grants = self.table(Grants);
+			const wishes = self.table(Wishes);
 			const vault = self.get(Secrets, {});
 			const owner = self.get(OneThing, { kind: SecretsToolsKind.name });
 			// Pi's vault takes nothing before its own thing is made, on a Pi's first start.
@@ -113,19 +189,57 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				for await (const row of tx.rows(keys, query(Keys))) found.push(row);
 				return found;
 			};
+			const wishesOf = async (tx: Tx) => {
+				const all = [];
+				for await (const row of tx.rows(wishes, query(Wishes))) all.push(row);
+				return all;
+			};
+			const grantsOf = async (tx: Tx, key: string) => {
+				const all = [];
+				const those = query(Grants).where((row) => eq(row.key, key));
+				for await (const row of tx.rows(grants, those)) all.push(row);
+				return all;
+			};
+			/** Notes on every wish of `plugin` for `name` whether the owner said no. */
+			const answer = async (tx: Tx, plugin: string, name: string, refused: boolean) => {
+				for (const { workspace, ...row } of await wishesOf(tx))
+					if (row.plugin === plugin && row.name === name && row.refused !== refused)
+						tx.update(wishes, { plugin, name, workspace }, { refused });
+			};
 			const found = async (tx: Tx, key: string) => {
 				const row = await tx.get(keys, { key });
 				if (row === undefined) throw refuse(`no key ${key}`, messages.message("gone"));
 				return row;
 			};
+			/** Another key of `row`'s name that is used in one of the places `scope` says. */
+			const clash = async (tx: Tx, row: Pick<Stored, "key" | "name">, scope: Scope) =>
+				sharing(
+					(await every(tx)).filter((each) => each.name === row.name && each.key !== row.key),
+					scope,
+				)?.key;
 			/** `value` as it is kept; refused by `name`, never repeating it. */
 			const checked = (name: string, value: string): Uint8Array => {
 				const text = tidied(value);
 				const wrong = wrongValue(text);
 				if (wrong === "short") throw refuse(`the value of ${name} is too short`, messages.message("tooShort"));
 				if (wrong === "long") throw refuse(`the value of ${name} is too long`, messages.message("tooLong"));
-				if (wrong === "binary") throw refuse(`the value of ${name} is no text`, messages.message("notText"));
+				if (wrong === "unseen")
+					throw refuse(`the value of ${name} has characters no one sees`, messages.message("unseen"));
 				return new TextEncoder().encode(text);
+			};
+			const openValue = async (key: string, ctx: Parameters<typeof self.tx>[1] & object): Promise<string> => {
+				const { name, token } = await self.tx((tx) => found(tx, key), ctx);
+				try {
+					const request = { thing: owner.thing.value, token };
+					return await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
+				} catch (error) {
+					if (!valueUnavailable(error)) throw error;
+					throw new PluginError(
+						secretsPlugin.id("lost"),
+						`secrets: the value of ${name} can't be opened on this Pi`,
+						{ message: messages.message("lost") },
+					);
+				}
 			};
 			self.open(
 				async (ctx) => {
@@ -142,27 +256,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					keys,
 					{
 						map: shown,
-						reads: ["key", "name", "about", "scope", "elsewhere", "savedAt", "usedAt"],
+						reads: ["key", "name", "about", "scope", "machines", "savedAt", "usedAt"],
 					},
 					// By `by_name`.
 					{ all: (_args: Record<never, never>) => query(Keys).orderBy((row) => row.name, "asc") },
 				),
 				rows: async (_args, ctx) => (await self.tx(every, ctx)).map(shown),
-				read: async ({ key }, ctx) => {
-					const { name, token } = await self.tx((tx) => found(tx, key), ctx);
-					try {
-						const request = { thing: owner.thing.value, token };
-						return await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
-					} catch (error) {
-						if (!valueUnavailable(error)) throw error;
-						throw new PluginError(
-							secretsPlugin.id("lost"),
-							`secrets: the value of ${name} can't be opened on this Pi`,
-							{ message: messages.message("lost") },
-						);
-					}
-				},
-				add: async ({ name, value, about, scope, elsewhere }, ctx) => {
+				read: ({ key }, ctx) => openValue(key, ctx),
+				add: async ({ name, value, about, scope, machine }, ctx) => {
 					const wrong = wrongName(name);
 					if (wrong !== undefined)
 						throw refuse(
@@ -186,7 +287,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						const other = await taken(tx);
 						if (other !== undefined) return other;
 						const savedAt = epochNow();
-						tx.put(keys, { key, name, about: about.trim(), scope, elsewhere, token, savedAt, usedAt: 0 });
+						const machines = machine === undefined ? [] : [machine];
+						tx.put(keys, { key, name, about: about.trim(), scope, machines, token, savedAt, usedAt: 0 });
 						return undefined;
 					}, ctx);
 					if (made === undefined) return { kind: "saved" as const, key };
@@ -212,29 +314,42 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx);
 					return null;
 				},
-				change: ({ key, about, scope, elsewhere }, ctx) =>
+				change: ({ key, about, scope }, ctx) =>
 					self.tx(async (tx) => {
 						const row = await found(tx, key);
-						if (scope !== undefined) {
-							const others = (await every(tx)).filter((each) => each.name === row.name && each.key !== key);
-							const other = sharing(others, scope);
-							if (other !== undefined) return { kind: "taken" as const, key: other.key };
-						}
+						const other = scope === undefined ? undefined : await clash(tx, row, scope);
+						if (other !== undefined) return { kind: "taken" as const, key: other };
 						tx.update(
 							keys,
 							{ key },
 							{
 								...(about === undefined ? {} : { about: about.trim() }),
 								...(scope === undefined ? {} : { scope }),
-								...(elsewhere === undefined ? {} : { elsewhere }),
 							},
 						);
 						return { kind: "saved" as const, key };
+					}, ctx),
+				extend: ({ key, place, machine }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await found(tx, key);
+						const scope = place === undefined ? row.scope : widened(row.scope, place);
+						const other = await clash(tx, row, scope);
+						if (other !== undefined) return { kind: "taken" as const, key: other };
+						const machines = [...new Set([...(row.machines ?? []), ...(machine === undefined ? [] : [machine])])];
+						tx.update(keys, { key }, { scope, machines });
+						return { kind: "saved" as const, key };
+					}, ctx),
+				dropMachine: ({ key, machine }, ctx) =>
+					self.tx(async (tx) => {
+						const { machines } = await found(tx, key);
+						tx.update(keys, { key }, { machines: (machines ?? []).filter((each) => each !== machine) });
+						return null;
 					}, ctx),
 				remove: async ({ key }, ctx) => {
 					const token = await self.tx(async (tx) => {
 						const row = await tx.get(keys, { key });
 						if (row !== undefined) tx.delete(keys, { key });
+						for (const { plugin } of await grantsOf(tx, key)) tx.delete(grants, { key, plugin });
 						return row?.token;
 					}, ctx);
 					if (token === undefined) return null;
@@ -252,6 +367,75 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						const now = epochNow();
 						if (row !== undefined && now - row.usedAt >= USE_NOTED_MS) tx.update(keys, { key }, { usedAt: now });
 						return null;
+					}, ctx),
+				mayRead: (at, ctx) => self.tx(async (tx) => (await tx.get(grants, at)) !== undefined, ctx),
+				readFor: async ({ key, plugin }, ctx) => {
+					const allowed = await self.tx(async (tx) => {
+						const grant = await tx.get(grants, { key, plugin });
+						if (grant === undefined) return false;
+						const now = epochNow();
+						if (now - grant.readAt >= USE_NOTED_MS) tx.update(grants, { key, plugin }, { readAt: now });
+						return true;
+					}, ctx);
+					return allowed ? openValue(key, ctx) : null;
+				},
+				allow: ({ key, plugin }, ctx) =>
+					self.tx(async (tx) => {
+						const { name } = await found(tx, key);
+						if ((await tx.get(grants, { key, plugin })) === undefined) tx.put(grants, { key, plugin, readAt: 0 });
+						await answer(tx, plugin, name, false);
+						return null;
+					}, ctx),
+				disallow: ({ key, plugin }, ctx) =>
+					self.tx(async (tx) => {
+						const { name } = await found(tx, key);
+						tx.delete(grants, { key, plugin });
+						await answer(tx, plugin, name, true);
+						return null;
+					}, ctx),
+				wish: ({ plugin, name, workspace, why }, ctx) =>
+					self.tx(async (tx) => {
+						const at = { plugin, name, workspace };
+						const row = await tx.get(wishes, at);
+						if (row !== undefined) {
+							if (row.why !== why) tx.update(wishes, at, { why });
+							return { ask: row.ask, refused: row.refused };
+						}
+						const its = (await wishesOf(tx)).filter((each) => each.plugin === plugin);
+						if (its.length >= WISHES_MAX) return { ask: "", refused: true };
+						// A no counts for the name, in whichever place it is asked for.
+						const refused = its.some((each) => each.name === name && each.refused);
+						const ask = uuidv7();
+						tx.put(wishes, { ...at, why, ask, refused });
+						return { ask, refused };
+					}, ctx),
+				askAnew: (at, ctx) =>
+					self.tx(async (tx) => {
+						const ask = uuidv7();
+						tx.update(wishes, at, { ask });
+						return { ask };
+					}, ctx),
+				refuse: ({ plugin, name }, ctx) =>
+					self.tx(async (tx) => {
+						await answer(tx, plugin, name, true);
+						return null;
+					}, ctx),
+				asked: ({ ask }, ctx) =>
+					self.tx(async (tx) => {
+						const row = (await wishesOf(tx)).find((each) => each.ask === ask);
+						if (row === undefined) return null;
+						const { plugin, name, workspace, why } = row;
+						return { plugin, name, workspace, why };
+					}, ctx),
+				plugins: ({ key }, ctx) =>
+					self.tx(async (tx) => {
+						const { name } = await found(tx, key);
+						const uses = new Map<string, Static<typeof Use>>();
+						for (const { plugin, why, ...wish } of await wishesOf(tx))
+							if (wish.name === name) uses.set(plugin, { plugin, why, allowed: false, readAt: 0 });
+						for (const { plugin, readAt } of await grantsOf(tx, key))
+							uses.set(plugin, { plugin, why: uses.get(plugin)?.why ?? "", allowed: true, readAt });
+						return [...uses.values()].toSorted((a, b) => a.plugin.localeCompare(b.plugin));
 					}, ctx),
 			};
 		},

@@ -1,7 +1,7 @@
 // The form for a new key. A name used already in one of the places chosen is refused by the server and said here.
 
 import { Button, Field, Form, Input, Stack } from "@earendil-works/elanor-react";
-import { ArrowBackIcon, ErrorLine, RowList, SwitchRow, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ArrowBackIcon, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { HeldKeys } from "./key-list.tsx";
 import { messages } from "./messages.ts";
@@ -9,7 +9,7 @@ import { EVERYWHERE, type Scope } from "./own.ts";
 import { WhereField } from "./places.tsx";
 import { ABOUT_MAX, NAME_MAX, wrongName } from "./rules.ts";
 import styles from "./secrets.module.css";
-import { ValueField } from "./value-field.tsx";
+import { savable, ValueField } from "./value-field.tsx";
 
 export function AddKey({
 	held,
@@ -26,14 +26,13 @@ export function AddKey({
 	const [value, setValue] = useState("");
 	const [about, setAbout] = useState("");
 	const [scope, setScope] = useState<Scope | undefined>(EVERYWHERE);
-	const [elsewhere, setElsewhere] = useState(false);
 	const [taken, setTaken] = useState(false);
 	const wrong = name === "" ? undefined : wrongName(name);
-	const ready = name !== "" && wrong === undefined && value.trim() !== "" && scope !== undefined;
+	const ready = name !== "" && wrong === undefined && savable(value) && scope !== undefined;
 
 	const save = async () => {
 		if (!ready) return;
-		const done = await action.run((ctx) => held.plain.add({ name, value, about, scope, elsewhere }, ctx));
+		const done = await action.run((ctx) => held.plain.add({ name, value, about, scope }, ctx));
 		if (done.kind !== "done") return;
 		if (done.value.kind === "taken") return setTaken(true);
 		setValue("");
@@ -93,15 +92,6 @@ export function AddKey({
 						scope={scope ?? { kind: "places", places: [] }}
 					/>
 				</div>
-				<RowList>
-					<SwitchRow
-						checked={elsewhere}
-						data={{ "data-secrets-elsewhere": "" }}
-						description={t("elsewhereHint")}
-						label={t("elsewhere")}
-						onChange={setElsewhere}
-					/>
-				</RowList>
 				<ErrorLine text={taken ? t("taken", name) : action.error} />
 				<div className={styles.ends}>
 					<Button disabled={action.pending} hierarchy="tertiary" onClick={onCancel}>

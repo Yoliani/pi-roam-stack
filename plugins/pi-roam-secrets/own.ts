@@ -41,14 +41,15 @@ export const KeyRow = obj({
 	name: str(),
 	about: str(),
 	scope: Scope,
-	/** Whether it may go to machines other than This device. */
-	elsewhere: bool(),
+	/** The machines other than This device that commands with it may run on. */
+	machines: arr(MachineId),
 	savedAt: EpochMs,
 	usedAt: int(),
 });
 export type KeyRow = Static<typeof KeyRow>;
 
 const KeyId = str({ min: 1, max: 100 });
+const PluginId = str({ min: 1, max: 200 });
 const About = str({ max: ABOUT_MAX });
 // The server tidies and checks it (`rules.ts`), so that a refusal names the key; this only bounds what is read.
 const Value = str({ max: 2 * VALUE_MAX });
@@ -58,15 +59,30 @@ export const Saved = union([obj({ kind: oneOf("saved"), key: str() }), obj({ kin
 export type Saved = Static<typeof Saved>;
 
 /**
- * How a request stands for its session: the nearest place its keys can be kept to, the key it would use now, and
- * another key of that name used elsewhere.
+ * How a request stands for its session: the nearest place its keys can be kept to (`null`: in no project), the key it
+ * would use now, and with none, those of that name kept elsewhere. A place is named with those it is in ("Work › Shop").
  */
 export const Standing = obj({
 	place: union([obj({ workspace: WorkspaceId, name: str() }), nul()]),
 	here: union([KeyRow, nul()]),
-	other: union([KeyRow, nul()]),
+	others: arr(obj({ row: KeyRow, places: arr(str()) })),
 });
 export type Standing = Static<typeof Standing>;
+
+/** A plugin and one key: whether it may read it, its own words why it wants to, and when it last did (0: not yet). */
+export const PluginUse = obj({
+	plugin: str(),
+	/** Its title; `null` while it isn't installed. */
+	title: union([str(), nul()]),
+	why: str(),
+	allowed: bool(),
+	readAt: int(),
+});
+export type PluginUse = Static<typeof PluginUse>;
+
+/** What Secrets noted of a plugin's card, and how that stands: the keys as for a session's request. */
+export const PluginAsk = obj({ plugin: str(), title: str(), name: str(), standing: Standing });
+export type PluginAsk = Static<typeof PluginAsk>;
 
 /** The keys, for the owner alone. */
 export const OwnKeys = secretsPlugin.remote("own", {
@@ -80,12 +96,22 @@ export const OwnKeys = secretsPlugin.remote("own", {
 		more: method(),
 		/** One value, decrypted now. */
 		read: method(obj({ key: KeyId }), obj({ value: str() })),
-		add: method(obj({ name: KeyName, value: Value, about: About, scope: Scope, elsewhere: bool() }), Saved),
+		add: method(obj({ name: KeyName, value: Value, about: About, scope: Scope, machine: opt(MachineId) }), Saved),
 		replace: method(obj({ key: KeyId, value: Value })),
 		/** Changes what is given and keeps the rest. */
-		change: method(obj({ key: KeyId, about: opt(About), scope: opt(Scope), elsewhere: opt(bool()) }), Saved),
+		change: method(obj({ key: KeyId, about: opt(About), scope: opt(Scope) }), Saved),
+		/** Allows the key in one place more (`null`: everywhere) and on one machine more, each only if given. */
+		extend: method(obj({ key: KeyId, place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }), Saved),
+		/** Takes back one machine. */
+		dropMachine: method(obj({ key: KeyId, machine: MachineId })),
 		remove: method(obj({ key: KeyId })),
 		standing: method(obj({ name: KeyName, session: SessionId }), Standing),
+		/** The plugins that asked for the key's name or may read it. */
+		plugins: method(obj({ key: KeyId }), arr(PluginUse)),
+		allow: method(obj({ key: KeyId, plugin: PluginId })),
+		disallow: method(obj({ key: KeyId, plugin: PluginId })),
+		/** What a plugin's card is about; `null`: Secrets didn't make it, or it is answered. */
+		asked: method(obj({ ask: str({ min: 1, max: 100 }) }), union([PluginAsk, nul()])),
 	},
 });
 

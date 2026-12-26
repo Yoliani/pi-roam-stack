@@ -7,6 +7,7 @@ import {
 	bool,
 	type Context,
 	described,
+	forbidden,
 	int,
 	invalid,
 	obj,
@@ -39,7 +40,10 @@ export type LocationOf = (conversation: ConversationKey, context: Context) => Pr
 
 type Api = { readonly conversationId: Parameters<typeof conversationKey>[0] };
 
-export function secretsTools(locationOf: LocationOf) {
+/** Whether the agents may run commands here: a person can switch the shell off for them, and this is one. */
+export type ShellOn = (context: Context) => Promise<boolean>;
+
+export function secretsTools(locationOf: LocationOf, shellOn: ShellOn) {
 	const placeOf = async (api: Api, context: Context): Promise<Location> => {
 		const at = await locationOf(conversationKey(api.conversationId), context);
 		if (at === undefined)
@@ -125,6 +129,8 @@ export function secretsTools(locationOf: LocationOf) {
 			}),
 			structuredOutputSchema: Ran,
 			execute: async ({ command, keys, timeout = TIMEOUT_DEFAULT }, api, context) => {
+				if (!(await shellOn(context)))
+					throw forbidden("secrets: running commands is switched off here, with a key too");
 				const at = await placeOf(api, context);
 				return answered(
 					await chord(

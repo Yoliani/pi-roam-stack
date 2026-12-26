@@ -14,13 +14,13 @@ The values. Names, what a key is for, where it may be used and when it was last 
 | --- | --- | --- |
 | **The owner of the Pi** | Yes, with Show or Copy | Checked on the server at every call, never on the page |
 | **Other people on this Pi** | Not through the plugin: no list, no Show, no Save | The same check. But who may write in a session can ask its agent to use a key, and a person who may open a terminal on this machine is in the row "Programs run as you" |
-| **An agent, through its tools** | No tool answers, changes or deletes a value | Its session gets names and a command's hidden output, nothing else |
+| **An agent, through its tools** | No tool answers, changes or deletes a value | Its session gets names and a command's hidden output, nothing else. It runs no command where a person switched "Run commands" off in Coding tools |
 | **An agent that means to** | **Yes, any key it may use** | It decides what the command does. A command can send the key anywhere, write it to a file, or print it in a form that isn't recognised |
 | **An agent on this device that goes around the tools** | **Yes, any key** | It runs as you. Pi's encrypted data and, with the file vault, the key that opens it are files you may read. With macOS Keychain the key isn't in a file, but a program run as you can still ask for it |
-| **An agent that may work only on other machines** | Only keys you allowed on other machines, and only those its session may use | It has no way to Pi's data there. Only then is the scope a real limit. As Pi comes, a session's agents may also work on this device and can move there: then the row above holds |
+| **An agent that may work only on other machines** | Only keys you allowed on that machine, and only those its session may use | It has no way to Pi's data there. Only then is the scope a real limit. As Pi comes, a session's agents may also work on this device and can move there: then the row above holds |
 | **Another plugin you allowed for a key** | Yes, that key, each time it asks | You allow it on the key's page or on its card, and can take it back. See below |
 | **Another plugin you didn't allow** | Not by asking. **Yes, by going around** | A plugin's server code runs inside Pi with all its data. This plugin refuses it, but can't keep it out |
-| **Another machine you allowed** | Yes, while a command runs | Its administrator and programs of the same account can read a running program's environment |
+| **A machine you allowed for a key** | Yes, while a command runs. You allow each machine by itself | Its administrator and programs of the same account can read a running program's environment |
 | **Radius**, for a machine reached through it | It could | The connection is encrypted up to Radius and from there on, not from end to end |
 | **Programs run as you on this device** | Yes, while a command runs | They can read a running program's environment, and Pi's files |
 | **Who has a backup** | Not without the vault's key | Backups hold encrypted values and never the key |
@@ -45,6 +45,7 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 
 - Every key starts with no plugin allowed. Allowing one says nothing about the others, nor about another key of the same name.
 - The answer for a key that isn't there, isn't allowed or is kept to another project is the same: nothing. A plugin can't find out which keys you have.
+- A permission holds wherever the key may be used: allow the key in another project later, and the plugin can read it for that one too. And allowing a key in a project from a plugin's card also lets the agents there use it. The card says so.
 - A plugin says for which project it asks. Without one it gets only keys for everywhere. Of two keys of one name the nearer project's counts, and if that one isn't allowed, the other isn't given in its place.
 - Taken back, the next request gets nothing. **A value a plugin already got can't be taken back**: it may still have it in memory, or have stored or sent it. Replace the key where it was issued.
 - It can't list, change or delete keys. Nothing of this reaches a page or a session's worker: what a plugin does there with a value it got is its own doing.
@@ -56,11 +57,16 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 
 ## Hiding values in output
 
-Before output leaves the server, everything that looks like a key given to that command becomes `[hidden NAME]`.
+Before output leaves the server, everything that looks like a key given to that command becomes `[hidden NAME]`. The value and the output are compared the same way: without spaces, line breaks, letter case, colours and characters no one sees.
 
-**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON and HTML form.
+**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON (as JavaScript, Python and Go write it) and HTML form.
 
-**Not recognised:** fewer than 12 characters in a row; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters. A value shorter than 12 characters is recognised only whole. A value under 4 characters isn't accepted.
+**Not recognised:** fewer than 12 characters in a row; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters. A value of 8 to 11 characters is recognised only whole.
+
+**Not accepted when you save:**
+
+- A value with fewer than 8 characters, not counting spaces. In base64 only the middle of a value is its own, and of a shorter one too little is left to tell it from other text. So a PIN can't be kept here.
+- A value with characters no one sees, such as zero width spaces, soft hyphens or control characters. They nearly always come from copying, and the key wouldn't work with them. The form says so and removes them if you like.
 
 **Not covered at all:** what a command wrote to a file and another tool reads later, what a program it left running prints, and terminals.
 
@@ -76,5 +82,7 @@ An agent that may use a key can take it. Preventing that needs the key to stay o
 - If a key may have leaked, replace it where it was issued. Deleting it here takes it from nobody who has it.
 
 ## A request can lie
+
+A card grants what its button says and no more: the project it names (with those it is in, as two can have one name), or everywhere if the chat is in no project; and the one machine it names.
 
 A plugin's card names the plugin Pi says is asking; its reason is the plugin's own words. An agent misled by a web page can ask for a key with a good reason and a wrong link. The card shows the link's whole host name and opens nothing by itself. Paste a key only if you know why it is needed.

@@ -1,13 +1,13 @@
 // Pictures of the main screens on a throwaway Pi with a scripted model and invented keys:
-// `CHROMIUM_BIN=<chromium> npm run shots -- [folder] [--beside=<plugin folder>]`. `--beside` loads one more plugin (a
-// look). Your own Pi is never touched. It walks the whole way (an agent asks, the owner saves, a command runs) and
+// `CHROMIUM_BIN=<chromium> npm run shots -- [folder] [--beside=<plugin folder>]`. `--beside`, as often as needed, loads
+// one more plugin. Your own Pi is never touched. It walks the whole way (an agent asks, the owner saves, a command runs) and
 // fails, once all pictures are taken, if something sticks out of its screen, the page reports an error, or the value
 // saved is anywhere on the page afterwards.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -23,15 +23,17 @@ import {
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
 import { EVERYWHERE, OwnKeys, type Scope } from "../own.ts";
+import { asksOf, readerCopy } from "./pi.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const args = process.argv.slice(2);
 const folder = resolve(args.find((arg) => !arg.startsWith("--")) ?? "/tmp/pi-roam-secrets");
-const beside = args.find((arg) => arg.startsWith("--beside="))?.slice("--beside=".length);
+const beside = args.filter((arg) => arg.startsWith("--beside=")).map((arg) => arg.slice("--beside=".length));
 await mkdir(folder, { recursive: true });
 const temporary = await realpath(await mkdtemp(join(tmpdir(), "secrets-shots-")));
 const plugins = [TEST_MODEL_PROVIDER, await pluginCopy(resolve(import.meta.dirname, ".."), temporary)];
-if (beside !== undefined) plugins.push(await pluginCopy(resolve(beside), temporary));
+plugins.push(await readerCopy(temporary, "reader"));
+for (const each of beside) plugins.push(await pluginCopy(resolve(each), temporary));
 
 const VALUE = "demo_live_4f7a1c9e2b8d6035";
 const wrong: string[] = [];
@@ -77,13 +79,10 @@ for (const [size, viewport, language] of [
 			const made = { workspace: shop, name: "Today's payments", input: input as never, by };
 			return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace;
 		}, context);
-		const add = async (name: string, about: string, scope: Scope = EVERYWHERE, elsewhere = false) =>
+		const add = async (name: string, about: string, scope: Scope = EVERYWHERE) =>
 			(await server.client(page.as, context)).root(
 				async (ctx) =>
-					(await ctx.get(OwnKeys, {})).add(
-						{ name, value: `demo_${name.toLowerCase()}`, about, scope, elsewhere },
-						ctx,
-					),
+					(await ctx.get(OwnKeys, {})).add({ name, value: `demo_${name.toLowerCase()}`, about, scope }, ctx),
 				context,
 			);
 		const only = (...places: WorkspaceId[]): Scope => ({ kind: "places", places });
@@ -150,16 +149,37 @@ for (const [size, viewport, language] of [
 		});
 		await page.open(`/at/w/${session}`);
 		await there("[data-composer-field] [contenteditable]");
-		await openList();
+		if (size === "phone") {
+			await browser.click("[data-coding-rail-open]");
+			await there("[data-secrets-rail]");
+			await wait(600);
+		}
+		await shot("0-sidebar");
+		await browser.click("[data-secrets-rail]");
+		await there("[data-secrets-none]");
+		if (size === "desktop") {
+			// The same from ⌘K.
+			await browser.click(
+				"[data-sheet-close], [data-sheet-frame] [aria-label=Close], [role=dialog] [aria-label=Close]",
+			);
+			await browser.wait(`document.querySelector("[data-secrets-none]") === null`);
+			await openList();
+		}
 		await there("[data-secrets-none]");
 		await shot("1-empty");
 		await add("MAILER_API_KEY", "Order and gift card mails", only(shop));
 		await add("MAPS_TOKEN", "Maps and routes in posts", only(blog));
 		await add("OPENWEATHER_API_KEY", "Forecast for iced coffee and for trips", only(shop, blog));
-		await add("REPLICATE_API_TOKEN", "Pictures", EVERYWHERE, true);
+		await add("REPLICATE_API_TOKEN", "Pictures");
 		await add("SHIPPING_LABELS_TOKEN", "Prints shipping labels", only(shop));
 		await there("[data-secrets-list]");
 		await shot("2-list");
+		await server.host.root(async (ctx) => {
+			const why = language === "es" ? "Muestra el tiempo en tu inicio" : "Shows the weather on your Home";
+			const plugin = await ctx.get(asksOf("reader"), {});
+			for (const name of ["OPENWEATHER_API_KEY", "MAPS_TOKEN"])
+				await plugin.request({ name, why, workspace: shop }, ctx);
+		}, context);
 		await browser.click("[data-secrets-name=OPENWEATHER_API_KEY]");
 		await there("[data-secrets-page]");
 		await browser.click("[data-secrets-show]");
@@ -184,6 +204,13 @@ for (const [size, viewport, language] of [
 			windowsVirtualKeyCode: 27,
 		});
 		await browser.wait(`document.querySelector("[data-secrets-name-field]") === null`);
+		if (size === "phone") {
+			// The sidebar the list was opened from is still there.
+			await wait(600);
+			await browser.back();
+			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
+			await wait(600);
+		}
 
 		await browser.type(
 			"[data-composer-field] [contenteditable]",
@@ -191,13 +218,34 @@ for (const [size, viewport, language] of [
 		);
 		await browser.click("[data-composer-send]");
 		await there("[data-secrets-request] [data-secrets-value]");
+		// The answer under the card still moves it: what is typed before could land in the message box.
+		await browser.wait(`document.body.innerText.includes("You can save it in the card.")`);
+		await wait(1000);
 		await browser.type("[data-secrets-request] [data-secrets-value]", VALUE);
+		await browser.wait(
+			`document.querySelector("[data-secrets-request] [data-secrets-value]").value === ${JSON.stringify(VALUE)}`,
+		);
 		await browser.evaluate(`document.querySelector("[data-secrets-request]").scrollIntoView({ block: "center" })`);
 		await shot("5-card");
 		await browser.click("[data-secrets-request] [data-secrets-save]");
 		await browser.wait(`document.body.innerText.includes("1,204.50")`);
 		await wait(1000);
 		await shot("6-used");
+		// The plugin's card, in the Inbox.
+		const [ask] = await (await server.client(page.as, context)).root(async (ctx) => {
+			const { rows } = await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 5 }, ctx);
+			return rows.map(({ request }) => request);
+		}, context);
+		assert.ok(ask !== undefined, "the plugin's card waits");
+		if (size === "phone") {
+			await browser.click("[data-coding-rail-open]");
+			await wait(600);
+		}
+		await browser.click("[data-coding-inbox-entry]");
+		await browser.wait(`document.querySelectorAll("[data-coding-inbox-row]").length === 2`);
+		await browser.click("[data-coding-inbox-row]");
+		await there("[data-secrets-plugin-request]");
+		await shot("7-plugin-card");
 		const left = await browser.evaluate<boolean>(
 			`(document.documentElement.outerHTML + [...document.querySelectorAll("input, textarea")].map((each) => each.value).join() + JSON.stringify({ ...localStorage, ...sessionStorage }) + JSON.stringify(history.state) + location.href).includes(${JSON.stringify(VALUE)})`,
 		);

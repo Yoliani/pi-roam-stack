@@ -1,7 +1,10 @@
 // The secrets on a session's worker: the agents' tools through the nearest set of switches, each while its switch is on.
 
-import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, withTicks } from "@earendil-works/pi-roam/v1";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
+	inEffectAt,
 	type OpenHarness,
 	SessionHarness,
 	switchedTools,
@@ -21,7 +24,18 @@ export default defineFacet((host, self) => {
 	switchedTools(
 		self,
 		SecretsToolsKind,
-		secretsTools(async (conversation, context) => harness?.value?.location(conversation, context)),
+		secretsTools(
+			async (conversation, context) => harness?.value?.location(conversation, context),
+			async (context) => {
+				const here = harness?.value?.objects?.here;
+				if (here === undefined) return false;
+				return chord(async (ctx) => {
+					const tools = await inEffectAt(here, undefined, CodingToolsKind, ctx);
+					const use = tools === undefined ? undefined : withTicks(tools, "use");
+					return use !== undefined && !use.disabled.value.includes("bash");
+				}, context);
+			},
+		),
 	);
 	switchesTools(self, SecretsToolsKind, {
 		description: DESCRIPTION,

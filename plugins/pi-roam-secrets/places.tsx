@@ -44,8 +44,12 @@ export function useScopeWords(places: readonly Place[] | undefined): (scope: Sco
 	return (scope) => {
 		if (scope.kind === "everywhere") return t("everywhere");
 		if (places === undefined) return "";
-		const names = places.filter(({ workspace }) => scope.places.includes(workspace)).map(({ name }) => name);
-		return names.length === 0 ? t("noPlaceLeft") : names.length === 1 ? names[0]! : t("placesCount", names.length);
+		const [first, ...more] = places.filter(({ workspace }) => scope.places.includes(workspace));
+		if (first === undefined) return t("noPlaceLeft");
+		if (more.length > 0) return t("placesCount", more.length + 1);
+		// Two may have one name: then with those it is in.
+		const alone = places.filter(({ name }) => name === first.name).length === 1;
+		return alone || first.above === "" ? first.name : `${first.above} › ${first.name}`;
 	};
 }
 

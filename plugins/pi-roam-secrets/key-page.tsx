@@ -10,20 +10,21 @@ import {
 	ErrorLine,
 	RefreshIcon,
 	RowList,
-	SwitchRow,
 	TextRow,
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { HeldKeys } from "./key-list.tsx";
+import { Machines } from "./machines.tsx";
 import { messages } from "./messages.ts";
 import type { KeyRow } from "./own.ts";
 import { WhereField } from "./places.tsx";
+import { Plugins } from "./plugin-uses.tsx";
 import { ABOUT_MAX } from "./rules.ts";
 import styles from "./secrets.module.css";
 import { ShownValue } from "./shown-value.tsx";
-import { ValueField } from "./value-field.tsx";
+import { savable, ValueField } from "./value-field.tsx";
 
 /** What the page asks for now. */
 type Asks = "about" | "value" | "remove";
@@ -73,6 +74,8 @@ export function KeyPage({
 				<h3 className={styles.label}>{t("where")}</h3>
 				<Where held={held} row={row} />
 			</div>
+			<Machines held={held} row={row} />
+			<Plugins held={held} row={row} />
 			<RowList>
 				<ActionRow
 					data={{ "data-secrets-replace": "" }}
@@ -143,7 +146,7 @@ function ReplaceForm({ held, row, onDone }: FormProps) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [value, setValue] = useState("");
-	const ready = value.trim() !== "";
+	const ready = savable(value);
 	const save = async () => {
 		if (!ready) return;
 		const saved = await action.run((ctx) => held.plain.replace({ key: row.key, value }, ctx));
@@ -186,7 +189,6 @@ function FormEnd({
 function Where({ held, row }: { readonly held: HeldKeys; readonly row: KeyRow }) {
 	const { t } = useMessages(messages);
 	const where = useAction(held);
-	const machines = useAction(held);
 	/** The last project was unticked, which leaves the key nowhere, or the choice is taken by another key. */
 	const [open, setOpen] = useState<"last" | "taken">();
 	return (
@@ -202,17 +204,6 @@ function Where({ held, row }: { readonly held: HeldKeys; readonly row: KeyRow })
 			/>
 			{open === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
 			<ErrorLine text={open === "taken" ? t("taken", row.name) : where.error} />
-			<RowList>
-				<SwitchRow
-					checked={row.elsewhere}
-					data={{ "data-secrets-elsewhere": "" }}
-					description={t("elsewhereHint")}
-					disabled={machines.pending}
-					label={t("elsewhere")}
-					onChange={(elsewhere) => void machines.run((ctx) => held.plain.change({ key: row.key, elsewhere }, ctx))}
-				/>
-			</RowList>
-			<ErrorLine text={machines.error} />
 		</Stack>
 	);
 }

@@ -46,13 +46,13 @@ export async function runWithKeys(
 	);
 	context.abortSignal?.throwIfAborted();
 	const { text, cut } = output.read();
-	const end = lastOf(hide(text, keys).slice(cut ? CUT_EDGE : 0));
+	const end = lastOf((await hide(text, keys)).slice(cut ? CUT_EDGE : 0));
 	const said = { output: end.text, cut: cut || end.cut };
 	if (result.ok) return { ...said, exitCode: result.value.exitCode };
 	const problem =
 		result.error.code === "timeout"
 			? `the command was stopped after ${timeout} seconds`
-			: hide(`the command didn't run: ${result.error.message}`, keys);
+			: await hide(`the command didn't run: ${result.error.message}`, keys);
 	return { ...said, exitCode: null, problem };
 }
 

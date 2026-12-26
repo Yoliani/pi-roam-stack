@@ -49,7 +49,8 @@ export function ShownValue({
 	const show = async () => {
 		if (value !== undefined) return setValue(undefined);
 		const done = await showing.run(read);
-		if (done.kind === "done") setValue(done.value);
+		// Asked for, but out of sight by now: ask again.
+		if (done.kind === "done" && document.visibilityState !== "hidden") setValue(done.value);
 	};
 	const copy = async () => {
 		setCopied(undefined);

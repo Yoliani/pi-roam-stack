@@ -34,3 +34,15 @@ export const KeyRequest = secretsPlugin.request("key", {
 	answeredBy: { atLeast: editor },
 	describe: ({ name }) => `Save the key ${name}`,
 });
+
+/**
+ * Another plugin asks to read a key. Raised to the owner alone. `ask` names what Secrets itself noted of it: the card
+ * shows that and not this input, as any plugin can raise a request and write another's name here.
+ */
+export const PluginKeyRequest = secretsPlugin.request("plugin-key", {
+	version: 1,
+	input: obj({ ask: str({ min: 1, max: 100 }), plugin: str({ min: 1, max: 200 }), name: KeyName }),
+	answer: obj({}),
+	answeredBy: { atLeast: editor },
+	describe: ({ plugin, name }) => `Let the plugin ${plugin} read the key ${name}`,
+});

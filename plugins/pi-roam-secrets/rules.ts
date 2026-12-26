@@ -8,8 +8,20 @@ export const ABOUT_MAX = 500;
 /** The longest value, in bytes: Pi's vault takes no more. */
 export const VALUE_MAX = 64 * 1024;
 
-/** The shortest value: a shorter one can't be told apart in a command's output, so it couldn't be hidden there. */
-export const VALUE_MIN = 4;
+/**
+ * The shortest value, without its spaces: a shorter one can't be hidden reliably. In base64 only the characters in its
+ * middle are its own, and of fewer than 8 characters too few are left to tell them from other text.
+ */
+export const VALUE_MIN = 8;
+
+/**
+ * What no one sees in a value: control characters, zero width and direction marks, soft hyphens. A paste from a web page
+ * or a chat brings them along, and the key doesn't work with them. A tab and a line break are no such character.
+ */
+export const UNSEEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** A key file's first and last line: the same in every key, so no secret. */
+export const FRAME = /^-----(BEGIN|END) [A-Z0-9 ]+-----$/;
 
 /** The most places one key is kept to. */
 export const PLACES_MAX = 100;
@@ -29,14 +41,16 @@ export function wrongName(name: string): "form" | "taken" | undefined {
  * its end: programs refuse a private key without it.
  */
 export function tidied(value: string): string {
-	const text = value.replaceAll("\r\n", "\n").trim();
+	const text = value.replace(/\r\n?/g, "\n").trim();
 	return text.includes("\n") ? `${text}\n` : text;
 }
 
 /** Why a tidied `value` can't be kept; `undefined`: it can. */
-export function wrongValue(value: string): "short" | "long" | "binary" | undefined {
-	if (value.length < VALUE_MIN) return "short";
+export function wrongValue(value: string): "short" | "long" | "unseen" | undefined {
+	// First: a pasted mark is what is wrong, whatever is left without it.
+	if (value.search(UNSEEN) !== -1) return "unseen";
+	const secret = value.split("\n").filter((line) => !FRAME.test(line.trim()));
+	if (secret.join("").replace(/\s/g, "").length < VALUE_MIN) return "short";
 	if (new TextEncoder().encode(value).length > VALUE_MAX) return "long";
-	// An environment variable ends at its first zero byte.
-	return value.includes("\0") ? "binary" : undefined;
+	return undefined;
 }

@@ -1,14 +1,18 @@
 // The field a value is typed or pasted in: dots unless the person asks to see it, several lines allowed, and nothing for
 // the browser to remember, correct or send off for spelling. Enter saves; Shift+Enter makes a line.
 
-import { Field, IconButton, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, TextArea } from "@earendil-works/elanor-react";
 import { useMessages, VisibilityIcon, VisibilityOffIcon } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
+import { tidied, UNSEEN, wrongValue } from "./rules.ts";
 import styles from "./secrets.module.css";
 
 /** The most lines the field grows to. */
 const ROWS_MAX = 6;
+
+/** Whether `value` can be saved. */
+export const savable = (value: string): boolean => wrongValue(tidied(value)) === undefined;
 
 export function ValueField({
 	label,
@@ -25,9 +29,10 @@ export function ValueField({
 }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState(false);
+	const wrong = value === "" ? undefined : wrongValue(tidied(value));
 	const lines = value.trimEnd().split("\n").length;
 	return (
-		<Field.Root>
+		<Field.Root invalid={wrong === "unseen" || wrong === "long"}>
 			<Field.Label>{label}</Field.Label>
 			<span className={styles.field}>
 				<TextArea
@@ -62,7 +67,27 @@ export function ValueField({
 					{shown ? <VisibilityOffIcon /> : <VisibilityIcon />}
 				</IconButton>
 			</span>
-			{lines > 1 ? <Field.Description>{t("valueLines", lines)}</Field.Description> : null}
+			<Field.Description data-secrets-value-hint="">
+				{wrong === "unseen" ? (
+					<>
+						{t("unseen")}{" "}
+						<Button
+							data-secrets-unseen=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => onChange(value.replace(UNSEEN, ""))}
+						>
+							{t("unseenAct")}
+						</Button>
+					</>
+				) : wrong !== undefined ? (
+					t(wrong === "short" ? "tooShort" : "tooLong")
+				) : lines > 1 ? (
+					t("valueLines", lines)
+				) : (
+					t("valueHint")
+				)}
+			</Field.Description>
 		</Field.Root>
 	);
 }

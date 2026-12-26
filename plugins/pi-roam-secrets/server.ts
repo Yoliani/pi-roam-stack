@@ -9,12 +9,22 @@ import {
 	defineFacet,
 	deny,
 	invalid,
+	type PathRow,
 	type PiRoamPrincipal,
+	type PluginName,
 	type SessionId,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { admitOwner, OneThing, People, serveRequestTypes, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	admitOwner,
+	OneThing,
+	People,
+	ServerRuntime,
+	serveRequestTypes,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
 import {
 	checkMachine,
 	MachineConnections,
@@ -22,10 +32,11 @@ import {
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
-import { KeyRequest, SecretsToolsKind, SWITCHES } from "./contract.ts";
-import { AgentKeys, type KeyRow, OwnKeys } from "./own.ts";
+import { KeyRequest, PluginKeyRequest, SecretsToolsKind, SWITCHES } from "./contract.ts";
+import { AgentKeys, type KeyRow, OwnKeys, type Standing } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { placesOf, usable } from "./reach.ts";
+import { serveReaders } from "./readers.ts";
 import { runWithKeys } from "./run.ts";
 import { KeyStore, serveStore } from "./store.ts";
 
@@ -38,7 +49,8 @@ const PAGE = 200;
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveToolSwitches(host, SecretsToolsKind, SWITCHES, Switches);
-	serveRequestTypes(self, [KeyRequest]);
+	serveRequestTypes(self, [KeyRequest, PluginKeyRequest]);
+	serveReaders(host);
 	// The store cleans up as it starts, so it starts with the server.
 	contribute(host, secretsPlugin.id("kept"), (part) => void part.get(KeyStore, {}));
 
@@ -46,6 +58,35 @@ export default defineFacet((host, self) => {
 		OwnKeys,
 		(_params, _principal, _admitted, own) => {
 			const store = own.get(KeyStore, {});
+			const runtime = own.registry(ServerRuntime);
+			const titleOf = (plugin: string) => runtime.value.plugins.rows().byName(plugin as PluginName)?.manifest?.title;
+			/** How a request for `name` stands in `workspace` (`""`: in no place). */
+			const standing = async (
+				name: string,
+				workspace: WorkspaceId | "",
+				ctx: Ctx<PiRoamPrincipal>,
+			): Promise<Standing> => {
+				const path = workspace === "" ? [] : await placesOf(workspace, ctx);
+				const named = (await store.rows({}, ctx)).filter((row) => row.name === name);
+				const here = usable(
+					named,
+					path.map((each) => each.workspace),
+				)[0];
+				// Pi itself is the path's first: a key for it is one for everywhere.
+				const place = path.length > 1 ? path.at(-1)! : null;
+				const others = [];
+				for (const row of here === undefined ? named : []) {
+					const places = [];
+					for (const each of row.scope.kind === "places" ? row.scope.places : [])
+						places.push(pathWords(await placesOf(each, ctx)));
+					others.push({ row, places: places.filter((words) => words !== "") });
+				}
+				return {
+					place: place === null ? null : { workspace: place.workspace, name: pathWords(path) },
+					here: here ?? null,
+					others,
+				};
+			};
 			const keys = own.list("keys", [[store.keys.all, {}]], { first: PAGE });
 			return {
 				keys: keys.value,
@@ -54,20 +95,23 @@ export default defineFacet((host, self) => {
 				add: (args, ctx) => store.add(args, ctx),
 				replace: (args, ctx) => store.replace(args, ctx),
 				change: (args, ctx) => store.change(args, ctx),
+				extend: (args, ctx) => store.extend(args, ctx),
+				dropMachine: (args, ctx) => store.dropMachine(args, ctx),
 				remove: (args, ctx) => store.remove(args, ctx),
-				standing: async ({ name, session }, ctx) => {
-					const path = await placesOf(session, ctx);
-					const named = (await store.rows({}, ctx)).filter((row) => row.name === name);
-					const here = usable(
-						named,
-						path.map(({ workspace }) => workspace),
-					)[0];
-					// Pi itself is the path's first: a key for it is one for everywhere.
-					const place = path.length > 1 ? path.at(-1)! : null;
+				standing: ({ name, session }, ctx) => standing(name, session, ctx),
+				plugins: async (args, ctx) =>
+					(await store.plugins(args, ctx)).map((use) => ({ ...use, title: titleOf(use.plugin) ?? null })),
+				allow: (args, ctx) => store.allow(args, ctx),
+				disallow: (args, ctx) => store.disallow(args, ctx),
+				asked: async (args, ctx) => {
+					const wish = await store.asked(args, ctx);
+					if (wish === null) return null;
+					const { plugin, name, workspace } = wish;
 					return {
-						place: place === null ? null : { workspace: place.workspace, name: place.name },
-						here: here ?? null,
-						other: here === undefined ? (named[0] ?? null) : null,
+						plugin,
+						title: titleOf(plugin) ?? plugin,
+						name,
+						standing: await standing(name, workspace, ctx),
 					};
 				},
 			};
@@ -94,10 +138,10 @@ export default defineFacet((host, self) => {
 			const away = (machine: string) => machine !== device.thing.value;
 			return {
 				look: async ({ machine }, ctx) => ({
-					keys: (await mine(ctx)).map(({ name, about, elsewhere }) => ({
+					keys: (await mine(ctx)).map(({ name, about, machines: allowed }) => ({
 						name,
 						about,
-						ready: elsewhere || !away(machine),
+						ready: !away(machine) || allowed.includes(machine),
 					})),
 					owner: (await people.owner({}, ctx)).person,
 					away: away(machine),
@@ -109,10 +153,10 @@ export default defineFacet((host, self) => {
 					const rows = [...new Set(names)].map((name): KeyRow => {
 						const row = own.get(name);
 						if (row === undefined) throw invalid("args", `secrets: there is no key ${name} for this session`);
-						if (away(at.machine) && !row.elsewhere)
+						if (away(at.machine) && !row.machines.includes(at.machine))
 							throw invalid(
 								"args",
-								`secrets: ${name} may be used on This device only, and you work on another machine. ` +
+								`secrets: ${name} may not be used on the machine you work on. ` +
 									"Ask the owner to allow it with the request tool.",
 							);
 						return row;
@@ -130,6 +174,13 @@ export default defineFacet((host, self) => {
 		{ admit: sessionOnly, untraced: true },
 	);
 });
+
+/** A place by its whole path without Pi, as two may have one name; empty for one that is gone. */
+const pathWords = (path: readonly PathRow[]): string =>
+	path
+		.slice(1)
+		.map(({ name }) => name)
+		.join(" › ");
 
 /** Lets in a session's worker, for its agents, and nobody else. */
 function sessionOnly(_params: object, principal: PiRoamPrincipal) {
