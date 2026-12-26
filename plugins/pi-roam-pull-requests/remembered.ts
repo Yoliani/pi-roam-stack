@@ -8,14 +8,16 @@ export class Remembered<T> {
 		this.#ms = ms;
 	}
 
-	has(key: string): boolean {
-		return (this.#kept.get(key)?.until ?? 0) > Date.now();
+	/** The answer kept for `key`, if its time isn't over. */
+	kept(key: string): Promise<T> | undefined {
+		const kept = this.#kept.get(key);
+		return kept !== undefined && kept.until > Date.now() ? kept.value : undefined;
 	}
 
 	/** The answer for `key`: the kept one, else (or `fresh`) `read`'s. A failed read is not kept. */
 	get(key: string, fresh: boolean, read: () => Promise<T>): Promise<T> {
-		const kept = this.#kept.get(key);
-		if (kept !== undefined && !fresh && kept.until > Date.now()) return kept.value;
+		const kept = fresh ? undefined : this.kept(key);
+		if (kept !== undefined) return kept;
 		const now = Date.now();
 		for (const [old, { until }] of this.#kept) if (until <= now) this.#kept.delete(old);
 		const value = read();

@@ -17,10 +17,13 @@ export default defineFacet((host) => {
 				hooks: [
 					hook(ToolTask, {
 						afterTool: async (call, result, _api, context) => {
-							const ref = madeBy(call, result);
-							if (ref === undefined) return undefined;
+							const refs = madeBy(call, result);
+							if (refs.length === 0) return undefined;
 							try {
-								await chord(async (ctx) => (await ctx.get(PullsMade, { session })).made({ ref }, ctx), context);
+								await chord(async (ctx) => {
+									const pulls = await ctx.get(PullsMade, { session });
+									for (const ref of refs) await pulls.made({ ref }, ctx);
+								}, context);
 							} catch (error) {
 								// The agent's call went well: a link not kept never fails it.
 								reportError("pulls: a pull request was not linked to its session", error, context);

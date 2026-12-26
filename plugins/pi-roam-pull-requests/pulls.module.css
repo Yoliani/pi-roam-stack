@@ -21,6 +21,8 @@
 
 /* Merged is GitHub's violet; Elanor has none. */
 .badge,
+.chip,
+.choice,
 .pane {
 	--pull-merged: light-dark(#8250df, #a371f7);
 }
@@ -45,6 +47,102 @@
 	.badge:hover {
 		color: var(--semantic-color-text-primary);
 		text-decoration: underline;
+	}
+}
+
+/* What a status says by its colour: the word of the line under the message box, a count of others. */
+:is(.chip, .choice, .badgeMore) {
+	--pull-status: var(--semantic-color-text-secondary);
+}
+
+:is(.chip, .choice, .badgeMore):is([data-status="failing"], [data-status="conflicts"]) {
+	--pull-status: var(--semantic-color-text-negative);
+}
+
+:is(.chip, .choice, .badgeMore):is([data-status="changes"], [data-status="running"], [data-status="waiting"]) {
+	--pull-status: var(--semantic-color-text-warning);
+}
+
+:is(.chip, .choice)[data-status="approved"] {
+	--pull-status: var(--semantic-color-text-positive);
+}
+
+.badgeMore,
+.chipStatus {
+	color: var(--pull-status);
+}
+
+.chips {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+
+/* One pill, so the count reads as the pull requests'. */
+.chips[data-several] {
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.chip {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-control-padding-block-small)
+		var(--semantic-dimension-space-control-padding-inline-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.more {
+	border: 0;
+	background: none;
+	color: var(--pull-status);
+	cursor: pointer;
+}
+
+.choice {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: min(32rem, 80vw);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	text-decoration: none;
+}
+
+.choiceTitle {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+:is(.chip, .choice):focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+@media (hover: hover) {
+	.chip:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.choice:hover .choiceTitle {
+		text-decoration: underline;
+	}
+}
+
+/* A narrow composer keeps the glyph and the number; the link's name says the status. */
+@container (inline-size <= 40rem) {
+	.chip > .chipStatus {
+		display: none;
 	}
 }
 
@@ -117,6 +215,7 @@
 
 .headLine,
 .meta,
+.watch,
 .remarkHead {
 	display: flex;
 	flex-wrap: wrap;
@@ -238,6 +337,11 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+/* No room while no composer shows to write in. */
+.hand:empty {
+	display: none;
 }
 
 .part {

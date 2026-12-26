@@ -1,5 +1,5 @@
-// The server: finds each session's pull requests (the linked ones, then its branch's), reads one whole for its tab, and
-// keeps the links. A session's folder is asked for its branch on the session's machine; GitHub always from this one.
+// The server: finds each session's pull requests (its branch's, the linked ones, those its branches had), reads one whole for its tab, and
+// keeps the links; `watcher.ts` looks at the watched ones. A session's folder is asked for its branch on the session's machine; GitHub always from this one.
 
 import {
 	allow,
@@ -14,12 +14,17 @@ import {
 import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { admitOwner, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
-import { type Problem, type PullSummary, Pulls, PullsMade, type SessionPulls } from "./contract.ts";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import { Pulls, PullsMade, type SessionPulls } from "./contract.ts";
 import { GhError, gh } from "./gh.ts";
-import { findPulls, once, readFiles, readPull } from "./github.ts";
+import { type Found, readFiles, readPull } from "./github.ts";
+import { linkable, lookUp, pullsOf } from "./look-up.ts";
 import { type Checkout, checkoutOf, keyOf } from "./refs.ts";
 import { Remembered } from "./remembered.ts";
+import { isOver } from "./status.ts";
 import { LinksStore, serveLinks } from "./store.ts";
+import { readWatched, startOf } from "./watch.ts";
+import { serveWatcher } from "./watcher.ts";
 
 /** How long a folder's branch, and a pull request's state, are taken as read. */
 const BRANCH_MS = 20_000;
@@ -28,11 +33,12 @@ const PULL_MS = 45_000;
 /** A remembered read answers every caller, so none of them leaving ends it. */
 const SHARED = BACKGROUND_CONTEXT;
 
-/** A lookup's answer: a pull request, none, or why GitHub was not read. */
-type Found = { readonly pull?: PullSummary | undefined; readonly problem?: Problem };
-
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	serveLinks(host);
+	serveWatcher(host);
+	self.contribute(SessionRemoved, async (session, ctx) => {
+		await (await ctx.get(LinksStore, {})).forget({ session }, ctx);
+	});
 	const checkouts = new Remembered<Checkout | undefined>(BRANCH_MS);
 	const found = new Remembered<Found>(PULL_MS);
 
@@ -55,28 +61,35 @@ export default defineFacet((host) => {
 			return {
 				of: async ({ places, fresh }, ctx) => {
 					const wanted = await Promise.all(
-						places.map(async ({ session, at }) => {
-							const [linked, own] = await Promise.all([
+						places.map(async ({ session, at, worked = false }) => {
+							const [kept, watched, own] = await Promise.all([
 								links.of({ session }, ctx),
+								links.watched({ session }, ctx),
 								at === undefined ? undefined : checkoutAt(session, at, fresh),
 							]);
-							return { session, linked: linked.map((ref): Checkout => ({ kind: "pull", ref })), own };
+							return { session, ...kept, watched, own, working: worked };
 						}),
 					);
-					const all = wanted.flatMap(({ linked, own }) => (own === undefined ? linked : [...linked, own]));
-					const answers = await lookUp(found, all, fresh);
-					return wanted.map(({ session, linked, own }): SessionPulls => {
-						const each = [...linked, ...(own === undefined ? [] : [own])].map((checkout) => ({
-							...answers.get(lookupKey(checkout)),
-							linked: checkout !== own,
-						}));
-						const problem = each.find((one) => one.problem !== undefined)?.problem;
-						return {
-							session,
-							pulls: once(each.flatMap(({ pull, linked }) => (pull === undefined ? [] : [{ pull, linked }]))),
-							...(problem === undefined ? {} : { problem }),
-						};
-					});
+					const all = wanted.flatMap(({ linked, worked, own }): Checkout[] => [
+						...[...linked, ...worked].map((ref) => ({ kind: "pull" as const, ref })),
+						...(own === undefined ? [] : [own]),
+					]);
+					const answers = await lookUp(gh, found, all, fresh);
+					return Promise.all(
+						wanted.map(async ({ session, working, watched, ...has }): Promise<SessionPulls> => {
+							const { pulls, branch, problem } = pullsOf(has, answers);
+							if (working && branch !== undefined && !isOver(branch.state)) {
+								const key = keyOf(branch.ref);
+								if (![...has.linked, ...has.worked].some((ref) => keyOf(ref) === key))
+									await links.keep({ session, ref: branch.ref }, ctx);
+							}
+							return {
+								session,
+								pulls: pulls.map((each) => ({ ...each, watched: watched.includes(keyOf(each.pull.ref)) })),
+								...(problem === undefined ? {} : { problem }),
+							};
+						}),
+					);
 				},
 				detail: async ({ ref }, ctx) => {
 					const detail = await asked(() => readPull(gh, ref, ctx.abortSignal));
@@ -84,8 +97,19 @@ export default defineFacet((host) => {
 					return detail;
 				},
 				files: ({ ref, page }, ctx) => asked(() => readFiles(gh, ref, page, ctx.abortSignal)),
-				link: ({ session, ref }, ctx) => links.link({ session, ref }, ctx),
+				link: async ({ session, ref }, ctx) => {
+					const at = await linkable(gh, found, ref);
+					if ("problem" in at) throw invalid("args", `pulls: ${at.problem.detail}`);
+					return links.link({ session, ref: at.ref }, ctx);
+				},
 				unlink: ({ session, ref }, ctx) => links.unlink({ session, ref }, ctx),
+				watch: async ({ session, ref, on }, ctx) => {
+					if (!on) return links.unwatch({ session, ref }, ctx);
+					// What is there now is known: the watch is of what comes.
+					const now = await asked(() => readWatched(gh, ref, ctx.abortSignal));
+					if (now.over) throw invalid("args", "pulls: this pull request is merged or closed");
+					return links.watch({ session, ref, seen: startOf(now) }, ctx);
+				},
 			};
 		},
 		{ admit: admitOwner },
@@ -116,38 +140,6 @@ async function asked<T>(read: () => Promise<T>): Promise<T> {
 		if (error instanceof GhError) throw invalid("args", `pulls: ${error.problem.detail}`);
 		throw error;
 	}
-}
-
-/** Looks `wanted` up, one request per host for all not remembered. */
-async function lookUp(
-	found: Remembered<Found>,
-	wanted: readonly Checkout[],
-	fresh: boolean,
-): Promise<ReadonlyMap<string, Found>> {
-	const unique = new Map(wanted.map((each) => [lookupKey(each), each]));
-	const missing = Map.groupBy(
-		[...unique].filter(([key]) => fresh || !found.has(key)).map(([, each]) => each),
-		(each) => (each.kind === "pull" ? each.ref.host : each.repo.host),
-	);
-	await Promise.all(
-		[...missing].map(async ([host, each]) => {
-			const reading = findPulls(gh, host, each).then(
-				(pulls) => pulls.map((pull): Found => ({ pull })),
-				(error: unknown) => {
-					if (!(error instanceof GhError)) throw error;
-					return each.map((): Found => ({ problem: error.problem }));
-				},
-			);
-			await Promise.all(each.map((one, at) => found.get(lookupKey(one), true, async () => (await reading)[at]!)));
-		}),
-	);
-	const answers = new Map<string, Found>();
-	for (const key of unique.keys()) answers.set(key, await found.get(key, false, async () => ({})));
-	return answers;
-}
-
-function lookupKey(each: Checkout): string {
-	return each.kind === "pull" ? keyOf(each.ref) : JSON.stringify([each.repo, each.branch]);
 }
 
 /** The branch checked out at `folder` and what its repository says of it; `undefined` outside one. */
