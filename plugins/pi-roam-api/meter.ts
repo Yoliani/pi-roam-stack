@@ -2,6 +2,9 @@
 
 const MINUTE = 60_000;
 
+/** The most names counted apart in a minute; those that come after share one count. */
+export const NAMES_MAX = 1_000;
+
 /** Counts what each name did in the current minute. */
 export class Meter {
 	readonly #most: number;
@@ -21,9 +24,10 @@ export class Meter {
 			this.#minute = minute;
 			this.#counts = new Map();
 		}
-		const count = this.#counts.get(name) ?? 0;
+		const counted = this.#counts.has(name) || this.#counts.size < NAMES_MAX ? name : OTHERS;
+		const count = this.#counts.get(counted) ?? 0;
 		if (count >= this.#most) return false;
-		this.#counts.set(name, count + 1);
+		this.#counts.set(counted, count + 1);
 		return true;
 	}
 
@@ -32,3 +36,6 @@ export class Meter {
 		return Math.ceil((MINUTE - (this.#now() % MINUTE)) / 1_000);
 	}
 }
+
+/** No name: neither a key's id nor an address has a space. */
+const OTHERS = "all others";

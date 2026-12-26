@@ -25,6 +25,9 @@ export const RATES = { requests: 300, work: 20, bad: 30 } as const;
 /** The most requests of one key that wait for an answer at once. */
 export const WAITS_MAX = 8;
 
+/** The most that wait at once, of all keys together. */
+export const ALL_WAITS_MAX = 40;
+
 /** How old a key's last use may be before it is written again, in ms: a busy key isn't a write per request. */
 const USED_EVERY = 60_000;
 
@@ -101,6 +104,9 @@ export function guard(store: Reference<typeof ApiStore>) {
 				throw new Refusal("too_many", `At most ${WAITS_MAX} requests of a key wait at once.`, {
 					"Retry-After": "1",
 				});
+			const all = [...waits.values()].reduce((sum, each) => sum + each, 0);
+			if (all >= ALL_WAITS_MAX)
+				throw new Refusal("too_many", "Too many requests wait at once.", { "Retry-After": "1" });
 			waits.set(key.id, now + 1);
 			try {
 				return await act();
