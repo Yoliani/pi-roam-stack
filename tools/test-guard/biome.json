@@ -1,0 +1,7 @@
+{
+	"root": true,
+	"plugins": ["./no-elements.grit"],
+	"linter": { "rules": { "recommended": false } },
+	"formatter": { "enabled": false },
+	"assist": { "enabled": false }
+}
