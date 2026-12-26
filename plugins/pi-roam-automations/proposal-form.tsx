@@ -19,7 +19,7 @@ import { messages } from "./messages.ts";
 import { usePageTarget, whenWords } from "./on-page.ts";
 import { type AutomationId, Mine } from "./own.ts";
 import type { Proposal } from "./proposal.ts";
-import { RunsOn, TaskText, WorksIn } from "./told.tsx";
+import { RunsOn, TaskText, useTold, WorksIn } from "./told.tsx";
 
 type Props = RequestFormProps<Static<typeof Proposal.input>, Static<typeof Proposal.answer>>;
 
@@ -43,6 +43,7 @@ export function ProposalForm(props: Props) {
 	const { target } = draft;
 	const at = (target.kind === "new" ? target.place : target.session) as string as WorkspaceId;
 	const where = useTargetNames({ workspaces: [at] }).workspaces.get(at)?.name;
+	const { told, error: untold } = useTold(target, at);
 	if (mine !== undefined && mine !== null)
 		return page === undefined ? null : (
 			<ButtonLink
@@ -93,7 +94,8 @@ export function ProposalForm(props: Props) {
 					<div className={styles.acts}>
 						<Button
 							data-automation-approve=""
-							disabled={calls === undefined || !canAnswer}
+							// Nobody says yes to what the page doesn't show yet.
+							disabled={calls === undefined || !canAnswer || !told}
 							hierarchy="primary"
 							onClick={() =>
 								calls &&
@@ -112,7 +114,7 @@ export function ProposalForm(props: Props) {
 							{t("decline")}
 						</Button>
 					</div>
-					<ErrorLine text={hold.kind === "failed" ? hold.error : making.error} />
+					<ErrorLine text={hold.kind === "failed" ? hold.error : (untold ?? making.error)} />
 				</>
 			)}
 		</div>

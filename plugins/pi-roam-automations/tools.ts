@@ -5,7 +5,9 @@ import {
 	agentTool,
 	arr,
 	bool,
+	type Context,
 	described,
+	forbidden,
 	invalid,
 	type JsonValue,
 	obj,
@@ -19,8 +21,9 @@ import {
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
-import { chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import { type ConversationId, chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
+import { answered, defineTool, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { isAskedByPerson } from "./asker.ts";
 import { AutomationTools } from "./contract.ts";
 import { hidesIn } from "./hidden.ts";
 import { AgentAutomations, AgentRow, AutomationId, type Draft, Name, Task } from "./own.ts";
@@ -48,7 +51,15 @@ type Ctx = Parameters<Parameters<typeof chord>[0]>[0];
 type Own = Awaited<ReturnType<typeof ownOf>>;
 const ownOf = (ctx: Ctx) => ctx.get(AgentAutomations, {});
 
-export function automationTools() {
+/** The tools; `harness` is the session's, open while one runs. */
+export function automationTools(harness: { readonly value: OpenHarness | undefined }) {
+	const checkAsked = async (conversation: ConversationId, context: Context) => {
+		if (harness.value !== undefined && (await isAskedByPerson(harness.value, conversation, context))) return;
+		throw forbidden(
+			"automations: no person asked for this: the last message to you is from an agent, an automation or a plugin. " +
+				`Use ${toolName("propose")}: a person decides.`,
+		);
+	};
 	return [
 		defineTool({
 			name: toolName("schedule"),
@@ -56,12 +67,16 @@ export function automationTools() {
 				"Has you woken in this session with `task`: once (5 minutes from now at the soonest), every so many minutes, or " +
 				"on a clock. All that you set here run at least 15 minutes apart: one that comes sooner is put off. A run waits " +
 				"behind work under way, and is left out while the last one still goes on. After 3 failed runs in a row it " +
-				"pauses. At most 10 per session. Refused in a session that no person started, and while something a person " +
+				"pauses. At most 10 per session. Refused where it isn't certain that a person started the session, when no " +
+				"person asked you for it, and while something a person " +
 				`paused stands here. For a new session each time, use ${toolName("propose")}.`,
 			parameters: obj({ name: described(Name, "A short name people see."), task: OwnTask, when: TheWhen }),
 			structuredOutputSchema: AgentRow,
 			scope: "main",
-			execute: async (args, _api, context) => answered(await held((own, ctx) => own.schedule(args, ctx), context)),
+			execute: async (args, api, context) => {
+				await checkAsked(api.conversationId, context);
+				return answered(await held((own, ctx) => own.schedule(args, ctx), context));
+			},
 		}),
 		defineTool({
 			name: toolName("propose"),
@@ -137,11 +152,14 @@ export function automationTools() {
 		}),
 		defineTool({
 			name: toolName("change"),
-			description: "Changes an automation of this session: only the fields given.",
+			description: "Changes an automation of this session, when a person asked you to: only the fields given.",
 			parameters: obj({ automation: Which, name: opt(Name), task: opt(OwnTask), when: opt(TheWhen) }),
 			structuredOutputSchema: AgentRow,
 			scope: "main",
-			execute: async (args, _api, context) => answered(await held((own, ctx) => own.change(args, ctx), context)),
+			execute: async (args, api, context) => {
+				await checkAsked(api.conversationId, context);
+				return answered(await held((own, ctx) => own.change(args, ctx), context));
+			},
 		}),
 		defineTool({
 			name: toolName("pause"),

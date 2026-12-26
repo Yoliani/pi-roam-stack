@@ -119,6 +119,8 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 			onSaved(row.automation);
 		});
 	};
+	// Drawn once all its rows are known, so none comes in above another as somebody reaches for it.
+	if (!useLoaded(typeof target === "string" || target.kind !== "new" ? undefined : target.place)) return null;
 	return (
 		<form
 			className={styles.form}
@@ -159,6 +161,20 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 			</div>
 		</form>
 	);
+}
+
+/** Whether what the form's rows stand on has come, or failed; from then on it stays so. */
+function useLoaded(place: WorkspaceId | undefined): boolean {
+	const places = useRolePlaces(PI_WORKSPACE, { containers: true, makes: SessionWorkspace });
+	const sessions = useSelection(AllSessions, { workspace: PI_WORKSPACE });
+	const nearest = useNearestDefaults(place ?? PI_WORKSPACE);
+	const models = useSessionModels(place ?? PI_WORKSPACE, "new");
+	const now = ![places, sessions, nearest, models].some(({ kind }) => kind === "loading");
+	const [loaded, setLoaded] = useState(false);
+	useEffect(() => {
+		if (now) setLoaded(true);
+	}, [now]);
+	return loaded || now;
 }
 
 /** A choice among a few ways, under its name. */
@@ -353,13 +369,16 @@ function WhenPart({
 					<Text className={styles.quiet}>{t("everyHint")}</Text>
 				</>
 			)}
-			{next?.error !== undefined ? (
-				<ErrorLine text={next.error} />
-			) : next === undefined || next.times === "" ? null : (
-				<output className={styles.preview} data-automation-preview="">
-					{t("preview", next.times)}
-				</output>
-			)}
+			{/* Its room is there before it is: it comes a moment late, and what stands below mustn't move. */}
+			<div className={styles.previewRoom}>
+				{next?.error !== undefined ? (
+					<ErrorLine text={next.error} />
+				) : next === undefined || next.times === "" ? null : (
+					<output className={styles.preview} data-automation-preview="">
+						{t("preview", next.times)}
+					</output>
+				)}
+			</div>
 		</Ways>
 	);
 }
@@ -455,7 +474,14 @@ function InPlace({ target, onChange }: { readonly target: NewTarget; readonly on
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
 	const models = useSessionModels(place, "new");
 	if (nearest.kind === "failed") return <ErrorLine text={nearest.error} />;
-	if (nearest.kind !== "ready") return null;
+	if (nearest.kind !== "ready" || models.kind === "loading")
+		// Another place was picked: its rows keep their room until they come.
+		return (
+			<>
+				<ValueRow label={t("worksIn")} />
+				<ValueRow label={t("model")} />
+			</>
+		);
 	return (
 		<>
 			<ValueRow

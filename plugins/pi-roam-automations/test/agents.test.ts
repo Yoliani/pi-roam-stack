@@ -8,8 +8,11 @@ import { DRAFT, eventually, fresh, HOUR, script, type TestPi, testPi, wake } fro
 
 // One server for all: each case has sessions and people of its own.
 let pi: TestPi;
+/** Whose sessions' agents set automations by themselves: whether the Pi's owner made one can't be told. */
+let ana: Awaited<ReturnType<TestPi["person"]>>;
 before(async () => {
 	pi = await testPi();
+	ana = await pi.person("Ana", pi.place);
 });
 after(() => pi.close());
 
@@ -25,7 +28,7 @@ const schedule = (session: SessionId, name = "Own") =>
 it("has an agent wake its own session with its tools, without anybody's approval", async () => {
 	const code = `return await tools.edgardo__automations__tools__schedule({ name: "Own", task: "Look again", when: { kind: "clock", time: "09:00", days: ["mon"], zone: "Europe/Madrid" } })`;
 	const model = await pi.model("Own", [script(code), "Set.", "Looked."]);
-	const session = await pi.makeSession("Own", { model });
+	const session = await pi.makeSession("Own", { model }, pi.place, ana);
 	await pi.say(session, "Look every Monday");
 	const row = await eventually("the automation", async () => (await pi.list()).find(({ name }) => name === "Own"));
 	assert.deepEqual(row.owner, { kind: "agent", session });
@@ -37,7 +40,7 @@ it("has an agent wake its own session with its tools, without anybody's approval
 });
 
 it("keeps an agent to its own session and to what it paused itself", async () => {
-	const [first, second] = [await pi.makeSession("First", {}), await pi.makeSession("Second", {})];
+	const [first, second] = [await pi.makeSession("First", {}, pi.place, ana), await pi.makeSession("Second", {})];
 	const id = await schedule(first);
 	const theirs = await pi.make({ target: wake(second) });
 	for (const automation of [id, theirs]) {
@@ -78,7 +81,7 @@ it("keeps an agent to its own session and to what it paused itself", async () =>
 });
 
 it("shows people their own and those of sessions they may write to, and nobody else's", async () => {
-	const session = await pi.makeSession("Shared", {});
+	const session = await pi.makeSession("Shared", {}, pi.place, ana);
 	const agents = await schedule(session, "The agent's");
 	const mine = await pi.make({ target: fresh(pi.place) });
 	const ben = await pi.person("Ben", pi.place);

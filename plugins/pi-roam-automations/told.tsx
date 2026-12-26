@@ -2,7 +2,7 @@
 // the place, machine, folder and model it runs with.
 
 import { Button } from "@earendil-works/elanor-react";
-import { formatNumber, type ThingId } from "@earendil-works/pi-roam/v1";
+import { formatNumber, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages, useTargetNames } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -64,20 +64,44 @@ export function TaskText({ task }: { readonly task: string }) {
 
 type NewTarget = Extract<Target, { kind: "new" }>;
 
+const machineIn = (location: NewTarget["location"] | undefined): ThingId | undefined =>
+	location === undefined || location === null
+		? undefined
+		: location.kind === "folder"
+			? location.location.machine
+			: location.machine;
+
+/**
+ * Whether the page has all that `WorksIn` and `RunsOn` say of `target`, and why it hasn't; `at`: its place, or the
+ * session it wakes.
+ */
+export function useTold(target: Target, at: WorkspaceId): { readonly told: boolean; readonly error?: string } {
+	const isNew = target.kind === "new";
+	const usual = useNearestDefaults(at);
+	const models = useSessionModels(at, "new");
+	const location = isNew
+		? (target.location ?? (usual.kind === "ready" ? usual.defaults?.location : undefined))
+		: undefined;
+	const machine = machineIn(location);
+	const names = useTargetNames({ workspaces: [at], things: machine === undefined ? [] : [machine], at });
+	if (!isNew) return { told: !names.loading };
+	if (usual.kind === "failed" || models.kind === "failed")
+		return {
+			told: false,
+			error: usual.kind === "failed" ? usual.error : models.kind === "failed" ? models.error : "",
+		};
+	return { told: usual.kind === "ready" && models.kind === "ready" && !names.loading };
+}
+
 /** The machine and folder of a new session in `target`: what it says, else what its place says now. */
 export function WorksIn({ target }: { readonly target: NewTarget }) {
 	const { t } = useMessages(messages);
 	const usual = useNearestDefaults(target.place);
 	const own = target.location !== null;
 	const location = target.location ?? (usual.kind === "ready" ? (usual.defaults?.location ?? null) : undefined);
-	const machine: ThingId | undefined =
-		location === undefined || location === null
-			? undefined
-			: location.kind === "folder"
-				? location.location.machine
-				: location.machine;
+	const machine = machineIn(location);
 	const names = useTargetNames({ things: machine === undefined ? [] : [machine], at: target.place });
-	if (location === undefined) return null;
+	if (location === undefined || names.loading) return null;
 	const on = machine === undefined ? t("thisDevice") : (names.things.get(machine)?.name ?? t("unknownMachine"));
 	return (
 		<>

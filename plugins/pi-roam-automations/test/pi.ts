@@ -117,6 +117,7 @@ export async function testPi() {
 		/** Has new sessions in the project work on machine `machine`. */
 		defaultMachine: (machine: string) => setDefaults({ location: { kind: "scratch", machine } }),
 		root,
+		folder,
 		/** A project with a folder. */
 		place,
 		owner,
@@ -157,11 +158,23 @@ export async function testPi() {
 				const share = withTicks(await ctx.get(Workspace, { workspace: where }), "share")!;
 				await share.setRole({ party: { kind: "person", person: who.person }, role }, ctx);
 			}),
-		makeSession: (name: string, input: object, where: WorkspaceId = place): Promise<SessionId> =>
+		makeSession: (
+			name: string,
+			input: object,
+			where: WorkspaceId = place,
+			maker: PagePerson = owner,
+		): Promise<SessionId> =>
 			asServer(async (ctx) => {
 				const things = await ctx.get(Things, {});
 				return sessionOf(
-					(await makeWorkspace(things, SessionWorkspace, { workspace: where, name, input, by }, ctx)).workspace,
+					(
+						await makeWorkspace(
+							things,
+							SessionWorkspace,
+							{ workspace: where, name, input, by: { kind: "person", person: maker.person } },
+							ctx,
+						)
+					).workspace,
 				);
 			}),
 		sessionsIn: (where: WorkspaceId = place) =>

@@ -288,6 +288,17 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+.previewRoom {
+	min-block-size: 2lh;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (width < 48rem) {
+	.previewRoom {
+		min-block-size: 3lh;
+	}
+}
+
 .preview {
 	font: var(--semantic-typography-ui-secondary);
 }

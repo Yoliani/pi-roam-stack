@@ -233,6 +233,66 @@ it("shows all of what a proposal would run before it is approved", async () => {
 	assert.equal(whole.scrollHeight <= whole.clientHeight + 1 || getComputedStyle(whole).overflowY === "visible", true);
 });
 
+it("moves nothing in the form while it loads, or as the next runs come", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const automation = await addAutomation(page.person, daily(place));
+	const tops = new Set<number>();
+	let frame = 0;
+	const watch = () => {
+		const save = document.querySelector("[data-automation-save]");
+		if (save !== null)
+			tops.add(
+				Math.round(save.getBoundingClientRect().top + (save.closest("[data-automations-page]")?.scrollTop ?? 0)),
+			);
+		frame = requestAnimationFrame(watch);
+	};
+	watch();
+	show(page, { kind: "edit", automation });
+	await page.screen.findByText(/^Next: /);
+	await page.loaded();
+	assert.equal(tops.size, 1, `the button stood at ${[...tops].join(", ")}`);
+	await page.user.click(document.querySelector("[data-automation-day=fri]")!);
+	await page.user.click(document.querySelector("[data-automation-day=mon]")!);
+	await page.loaded();
+	await page.screen.findByText(/^Next: Fri/);
+	cancelAnimationFrame(frame);
+	assert.equal(tops.size, 1, `the button stood at ${[...tops].join(", ")}`);
+});
+
+it("lets nobody approve before all it runs with is shown", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const session = await makeSession(place, page.person, "Planner");
+	const { target } = await exactTarget(place, page.person);
+	const request = await propose(session, { ...daily(place), target });
+	// What the card calls and answers with is there already: only what it shows is still to come.
+	const props = {
+		input: { draft: { ...daily(place), target } },
+		request,
+		mine: undefined,
+		canAnswer: true,
+		refreshing: false,
+		pending: false,
+		failed: false,
+		status: "open",
+	} as unknown as ComponentProps<typeof ProposalForm>;
+	const list = <Screen key="list" start={{ kind: "list" }} workspace={page.team} />;
+	page.render(list);
+	await page.screen.findByText("No automations yet");
+	await page.loaded();
+	page.frames.gate("pi.providers.session-models");
+	page.render([list, <ProposalForm key="card" {...props} />]);
+	const approve = await page.screen.findByRole("button", { name: "Approve" });
+	const isOff = () => approve.hasAttribute("disabled") || approve.getAttribute("aria-disabled") === "true";
+	await waitFor(() => assert.ok(page.frames.held().length > 0));
+	assert.ok(document.querySelector("[data-automation-runs-on]") === null);
+	assert.ok(isOff(), "its model isn't shown yet");
+	page.frames.release();
+	await page.screen.findByText(/^faux-1 · Exact/);
+	await waitFor(() => assert.ok(!isOff()));
+});
+
 it("names a new empty folder as that", async () => {
 	const page = await open();
 	const place = await makeProject(page.team, page.person);

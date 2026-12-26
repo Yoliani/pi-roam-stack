@@ -5,6 +5,7 @@
 import {
 	type Admission,
 	AssistantEntry,
+	agentTool,
 	allow,
 	type Context,
 	constant,
@@ -16,8 +17,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { type ChatData, ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
+import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { LiveDoc, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
-import { SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Left, RunEntry, RunReader, type Seen } from "./own.ts";
 
 const PAGE = 100;
@@ -35,6 +37,31 @@ export function serveRunReader(host: FacetHost<PiRoamPrincipal>): void {
 		({ session }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const runtime = self.registry(WorkerRuntime);
+			const settings = self.registry(SessionSettings);
+			/**
+			 * Whether an agent of the session used a terminal, by the calls in every conversation it has: Pi lists no
+			 * terminals to a plugin. A run's session is all its own, so all of it counts; what can't be read counts too.
+			 */
+			const usedTerminal = async (main: ConversationKey, { durable }: OpenHarness, ctx: Context) => {
+				const known = await until(settings, (value) => value !== undefined, ctx);
+				if (known?.known !== true) return true;
+				for (const key of new Set([main, known.main, ...known.conversations.keys()])) {
+					const found = await durable.conversation(conversationId(key), ctx);
+					if (found === undefined) return true;
+					const uses = await found.commit(async (tx) => {
+						let at: Parameters<typeof tx.scanEntries>[2];
+						for (let page = 0; page < PAGES; page++) {
+							const { items, next } = await tx.scanEntries({ conversationId: found.id }, PAGE, at);
+							if (items.some(usesTerminal)) return true;
+							if (next === undefined) return false;
+							at = next;
+						}
+						return true;
+					}, ctx);
+					if (uses) return true;
+				}
+				return false;
+			};
 			/** When what still waits for a person's answer in the session was asked, since `since`; asked as its worker. */
 			const asksSince = (since: number, context: Context): Promise<number[]> =>
 				runtime.value.host.root(async (root) => {
@@ -85,6 +112,7 @@ export function serveRunReader(host: FacetHost<PiRoamPrincipal>): void {
 							running: live.running || open.active.value,
 							scheduled: open.deadline.value.wakeAt !== undefined,
 							asks: (await asksSince(0, ctx)).length > 0,
+							terminal: await usedTerminal(conversation, open, ctx),
 						}),
 					};
 				},
@@ -111,6 +139,15 @@ type SaidThing =
 	| { readonly kind: "step"; readonly model: string };
 
 type Entry = NonNullable<Parameters<typeof AssistantEntry.is>[0]>;
+
+/** The terminal tools that start something: called by the model, or by a script, whose result lists its calls. */
+const TERMINAL = new RegExp(["open", "send"].map((verb) => agentTool(TerminalToolsKind.name, verb)).join("|"));
+
+const usesTerminal = (entry: Entry): boolean =>
+	(entry.model ?? []).some(
+		(message) =>
+			(message.role === "assistant" || message.role === "toolResult") && TERMINAL.test(JSON.stringify(message)),
+	);
 
 /** Whether `entry` is the task of run `run`. */
 function isTaskOf(run: string, entry: Entry): boolean {
@@ -178,7 +215,7 @@ export function seenIn(live: Live, after: readonly Said[] | undefined, asked: re
  */
 export function unrestIn(
 	after: readonly Said[] | undefined,
-	now: { readonly running: boolean; readonly scheduled: boolean; readonly asks: boolean },
+	now: { readonly running: boolean; readonly scheduled: boolean; readonly asks: boolean; readonly terminal: boolean },
 ): Left {
 	if (now.running) return "busy";
 	if (now.asks) return "asks";
@@ -187,6 +224,7 @@ export function unrestIn(
 	// Something came after its answer.
 	if (last?.kind !== "answer") return "written";
 	if (last.asks) return "asks";
+	if (now.terminal) return "terminal";
 	return now.scheduled ? "scheduled" : "";
 }
 

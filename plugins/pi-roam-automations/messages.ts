@@ -104,6 +104,7 @@ const LEFT_EN: Record<Left, string> = {
 	denied: "you may not archive it there",
 	failed: "archiving it failed",
 	interrupted: "Pi stopped before it was archived",
+	terminal: "its agent used a terminal, where something may still run",
 };
 const LEFT_ES: Record<Left, string> = {
 	"": "",
@@ -115,6 +116,7 @@ const LEFT_ES: Record<Left, string> = {
 	denied: "no puedes archivarla ahí",
 	failed: "no se pudo archivar",
 	interrupted: "Pi se detuvo antes de archivarla",
+	terminal: "su agente usó un terminal, donde quizá aún haya algo en marcha",
 };
 const TOOLS_EN: Record<string, string> = {
 	schedule: "Have themselves woken in their session",

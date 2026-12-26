@@ -27,6 +27,7 @@ A new session is archived once its run is done, so they don't pile up in your si
 
 - its answer ends by asking something (a question mark in the last two paragraphs), or a question or approval in it is still open;
 - anybody but its own agents wrote in it since the run began;
+- its agent, or a subagent, used a terminal: archiving would end what runs there;
 - something still runs in it, such as a subagent, or is to wake it later, such as another automation of yours;
 - you may not archive it where it stands now, Pi refused, or Pi stopped in the middle.
 
@@ -36,7 +37,8 @@ While somebody has it open, it waits until they leave. It is tried once: what wa
 
 - **For their own session** agents set automations with tools, without asking: they only wake the session they were set in. At most 10 per session, and all of them together at least 15 minutes apart: one that comes sooner is put off. They stand under My automations of everyone who may write to that session, who can change or remove them.
 - **What you pause stays paused.** The agent can't resume, change or remove it, and sets nothing new in that session until you resume or remove it. The same goes for one paused after failures.
-- **Only in a session a person started.** In one that an automation, an agent or a plugin started, such as a captain's crew, an agent can only propose. Otherwise runs could make automations that make more, without end.
+- **Only when a person asked, in a session a person certainly started.** In one that an automation, an agent or a plugin started, such as a captain's crew, an agent can only propose, and so when the last message to it is an agent's, an automation's or a plugin's. Otherwise runs could make automations that make more, without end.
+- **In sessions of the Pi's owner they always propose.** Pi shows an owner's rights the same way whether they started a session or not, so a plugin can't tell, and in doubt you are asked.
 - **For anything more**, such as new sessions or waking another session, an agent proposes one. A card shows all of it, in the chat and the Inbox: when, where, the machine and folder, the model with its provider and thinking level, whether its finished sessions are archived, and the task to its last character. A long one says how long it is and opens with a press. Characters you couldn't see, or that turn the text around, are marked. One card makes one automation, the first approver's. Approve it, and it is yours, with your rights: the agent can't change it afterwards.
 
 The tools can be switched off one by one in a place's Settings, under Agent tools.
@@ -84,11 +86,14 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 
 - Whether a run waits for a person is known from Pi's questions and approvals. An agent that only asks in its answer counts as done.
 - A run that waits behind other work in its session can't be stopped: the session takes it next.
-- A question without a question mark ("Tell me which one you want") isn't recognised, and a command left running in a terminal isn't seen: such a session is archived. Restore it from the history.
+- A question without a question mark ("Tell me which one you want") isn't recognised: such a session is archived. Restore it from the history.
+- A session whose agent used a terminal stays even when nothing runs there any more: Pi doesn't tell a plugin.
 - What was said in an archived session can't be read until it is restored; the history keeps the first 2,000 characters of the answer.
 - A run counts as going on while its subagents work.
 - A run that asked something waits until that is answered or closed, also when somebody chats in its session meanwhile.
 - If the computer's clock was far ahead for a while, an automation that ran then has its next time that far ahead. Edit its time to set it right.
+- Whether a person asked is told by the last message to the agent. One who asked for something else counts too, and so does an older wish of theirs.
+- Automations that agents set with 0.1.0 count toward nobody's 100.
 - If somebody writes to the session before a run answered, the next answer counts as the run's.
 - A restored session or a role given back doesn't resume an automation by itself.
 - Webhooks and other events don't start runs yet. `When` (`when.ts`) has room for them as another kind.

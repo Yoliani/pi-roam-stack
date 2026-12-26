@@ -48,14 +48,16 @@ async function standing(workspace: WorkspaceId, root: Root): Promise<"" | "Gone"
 	return found === undefined ? "Gone" : found.archived ? "Archived" : "";
 }
 
-/** The person who made session `session`; `undefined`: an agent, a plugin or a run did. */
+/**
+ * The person who made session `session`, as far as that is certain; `undefined`: an agent, a plugin or a run did, or it
+ * can't be told. Pi writes a maker's role as it makes the session, and no role given later is marked as that. It has to
+ * be the session's own (`from`), not one of a place above. An owner's roles are shown as the owner's, so of a session
+ * they made themselves nothing certain is known.
+ */
 export async function makerOf(session: SessionId, root: Root): Promise<PersonId | undefined> {
 	const list = await root.get(ShareList, { workspace: session as unknown as WorkspaceId, thing: "" as never });
 	const { rows } = await until(list.list, () => true, root);
-	// The Pi's owner is an Admin everywhere, and shown as that: with a row of the session's own where they made it.
-	const maker = rows.find(
-		({ by, rowHere }) => rowHere && by.kind === "system" && (by.as === "maker" || by.as === "owner"),
-	);
+	const maker = rows.find(({ by, from }) => from === null && by.kind === "system" && by.as === "maker");
 	return maker?.party.kind === "person" ? maker.party.person : undefined;
 }
 

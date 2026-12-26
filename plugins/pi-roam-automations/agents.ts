@@ -49,8 +49,8 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 						: await runtime.value.host.root((root) => makerOf(session, root), ctx);
 					if (maker === undefined)
 						throw forbidden(
-							"automations: this session was started by an automation or an agent, so you can't set one by yourself " +
-								"here. Use propose, with `session` for this one or `place` for new ones: a person decides.",
+							"automations: it isn't certain that a person started this session, so you can't set one by yourself here. " +
+								"Use propose, with `session` for this one or `place` for new ones: a person decides.",
 						);
 					const target = { kind: "session", session } as const;
 					return shown(

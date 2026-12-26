@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { type SessionId, sessionOf } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
@@ -70,7 +71,12 @@ it("counts a day's new sessions over removing, editing and the runs no longer ke
 });
 
 it("keeps an agent's own runs 15 minutes apart, over change, remove and make", async () => {
-	const session = await pi.makeSession("Own", { model: await pi.model("Own", ["Ran."]) });
+	const session = await pi.makeSession(
+		"Own",
+		{ model: await pi.model("Own", ["Ran."]) },
+		pi.place,
+		await pi.person("Ben", pi.place),
+	);
 	const ran = async (automation: AutomationId) => (await pi.runs(automation)).length;
 	const first = (await asAgent(session, (own, ctx) => own.schedule({ ...OWN, when: daily(1) }, ctx))).automation;
 	clock.forward(2 * MINUTE);
@@ -103,7 +109,7 @@ it("keeps an agent's own runs 15 minutes apart, over change, remove and make", a
 });
 
 it("lets no agent undo what a person paused, or go around it", async () => {
-	const session = await pi.makeSession("Own", {});
+	const session = await pi.makeSession("Own", {}, pi.place, await pi.person("Ben", pi.place));
 	const schedule = (name: string) => asAgent(session, (own, ctx) => own.schedule({ ...OWN, name }, ctx));
 	const { automation } = await schedule("Paused");
 	const other = (await schedule("Other")).automation;
@@ -142,12 +148,70 @@ it("has an agent set automations by itself only in a session a person made", asy
 	assert.equal((await pi.list()).length, 1);
 });
 
+it("knows who made a session by what no role given later changes", async () => {
+	const ben = await pi.person("Ben", pi.root);
+	const schedule = (session: SessionId) => asAgent(session, (own, ctx) => own.schedule(OWN, ctx));
+	const seed = await pi.makeSession("Seed", {});
+	const inPlace = (where: typeof pi.place, by: object) =>
+		pi.asServer(async (ctx) => {
+			const made = { workspace: where, name: "Made", input: {}, by } as never;
+			return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
+		});
+	const byAgent = await inPlace(pi.place, { kind: "agent", session: seed });
+	await assert.rejects(schedule(byAgent), /propose/);
+	for (const role of ["viewer", "admin"] as const) {
+		await pi.setRole(pi.owner, byAgent as never, role);
+		await assert.rejects(schedule(byAgent), /propose/, `the owner made ${role}`);
+		await pi.setRole(ben, byAgent as never, role);
+		await assert.rejects(schedule(byAgent), /propose/, `Ben made ${role}`);
+	}
+	// Ben made the project: that says nothing of the sessions in it.
+	const his = await pi.asServer(async (ctx) => {
+		const by = { kind: "person", person: ben.person } as const;
+		const made = { workspace: pi.root, name: "His", input: { folder: pi.folder }, by } as never;
+		return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
+	});
+	const inHis = await inPlace(his, { kind: "agent", session: seed });
+	await assert.rejects(schedule(inHis), /propose/);
+	await pi.setRole(ben, inHis as never, "viewer");
+	await assert.rejects(schedule(inHis), /propose/);
+	// The Pi's owner is an Admin everywhere: whether they made one can't be told, so it is asked.
+	await assert.rejects(schedule(seed), /propose/);
+	await schedule(await pi.makeSession("Ben's", {}, pi.place, ben));
+	assert.equal((await pi.list()).length, 1);
+});
+
+it("has an agent set an automation only when a person asked it last", async () => {
+	const ben = await pi.person("Ben", pi.place);
+	const set = (name: string) =>
+		script(
+			`try { return "SET " + (await tools.edgardo__automations__tools__schedule({ name: "${name}", task: "Look", when: { kind: "every", minutes: 60 } })).name } catch (error) { return "REFUSED " + error.message }`,
+		);
+	const model = await pi.model("Own", [set("One"), "Tried.", set("Two"), "Tried again."]);
+	const session = await pi.makeSession("Own", { model }, pi.place, ben);
+	const send = (author: object, text: string) =>
+		pi.asServer(async (ctx) =>
+			(await ctx.get(SessionControl, { session })).send({ text, author, requestId: text } as never, ctx),
+		);
+	await send({ kind: "agent", session: await pi.makeSession("Other", {}), name: "Other" }, "Set one");
+	await eventually("the first answer", async () => (await pi.transcript(session)).includes("Tried."));
+	assert.match(await pi.transcript(session), /REFUSED [^"]*propose/);
+	assert.deepEqual(await pi.list(), []);
+	await pi.say(session, "Yes, set it");
+	await eventually("the second answer", async () => (await pi.transcript(session)).includes("Tried again."));
+	assert.deepEqual(
+		(await pi.list()).map(({ name }) => name),
+		["Two"],
+	);
+});
+
 it("refuses one automation too many of a person's, those their sessions' agents set among them", async () => {
-	const session = await pi.makeSession("Own", {});
+	const ben = await pi.person("Ben", pi.place);
+	const session = await pi.makeSession("Own", {}, pi.place, ben);
 	await asAgent(session, (own, ctx) => own.schedule(OWN, ctx));
-	for (let made = 1; made < PERSON_MAX; made++) await pi.make({ name: `N${made}`, target: fresh(pi.place) });
-	assert.equal((await pi.list()).length, PERSON_MAX);
-	await assert.rejects(pi.make({ target: fresh(pi.place) }), /100 automations/);
+	for (let made = 1; made < PERSON_MAX; made++) await pi.make({ name: `N${made}`, target: fresh(pi.place) }, ben);
+	assert.equal((await pi.list(ben)).length, PERSON_MAX);
+	await assert.rejects(pi.make({ target: fresh(pi.place) }, ben), /100 automations/);
 	await assert.rejects(
 		asAgent(session, (own, ctx) => own.schedule({ ...OWN, name: "Two" }, ctx)),
 		/100 automations/,

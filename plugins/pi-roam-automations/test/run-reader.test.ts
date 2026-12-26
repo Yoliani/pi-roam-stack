@@ -38,12 +38,13 @@ it("tells a failure from a stop", () => {
 });
 
 it("counts a session at rest only after the run's own finished answer", () => {
-	const quiet = { running: false, scheduled: false, asks: false };
+	const quiet = { running: false, scheduled: false, asks: false, terminal: false };
 	const done = [step, answer("All sent.")];
 	assert.equal(unrestIn(done, quiet), "");
 	assert.equal(unrestIn(done, { ...quiet, running: true }), "busy");
 	assert.equal(unrestIn(done, { ...quiet, scheduled: true }), "scheduled");
 	assert.equal(unrestIn(done, { ...quiet, asks: true }), "asks");
+	assert.equal(unrestIn(done, { ...quiet, terminal: true }), "terminal");
 	assert.equal(unrestIn([answer("Shall I send it?")], quiet), "asks");
 	assert.equal(unrestIn([...done, input], quiet), "written");
 	// Also when that was answered, or written while the run went on.

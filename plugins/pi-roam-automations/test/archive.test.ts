@@ -140,6 +140,20 @@ it("counts a run as going on while its subagents work, and ends with what it say
 	assert.deepEqual([run.state, run.answer, run.tidy], ["done", "All found.", "archived"]);
 });
 
+it("leaves a session whose agent opened a terminal, or whose subagent did", async () => {
+	const open = script(`return await tools.pi__terminals__tools__open({ name: "work", command: "sleep 600" })`);
+	await pi.defaults([open, "It runs."]);
+	const id = await make();
+	await pi.runNow(id);
+	await leaves(id, "terminal");
+	const model = await pi.model("Helper", [open, "Opened."]);
+	const helper = JSON.stringify({ name: "Helper", task: "Open it", model, once: true });
+	await pi.defaults([script(`return await tools.pi__subagents__tools__spawn(${helper})`), "My helper did it."]);
+	const other = await make({ name: "Other" });
+	await pi.runNow(other);
+	await leaves(other, "terminal");
+});
+
 it("leaves a session another automation is to wake", async () => {
 	await pi.defaults([callAnswer("bash", { command: "sleep 3" }), "All sent."]);
 	const id = await make();

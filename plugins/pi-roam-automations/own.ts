@@ -138,9 +138,20 @@ export type Tidy = Static<typeof Tidy>;
 /**
  * Why a session was left: `asks`, its answer or a request asks a person; `written`, somebody else wrote in it; `busy`,
  * something still runs in it; `scheduled`, something is to wake it; `open`, somebody has it open; `denied`, its person
- * may not archive there; `failed`, Pi refused; `interrupted`, Pi stopped in the middle of it.
+ * may not archive there; `failed`, Pi refused; `terminal`, its agents used a terminal, which an archive closes with what runs in it; `interrupted`, Pi stopped in the middle of it.
  */
-export const Left = oneOf("", "asks", "written", "busy", "scheduled", "open", "denied", "failed", "interrupted");
+export const Left = oneOf(
+	"",
+	"asks",
+	"written",
+	"busy",
+	"scheduled",
+	"open",
+	"denied",
+	"failed",
+	"interrupted",
+	"terminal",
+);
 export type Left = Static<typeof Left>;
 
 /** A run as its history shows it; `session` and `answer` only to a reader of that session. */
