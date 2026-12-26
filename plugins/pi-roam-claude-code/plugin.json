@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.claudecode",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"title": "Claude Code",
 	"description": "Use your Claude subscription in Pi Roam by routing Claude model requests through the Claude Code CLI, which handles authentication and talks to the model while Pi Roam keeps conversation history, tools and approvals."
 }

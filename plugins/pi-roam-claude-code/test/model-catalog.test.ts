@@ -2,8 +2,12 @@
 // fallback for newer models Pi doesn't list yet (which report adaptive thinking).
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { it } from "node:test";
-import { modelFromDiscovery, setBuiltinAnthropicModels } from "../claude-code/model-catalog.ts";
+import { fileURLToPath } from "node:url";
+import * as catalog from "../claude-code/model-catalog.ts";
+
+const { modelFromDiscovery, setBuiltinAnthropicModels } = catalog;
 
 it("gives a discovered model its built-in context window and output-token limit, ignoring description prose", () => {
 	setBuiltinAnthropicModels([
@@ -68,4 +72,39 @@ it("falls back on the model's own facts for a model Pi's catalog doesn't list ye
 	});
 	assert.equal(old.contextWindow, 200_000);
 	assert.equal(old.maxTokens, 64_000);
+});
+
+it("tells a session's worker what the server read: the route to ask for, and whether the model thinks adaptively", async () => {
+	// The worker is another process: it has the definition as JSON and the shipped list, not the account's.
+	const definition = (value: string, resolvedModel: string, supportsAdaptiveThinking: boolean) =>
+		JSON.stringify(
+			modelFromDiscovery({ value, resolvedModel, displayName: value, description: "", supportsAdaptiveThinking }),
+		);
+	const given = [
+		definition("opus[1m]", "claude-opus-5-5[1m]", true),
+		definition("haiku", "claude-haiku-4-5-20251001", false),
+	];
+	const program = `
+		const { readFileSync } = await import("node:fs");
+		const worker = await import(${JSON.stringify(new URL("../claude-code/model-catalog.ts", import.meta.url).href)});
+		worker.claudeCodeModels();
+		console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map((text) => {
+			const model = JSON.parse(text);
+			worker.learnModel?.(model);
+			return [worker.nativeModel(model.id), worker.supportsAdaptiveThinking(model.id), worker.supportsDisabledThinking(model.id)];
+		})));`;
+	const { stdout } = spawnSync(
+		process.execPath,
+		["--import", "@earendil-works/pi-roam/v1/testing/register", "--input-type=module", "-e", program],
+		{
+			cwd: fileURLToPath(new URL("../", import.meta.url)),
+			input: JSON.stringify(given),
+			encoding: "utf8",
+			timeout: 20_000,
+		},
+	);
+	assert.deepEqual(JSON.parse(stdout), [
+		["opus[1m]", true, false],
+		["haiku", false, true],
+	]);
 });

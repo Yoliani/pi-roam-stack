@@ -47,3 +47,23 @@ export function describeUsageCreditsRejection(message: string): string | undefin
 		message
 	);
 }
+
+/**
+ * The error of a request refused because the plan's limit is used up (as Anthropic's headers or Claude Code's
+ * `rate_limit_event` say it), with the time it resets; `undefined`: a passing throttle, which Pi tries again.
+ */
+export function planLimitError(
+	refused: { resetsAt?: number } | undefined,
+	info: RateLimitInfo | undefined,
+	original: string,
+): Error | undefined {
+	if (!refused && info?.status !== "rejected") return undefined;
+	const resetsAt = refused?.resetsAt ?? info?.resetsAt;
+	const when = resetsAt
+		? ` It resets ${new Date(resetsAt * 1_000).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}.`
+		: "";
+	return new Error(
+		`Claude Code billing: your Claude plan's usage limit is reached.${when} Wait until then, or choose another model.` +
+			(original ? ` Original error: ${original.slice(0, 500)}` : ""),
+	);
+}

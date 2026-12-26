@@ -8,14 +8,18 @@ import {
 	type Provider,
 	registerSessionResourceCleanup,
 } from "@earendil-works/pi-roam/v1/worker";
-import { closeClaudeProcesses } from "./claude-cli.ts";
+import { endClaudeProcesses } from "./claude-cli.ts";
 import { claudeCodeModels, PROVIDER_ID, setBuiltinAnthropicModels } from "./model-catalog.ts";
 import { streamClaudeCode } from "./stream.ts";
 
 // A session's resources end with it (its worker's stop): its warm Claude Code processes close too.
-registerSessionResourceCleanup((sessionId) => {
-	void closeClaudeProcesses(sessionId);
-});
+const stopCleanup = registerSessionResourceCleanup(endClaudeProcesses);
+
+/** Ends every process with the plugin's code: a reload's new code starts its own. */
+export function endProvider(): void {
+	stopCleanup();
+	endClaudeProcesses();
+}
 
 /** The provider the worker's `ModelProviderCode` loads at the kind's first request. */
 export async function createClaudeCodeProvider(): Promise<Provider> {

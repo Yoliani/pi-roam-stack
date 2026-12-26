@@ -144,6 +144,8 @@ export class TurnRelay {
 	denied = 0;
 	status?: number;
 	requestId?: string;
+	/** Anthropic's answer that the plan's limit is used up, and when it resets (seconds since 1970). */
+	planLimit?: { resetsAt?: number };
 	failure?: string;
 	/** The upstream request failed before Anthropic sent a response status. */
 	upstreamFailed = false;
@@ -204,6 +206,7 @@ export class TurnRelay {
 		this.denied = 0;
 		this.status = undefined;
 		this.requestId = undefined;
+		this.planLimit = undefined;
 		this.failure = undefined;
 		this.upstreamFailed = false;
 		this.errorBody = Buffer.alloc(0);
@@ -340,6 +343,11 @@ export class TurnRelay {
 			this.requestId =
 				String(upstreamResponse.headers["request-id"] ?? upstreamResponse.headers["x-request-id"] ?? "") ||
 				undefined;
+
+			if (upstreamResponse.headers["anthropic-ratelimit-unified-status"] === "rejected") {
+				const resetsAt = Number(upstreamResponse.headers["anthropic-ratelimit-unified-reset"]);
+				this.planLimit = resetsAt > 0 ? { resetsAt } : {};
+			}
 
 			const responseHeaders: http.OutgoingHttpHeaders = {};
 			for (const [name, value] of Object.entries(upstreamResponse.headers)) {
