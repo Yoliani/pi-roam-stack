@@ -1,0 +1,228 @@
+/* Pi's tokens only, so every theme and look colours these as the rest of the page. */
+
+::highlight(edgardo-annotations) {
+	background-color: var(--semantic-color-background-fill-secondary-warning);
+	text-decoration: underline 2px var(--semantic-color-border-warning);
+}
+
+::highlight(edgardo-annotations-now) {
+	background-color: var(--semantic-color-background-fill-secondary-warning-active);
+}
+
+.action {
+	position: fixed;
+	z-index: 10;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.popup {
+	inline-size: min(22rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-medium)));
+}
+
+.form {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A passage's words, set off from what the comment says. */
+.quote {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+
+/* Gone while there is no comment, with the gap Pi's area puts after it. */
+.place:empty {
+	display: none;
+}
+
+/* It lines up with the message box, which stands out of the column where that is wide. */
+.list {
+	display: flex;
+	flex-direction: column;
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
+}
+
+.toggle {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	min-block-size: 2.25rem;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-radius: inherit;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.toggle:focus-visible,
+.goTo:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.toggle > svg {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.count {
+	flex: none;
+}
+
+.first {
+	flex: 1;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.arrow {
+	margin-inline-start: auto;
+	rotate: 180deg;
+}
+
+.toggle[aria-expanded="true"] .arrow {
+	rotate: 0deg;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+.note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: 0 var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	max-block-size: min(40dvh, 22rem);
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small)
+		var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.goTo {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	min-block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.who {
+	flex: none;
+	font-weight: 600;
+}
+
+.excerpt {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.goTo:hover .excerpt {
+		text-decoration: underline;
+	}
+}
+
+.said {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.foot {
+	display: flex;
+	justify-content: flex-end;
+	padding: 0 var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small);
+}
+
+/* Sent, in the message's own paragraph. Pi keeps a chip to three quarters of the line; these are the message. */
+[data-mention-copy]:has(> .sent) {
+	display: block;
+	max-inline-size: 100%;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.sent,
+.sentOne {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sent {
+	gap: var(--semantic-dimension-space-gap-medium);
+}
