@@ -1,16 +1,16 @@
-// The harness button in a session's composer: a pick makes a conversation in the session's folder and opens it.
+// The harness button in a session's composer, in a page of a real browser: a pick makes a conversation in the
+// session, where the chat works, and opens it. What opens it beside the chat is the session's frame: a recorder here.
+// roam-test: server test/fake-harnesses.ts
 import assert from "node:assert/strict";
-import { afterEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { it } from "node:test";
+import { sessionOf } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { ConversationKind } from "../contract.ts";
 import { HarnessMenu, type Where } from "../harness-button.tsx";
-
-const session = ids.workspace("s1") as unknown as SessionId;
-const made = ids.thing("made", ConversationKind);
 
 /** The element `selector` matches, once it is there. */
 const found = (selector: string) =>
@@ -20,45 +20,57 @@ const found = (selector: string) =>
 		return element;
 	});
 
-let page: PageStandIns;
-let opened: unknown[];
+/** The makes the page asked for. */
+const makes = (page: ComponentPage) =>
+	page.calls.log.filter(({ method }) => method === "makeThing").map(({ args }) => args[0]);
 
+/** The button in a session of the reader's, the chat working at `where`; `opened`: what it opened beside the chat. */
 async function show(where: Where | undefined) {
-	opened = [];
-	page = await pageStandIns(
-		{
-			tree: {
-				workspace: session,
-				kind: ids.kind("pi.sessions.session"),
-				name: "Session",
-				makes: [{ kind: ConversationKind.name, makes: "thing" }] as never,
-			},
-			answers: () => ({ thing: made }),
-			builtIns: ["things"],
-		},
-		context,
-	);
-	const side = { area: "a", open: (thing: unknown) => opened.push(thing) } as unknown as SessionSide;
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "preferences", "environments", "mentions", "sessions", "transcript"],
+	});
+	const by = { kind: "person", person: page.person } as const;
+	const made = { kind: SessionWorkspace.name, workspace: page.team, name: "Session", input: {}, by };
+	const session = await page.things.makeWorkspace(made);
+	const opened: unknown[] = [];
+	const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
 	page.render(
 		<SessionSideProvider value={side}>
-			<HarnessMenu session={session} where={where} />
+			<HarnessMenu session={sessionOf(session)} where={where} />
 		</SessionSideProvider>,
 	);
+	const conversations = async () =>
+		(await page.things.placesIn(session))
+			.filter(({ kind }) => kind === ConversationKind.name)
+			.map(({ thing }) => thing);
+	return { page, opened, conversations };
 }
-afterEach(() => page.close(context));
 
 it("lists the harnesses, makes the one picked where the chat works, and opens it", async () => {
-	await show({ machine: "vps" as never, folder: "/work" });
+	const { page, opened, conversations } = await show({ machine: "vps" as MachineId, folder: "/work" });
 	await page.user.click(await found("[data-harness-button]"));
-	await page.user.click(await found("[data-harness-pick=codex]:not([data-disabled])"));
-	await waitFor(() => assert.deepEqual(opened, [made]));
-	assert.match(JSON.stringify(page.log.calls), /"harness":"codex","machine":"vps","folder":"\/work"/);
-	assert.equal(page.errors.length, 0);
+	await found("[data-harness-pick=codex]:not([data-disabled])");
+	assert.deepEqual(
+		[...document.querySelectorAll("[data-harness-pick]")].map(({ textContent }) => textContent),
+		["Claude Code", "Codex", "OpenCode", "Antigravity"],
+	);
+	await page.user.click(await found("[data-harness-pick=codex]"));
+	await waitFor(() => assert.equal(opened.length, 1));
+	assert.deepEqual(makes(page), [
+		{
+			kind: ConversationKind.name,
+			name: "Codex",
+			input: { harness: "codex", machine: "vps", folder: "/work" },
+		},
+	]);
+	assert.deepEqual(opened, await conversations());
 });
 
 it("makes nothing until it knows where the chat works", async () => {
-	await show(undefined);
+	const { page, opened, conversations } = await show(undefined);
 	await page.user.click(await found("[data-harness-button]"));
 	await found("[data-harness-pick=codex][data-disabled]");
-	assert.deepEqual(opened, []);
+	await page.loaded();
+	assert.deepEqual([makes(page), opened, await conversations()], [[], [], []]);
 });

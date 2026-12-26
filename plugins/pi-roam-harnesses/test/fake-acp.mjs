@@ -28,6 +28,25 @@ const caps = process.env.FAKE_ACP_CAPS ?? "resume";
 const lost = (id) =>
 	send({ id, error: { code: -32603, message: "Internal error", data: { message: "Session not found" } } });
 let turn;
+let askLater = false;
+/** Asks to run `command`. */
+const ask = (command) => {
+	const rawInput = { command };
+	const toolCall = { toolCallId: "c1", title: "Run command", kind: "execute", status: "pending", rawInput };
+	update({ sessionUpdate: "tool_call", ...toolCall });
+	send({
+		id: "q1",
+		method: "session/request_permission",
+		params: {
+			sessionId: "s1",
+			toolCall,
+			options: [
+				{ optionId: "allow", name: "Allow", kind: "allow_once" },
+				{ optionId: "deny", name: "Deny", kind: "reject_once" },
+			],
+		},
+	});
+};
 const end = (stopReason) => {
 	send({ id: turn, result: { stopReason } });
 	turn = undefined;
@@ -71,7 +90,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return send({ id, result: { configOptions: configOptions() } });
 		case "session/set_config_option":
 			model.value = params.value;
-			return send({ id, result: { configOptions: configOptions() } });
+			send({ id, result: { configOptions: configOptions() } });
+			if (askLater) ask("rm -rf build");
+			askLater = false;
+			return;
 		case "session/cancel":
 			if (turn !== undefined) end("cancelled");
 			return;
@@ -85,22 +107,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 					id,
 					error: { code: -32603, message: "Internal error", data: { message: "model not allowed" } },
 				});
-			if (text === "ask" || text === "ask long") {
-				const rawInput = { command: text === "ask long" ? "x".repeat(70_000) : "rm -rf build" };
-				const toolCall = { toolCallId: "c1", title: "Run command", kind: "execute", status: "pending", rawInput };
-				update({ sessionUpdate: "tool_call", ...toolCall });
-				return send({
-					id: "q1",
-					method: "session/request_permission",
-					params: {
-						sessionId: "s1",
-						toolCall,
-						options: [
-							{ optionId: "allow", name: "Allow", kind: "allow_once" },
-							{ optionId: "deny", name: "Deny", kind: "reject_once" },
-						],
-					},
-				});
+			if (text === "ask") return ask("rm -rf build");
+			if (text === "ask long") return ask("x".repeat(70_000));
+			// Works on until a setting is set, then asks: a test sees the work before the question.
+			if (text === "ask later") {
+				askLater = true;
+				return say("on it");
 			}
 			// As Codex asks for a file change: the change came with the call, the question names only its files.
 			if (text === "ask edit") {
