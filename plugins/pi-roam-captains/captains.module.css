@@ -73,14 +73,15 @@
 	display: none;
 }
 
-/* Its face beside each of its answers. */
+/* Its face beside each of its answers. What it says on the way, and an answer still being written, stand in the same
+   place without face or bubble: nothing moves when the answer is done and gets them. */
 .chat [data-transcript-answer] {
 	position: relative;
 	min-block-size: 1.75rem;
 	padding-inline-start: 2.5rem;
 }
 
-.chat [data-transcript-answer]::before {
+.chat [data-transcript-answer="final"]::before {
 	content: "";
 	position: absolute;
 	inset-block-start: 0;
@@ -99,6 +100,9 @@
 	padding-block: var(--semantic-dimension-space-padding-small);
 	padding-inline: var(--semantic-dimension-space-padding-large);
 	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.chat [data-transcript-answer="final"] [data-transcript-markdown] {
 	background: var(--semantic-color-background-fill-secondary);
 }
 
@@ -106,9 +110,21 @@
 	padding-block-start: 0;
 }
 
+/* What stands in the chat's place while there is none. */
+.away {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-inline-size: 40rem;
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
 .needsYou {
 	display: flex;
+	align-items: center;
 	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 
@@ -197,7 +213,14 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 .pick {
+	position: relative;
 	flex: none;
 	padding: 0;
 	border: 0;
@@ -214,9 +237,18 @@
 	object-fit: cover;
 }
 
-.pick:is([aria-pressed="true"], :focus-visible) {
+.pick:focus-visible {
 	outline: 0.125rem solid var(--semantic-color-focus-halo);
-	outline-offset: 0.125rem;
+	outline-offset: 0.25rem;
+}
+
+/* The chosen face: a ring of its own, inside the focus's. */
+.pick[aria-checked="true"]::after {
+	content: "";
+	position: absolute;
+	inset: -0.1875rem;
+	border: 0.125rem solid var(--semantic-color-text-primary);
+	border-radius: calc(var(--semantic-dimension-radius-small) + 0.1875rem);
 }
 
 /* A captain in the sidebar: its face beside two lines, the coding app's own row and what goes on. */
@@ -285,22 +317,22 @@
 	position: relative;
 	z-index: 1;
 	flex: none;
-	min-block-size: 1.25rem;
-	padding: 0;
+	/* Its 24 px in a line of 20: the row keeps its height. */
+	margin-block: -0.125rem;
 	color: inherit;
-	font: inherit;
 }
 
-.crewFold svg {
-	inline-size: 1rem;
-	block-size: 1rem;
+/* On a phone its touch target is wider than what shows, up to the row's own controls above it. */
+@media (width < 48rem) {
+	.crewFold::after {
+		content: "";
+		position: absolute;
+		inset-block: -0.125rem -0.375rem;
+		inset-inline: -0.75rem;
+	}
 }
 
-.crewFold[aria-expanded="false"] svg {
-	rotate: -90deg;
-}
-
-/* The finished crew: quieter, behind a fold; the one on screen always shows. */
+/* The finished crew, behind a fold; the one on screen always shows. */
 .doneFold,
 .archived {
 	justify-content: flex-start;
@@ -322,12 +354,16 @@
 	block-size: 1rem;
 }
 
+.crewFold[aria-expanded="false"] svg,
 .doneFold[aria-expanded="false"] svg:last-child {
 	rotate: -90deg;
 }
 
-.done {
-	opacity: 0.7;
+@media (width < 48rem) {
+	.doneFold,
+	.archived {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
 }
 
 .done[data-folded] [data-captain-crew]:not(:has([data-active], [aria-current="page"])) {

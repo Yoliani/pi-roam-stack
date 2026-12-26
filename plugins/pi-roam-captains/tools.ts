@@ -16,6 +16,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ControlAnswer } from "@earendil-works/pi-roam/v1/sessions";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -43,16 +44,23 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 		defineTool({
 			name: crewTool("start"),
 			description:
-				"Starts a crew session on `brief`, its first message: everything it needs to know. It works on your machine in " +
-				"the captain's folder unless `machine` or `folder` says otherwise. Its answers come to you by themselves. " +
-				"Refused while as many of your crew work as your limit allows. " +
-				"Answers `{ session }`.",
+				"Starts a crew session on `brief`, its first message: everything it needs to know. Without " +
+				"`machine` and `folder` it works at your crew's default place (your place's Session defaults, which may differ " +
+				"from where you work now); `folder` alone is on the machine you work on now. Its answers come to you by " +
+				"themselves. Refused while as many of your crew work as your limit allows. After a start that was " +
+				`interrupted, look in ${crewTool("list")} before you start it again. Answers \`{ session }\`.`,
 			parameters: obj({
 				name: Name,
 				brief: Message,
 				role: opt(described(Role, "`verifier`: it checks another's work and changes nothing; left out: none.")),
 				...PLACE,
-				model: opt(described(ModelChoice, "Its model; left out: the captain's default.")),
+				model: opt(
+					described(
+						ModelChoice,
+						`Its model: \`provider\` and \`model\` of a row of ${agentTool(ModelProvider.name, "models")}, and a ` +
+							"`thinking` level; left out: your crew's default.",
+					),
+				),
 			}),
 			structuredOutputSchema: obj({ session: SessionId }),
 			scope: "main",

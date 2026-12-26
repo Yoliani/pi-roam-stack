@@ -1,7 +1,7 @@
 // The sidebar's Captains: each captain a row that opens its chat and folds open to its crew. Rows draw through the
 // coding app's own `RailRowView`, so links, folds and menus are the usual ones.
 
-import { Button, IconButton, SideNavigation } from "@earendil-works/elanor-react";
+import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
 import { mayMake, type SelectionRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
@@ -23,7 +23,7 @@ import { Captain } from "./contract.ts";
 import { Crew, More } from "./crew-list.tsx";
 import { faceUrl, storedFace } from "./faces.ts";
 import { messages } from "./messages.ts";
-import { crewByState, statusOf, useCaptain, workingIn } from "./on-page.ts";
+import { statusOf, useCaptain, workingIn } from "./on-page.ts";
 import { type Asked, useAsked } from "./requests.ts";
 import { AllCaptains } from "./selections.ts";
 
@@ -36,7 +36,7 @@ export function CaptainsSection({ root, model }: SectionProps) {
 	const { t } = useMessages(messages);
 	const label = useId();
 	const [making, setMaking] = useState(false);
-	const asked = useAsked();
+	const { asked } = useAsked();
 	const captains = useSelection(AllCaptains, { workspace: root, screen: CodingApp });
 	const place = useWorkspace(root, MAKES);
 	// The face stands beside the row, so the row draws no icon or fold of its own.
@@ -121,7 +121,6 @@ function CaptainItem({
 	const open = opening !== "folded";
 	const href = model.linkOf(line);
 	const busy = captain?.crew.find((session) => statusOf(session) === "working");
-	const { current } = crewByState(captain?.crew ?? [], asked);
 	const waiting = [captain?.chat, ...(captain?.crew ?? [])].find((session) => session && asked.has(session.workspace));
 	const title = waiting === undefined ? undefined : asked.get(waiting.workspace)?.[0]?.words;
 	const question =
@@ -145,17 +144,17 @@ function CaptainItem({
 							</a>
 						)}
 						{captain === undefined ? null : (
-							<Button
+							<IconButton
 								aria-expanded={open}
 								aria-label={t(open ? "hideCrew" : "showCrew", row.name)}
 								className={styles.crewFold}
 								data-captain-fold=""
+								density="compact"
 								hierarchy="tertiary"
 								onClick={() => model.toggle(row.row, !open)}
 							>
-								{current.length === 0 ? null : current.length}
 								<KeyboardArrowDownIcon />
-							</Button>
+							</IconButton>
 						)}
 					</div>
 				</div>

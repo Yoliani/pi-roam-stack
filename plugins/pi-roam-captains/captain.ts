@@ -3,7 +3,7 @@
 // Its documents, its chat and the first message come after that commit (`made`), which Pi retries until it succeeds,
 // so each step finds what an earlier try already made.
 
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	type Caller,
 	type Ctx,
@@ -42,9 +42,10 @@ import {
 } from "@earendil-works/pi-roam/v1/sessions";
 import { Captain, type CaptainSummary, CrewKind, type Files } from "./contract.ts";
 import { onSession } from "./control.ts";
-import { sessionsIn } from "./members.ts";
+import { nameOf, sessionsIn } from "./members.ts";
 import { messages } from "./messages.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
+import { archive } from "./starts.ts";
 import { type CaptainRow, CaptainStore } from "./store.ts";
 import { DOCUMENTS, greeting } from "./texts.ts";
 
@@ -115,7 +116,10 @@ export function serveCaptain(host: FacetHost<PiRoamPrincipal>): void {
 /** The captain's own chat: the one an earlier try made (nothing else is in the place yet), else a new session. */
 async function chatOf({ captain, name }: CaptainRow, ctx: Ctx<PiRoamPrincipal>) {
 	const [made] = await sessionsIn(captain, ctx);
-	if (made !== undefined) return made.session;
+	return made === undefined ? makeChat(captain, name, ctx) : made.session;
+}
+
+async function makeChat(captain: WorkspaceId, name: string, ctx: Ctx<PiRoamPrincipal>): Promise<SessionId> {
 	const things = await ctx.get(Things, {});
 	const { workspace } = await makeWorkspace(
 		things,
@@ -124,6 +128,32 @@ async function chatOf({ captain, name }: CaptainRow, ctx: Ctx<PiRoamPrincipal>) 
 		ctx,
 	);
 	return sessionOf(workspace);
+}
+
+/**
+ * Gives captain `captain` a new chat in place of one that was deleted or moved away; it keeps its crew, documents,
+ * face and limit. Refused while its chat is there, or is archived: that one is to be restored. `ctx` is the server's.
+ */
+export async function renewChat(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	const store = await ctx.get(CaptainStore, {});
+	const row = await store.of({ captain }, ctx);
+	if (row === null || row.session === "" || row.files === null)
+		throw forbidden("captains: this captain is still being made", { message: messages.message("starting") });
+	const { session: before, files } = row;
+	if ((await sessionsIn(captain, ctx)).some(({ session }) => session === before))
+		throw forbidden("captains: this captain has its chat", { message: messages.message("hasChat") });
+	const [found] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [before] }, ctx);
+	if (found?.archived === true)
+		throw forbidden("captains: this captain's chat is archived", { message: messages.message("chatArchived") });
+	const session = await makeChat(captain, await nameOf(captain, ctx), ctx);
+	try {
+		await store.setMade({ captain, session, files }, ctx);
+	} catch (error) {
+		// Else it would stay behind as one of the crew.
+		await archive(captain, session, ctx);
+		throw error;
+	}
+	await publish(captain, ctx);
 }
 
 /** Publishes what lists show of captain `captain`, as stored now. */

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0]
+
+- Reminders on a clock: "every weekday at nine" works, in the person's time zone, and keeps its hour when the clocks change. Reminders set before stay as they are.
+- A captain whose chat is archived says so and restores it with a press. One whose chat was deleted or moved away gets a new chat, with the same crew and documents.
+- Reports that come while a captain's chat is archived or gone are kept, up to 50, and delivered in order to the restored or the new chat.
+- A renamed captain signs its messages to the crew with its new name.
+- Faces have names ("Fox", "Grey cat with sunglasses"), the chosen one has a clear ring, and the arrow keys move among them. Your own picture stays on offer while you try others.
+- Plan, Rules and Crew rules stand in this order at the top of the screen; other documents are behind "More".
+- Only a captain's finished answers get its face and a bubble, not what it says on the way.
+- The sidebar: finished sessions are easier to read, the crew's arrow is larger to press, and the number beside it is gone.
+- "Needs you" counts everything that waits, and says so when it can't be read.
+- The form starts from a suggested machine, folder and model.
+
 ## [0.5.0]
 
 - A crew limit the server enforces: at most 4 of a captain's crew at work at once, for existing captains too. Change it, from 1 to 20, at the top of the captain's screen.

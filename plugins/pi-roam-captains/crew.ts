@@ -3,9 +3,11 @@
 // server through the sessions plugin's `SessionControl`, which starts the other session's worker if it is down.
 
 import {
+	BACKGROUND_CONTEXT,
 	type Caller,
 	type Ctx,
 	constant,
+	epochNow,
 	type FacetHost,
 	forbidden,
 	type PiRoamPrincipal,
@@ -14,10 +16,11 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
-import { publish } from "./captain.ts";
+import { publish, renewChat } from "./captain.ts";
 import { type CrewId, CrewKind, DEFAULT_LIMIT, type Member, type Outcome, type Role } from "./contract.ts";
 import { onSession } from "./control.ts";
-import { crewOf } from "./members.ts";
+import { HeldReports } from "./held.ts";
+import { crewOf, nameOf, sessionsIn } from "./members.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore } from "./store.ts";
 
@@ -30,9 +33,11 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 	// a restart, the captain hears of one stop it made.
 	const stoppedByCaptain = new Set<SessionId>();
 	const startMember = startsInTurn();
+	/** The new chats being made: a second press waits for the first one's. */
+	const renewing = new Map<CrewId, Promise<void>>();
 	thingServer(host, CrewKind, {
 		// Sessions still on an older version's code while an update is applied go on directing and reporting.
-		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES },
+		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES, 3: {} },
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
 			const runtime = self.registry(ServerRuntime);
@@ -128,16 +133,40 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						return null;
 					}),
 				setLimit: ({ limit }, ctx) => asServer(ctx, (root) => store.setLimit({ crew: thing, limit }, root)),
+				newChat: async () => {
+					// In the server's own context: a page closed meanwhile must not leave a chat no captain has.
+					const renewed =
+						renewing.get(thing) ??
+						runtime.value.host
+							.root(async (root) => {
+								const [now] = (await store.captains.ofCrew.page({ crew: thing }, 1, root)).items;
+								if (now === undefined) return;
+								await renewChat(now.captain, root);
+								await (await root.get(HeldReports, {})).look({ captain: now.captain }, root);
+							}, BACKGROUND_CONTEXT)
+							.finally(() => renewing.delete(thing));
+					renewing.set(thing, renewed);
+					await renewed;
+					return null;
+				},
 				report: ({ run, outcome, text }, ctx) =>
 					asServer(ctx, async (root) => {
 						const led = await ledBy(store, thing, root);
 						const from = await reporter(caller, led, root);
 						if (outcome === "stopped" && stoppedByCaptain.delete(from.session)) return null;
-						// Its chat archived or deleted: nobody to tell.
-						if (!(await isLive(led.session, root))) return null;
+						const { captain } = led;
+						const { session, name } = from;
+						const words = reported(outcome, text, from.role);
+						// Kept while its chat is away, and behind those kept before it that are still on their way.
+						const there = (await sessionsIn(captain, root)).some((each) => each.session === led.session);
+						if (!there || (await store.firstHeld({ captain }, root)) !== null) {
+							await store.hold({ captain, session, run, name, text: words, heldAt: epochNow() }, root);
+							await (await root.get(HeldReports, {})).look({ captain }, root);
+							return null;
+						}
 						const input = {
-							text: reported(outcome, text, from.role),
-							author: { kind: "agent", session: from.session, name: from.name },
+							text: words,
+							author: { kind: "agent", session, name },
 							requestId: `report:${run}`,
 							whenBusy: "steer",
 						} as const;
@@ -173,7 +202,7 @@ const memberOf = (crew: readonly Member[], session: SessionId) => crew.find((mem
 async function ledBy(store: Reference<typeof CaptainStore>, crew: CrewId, root: Ctx<PiRoamPrincipal>): Promise<Led> {
 	const [row] = (await store.captains.ofCrew.page({ crew }, 1, root)).items;
 	if (row === undefined || row.session === "") throw forbidden("captains: this captain has no chat yet");
-	return { ...row, session: row.session };
+	return { ...row, session: row.session, name: await nameOf(row.captain, root) };
 }
 
 /** The crew session `caller` is the agent of; refused for anyone else, the captain's own agent too. */
@@ -181,12 +210,6 @@ async function reporter(caller: Caller, led: Led, root: Ctx<PiRoamPrincipal>): P
 	const member = caller.kind === "agent" ? memberOf(await crewOf(led, root), caller.session) : undefined;
 	if (member === undefined) throw forbidden("captains: only a crew session reports to its captain");
 	return member;
-}
-
-/** Whether session `session` is neither archived nor removed. */
-async function isLive(session: SessionId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
-	const [found] = await (await root.get(Things, {})).archivedOf({ workspaces: [session] }, root);
-	return found !== undefined && !found.archived;
 }
 
 /** A report as the captain reads it, naming the session's role when it has one. */

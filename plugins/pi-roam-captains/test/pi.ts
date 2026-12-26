@@ -1,6 +1,6 @@
 // A throwaway Pi with this plugin and a scripted model, for the tests: the real server, its session workers processes.
 
-import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
+import { cp, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,12 +38,13 @@ const HERE = fileURLToPath(new URL("../", import.meta.url));
 
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 
-/** Starts one; `close` ends it and removes its folders. */
-export async function testPi() {
+/** Starts one; `close` ends it and removes its folders. `old`: the plugin's files that are another version's at first. */
+export async function testPi(old: Readonly<Record<string, string>> = {}) {
 	// A plugin root may not hold Pi's own plugins, which node_modules does: the server loads a copy without it.
 	const base = await mkdtemp(join(tmpdir(), "captains-"));
 	const plugin = join(base, "captains");
 	await cp(HERE, plugin, { recursive: true, filter: (path) => !/\/(node_modules|test|\.git)$/.test(path) });
+	for (const [file, text] of Object.entries(old)) await writeFile(join(plugin, file), text);
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "captains-work-"))));
 	let server: TestServer = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	const owner: PagePerson = await machineOwner(server, context);
@@ -104,6 +105,11 @@ export async function testPi() {
 			}, context);
 		},
 		restart: async () => {
+			server = await server.restart(context);
+		},
+		/** Restarts it with the plugin's files as they are here. */
+		update: async () => {
+			for (const file of Object.keys(old)) await cp(join(HERE, file), join(plugin, file));
 			server = await server.restart(context);
 		},
 		server: () => server,

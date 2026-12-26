@@ -29,8 +29,11 @@ export function CaptainMake({ workspace, prefill, blocked, onState }: MakeProps<
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
 	const [purpose, setPurpose] = useState(prefill?.purpose ?? "");
 	// `undefined`: not chosen, the defaults' shown and sent.
-	const [location, setLocation] = useState<LocationChoiceOrNull>();
-	const [model, setModel] = useState<ModelChoice>();
+	const [location, setLocation] = useState<LocationChoiceOrNull | undefined>(
+		// Cast: a suggested folder may still be as typed (`~/web`); the server places it at the make.
+		prefill?.location as LocationChoiceOrNull | undefined,
+	);
+	const [model, setModel] = useState<ModelChoice | undefined>(prefill?.model ?? undefined);
 	const [face, setFace] = useState(() => prefill?.face ?? anyFace());
 	const [isPrivate, setPrivate] = useState(prefill?.private ?? false);
 	const shownLocation = location === undefined ? (defaults?.location ?? null) : location;

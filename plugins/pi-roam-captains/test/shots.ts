@@ -18,7 +18,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Captain } from "../contract.ts";
+import { Captain, type CaptainSummary } from "../contract.ts";
 
 const HERE = resolve(import.meta.dirname, "..");
 const folder = resolve(process.argv[2] ?? "/tmp/pi-roam-captains");
@@ -183,6 +183,26 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	);
 	await wait(4_000);
 	await shot("made-dark");
+	// Its chat archived, then deleted.
+	const chat = await server.host.root(async (ctx) => {
+		const [facts] = await (await ctx.get(Things, {})).factsOf({ rows: [data.workspace] }, ctx);
+		return (facts?.summary as CaptainSummary).session!;
+	}, context);
+	const inPlace = (gone: boolean) =>
+		server.host.root(async (ctx) => {
+			const place = withTicks(await ctx.get(Workspace, { workspace: data.workspace }), "move")!;
+			if (gone) await place.removeWorkspace({ workspace: chat }, ctx);
+			else await place.archiveWorkspace({ workspace: chat, archived: true }, ctx);
+		}, context);
+	await inPlace(false);
+	await page.open(`/at/w/${data.workspace}?app=${CodingApp}`);
+	await wait(2_000);
+	await shot("archived-chat-dark");
+	await inPlace(true);
+	await shot("gone-chat-dark");
+	await browser.click("[data-captain-away] button");
+	await wait(3_000);
+	await shot("new-chat-dark");
 	await page.open(`/at/w/${workspace}`);
 	await browser.size(PHONE);
 	await wait(2_000);

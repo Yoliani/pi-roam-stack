@@ -145,7 +145,7 @@ const START = { name: Name, brief: Message, location: opt(LocationChoiceInput), 
  * Participants at most): the captain's own agent gets the directing methods, a crew session's only `report`; the server
  * refuses the rest at the call.
  */
-const CrewKindV1 = captainsPlugin.thing("crew", {
+export const CrewKindV1 = captainsPlugin.thing("crew", {
 	version: 1,
 	input: obj({ name: Name, purpose: Purpose }),
 	state: { captain: Chat, about: About, files: union([Files, nul()]) },
@@ -192,7 +192,7 @@ export const CrewKindV2 = CrewKindV1.evolve(
 );
 
 /** Version 3: the crew limit, which people at Editor change, and the crew sessions' roles. */
-export const CrewKind = CrewKindV2.evolve((e) =>
+export const CrewKindV3 = CrewKindV2.evolve((e) =>
 	e
 		.addState("limit", Limit)
 		// The calling session's own; `null` for one without, and for anyone else.
@@ -202,6 +202,14 @@ export const CrewKind = CrewKindV2.evolve((e) =>
 		.addMethod("setLimit", obj({ limit: Limit }), nul())
 		.changeTick("read", { gives: ["captain", "about", "files", "limit", "role"] })
 		.changeTick("edit", { label: messages.message("tickEdit"), gives: ["read", "setFace", "setLimit"] }),
+);
+
+/** Version 4: a new chat for a captain whose own is gone, which people at Editor start. */
+export const CrewKind = CrewKindV3.evolve((e) =>
+	e.addMethod("newChat", obj({}), nul()).changeTick("edit", {
+		label: messages.message("tickEdit"),
+		gives: ["read", "setFace", "setLimit", "newChat"],
+	}),
 );
 
 /** A crew thing's id (see `CrewKind`). */

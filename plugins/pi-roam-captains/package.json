@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-captains",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -24,6 +24,7 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
 		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts"
 	}
 }

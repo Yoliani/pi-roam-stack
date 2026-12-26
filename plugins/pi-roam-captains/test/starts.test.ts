@@ -19,7 +19,7 @@ import {
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { callAnswer, within } from "@earendil-works/pi-roam/v1/testing";
-import { CrewKind, CrewKindV2, type Role } from "../contract.ts";
+import { CrewKind, CrewKindV1, CrewKindV2, CrewKindV3, type Role } from "../contract.ts";
 import { CaptainStore } from "../store.ts";
 import { eventually, type TestPi, testPi } from "./pi.ts";
 
@@ -262,13 +262,169 @@ it("tells the captain its limit as it is, and both sides what is data", async ()
 	);
 });
 
-it("goes on serving a session still on the version before", async () => {
-	await as(agentOf(chat), async (ctx) => {
-		const crew = withTicks(await ctx.get(CrewKindV2.contract, await crewThing(chat, ctx)), "work")!;
-		const { session } = await crew.start({ name: "One", brief: "Go", model: busy }, ctx);
-		const [member, ...others] = (await crew.list({}, ctx)).crew;
-		assert.deepEqual(others, []);
-		assert.equal(member!.session, session);
-		assert.equal(member!.state, "working");
+for (const [version, Before] of [
+	[1, CrewKindV1],
+	[2, CrewKindV2],
+] as const)
+	it(`goes on serving a session still on version ${version}`, async () => {
+		await as(agentOf(chat), async (ctx) => {
+			const crew = withTicks(await ctx.get(Before.contract, await crewThing(chat, ctx)), "work")!;
+			const { session } = await crew.start({ name: "One", brief: "Go", model: busy }, ctx);
+			const [member, ...others] = (await crew.list({}, ctx)).crew;
+			assert.deepEqual(others, []);
+			assert.equal(member!.session, session);
+			assert.equal(member!.state, "working");
+		});
 	});
+
+it("goes on serving a session still on version 3", async () => {
+	await start("One", busy, "worker");
+	await as(agentOf(chat), async (ctx) => {
+		const crew = withTicks(await ctx.get(CrewKindV3.contract, await crewThing(chat, ctx)), "work")!;
+		const { limit, crew: members } = await crew.list({}, ctx);
+		assert.equal(limit, 4);
+		assert.equal(members[0]!.role, "worker");
+	});
+});
+
+const newChat = () =>
+	as(pi.owner, async (ctx) =>
+		withTicks(await ctx.get(CrewKind.contract, await crewThing(captain, ctx)), "edit")!.newChat({}, ctx),
+	);
+
+const inPlace = (act: "archive" | "restore" | "remove", session: SessionId) =>
+	as(pi.owner, async (ctx) => {
+		const move = withTicks(await ctx.get(Workspace, { workspace: captain }), "move")!;
+		if (act === "remove") await move.removeWorkspace({ workspace: session }, ctx);
+		else await move.archiveWorkspace({ workspace: session, archived: act === "archive" }, ctx);
+	});
+
+it("starts a new chat only for a captain whose chat is gone, and once", async () => {
+	const member = await start("One", quick);
+	await assert.rejects(newChat(), /has its chat/);
+	await inPlace("archive", chat);
+	await assert.rejects(newChat(), /is archived/);
+	await inPlace("restore", chat);
+	await assert.rejects(newChat(), /has its chat/);
+	await inPlace("remove", chat);
+	await as(pi.owner, async (ctx) => {
+		const place = withTicks(await ctx.get(Workspace, { workspace: captain }), "rename")!;
+		await place.setName({ name: "Storefront" }, ctx);
+	});
+	const before = chat;
+	// Pressed twice: the second waits for the first one's, or finds it there.
+	const pressed = await Promise.allSettled([newChat(), newChat()]);
+	assert.ok(pressed.some(({ status }) => status === "fulfilled"));
+	for (const each of pressed) if (each.status === "rejected") assert.match(String(each.reason), /has its chat/);
+	assert.deepEqual(await names(), ["One", "Storefront"]);
+	chat = (await pi.summaryOf(captain))!.session!;
+	assert.notEqual(chat, before);
+	// It directs the crew it finds, and hears of it.
+	assert.deepEqual(
+		(await list()).crew.map(({ session }) => session),
+		[member],
+	);
+	await start("Two", quick);
+	await eventually("the report", async () => (await pi.transcript(chat)).includes("Checked."));
+	assert.match(await pi.transcript(chat), /You are a captain/);
+});
+
+/** Has crew session `session` run once; `requestId` names the run. */
+const go = (session: SessionId, requestId = "go") =>
+	pi.asServer(async (ctx) => {
+		const author = { kind: "person", person: pi.owner.person, name: "Ana" } as const;
+		await (await ctx.get(SessionControl, { session })).send({ text: "Go", author, requestId }, ctx);
+	});
+
+/** A crew session a person made, with `answers` for its runs. */
+const crewOfPerson = async (name: string, ...answers: string[]) =>
+	pi.makeSession(captain, name, { model: await pi.model(name, answers) });
+
+const firstKept = () => pi.asServer(async (ctx) => (await ctx.get(CaptainStore, {})).firstHeld({ captain }, ctx));
+
+/** Waits until session `session` ended a run, and its report had time to get to the server. */
+async function reportOf(session: SessionId, answer: string) {
+	await eventually(`the answer ${answer}`, async () => (await pi.transcript(session)).includes(answer));
+	await new Promise((done) => setTimeout(done, 700));
+}
+
+/** Where each of `texts` stands in `said`; fails unless each is there once. */
+function placesOf(said: string, texts: readonly string[]): number[] {
+	for (const text of texts) assert.equal(said.split(text).length, 2, `${text} once in ${said.slice(-3000)}`);
+	return texts.map((text) => said.indexOf(text));
+}
+
+it("keeps the reports that come while its chat is archived, and gives them to it in order once restored", async () => {
+	const one = await crewOfPerson("One", "First news.", "Third news.");
+	const two = await crewOfPerson("Two", "Second news.");
+	await inPlace("archive", chat);
+	await go(one);
+	await reportOf(one, "First news.");
+	await go(two);
+	await reportOf(two, "Second news.");
+	assert.match((await firstKept())?.text ?? "", /First news/);
+	await pi.restart();
+	await go(one, "go again");
+	await reportOf(one, "Third news.");
+	await inPlace("restore", chat);
+	// Nobody opens the chat: what is kept goes by itself.
+	await eventually("all delivered", async () => (await firstKept()) === null);
+	const news = ["First news.", "Second news.", "Third news."];
+	const said = await eventually("the reports in the chat", async () => {
+		const text = await pi.transcript(chat);
+		return news.every((each) => text.includes(each)) && text;
+	});
+	const places = placesOf(said, news);
+	assert.deepEqual(
+		places,
+		places.toSorted((a, b) => a - b),
+	);
+	assert.match(said, /Kept for you since 20/);
+	// And from now on they go to it as before.
+	const three = await crewOfPerson("Three", "Fourth news.");
+	await go(three);
+	const after = await eventually("the next report", async () => {
+		const text = await pi.transcript(chat);
+		return text.includes("Fourth news.") && text;
+	});
+	assert.equal(after.split("Kept for you since").length, 4, "it was not kept");
+});
+
+it("gives the reports kept since its chat was deleted to the new one", async () => {
+	const one = await crewOfPerson("One", "News for whoever comes.");
+	await inPlace("archive", chat);
+	await go(one);
+	await reportOf(one, "News for whoever comes.");
+	await inPlace("remove", chat);
+	const two = await crewOfPerson("Two", "Later news.");
+	await go(two);
+	await reportOf(two, "Later news.");
+	await newChat();
+	await eventually("all delivered", async () => (await firstKept()) === null);
+	chat = (await pi.summaryOf(captain))!.session!;
+	const said = await eventually("the reports in the new chat", async () => {
+		const text = await pi.transcript(chat);
+		return text.includes("Later news.") && text;
+	});
+	const [first, second] = placesOf(said, ["News for whoever comes.", "Later news."]);
+	assert.ok(first! < second!);
+	assert.match(said, /You are a captain/);
+});
+
+it("still delivers what it keeps after the captain itself was archived and restored", async () => {
+	const one = await crewOfPerson("One", "Old news.");
+	await inPlace("archive", chat);
+	await go(one);
+	await reportOf(one, "Old news.");
+	const wholeCaptain = (archived: boolean) =>
+		as(pi.owner, async (ctx) => {
+			const move = withTicks(await ctx.get(Workspace, { workspace: pi.root }), "move")!;
+			await move.archiveWorkspace({ workspace: captain, archived }, ctx);
+		});
+	await wholeCaptain(true);
+	await new Promise((done) => setTimeout(done, 1_500));
+	await wholeCaptain(false);
+	assert.match((await firstKept())?.text ?? "", /Old news/);
+	await inPlace("restore", chat);
+	await eventually("the report", async () => (await pi.transcript(chat)).includes("Old news."), 80);
 });

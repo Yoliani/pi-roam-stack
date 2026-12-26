@@ -1,7 +1,7 @@
 // A captain on a real server with real session workers and a scripted model: its make, its crew, the reports that wake
 // it, and what survives a restart.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import {
@@ -230,18 +230,83 @@ it("refuses a crew session that tries to direct the crew", async () => {
 	assert.doesNotMatch(said, /Starts a crew session/);
 });
 
-it("wakes the captain with a reminder set before a restart", async () => {
+it("lists and wakes the captain with a reminder set by the version before schedules", async () => {
+	await pi.close();
+	pi = await testPi({
+		"reminders.ts": await readFile(new URL("./old/reminders-v1.txt", import.meta.url), "utf8"),
+	});
 	const model = await pi.model("Captain", [
-		script(`return await tools.edgardo__captains__crew__remind({ note: "Check the open PRs", minutes: 1 })`),
+		script(`await tools.edgardo__captains__crew__remind({ note: "Look at the docs", minutes: 600, repeat: 60 });
+			return await tools.edgardo__captains__crew__remind({ note: "Check the open PRs", minutes: 1 })`),
 		"I'll check later.",
 		"Checked.",
+		script(`return await tools.edgardo__captains__crew__reminders({})`),
+		"That one is left.",
 	]);
 	const captain = await pi.makeCaptain("Janitor", { purpose: "Keep the repo tidy.", location: pi.at(), model });
 	const chat = await chatOf(captain);
 	await eventually("the reminder set", async () => (await transcript(chat)).includes("I'll check later."));
-	await pi.restart();
+	await pi.update();
 	await eventually("the reminder", async () => (await transcript(chat)).includes("Checked."), 100);
 	assert.match(await transcript(chat), /Check the open PRs/);
+	await send(chat, "What is to come?");
+	const said = await eventually("its list", async () => {
+		const text = await transcript(chat);
+		return text.includes("That one is left.") && text;
+	});
+	const listed = said.slice(said.indexOf("What is to come?"));
+	assert.match(listed, /Look at the docs.*\\"repeat\\":60/);
+	assert.doesNotMatch(listed, /Check the open PRs/, "the one that came is over");
+});
+
+it("keeps a reminder on a clock, with its days and time zone, until it is cancelled", async () => {
+	const tool = "tools.edgardo__captains__crew__";
+	const clock = { note: "Look at the open PRs", time: "09:00", days: ["mon", "fri"], timezone: "Europe/Madrid" };
+	const model = await pi.model("Captain", [
+		script(`const { reminder, timezone, at } = await ${tool}remind(${JSON.stringify(clock)});
+			const { reminders } = await ${tool}reminders({});
+			await ${tool}forget({ reminder });
+			const mixed = await ${tool}remind({ note: "x", minutes: 5, time: "09:00" }).catch((error) => String(error));
+			return { timezone, ahead: at > Date.now(), reminders, left: (await ${tool}reminders({})).reminders.length, mixed }`),
+		"Set and cancelled.",
+	]);
+	const captain = await pi.makeCaptain("Janitor", { purpose: "Keep the repo tidy.", location: pi.at(), model });
+	const chat = await chatOf(captain);
+	const said = await eventually("the answer", async () => {
+		const text = await transcript(chat);
+		return text.includes("Set and cancelled.") && text;
+	});
+	for (const part of [
+		/\\"timezone\\":\\"Europe\/Madrid\\",\\"ahead\\":true/,
+		/\\"time\\":\\"09:00\\"/,
+		/\\"days\\":\[\\"mon\\",\\"fri\\"\]/,
+		/\\"left\\":0/,
+		/either `minutes`/,
+	])
+		assert.match(said, part, said.slice(-2500));
+});
+
+it("signs its messages to the crew with its name as it is now", async () => {
+	const captain = await pi.makeCaptain("Web", { location: pi.at(), model: await pi.model("Captain", ["ok"]) });
+	const chat = await chatOf(captain);
+	const crewModel = await pi.model("Crew", ["On it."]);
+	const link = await pi.server().client(pi.owner, context);
+	await link.root(async (ctx) => {
+		const place = withTicks(await ctx.get(Workspace, { workspace: captain }), "rename")!;
+		await place.setName({ name: "Storefront" }, ctx);
+	}, context);
+	const agent = await pi.server().client({ kind: "worker", session: chat }, context);
+	const { session } = await agent.root(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: chat, kind: CrewKind.name, from: "" });
+		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the crew", ctx))).rows;
+		const crew = await ctx.get(CrewKind.contract, { workspace: chat, thing: idOf(CrewKind, row!)! });
+		return withTicks(crew, "work")!.start({ name: "One", brief: "Go", model: crewModel }, ctx);
+	}, context);
+	const said = await eventually("the brief", async () => {
+		const text = await transcript(session);
+		return text.includes("On it.") && text;
+	});
+	assert.match(said, /name=\\"Storefront\\"/, said.slice(0, 1500));
 });
 
 async function send(session: SessionId, text: string): Promise<void> {

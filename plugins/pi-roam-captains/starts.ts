@@ -27,7 +27,7 @@ import { CAPTAINS } from "./plugin.ts";
 import { type CaptainRow, CaptainStore } from "./store.ts";
 import { crewTool } from "./texts.ts";
 
-/** A captain whose chat is there. */
+/** A captain whose chat is made, by its name now. */
 export type Led = CaptainRow & { readonly session: SessionId };
 
 /** Who the captain's messages to its crew are by. */
