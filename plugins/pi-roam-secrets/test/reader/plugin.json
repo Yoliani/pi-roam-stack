@@ -1,0 +1,6 @@
+{
+	"name": "acme.reader",
+	"version": "0.1.0",
+	"title": "Forecast",
+	"description": "A second plugin for the tests: it asks Secrets for a key."
+}
