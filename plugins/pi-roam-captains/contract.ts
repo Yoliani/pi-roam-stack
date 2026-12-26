@@ -397,8 +397,9 @@ export const CrewKindV5 = CrewKindV4.evolve((e) =>
 );
 
 /**
- * Version 6: faces of the Winkfold library; the captain's line, which people at Editor change too; and what was said in
- * another session, for the captain's own agent.
+ * Version 6: faces of the Winkfold library; the captain's line, which people at Editor change too; what was said in
+ * another session, for the captain's own agent; and the sessions people start for it, in its crew or in their projects,
+ * those it follows there.
  */
 export const CrewKind = CrewKindV5.evolve(
 	(e) =>
@@ -412,9 +413,31 @@ export const CrewKind = CrewKindV5.evolve(
 				Transcript,
 			)
 			.changeTick("work", { gives: [...WORK, "transcript"] })
+			/** The sessions in people's projects it follows, the newest first. */
+			.addState("followed", arr(SessionId))
+			.result("list", obj({ limit: Limit, crew: arr(Member), followed: arr(Member) }))
+			/** Starts a crew session a person asked for, within the captain's limit, goal and budget. */
+			.addMethod("startCrew", obj({ ...START, role: opt(Role) }), obj({ session: SessionId }))
+			/** Has the captain follow a session the caller just made and is Admin of, and gives it its first message. */
+			.addMethod("follow", obj({ session: SessionId, brief: Message }), nul())
+			.addMethod("unfollow", obj({ session: SessionId }), nul())
+			.changeTick("read", {
+				gives: ["captain", "about", "files", "limit", "role", "goals", "steps", "spent", "followed"],
+			})
 			.changeTick("edit", {
 				label: messages.message("tickEdit"),
-				gives: ["read", "setFace", "setAbout", "setLimit", "newChat", "agree", "settle"],
+				gives: [
+					"read",
+					"setFace",
+					"setAbout",
+					"setLimit",
+					"newChat",
+					"agree",
+					"settle",
+					"startCrew",
+					"follow",
+					"unfollow",
+				],
 			}),
 	{ input: obj({ name: Name, purpose: Purpose, face: opt(Face) }) },
 );

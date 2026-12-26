@@ -5,11 +5,13 @@ import {
 	type Ctx,
 	epochNow,
 	type PiRoamPrincipal,
+	type SessionId,
 	sessionOf,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { Member } from "./contract.ts";
 import { type CaptainRow, CaptainStore } from "./store.ts";
@@ -26,6 +28,18 @@ type Placed = Member & { readonly ran: boolean };
 /** Captain `captain`'s name now: people rename its place, and the row keeps the one it was made with. */
 export async function nameOf(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	return (await until((await ctx.get(Workspace, { workspace: captain })).info, () => true, ctx)).name;
+}
+
+/** What sessions `sessions` do now, wherever they are; one archived or gone is left out. `ctx` is the server's. */
+export async function statesOf(sessions: readonly SessionId[], ctx: Ctx<PiRoamPrincipal>): Promise<Member[]> {
+	const facts = await (await ctx.get(Things, {})).factsOf({ rows: [...sessions] }, ctx);
+	return Promise.all(
+		facts.map(async ({ row, attention, touchedAt }) => {
+			const session = sessionOf(row as WorkspaceId);
+			const state = attention === "failed" || attention === "working" ? attention : "idle";
+			return { session, name: await nameOf(session, ctx), state, lastActiveAt: touchedAt };
+		}),
+	);
 }
 
 /** The sessions right in place `captain`, the newest activity first; `ctx` is the server's. */

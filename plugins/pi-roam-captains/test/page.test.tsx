@@ -5,7 +5,7 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { RequestInbox, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type RequestId, RequestInbox, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -17,10 +17,12 @@ import {
 import {
 	componentOf,
 	type MakeState,
+	RequestSheet,
 	useAction,
 	useHostedRoute,
 	useLinks,
 	useRegistry,
+	useRequest,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
@@ -36,10 +38,14 @@ import { avatarsIn, DRAWN_FACES, faceUrl, PACKS } from "../faces.ts";
 import {
 	approve,
 	askAll,
+	followed,
 	makeCaptain,
+	makeProject,
 	makeProvider,
+	offer,
 	progress,
 	propose,
+	sessionsAt,
 	settle,
 	tellSpent,
 	thisDevice,
@@ -366,11 +372,90 @@ it("shows a reader a captain's settings without anything to change", async () =>
 	await page.loaded();
 });
 
+it("lists the sessions in projects the captain follows, and stops following one", async () => {
+	const { page, captain, window, part } = await settingsOf();
+	assert.equal(window.querySelector('[data-captain-settings-part="followed"]'), null);
+	const session = await makeSession(page, page.team, "Fix login");
+	await followed(captain, session);
+	await within(window).findByRole("link", { name: "Fix login" });
+	await page.loaded();
+	await page.user.click(part("followed").getByRole("button", { name: "Stop following" }));
+	await waitFor(() => assert.equal(window.querySelector('[data-captain-settings-part="followed"]'), null));
+	assert.deepEqual(calls(page, "unfollow"), [{ session }]);
+});
+
 it("says so when the captain's chat is archived, and keeps the rest of its settings", async () => {
 	const { page, captain, chat, part } = await settingsOf();
 	await archive(page, captain, chat);
 	await part("chat").findByText(/archived or gone/);
 	part("crew").getByRole("combobox", { name: /Crew limit/ });
+});
+
+/** An offer's form as the chat's card, the Inbox and Needs you draw it. */
+function Offered({ request }: { readonly request: RequestId }) {
+	return <RequestSheet requester="Storefront" state={useRequest(request)} />;
+}
+
+/** A page with the captain's one offer of a session drawn, for the project `project` names. */
+async function offered(project: string) {
+	const page = await componentPage({ builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const made = await makeCaptain(page.team);
+	const webshop = await makeProject(page.team, "Webshop");
+	await makeProject(page.team, "Docs");
+	page.render(<Offered request={await offer(made.chat, made.captain, project)} />);
+	await page.screen.findByText("In a project");
+	await page.loaded();
+	return { page, ...made, webshop, sheet: document.body };
+}
+
+// No session's worker starts here, which gives a session its first message: these cases end where that begins. The rest is
+// `offer.test.ts`'s, and the whole press `shots.ts`'s.
+it("makes a session a person asked for in their project, as them, once however often its start is tried", async () => {
+	const { page, captain, sheet, webshop } = await offered("webshop");
+	const start = () => page.user.click(within(sheet).getByRole("button", { name: "Start in the project" }));
+	for (const words of ["Not now.", "Still not."]) {
+		page.calls.refuse(CrewKind, "follow", new Error(words));
+		await start();
+		await within(sheet).findByText(new RegExp(words));
+		await page.loaded();
+	}
+	type Made = { kind: string; name: string; input: { location: { kind: string } } };
+	const [make, ...others] = calls(page, "makeWorkspace") as Made[];
+	assert.deepEqual(others, [], "one session");
+	assert.deepEqual(
+		[make!.kind, make!.name, make!.input.location.kind],
+		[SessionWorkspace.name, "Fix login", "folder"],
+	);
+	const [first, second] = calls(page, "follow") as { session: string; brief: string }[];
+	assert.equal(first!.brief, "Fix the login.");
+	assert.deepEqual(second, first);
+	assert.deepEqual(await sessionsAt(webshop), ["Fix login"]);
+	assert.deepEqual(await sessionsAt(captain), ["Storefront"]);
+	assert.deepEqual(calls(page, "answer"), [], "not answered before it is started");
+});
+
+it("asks which project when the captain's words name none, and says why the crew takes no more", async () => {
+	const { page, sheet } = await offered("the shop thing");
+	const inProject = within(sheet).getByRole<HTMLButtonElement>("button", { name: "Start in the project" });
+	assert.ok(inProject.disabled || inProject.getAttribute("aria-disabled") === "true");
+	within(sheet).getByText("Choose a project");
+	page.calls.refuse(CrewKind, "startCrew", new Error("4 of your crew are at work."));
+	await page.user.click(within(sheet).getByRole("button", { name: "Start in the crew" }));
+	await within(sheet).findByText(/4 of your crew are at work\./);
+	assert.deepEqual(calls(page, "startCrew"), [{ name: "Fix login", brief: "Fix the login." }]);
+	assert.deepEqual([calls(page, "makeWorkspace"), calls(page, "answer")], [[], []]);
+	await page.user.click(within(sheet).getByRole("button", { name: /Project/ }));
+	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Docs" }));
+	await page.loaded();
+	assert.ok(!inProject.disabled && inProject.getAttribute("aria-disabled") !== "true");
+});
+
+it("starts nothing when the person wants neither", async () => {
+	const { page, sheet, webshop } = await offered("Webshop");
+	await page.user.click(within(sheet).getByRole("button", { name: "Neither" }));
+	await waitFor(() => assert.equal(calls(page, "decline").length, 1));
+	assert.deepEqual(await sessionsAt(webshop), []);
 });
 
 it("counts what waits past the Inbox's first page, and says so when it can't be read", async () => {

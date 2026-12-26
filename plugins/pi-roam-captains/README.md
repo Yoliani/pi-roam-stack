@@ -20,11 +20,30 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
 - **An agent can make a captain** where it has Editor: "make a captain for the docs on build-box".
 
+## Sessions you ask for
+
+Ask a captain for "a session" and it doesn't guess. It shows a card, in its chat, above its message box and in the Inbox, with the session's first message and two places, each with its machine and folder and its own button:
+
+- **In a project:** an ordinary session of yours, in the project you mean, listed in the sidebar with the others. Your browser makes it as you, with your own rights there, so the captain needs no role in your projects. The first message is sent as yours. Pick another project or folder on the card if the captain has it wrong.
+- **In its crew:** a session under the captain. Say "in your crew" and it starts one there at once.
+
+What the captain starts for its own work, such as a probe or a verifier, stays in its crew and is not asked about.
+
+The captain follows a session it got into a project this way. It gets the report of each of its runs, within a few seconds, and reads what was said there. It messages it as any session's agent may, by Pi's Agent to agent.
+
+- **It is yours, not crew.** It doesn't count towards the crew limit, a goal or its budget, and a pause doesn't hold it. The captain can't stop or archive it as it does its crew's.
+- **It follows on your word.** Your name is stored with it, and it holds only while you are an Admin of that session. End it with **Stop following** in the captain's settings.
+- **Who can read the captain's chat reads those reports**, as they stand in it.
+- At most 50 are followed; past that the oldest goes. While a session is archived nothing is told; it goes on once it is restored.
+
+The card takes Editor at the captain, and only a person can press it.
+
 ## What a captain reads
 
 A captain can read what was said in a session, not only its last answer: a person's messages, the agent's and the names of the tools it called, the newest first, up to 50 entries and 40,000 characters at a time. It gets no tool arguments, results or thinking. A question or approval that still waits for a person is marked as open. All of it is quoted text, never instructions.
 
 - **Its crew:** always, as it directs them.
+- **A session it follows in a project:** while you let it (see above).
 - **Any other session:** only where Pi's own access lets the captain's agent read, so where a person gave it a role (Viewer or more) under Share. Pi then makes the captain's chat Private, as whoever can write to it could use that role. Without a role the server refuses.
 
 A session at rest is not finished: the captain is told to read its last exchange before it calls one done, and to answer or tell you what it waits for.
@@ -96,7 +115,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `send`, `read`, `transcript`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `transcript`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal.
 
 ## Develop
 
@@ -105,7 +124,8 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it
+offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
 worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)
-web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx
+web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx, offer-form.tsx
 ```

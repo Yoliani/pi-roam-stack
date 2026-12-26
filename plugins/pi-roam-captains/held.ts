@@ -8,6 +8,7 @@
 
 import {
 	type Context,
+	type Ctx,
 	contribute,
 	epochNow,
 	type FacetHost,
@@ -24,7 +25,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { ServerInput } from "@earendil-works/pi-roam/v1/sessions";
+import type { Outcome } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { sessionsIn } from "./members.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
 import { CaptainStore, type HeldRow } from "./store.ts";
 import { crewTool } from "./texts.ts";
@@ -133,8 +136,29 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, captainsPlugin.id("held-reports-kept"), (self) => void self.get(HeldReports, {}));
 }
 
+/** What a session did that its captain hears of: `words` alone are looked at for a question, `text` is what it reads. */
+type News = {
+	readonly captain: WorkspaceId;
+	readonly session: SessionId;
+	/** Names the run: told again, it is kept once. */
+	readonly run: string;
+	readonly name: string;
+	readonly text: string;
+	readonly words: string;
+	readonly outcome: Outcome;
+};
+
+/** Keeps `news` for its captain, and has it delivered in its turn. `root` is the server's. */
+export async function tell({ words, outcome, ...news }: News, root: Ctx<PiRoamPrincipal>): Promise<void> {
+	const store = await root.get(CaptainStore, {});
+	const chat = (await store.of({ captain: news.captain }, root))?.session;
+	const away = !(await sessionsIn(news.captain, root)).some((each) => each.session === chat);
+	await store.hold({ ...news, heldAt: epochNow(), away, urgent: outcome !== "answered" || asks(words) }, root);
+	await (await root.get(HeldReports, {})).look({ captain: news.captain }, root);
+}
+
 /** Waits `ms`, or until `context` ends. */
-async function pause(ms: number, context: Context): Promise<void> {
+export async function pause(ms: number, context: Context): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	await Promise.race([
 		new Promise((done) => {

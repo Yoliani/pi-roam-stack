@@ -3,6 +3,7 @@
 // captain's chat is away (`held.ts`).
 
 import {
+	and,
 	arr,
 	bool,
 	type ColumnsOf,
@@ -14,9 +15,11 @@ import {
 	int,
 	json,
 	method,
+	NO_TIME,
 	nul,
 	num,
 	obj,
+	type PersonId,
 	type PiRoamPrincipal,
 	queries,
 	query,
@@ -89,6 +92,26 @@ export const HeldRow = obj({
 /** What waits for a captain (see `HeldRow`). */
 export type HeldRow = Static<typeof HeldRow>;
 
+/**
+ * A session in a person's project that a captain follows, as stored: by whose word, since when, and what the captain
+ * was told of it last: up to which answer, and which activity of a run that broke.
+ */
+export const FollowedRow = obj({
+	session: SessionId,
+	crew: CrewId,
+	captain: WorkspaceId,
+	person: str<PersonId>(),
+	at: EpochMs,
+	answeredAt: EpochMs,
+	endedAt: EpochMs,
+});
+
+/** A session a captain follows (see `FollowedRow`). */
+export type FollowedRow = Static<typeof FollowedRow>;
+
+/** The most sessions a captain follows; past that the oldest goes. */
+export const FOLLOWED_MAX = 50;
+
 /** The newest goals and the newest lines of their history the page and the captain see. */
 export const GOALS_SHOWN = 20;
 export const STEPS_SHOWN = 100;
@@ -131,7 +154,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -148,6 +171,16 @@ export const CaptainStore = captainsPlugin.local("store", {
 		/** The rows of those of `sessions` that a captain started. */
 		startedOf: method(obj({ sessions: arr(SessionId) }), arr(StartedRow)),
 		dropStarted: method(obj({ session: SessionId })),
+		followed: queries(FollowedRow, { ofCrew: obj({ crew: CrewId }) }),
+		allFollowed: method(obj({}), arr(FollowedRow)),
+		followedRow: method(obj({ session: SessionId }), union([FollowedRow, nul()])),
+		/** Follows a session, once: by another captain before, it is this one's now. */
+		follow: method(
+			obj({ session: SessionId, crew: CrewId, captain: WorkspaceId, person: str<PersonId>(), at: EpochMs }),
+		),
+		unfollow: method(obj({ session: SessionId, crew: CrewId })),
+		/** What the captain was told of a session it follows. */
+		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
 		hold: method(Report),
 		/** Remembers run `run` as reported: it has no news for the captain. */
@@ -212,6 +245,21 @@ const Captains = evolveTable(CaptainsV3, (t) =>
 export const Started = captainsPlugin.table("started", {
 	version: 1,
 	columns: { session: SessionId, crew: str<CrewId>(), role: str<Role | "">(), startedAt: int<EpochMs>() },
+	key: ["session"],
+});
+
+/** The sessions captains follow in people's projects. */
+const Followed = captainsPlugin.table("followed", {
+	version: 1,
+	columns: {
+		session: SessionId,
+		crew: str<CrewId>(),
+		captain: WorkspaceId,
+		person: str<PersonId>(),
+		at: int<EpochMs>(),
+		answeredAt: int<EpochMs>(),
+		endedAt: int<EpochMs>(),
+	},
 	key: ["session"],
 });
 
@@ -305,6 +353,11 @@ const stepsOf = (crew: CrewId) =>
 		.where((row) => eq(row.crew, crew))
 		.orderBy((row) => row.seq, "desc");
 
+const followedOf = (crew: CrewId) =>
+	query(Followed)
+		.where((row) => eq(row.crew, crew))
+		.orderBy((row) => row.at, "desc");
+
 /** What is kept for captain `captain`, the oldest first. */
 const heldOf = (captain: WorkspaceId) =>
 	query(Held)
@@ -321,6 +374,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const goals = self.table(Goals);
 		const steps = self.table(Steps);
 		const spendings = self.table(Spendings);
+		const followed = self.table(Followed);
 		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
 		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
 			const found: T[] = [];
@@ -453,6 +507,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Captains).where((row) => eq(row.crew, crew)),
 					))
 						tx.deleteWhere(held, (row) => eq(row.captain, captain));
+					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
 					tx.deleteWhere(goals, (row) => eq(row.crew, crew));
 					tx.deleteWhere(steps, (row) => eq(row.crew, crew));
 					tx.deleteWhere(captains, (row) => eq(row.crew, crew));
@@ -471,8 +526,34 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			dropStarted: ({ session }, ctx) =>
 				self.tx(async (tx) => {
 					tx.delete(started, { session });
+					tx.delete(followed, { session });
 					tx.deleteWhere(reported, (row) => eq(row.session, session));
 					tx.delete(spendings, { session });
+					return null;
+				}, ctx),
+			followed: self.queries(
+				followed,
+				{ map: (row) => row },
+				{ ofCrew: ({ crew }: { crew: CrewId }) => followedOf(crew) },
+			),
+			allFollowed: (_args, ctx) => self.tx((tx) => all(tx.rows(followed, query(Followed))), ctx),
+			followedRow: ({ session }, ctx) => self.tx(async (tx) => (await tx.get(followed, { session })) ?? null, ctx),
+			follow: (row, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(followed, { session: row.session }))?.crew === row.crew) return null;
+					const rows = await all(tx.rows(followed, followedOf(row.crew)));
+					for (const { session } of rows.slice(FOLLOWED_MAX - 1)) tx.delete(followed, { session });
+					tx.put(followed, { ...row, answeredAt: NO_TIME, endedAt: NO_TIME });
+					return null;
+				}, ctx),
+			unfollow: ({ session, crew }, ctx) =>
+				self.tx(async (tx) => {
+					tx.deleteWhere(followed, (row) => and(eq(row.session, session), eq(row.crew, crew)));
+					return null;
+				}, ctx),
+			seen: ({ session, answeredAt, endedAt }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(followed, { session }, { answeredAt, endedAt });
 					return null;
 				}, ctx),
 			hold: (report, ctx) =>

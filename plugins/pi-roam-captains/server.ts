@@ -1,11 +1,13 @@
 // The server serves the captains: their place, their crew thing and their rows.
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { serveSelections } from "@earendil-works/pi-roam/v1/server";
+import { serveRequestTypes, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveCaptain } from "./captain.ts";
 import { serveCrew } from "./crew.ts";
+import { serveFollowed } from "./follow.ts";
 import { serveHeldReports } from "./held.ts";
+import { SessionOffer } from "./offer.ts";
 import { AllCaptains } from "./selections.ts";
 import { CaptainStore, serveStore } from "./store.ts";
 
@@ -19,4 +21,6 @@ export default defineFacet((host, self) => {
 	serveCaptain(host);
 	serveCrew(host);
 	serveHeldReports(host);
+	serveFollowed(host);
+	serveRequestTypes(self, [SessionOffer]);
 });

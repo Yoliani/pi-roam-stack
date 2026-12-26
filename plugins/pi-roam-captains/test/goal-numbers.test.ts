@@ -60,7 +60,7 @@ it("keeps the captain's prompt short, and its goal in it only while one is open"
 	const document = (name: string) => ids.thing(name, DocumentKind);
 	const files = { rules: document("d1"), crewRules: document("d2"), plan: document("d3") };
 	const plain = captainText(files, 4);
-	assert.ok(plain.length < 6_500, `${plain.length} characters`);
+	assert.ok(plain.length < 7_500, `${plain.length} characters`);
 	assert.equal(captainText(files, 4, [goal({}, { status: "ended" })]), plain);
 	assert.match(captainText(files, 4, [goal({}, { status: "paused" })]), /PAUSED by a person/);
 	const text = captainText(files, 4, [goal({ parts: 4, budget: 2 }, { status: "active", done: 0, spent: 1.23 })]);

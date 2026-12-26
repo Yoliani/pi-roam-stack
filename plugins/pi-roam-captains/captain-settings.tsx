@@ -3,7 +3,7 @@
 // it, by the captain's id in the address, so Back closes it. As in every settings of Pi, a change is saved as it is
 // made; what the reader may not change is shown as it is.
 
-import { Field, Input, Text } from "@earendil-works/elanor-react";
+import { Button, Field, Input, Text } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	checkValue,
@@ -16,6 +16,7 @@ import {
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { ConversationChoice, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	type Access,
 	ErrorLine,
 	NotAvailable,
 	type Owned,
@@ -30,6 +31,7 @@ import {
 	useHeld,
 	useLinks,
 	useMessages,
+	useTargetNames,
 	useThing,
 	useThings,
 	useWorkspace,
@@ -91,7 +93,7 @@ export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | 
 }
 
 const INFO = ["info"] as const;
-const CREW = ["limit", "files"] as const;
+const CREW = ["limit", "files", "followed"] as const;
 const NO_READ = [] as const;
 
 type Place = { readonly workspace: WorkspaceId };
@@ -166,6 +168,7 @@ function Settings({ workspace }: Place) {
 				</RowList>
 				<ErrorLine text={limit.error} />
 			</section>
+			<Followed crew={crew} edit={edit} sessions={crew.data.followed} />
 			<Documents files={crew.data.files} workspace={workspace} />
 		</div>
 	);
@@ -375,6 +378,56 @@ function CrewDefaults({ workspace }: Place) {
 				</li>
 			))}
 		</>
+	);
+}
+
+type Edit = Access<typeof CrewKind.contract, "edit">;
+
+/** The sessions the captain follows in people's projects, each with the way to end that; nothing while there are none. */
+function Followed({
+	crew,
+	edit,
+	sessions,
+}: {
+	readonly crew: Owned;
+	readonly edit: Edit | undefined;
+	readonly sessions: readonly SessionId[];
+}) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const names = useTargetNames({ workspaces: sessions }).workspaces;
+	const { overlap, error } = useAction(crew);
+	if (sessions.length === 0) return null;
+	return (
+		<section data-captain-settings-part="followed">
+			<RowHeading>{t("followed")}</RowHeading>
+			<RowNote>{t("followedNote")}</RowNote>
+			<RowList>
+				{sessions.map((session) => {
+					const name = names.get(session)?.name;
+					// One the reader can't open has no name here; whoever may edit can still end it.
+					const label =
+						name === undefined ? (
+							t("someSession")
+						) : (
+							<a href={links.href({ kind: "workspace", workspace: session })}>{name}</a>
+						);
+					const end =
+						edit === undefined ? undefined : (
+							<Button
+								aria-description={name}
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => void overlap((ctx) => edit.unfollow({ session }, ctx))}
+							>
+								{t("unfollow")}
+							</Button>
+						);
+					return <ValueRow control={end ?? <span />} key={session} label={label} />;
+				})}
+			</RowList>
+			<ErrorLine text={error} />
+		</section>
 	);
 }
 

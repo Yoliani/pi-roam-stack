@@ -3,7 +3,7 @@
 
 import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
-import { Recommended, SmartToyIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
+import { Recommended, requestForm, SmartToyIcon, thingPage, workspacePage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { CaptainMake } from "./captain-make.tsx";
@@ -12,6 +12,8 @@ import { CaptainSettings, CaptainSettingsRoute, captainRoute } from "./captain-s
 import { captainComposer } from "./composer.tsx";
 import { Captain, CaptainView, CrewKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SessionOffer } from "./offer.ts";
+import { OfferDescription, OfferForm } from "./offer-form.tsx";
 import { captainsPlugin } from "./plugin.ts";
 import { CAPTAIN_ROWS, CaptainsSection } from "./rail.tsx";
 
@@ -25,6 +27,8 @@ export default defineFacet((host, self) => {
 	});
 	thingPage(self, CrewKind, { title: messages.message("crew"), icon: SmartToyIcon, views: [] });
 	modalRouteView(self, { id: CaptainSettingsRoute, component: CaptainSettings, route: captainRoute });
+	// Kept while it is read again, as a session made is: what was picked, and made, stays known.
+	requestForm(self, SessionOffer, OfferForm, { description: OfferDescription, keepDraft: true });
 	self.contribute(CodingRailSections, [
 		// Between Pinned (10) and the places (50; the Machines sidebar's 40).
 		{ slot: "body", part: captainsPlugin.id("captains"), order: 30, component: CaptainsSection },
