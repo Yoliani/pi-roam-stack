@@ -6,6 +6,7 @@ import {
 	fauxToolCall,
 	lazyStream,
 	type Message,
+	type SimpleStreamOptions,
 } from "@earendil-works/pi-roam/v1/worker";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
@@ -25,7 +26,7 @@ function scripted(): Provider {
 			const last = messages.findLast(({ role }) => role === "user")!;
 			const sees = model.input.includes("image") && typeof last.content !== "string";
 			const pictures = sees && textOf(last).startsWith("Picture 1");
-			const answer = pictures ? eyes(messages, options?.apiKey) : agent(messages);
+			const answer = pictures ? eyes(messages, options) : agent(messages);
 			faux.setResponses([answer]);
 			const stream = faux.provider.streamSimple(model, context, options);
 			return pictures ? lazyStream(model, async () => priced(stream)) : stream;
@@ -70,15 +71,22 @@ function offered(messages: readonly Message[]): ReadonlySet<string> {
 }
 
 /** Answers by the question's first word; else says what it was sent. */
-function eyes(messages: readonly Message[], key: string | undefined) {
+function eyes(messages: readonly Message[], options: SimpleStreamOptions | undefined) {
 	const parts = messages.findLast(({ role }) => role === "user")!.content;
 	if (typeof parts === "string") throw new Error("no picture was sent");
 	const texts = parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
 	const pictures = parts.flatMap((part) => (part.type === "image" ? [part.mimeType] : []));
 	const question = texts.at(-1)!.split("\n").slice(1).join("\n");
+	// As OpenCode refuses it.
+	if (options?.sessionId === undefined)
+		return fauxAssistantMessage("", { stopReason: "error", errorMessage: "400: MissingSessionID" });
 	switch (question.split(" ")[0]) {
 		case "refuse":
-			return fauxAssistantMessage("", { stopReason: "error", errorMessage: `401: bad key ${key}` });
+			return fauxAssistantMessage("", { stopReason: "error", errorMessage: `401: bad key ${options?.apiKey}` });
+		case "request": {
+			const { sessionId, identity, reasoning = "off" } = options;
+			return fauxAssistantMessage(`session=${sessionId} by=${identity?.attribution?.name} thinking=${reasoning}`);
+		}
 		case "nothing":
 			return fauxAssistantMessage("");
 		case "endless":

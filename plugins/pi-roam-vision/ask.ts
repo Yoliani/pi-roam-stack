@@ -9,13 +9,17 @@ import {
 	type KindName,
 	lastName,
 	PluginError,
+	uuidv7,
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { type ModelProvider, type RequestAuth, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Api,
+	type AssistantMessage,
 	chord,
+	clampThinkingLevel,
+	cleanupSessionResources,
 	createModels,
 	fitImages,
 	type ImageContent,
@@ -23,6 +27,7 @@ import {
 	imageLimits,
 	type Model,
 	type Models,
+	PI_ATTRIBUTION,
 	type TextContent,
 	type ToolExecutionApi,
 	type Usage,
@@ -86,20 +91,35 @@ export async function ask(
 		const parts = fitted.kind === "fitted" ? fitted.content : content;
 		if (parts.filter(({ type }) => type === "image").length < pictures.length)
 			return nothing("a picture is damaged or can't be made small enough for it.");
-		const answer = await models.completeSimple(
-			model,
-			{
-				systemPrompt: SYSTEM,
-				messages: [
-					{
-						role: "user",
-						content: [...parts, { type: "text", text: `The agent's question:\n${question}` }],
-						timestamp: Date.now(),
-					},
-				],
-			},
-			{ signal, maxTokens: Math.min(MAX_TOKENS, model.maxTokens), cacheRetention: "none" },
-		);
+		// As Pi asks for no thinking: a model that can't do without gets its lowest level.
+		const level = clampThinkingLevel(model, "off");
+		// Some providers refuse a request without one (OpenCode). A fresh one each time links no look to the session.
+		const sessionId = uuidv7();
+		let answer: AssistantMessage;
+		try {
+			answer = await models.completeSimple(
+				model,
+				{
+					systemPrompt: SYSTEM,
+					messages: [
+						{
+							role: "user",
+							content: [...parts, { type: "text", text: `The agent's question:\n${question}` }],
+							timestamp: Date.now(),
+						},
+					],
+				},
+				{
+					sessionId,
+					signal,
+					maxTokens: Math.min(MAX_TOKENS, model.maxTokens),
+					cacheRetention: "none",
+					...(level === "off" ? {} : { reasoning: level }),
+				},
+			);
+		} finally {
+			cleanupSessionResources(sessionId);
+		}
 		context.abortSignal?.throwIfAborted();
 		if (timeout.aborted) return nothing("it took longer than 3 minutes.", answer.usage);
 		const text = answer.content
@@ -153,7 +173,8 @@ async function requester(looker: Looker, sources: Sources, session: Models, cont
 		throw error;
 	}
 	const provider = await code.load();
-	const models = createModels();
+	// Who asks, as the session's own requests say it: OpenCode, OpenRouter and NVIDIA get it in a header.
+	const models = createModels({ identity: { attribution: PI_ATTRIBUTION, client: "pi-roam" } });
 	models.setProvider({
 		id: looker.provider,
 		name: looker.providerName,

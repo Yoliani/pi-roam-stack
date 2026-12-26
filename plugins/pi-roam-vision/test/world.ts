@@ -103,11 +103,13 @@ export async function furnish(server: TestServer, by: PagePerson, folder: string
 			server.host.root(async (ctx) => {
 				const control = await ctx.get(SessionControl, { session: sessionOf(session) });
 				const read = () => control.answer({ entries: 100 }, ctx);
-				const before = (await read()).answers.length;
+				// By time: only the newest 100 entries are read, so their number stops growing.
+				const before = (await read()).answers.at(-1)?.at ?? 0;
 				await control.send({ text, author: { ...author, name: by.name }, requestId: crypto.randomUUID() }, ctx);
 				for (;;) {
 					const { state, answers } = await read();
-					if (state === "idle" && answers.length > before) return answers.at(-1)!.text;
+					const newest = answers.at(-1);
+					if (state === "idle" && newest !== undefined && newest.at > before) return newest.text;
 					await new Promise((done) => setTimeout(done, 50));
 				}
 			}, context),

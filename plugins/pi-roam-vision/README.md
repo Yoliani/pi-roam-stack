@@ -39,6 +39,7 @@ A session's own agents can't change these settings.
 
 ## Limits
 
+- **Tried for real once, with 0.1.0:** an agent on DeepSeek V4 Pro got the tool and called it, and reported the failure honestly. The request to DeepSeek V4.1 Flash, both at OpenCode Go, was refused for a missing header. 0.1.1 sends it, but no real model has answered yet. Remote machines and other providers are untried.
 - PNG, JPEG, GIF, WebP and BMP, known by their content and not by their name. At most 4 pictures in a question, each up to 20 MB.
 - Pi shrinks pictures to 2,000 pixels a side. For a long screenshot that can make small text unreadable. The agent hears by how much a picture shrank, and that it should cut out the part that matters.
 - Nothing is remembered between questions. To follow up, the agent asks again with the same picture, and pays again.

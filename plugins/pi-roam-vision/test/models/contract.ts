@@ -29,7 +29,8 @@ const model = (id: string, name: string, sees: boolean, input: number, output: n
 	api: "faux",
 	provider: TYPE,
 	baseUrl: "http://localhost:0",
-	reasoning: false,
+	// The plan's thinks, and can't be told not to.
+	...(id === "eyes-plan" ? { reasoning: true, thinkingLevelMap: { off: null, minimal: null } } : { reasoning: false }),
 	input: sees ? ["text", "image"] : ["text"],
 	cost: { input, output, cacheRead: 0, cacheWrite: 0 },
 	contextWindow: 128_000,

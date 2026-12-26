@@ -104,6 +104,26 @@ it("only pictures of a sane size that `read` can reach are sent", async () => {
 	assert.match(await look(Array(5).fill("shot.png"), "x"), /paths/);
 });
 
+it("each look is a request of its own: an id some providers require, never the same twice, and says it is Pi's", async () => {
+	const ids = new Set<string>();
+	for (let each = 0; each < 2; each++) {
+		const [, id, by] = /session=(\S+) by=(\S+) thinking=off/.exec(await look(["shot.png"], "request")) ?? [];
+		assert.match(id ?? "", /^[0-9a-f-]{36}$/);
+		assert.equal(by, "pi");
+		ids.add(id!);
+	}
+	assert.equal(ids.size, 2);
+	assert.ok(!ids.has(session));
+});
+
+it("a model that can't do without thinking gets its lowest level", async () => {
+	await settings((vision) =>
+		vision.setModel({ model: { provider: w.provider, model: "eyes-plan" as never } }, context),
+	);
+	assert.match(await look(["shot.png"], "request"), /thinking=low/);
+	await settings((vision) => vision.setModel({ model: null }, context));
+});
+
 it("the model a person chose looks; one no longer offered fails and names the fix", async () => {
 	await settings((vision) =>
 		vision.setModel({ model: { provider: w.provider, model: "eyes-plan" as never } }, context),

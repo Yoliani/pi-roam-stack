@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.vision",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Vision",
 	"description": "Agents whose model can't see pictures ask one that can: about a screenshot, a diagram or a picture attached to the chat.",
 	"icon": "visibility",
