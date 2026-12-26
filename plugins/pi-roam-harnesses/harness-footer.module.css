@@ -83,3 +83,42 @@ button.lead[data-popup-open] {
 .bar {
 	opacity: 0.5;
 }
+
+/* Why a pick was refused, after the button. */
+.refused {
+	padding-inline-start: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/*
+ * The row under the message box on a phone: one line where all fits, else two, the model with what stands before it,
+ * then the place and the figures from edge to edge. The name is as wide as the plugins' parts before it leave it
+ * (footer-room.ts; the harnesses and pull requests plugins have this same rule, and either works alone), and is cut
+ * short past that. Pi's parts are found by the attributes it gives them.
+ */
+@media (width < 48rem) {
+	[data-composer-footer]:has([data-harness-button]) > :has(> [data-providers-picker]) {
+		max-inline-size: max(6rem, calc(100% - var(--footer-room-harnesses, 0px) - var(--footer-room-pulls, 0px) - 1px));
+	}
+
+	[data-composer-footer]:has([data-harness-button]) > :has(> [data-composer-figures]) {
+		flex-grow: 1;
+		justify-content: space-between;
+		/* The icon starts where the message box does, not its larger target. */
+		padding-inline-start: var(--semantic-dimension-space-padding-x-small);
+	}
+
+	/* The bar stands on the row's line of text. As tall as the button, it has the mark, which has no text, centred on it. */
+	.bar {
+		align-self: baseline;
+		line-height: 28px;
+	}
+
+	/* A sentence takes a line of its own, below. */
+	.refused {
+		order: 1;
+		flex: 1 0 100%;
+		white-space: normal;
+	}
+}
