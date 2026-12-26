@@ -1,32 +1,43 @@
 // A captain's own screen: its chat, the coding app's whole session frame, under its face, name and line, its crew at
-// work, its goals, its crew limit and its documents. While that chat is archived or gone, the way back to one.
+// work, its goals, its crew limit and its documents; on a phone one low row, its limit and documents in a sheet. While that chat is archived or gone, the way back to one.
 
-import { Button, ButtonLink, Dropdown, Heading, Text } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Dropdown, Heading, IconButton, Text } from "@earendil-works/elanor-react";
 import { compareNames, idOf, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
 	ErrorLine,
+	HereRows,
 	KeyboardArrowDownIcon,
 	Menu,
+	MoreHorizIcon,
+	PickRow,
+	RowHeading,
+	RowList,
 	SheetFrame,
 	useAction,
 	useArchived,
 	useLinks,
+	useManagedThings,
 	useMessages,
+	useNarrowViewport,
 	usePopup,
 	useSheet,
 	useThing,
 	useThings,
 	useWorkspace,
+	ValueRow,
+	type ViewHost,
+	ViewHostProvider,
 	type WorkspaceViewProps,
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
-import { type CSSProperties, useCallback, useEffect } from "react";
+import type { SessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef } from "react";
 import { ChosenAccess } from "./access-form.tsx";
 import { BudgetLine } from "./budget.tsx";
 import styles from "./captains.module.css";
-import { CaptainChat, OpenGoals } from "./composer.tsx";
+import { CaptainChat, ChatSide, OpenGoals } from "./composer.tsx";
 import { CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
 import { GoalButton, GoalSheet } from "./goal-sheet.tsx";
@@ -38,35 +49,61 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	const { t } = useMessages(messages);
 	const captain = useCaptain(workspace);
 	const crew = useCrewThing(workspace);
+	const narrow = useNarrowViewport();
+	const side = useRef<SessionSide>(undefined);
 	const sheet = useSheet();
 	const openGoals = useCallback(() => sheet.open("goals"), [sheet]);
 	if (captain === undefined) return null;
 	const working = workingIn(captain.crew);
 	const spent = crew?.data.spent;
 	const { running } = openIn(crew?.data.goals ?? []);
+	const line = [
+		captain.about,
+		working === 0 ? "" : t("working", working),
+		// Without a price there is no sum to show: the goals say so.
+		spent === undefined || spent.dollars === 0 ? "" : t("crewSpent", spent.dollars),
+	]
+		.filter((words) => words !== "")
+		.join(" · ");
+	const face = <HeaderFace chosen={captain.chosen} crew={crew} face={captain.face} />;
+	const name = (
+		<Heading level={2} size={6}>
+			{captain.name}
+		</Heading>
+	);
 	return (
 		<div className={styles.screen} data-captain-screen={workspace}>
-			<header className={styles.strip}>
-				<HeaderFace chosen={captain.chosen} crew={crew} face={captain.face} />
-				<div className={styles.title}>
-					<Heading level={2} size={6}>
-						{captain.name}
-					</Heading>
-					<Text className={styles.about}>
-						{[
-							captain.about,
-							working === 0 ? "" : t("working", working),
-							// Without a price there is no sum to show: the goals say so.
-							spent === undefined || spent.dollars === 0 ? "" : t("crewSpent", spent.dollars),
-						]
-							.filter((words) => words !== "")
-							.join(" · ")}
-					</Text>
-				</div>
-				<GoalButton crew={crew} onOpen={openGoals} />
-				<CrewLimit crew={crew} />
-				<Documents captain={workspace} crew={crew} />
-			</header>
+			{narrow ? (
+				<header className={styles.phoneStrip}>
+					{face}
+					<div className={styles.phoneTitle}>
+						{name}
+						<Text className={styles.about} data-captain-line="">
+							{line}
+						</Text>
+					</div>
+					<GoalButton crew={crew} onOpen={openGoals} />
+					<More
+						captain={workspace}
+						chat={captain.chat === undefined ? undefined : (captain.session ?? undefined)}
+						crew={crew}
+						line={line}
+						name={captain.name}
+						side={side}
+					/>
+				</header>
+			) : (
+				<header className={styles.strip}>
+					{face}
+					<div className={styles.title}>
+						{name}
+						<Text className={styles.about}>{line}</Text>
+					</div>
+					<GoalButton crew={crew} onOpen={openGoals} />
+					<CrewLimit crew={crew} />
+					<Documents captain={workspace} crew={crew} />
+				</header>
+			)}
 			{running === undefined || running.terms.budget === null ? null : (
 				<BudgetLine captain={workspace} goal={running} />
 			)}
@@ -82,11 +119,13 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 				<ChatAway captain={workspace} chat={captain.session} crew={crew} />
 			) : (
 				<div className={styles.chat} style={{ "--captain-face": `url("${captain.face}")` } as CSSProperties}>
-					<CaptainChat value={captain}>
-						<OpenGoals value={crew?.can.edit === undefined ? undefined : openGoals}>
-							<SessionFrame session={captain.session} />
-						</OpenGoals>
-					</CaptainChat>
+					<ChatSide value={side}>
+						<CaptainChat value={captain}>
+							<OpenGoals value={crew?.can.edit === undefined ? undefined : openGoals}>
+								<SessionFrame session={captain.session} />
+							</OpenGoals>
+						</CaptainChat>
+					</ChatSide>
 				</div>
 			)}
 		</div>
@@ -246,19 +285,141 @@ function CrewLimit({ crew }: HeldCrew) {
 /** The captain's documents, linked in this order. */
 const OWN = ["plan", "rules", "crewRules"] as const;
 
-/** Links to the captain's own documents, and a menu of any others left in its place, by name. */
-function Documents({ captain, crew }: HeldCrew & { readonly captain: WorkspaceId }) {
-	const { t } = useMessages(messages);
+/** The documents in captain `captain`'s place: its own in their order, then any others by name. */
+function useDocuments(captain: WorkspaceId, crew: HeldCrew["crew"]) {
 	const links = useLinks();
-	const popup = usePopup();
 	const things = useThings(captain, { kind: DocumentKind, from: "here" });
-	if (things.kind !== "ready" || crew === undefined) return null;
+	if (things.kind !== "ready" || crew === undefined) return undefined;
 	const { files } = crew.data;
 	const own = OWN.map((file) => things.rows.find(({ thing }) => thing === files?.[file])).filter(
 		(row) => row !== undefined,
 	);
 	const others = things.rows.filter((row) => !own.includes(row)).sort(compareNames);
 	const hrefOf = ({ thing }: (typeof things.rows)[number]) => links.href({ kind: "thing", workspace: captain, thing });
+	return { own, others, hrefOf };
+}
+
+/** On a phone, behind one control: the whole line under the captain's name, its crew limit and its documents. */
+function More({
+	captain,
+	crew,
+	chat,
+	side,
+	name,
+	line,
+}: HeldCrew & {
+	readonly captain: WorkspaceId;
+	readonly chat: SessionId | undefined;
+	readonly side: { readonly current: SessionSide | undefined };
+	readonly name: string;
+	readonly line: string;
+}) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	const action = useAction(crew);
+	const documents = useDocuments(captain, crew);
+	const edit = crew?.can.edit;
+	const open = sheet.isOpen("more");
+	return (
+		<>
+			<IconButton
+				aria-label={t("moreOfCaptain")}
+				className={styles.more}
+				data-captain-more=""
+				hierarchy="tertiary"
+				onClick={() => sheet.open("more")}
+			>
+				<MoreHorizIcon />
+			</IconButton>
+			{open ? (
+				<SheetFrame onClose={sheet.close} title={name}>
+					<div className={styles.sheet}>
+						{line === "" ? null : <Text className={styles.about}>{line}</Text>}
+						<RowList>
+							{crew === undefined || edit === undefined ? null : (
+								<PickRow
+									data={{ "data-captain-limit": String(crew.data.limit) }}
+									description={t("crewLimitHint")}
+									label={t("crewLimit")}
+									onPick={(next) => {
+										if (Number(next) !== crew.data.limit)
+											void action.overlap((ctx) => edit.setLimit({ limit: Number(next) }, ctx));
+									}}
+									options={LIMITS.map(({ label }) => ({ value: label, label }))}
+									value={String(crew.data.limit)}
+								/>
+							)}
+							{documents === undefined
+								? null
+								: [...documents.own, ...documents.others].map((row) => (
+										<ValueRow href={documents.hrefOf(row)} key={row.thing} label={row.name} />
+									))}
+						</RowList>
+						<ErrorLine text={action.error} />
+						{chat === undefined ? null : <ChatThings chat={chat} onOpen={sheet.close} side={side} />}
+					</div>
+				</SheetFrame>
+			) : action.error === undefined ? null : (
+				// Refused after the sheet was closed: it stays to be read.
+				<div className={styles.phoneError}>
+					<ErrorLine text={action.error} />
+				</div>
+			)}
+		</>
+	);
+}
+
+const HERE = { from: "here" } as const;
+
+/**
+ * What lives in the captain's chat, as Pi's own "Things" lists it, which on a phone would take a row of its own above
+ * the chat: a press opens one beside the chat, as there. Nothing while there is none.
+ */
+function ChatThings({
+	chat,
+	side,
+	onOpen,
+}: {
+	readonly chat: SessionId;
+	readonly side: { readonly current: SessionSide | undefined };
+	readonly onOpen: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const things = useManagedThings(chat, HERE);
+	const links = useLinks();
+	const host = useMemo<ViewHost>(
+		() => ({
+			open: (target, to) => {
+				const beside = side.current;
+				onOpen();
+				if (target.kind === "thing" && beside !== undefined) beside.open(target.thing);
+				else links.open(target, to);
+			},
+		}),
+		[side, onOpen, links],
+	);
+	if (things.kind === "failed") return <ErrorLine text={things.error} />;
+	const rows = things.kind === "ready" ? things.rows.filter((row) => !row.fixed) : [];
+	if (rows.length === 0) return null;
+	return (
+		<section data-captain-things={rows.length}>
+			<RowHeading>{t("chatThings")}</RowHeading>
+			<ViewHostProvider value={host}>
+				<RowList>
+					<HereRows rows={rows} tap="open" workspace={chat} />
+				</RowList>
+			</ViewHostProvider>
+		</section>
+	);
+}
+
+/** Links to the captain's own documents, and a menu of any others left in its place, by name. */
+function Documents({ captain, crew }: HeldCrew & { readonly captain: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const documents = useDocuments(captain, crew);
+	if (documents === undefined) return null;
+	const { own, others, hrefOf } = documents;
 	return (
 		<>
 			{own.map((row) => (

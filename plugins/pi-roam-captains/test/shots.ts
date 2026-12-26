@@ -156,6 +156,39 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 		input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true }));
 	})()`);
 	await shot("uploaded-dark");
+	// A real drag of a file from outside the page, over the faces, then dropped beside them: the page stays.
+	const dragged = join(folder, "uploaded-dark.png");
+	const address = await browser.evaluate("location.href");
+	const [x, y] = (await browser.evaluate(`(() => {
+		const box = document.querySelector("[data-captain-faces]").getBoundingClientRect();
+		return [box.x + box.width / 2, box.y + box.height / 2];
+	})()`)) as [number, number];
+	const dragTo = (type: string, at: { x: number; y: number }) =>
+		browser.call("Input.dispatchDragEvent", {
+			type,
+			...at,
+			data: { items: [], files: [dragged], dragOperationsMask: 1 },
+		});
+	await dragTo("dragEnter", { x, y });
+	await dragTo("dragOver", { x, y });
+	await browser.wait(`document.querySelector('[data-captain-drop="over"]') !== null`);
+	await shot("dragging-dark");
+	await browser.colorScheme("light");
+	await shot("dragging-light");
+	await dragTo("dragOver", { x: 5, y: 5 });
+	await browser.wait(`document.querySelector('[data-captain-drop="near"]') !== null`);
+	await dragTo("drop", { x: 5, y: 5 });
+	await wait(500);
+	if ((await browser.evaluate("location.href")) !== address) throw new Error("the page left for a dropped file");
+	const faceNow = `document.querySelector('[data-captain-faces] [aria-checked="true"] img').src`;
+	const before = await browser.evaluate(faceNow);
+	await dragTo("dragEnter", { x, y });
+	await dragTo("dragOver", { x, y });
+	await dragTo("drop", { x, y });
+	await browser.wait(`${faceNow} !== ${JSON.stringify(before)}`);
+	await browser.wait(`document.querySelector("[data-captain-drop]") === null`);
+	await shot("dropped-light");
+	await browser.colorScheme("dark");
 	await browser.escape();
 	await wait(500);
 	// The settings from the row's real menu: over the same page, and gone with Escape and with Back.

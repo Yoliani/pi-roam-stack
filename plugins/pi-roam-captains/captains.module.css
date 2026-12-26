@@ -110,6 +110,38 @@
 	padding-block-start: 0;
 }
 
+/* On a phone an answer has the whole column: its face stands before what is under it once it is done, so it takes no
+   room of its own, and nothing above moves then. */
+@media (width < 48rem) {
+	.chat [data-transcript-answer] {
+		min-block-size: 0;
+		padding-inline-start: 0;
+	}
+
+	.chat [data-transcript-answer="final"]::before {
+		content: none;
+	}
+
+	.chat [data-transcript-answer="final"] [data-transcript-answer-foot]::before {
+		content: "";
+		flex: none;
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+		border-radius: 0.25rem;
+		background: var(--captain-face) center / cover;
+	}
+
+	/* With nothing but "Things" in it, the frame's own header takes no row: they are in the captain's sheet too. */
+	.chat :has(> [data-coding-session-header]):not(:has([data-coding-header-item])) {
+		display: none;
+	}
+
+	/* The header above has its own room. */
+	.chat [data-coding-session] {
+		padding-block-start: 0;
+	}
+}
+
 /* What stands in the chat's place while there is none. */
 .away {
 	display: flex;
@@ -202,6 +234,7 @@
 }
 
 .faces {
+	position: relative;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -216,6 +249,47 @@
 	padding-block-end: var(--semantic-dimension-space-gap-small);
 	font: var(--semantic-typography-ui-secondary);
 	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.hint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Fingers neither drop files nor press Ctrl+V. */
+@media (width < 48rem), (hover: none) {
+	.hint {
+		display: none;
+	}
+}
+
+/* Where a picture can be dropped, over the faces while one is dragged: the drag's events go to what is under it. */
+.drop {
+	position: absolute;
+	/* Not past the lower edge: a sheet cuts off what stands out there. */
+	inset: calc(-1 * var(--semantic-dimension-space-gap-small));
+	inset-block-end: 0;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-border-information);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: color-mix(in srgb, var(--semantic-color-background-surface) 94%, transparent);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	pointer-events: none;
+}
+
+.drop[data-captain-drop="over"] {
+	border-style: solid;
+	border-width: 0.125rem;
+}
+
+.drop svg {
+	color: var(--semantic-color-border-information);
 }
 
 /* On a phone the sets take a second line. */
@@ -533,7 +607,7 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-.strip + .notices {
+:is(.strip, .phoneStrip) + .notices {
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }
 
@@ -542,4 +616,62 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* On a phone: one row, the name and one line under it between the face and what opens the rest. */
+.phoneStrip {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-padding-xx-small);
+}
+
+/* Fingers need more than the face shows: it keeps its size in a larger target, its edge on the column's. */
+.phoneStrip > .pick {
+	display: grid;
+	place-items: center start;
+	inline-size: 2.75rem;
+	block-size: 2.75rem;
+	margin-inline-end: calc(-1 * var(--semantic-dimension-space-gap-small));
+}
+
+.phoneStrip > button:not(.pick) {
+	flex: none;
+	min-inline-size: 2.75rem;
+	min-block-size: 2.75rem;
+}
+
+/* Its dots end where the column does. */
+.phoneStrip > .more {
+	justify-content: flex-end;
+	padding-inline: 0;
+}
+
+.phoneTitle {
+	flex: 1 1 0;
+	min-inline-size: 0;
+}
+
+.phoneTitle > * {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.phoneTitle > .about {
+	display: block;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.phoneError {
+	flex: 1 0 100%;
+}
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	overflow-wrap: anywhere;
 }

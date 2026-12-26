@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.1]
+
+- Paste a picture with Ctrl+V or Cmd+V while a captain's faces are open, or drop one on them, to make it the captain's face. It is checked, made small and saved as one you upload.
+- On a phone the captain's header is one low row: its face, name and line. The dots at its end open the whole line, the crew limit, the documents and what lives in its chat. A goal, a budget and errors stay in sight.
+- On a phone an answer has the whole width, with the captain's face small below it.
+
 ## [0.9.0]
 
 - Give a captain access outside its own place, in the New captain form or later in its settings: Editor on the whole Pi (chosen for a new captain unless you change it), Admin, Editor in projects you choose, or none. You can give only what you are an Admin of, and only a person can. Captains you have don't change until you give them access.

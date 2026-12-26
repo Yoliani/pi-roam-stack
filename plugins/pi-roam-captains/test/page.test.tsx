@@ -26,7 +26,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
-import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	Composer,
+	SessionComposer,
+	type SessionSide,
+	SessionSideProvider,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
 import { type ComponentProps, useCallback, useState } from "react";
 import { BudgetNotice } from "../budget.tsx";
@@ -46,6 +51,7 @@ import {
 	progress,
 	propose,
 	sessionsAt,
+	setAbout,
 	settle,
 	tellSpent,
 	thisDevice,
@@ -120,6 +126,169 @@ it("shows a captain's chat, and its documents in their order with the others beh
 	);
 	await press(page, "More documents");
 	assert.equal((await page.screen.findByRole("menuitem")).textContent, "A note");
+});
+
+const PHONE = { width: 402, height: 874, phone: true };
+const ABOUT = "Keeps track of the web shop's sessions and of what changes around them, and says so every morning";
+const boxOf = (selector: string) => {
+	const element = document.querySelector<HTMLElement>(selector);
+	assert.ok(element !== null, `no ${selector}`);
+	return element.getBoundingClientRect();
+};
+
+for (const width of [360, 402, 430])
+	it(`keeps a captain's header to one low row on a phone of ${width} px, all of it behind one control`, async () => {
+		const page = await componentPage({
+			as: "editor",
+			builtIns: ["things", "coding"],
+			components: CHAT,
+			viewport: { ...PHONE, width },
+			language: "es",
+			expectErrors: "Pi's own texts have no Spanish here",
+		});
+		const { captain, chat } = await makeCaptain(page.team);
+		await setAbout(captain, ABOUT);
+		await propose(chat, TERMS);
+		show(page, captain);
+		await page.screen.findByText("The chat");
+		await page.loaded();
+		const header = boxOf("[data-captain-screen] > header");
+		assert.ok(header.height <= 56, `${header.height} px`);
+		assert.ok(document.documentElement.scrollWidth <= width, "nothing stands out of the page");
+		const line = document.querySelector<HTMLElement>("[data-captain-line]");
+		assert.ok(line !== null && line.scrollWidth > line.clientWidth, "the description is cut");
+		assert.ok(line.getBoundingClientRect().height < 30, "to one line");
+		// What needs the person stays in sight; every target is large enough for a finger.
+		const targets = [...document.querySelectorAll<HTMLElement>("[data-captain-screen] > header button")];
+		assert.deepEqual(
+			targets.map((target) => target.dataset.captainGoal ?? ""),
+			["", "proposed", ""],
+		);
+		assert.ok(page.screen.queryByRole("button", { name: "Objetivo por aprobar" }) !== null);
+		const name = page.screen.getByRole("heading", { name: "Storefront" });
+		assert.ok(name.scrollWidth <= name.clientWidth, "the name is whole");
+		for (const target of targets) {
+			const { width: wide, height } = target.getBoundingClientRect();
+			assert.ok(wide >= 44 && height >= 44, `${target.ariaLabel}: ${wide} x ${height}`);
+		}
+		assert.equal(page.screen.queryAllByRole("link").length, 0);
+		await page.user.click(page.screen.getByRole("button", { name: "Más de este capitán" }));
+		const sheet = within(await page.screen.findByRole("dialog"));
+		await sheet.findByText(ABOUT);
+		assert.deepEqual(
+			sheet.getAllByRole("link").map((link) => link.textContent),
+			["Plan", "Rules", "Crew rules"],
+		);
+		await page.loaded();
+		for (const row of [sheet.getByRole("button", { name: /Límite de tripulación/ }), ...sheet.getAllByRole("link")])
+			assert.ok(
+				row.getBoundingClientRect().height >= 44,
+				`${row.textContent}: ${row.getBoundingClientRect().height}`,
+			);
+		await page.user.click(sheet.getByRole("button", { name: /Límite de tripulación/ }));
+		await waitFor(() => assert.ok(document.querySelector('[data-pick-option="7"]') !== null));
+		await page.loaded();
+		await page.user.click(document.querySelector<HTMLElement>('[data-pick-option="7"]')!);
+		await waitFor(() => assert.deepEqual(calls(page, "setLimit"), [{ limit: 7 }]));
+	});
+
+it("lists what lives in the captain's chat in its sheet on a phone, and opens it beside the chat", async () => {
+	const opened: unknown[] = [];
+	const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "coding"],
+		viewport: PHONE,
+		components: [
+			componentOf(
+				SessionFrame,
+				({ session }) => (
+					<SessionSideProvider value={side}>
+						<SessionComposer {...({ session } as ComponentProps<typeof SessionComposer>)} />
+					</SessionSideProvider>
+				),
+				{ replaces: true },
+			),
+			componentOf(Composer, () => null),
+			componentOf(SessionComposer, () => <p>The chat</p>),
+		],
+	});
+	const { captain, chat } = await makeCaptain(page.team);
+	const note = { kind: DocumentKind.name, workspace: chat, name: "Findings", input: { markdown: "" }, by: by(page) };
+	const thing = await page.things.make(note);
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await press(page, "More about this captain");
+	const sheet = within(await page.screen.findByRole("dialog"));
+	await sheet.findByText("Things in its chat");
+	await page.loaded();
+	await page.user.click(sheet.getByText("Findings"));
+	await waitFor(() => assert.ok(page.screen.queryByRole("dialog") === null));
+	assert.deepEqual(opened, [thing]);
+});
+
+it("keeps a captain's header on a desktop as it was", async () => {
+	const { page, captain } = await opened();
+	await setAbout(captain, ABOUT);
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await page.loaded();
+	assert.equal(page.screen.getAllByRole("link").length, 3);
+	page.screen.getByText(ABOUT);
+	page.screen.getByRole("combobox");
+	assert.equal(page.screen.queryAllByRole("button", { name: "More about this captain" }).length, 0);
+});
+
+/** An answer of the captain's as the transcript draws it: `note` while it is written, `final` once it is done. */
+function Answer({ state }: { readonly state: "note" | "final" }) {
+	return (
+		<div data-transcript-answer={state}>
+			<div data-transcript-markdown="">
+				<p>The form keeps its inputs after a 409, the list loads once, and the tests pass on both of them now.</p>
+			</div>
+		</div>
+	);
+}
+
+it("gives an answer nearly the whole column on a phone, and moves nothing when it is done", async () => {
+	const states: ("note" | "final")[] = ["note"];
+	let draw = () => {};
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "coding"],
+		viewport: PHONE,
+		components: [
+			componentOf(
+				SessionFrame,
+				() => {
+					const [, again] = useState(0);
+					draw = () => again((now) => now + 1);
+					return <Answer state={states.at(-1)!} />;
+				},
+				{ replaces: true },
+			),
+		],
+	});
+	const { captain } = await makeCaptain(page.team);
+	show(page, captain);
+	await waitFor(() => boxOf("[data-transcript-answer]"));
+	await page.loaded();
+	const at = () => [boxOf("[data-transcript-answer]"), boxOf("[data-transcript-answer] p")].map((box) => box.toJSON());
+	const before = at();
+	const column = boxOf("[data-transcript-answer]").width;
+	assert.ok(
+		boxOf("[data-transcript-answer] p").width >= column - 28,
+		`${boxOf("[data-transcript-answer] p").width} of ${column}`,
+	);
+	states.push("final");
+	draw();
+	await waitFor(() => boxOf('[data-transcript-answer="final"]'));
+	assert.deepEqual(at(), before);
+	// Wider, it is as it was: a column of its own for the face.
+	await page.setViewport({ width: 1280, height: 900, phone: false });
+	await waitFor(() =>
+		assert.equal(Math.round(boxOf("[data-transcript-answer] p").left - boxOf("[data-transcript-answer]").left), 52),
+	);
 });
 
 it("offers to restore an archived chat, found past the archive's first page", async () => {
@@ -205,6 +374,245 @@ it("offers the faces as one group: arrows move, a press picks, and an own pictur
 	await page.user.click(radio("Mlem"));
 	assert.equal(picks.at(-1), "winkfold:blots/mlem");
 	assert.equal(radio("Mlem").getAttribute("aria-checked"), "true");
+});
+
+/** A real picture as a file: 30 by 50, of one colour. */
+async function pictureFile(color: string, name = "me.png"): Promise<File> {
+	const canvas = Object.assign(document.createElement("canvas"), { width: 30, height: 50 });
+	const draw = canvas.getContext("2d")!;
+	draw.fillStyle = color;
+	draw.fillRect(0, 0, 30, 50);
+	const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
+	return new File([blob!], name, { type: "image/png" });
+}
+const NOTE = () => new File(["Hello"], "note.txt", { type: "text/plain" });
+
+type Carried = { readonly files?: readonly File[]; readonly data?: Readonly<Record<string, string>> };
+function carrying({ files = [], data = {} }: Carried): DataTransfer {
+	const transfer = new DataTransfer();
+	for (const file of files) transfer.items.add(file);
+	for (const [type, value] of Object.entries(data)) transfer.setData(type, value);
+	return transfer;
+}
+/** Pastes on `target`; answers whether the event was left to the browser. */
+const paste = (target: Element, carried: Carried): boolean =>
+	target.dispatchEvent(
+		new ClipboardEvent("paste", { clipboardData: carrying(carried), bubbles: true, cancelable: true }),
+	);
+/** As `paste`, a drag's event. */
+const drag = (type: "dragenter" | "dragover" | "dragleave" | "drop", target: Element, carried: Carried): boolean =>
+	target.dispatchEvent(new DragEvent(type, { dataTransfer: carrying(carried), bubbles: true, cancelable: true }));
+
+/** A face picker in a dialog with a name field, a chat box outside it, and what was picked. */
+async function pickerBesideChat() {
+	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const picks: string[] = [];
+	function Screen({ open, disabled }: { readonly open: boolean; readonly disabled: boolean }) {
+		const [value, setValue] = useState(DRAWN_FACES[0]!);
+		const pick = (face: string) => {
+			picks.push(face);
+			setValue(face);
+		};
+		return (
+			<>
+				<textarea aria-label="Message" />
+				{open ? (
+					<div aria-label="Settings" role="dialog">
+						<input aria-label="Name" />
+						<FacePicker disabled={disabled} onPick={pick} value={value} />
+					</div>
+				) : null}
+			</>
+		);
+	}
+	const draw = async (open = true, disabled = false) => {
+		page.render(<Screen disabled={disabled} open={open} />);
+		await page.loaded();
+	};
+	await draw();
+	await page.screen.findByRole("radiogroup", { name: "Face" });
+	const faces = page.screen.getByRole("group", { name: "Face" });
+	const picked = (count: number) => waitFor(() => assert.equal(picks.length, count));
+	return { page, picks, draw, faces, picked, box: (name: string) => page.screen.getByRole("textbox", { name }) };
+}
+const settled = () => new Promise((done) => setTimeout(done, 300));
+
+it("takes a pasted picture as an uploaded one, wherever the focus is in its dialog", async () => {
+	const { page, picks, picked, faces, box } = await pickerBesideChat();
+	const red = await pictureFile("red");
+	const input = faces.querySelector<HTMLInputElement>("[data-captain-upload]")!;
+	input.files = carrying({ files: [red] }).files;
+	input.dispatchEvent(new Event("change", { bubbles: true }));
+	await picked(1);
+	assert.match(picks[0]!, /^data:image\/(webp|jpeg);/);
+	// Nothing has the focus, a face has it, a text field has it.
+	const targets = [document.body, page.screen.getByRole("radio", { name: "Your picture" }), box("Name")];
+	for (const [index, target] of targets.entries()) {
+		assert.equal(paste(target, { files: [red], data: { "text/plain": "me.png" } }), false);
+		await picked(index + 2);
+		assert.equal(picks.at(-1), picks[0], "the same picture as uploaded");
+	}
+	assert.equal(page.screen.getByRole("radio", { name: "Your picture" }).getAttribute("aria-checked"), "true");
+});
+
+it("leaves pasted text alone, also text that brings a picture of itself into a text field", async () => {
+	const { picks, box, page } = await pickerBesideChat();
+	const text = { "text/plain": "Web" };
+	for (const target of [document.body, box("Name")]) assert.equal(paste(target, { data: text }), true);
+	// As an office program copies a piece of a page.
+	const office = { files: [await pictureFile("red")], data: { ...text, "text/html": "<b>Web</b>" } };
+	assert.equal(paste(box("Name"), office), true);
+	// A file that is no picture is for the field to take or leave.
+	assert.equal(paste(box("Name"), { files: [NOTE()] }), true);
+	await settled();
+	assert.deepEqual(picks, []);
+	assert.equal(page.screen.queryByRole("alert"), null);
+});
+
+it("says so when what is pasted or dropped is no picture, and takes the next one", async () => {
+	const { page, picks, picked, faces } = await pickerBesideChat();
+	const words = "That file is not a picture this browser can read.";
+	assert.equal(paste(document.body, { files: [NOTE()] }), false);
+	await page.screen.findByText(words);
+	const red = await pictureFile("red");
+	paste(document.body, { files: [red] });
+	await picked(1);
+	await waitFor(() => assert.equal(page.screen.queryByText(words), null));
+	// One that only says it is a picture.
+	assert.equal(drag("drop", faces, { files: [new File(["no"], "a.png", { type: "image/png" })] }), false);
+	await page.screen.findByText(words);
+	assert.equal(picks.length, 1);
+	drag("drop", faces, { files: [NOTE(), red, await pictureFile("blue")] });
+	await picked(2);
+	assert.equal(picks[1], picks[0], "the first picture of several files");
+});
+
+it("shows where a picture can be dropped while one is dragged, and keeps the page where it is", async () => {
+	const { page, picks, faces, picked, box, draw } = await pickerBesideChat();
+	const shown = () => faces.querySelector("[data-captain-drop]")?.getAttribute("data-captain-drop") ?? null;
+	const files = [await pictureFile("red")];
+	assert.equal(shown(), null);
+	assert.equal(drag("dragover", box("Message"), { files }), false);
+	await waitFor(() => assert.equal(shown(), "near"));
+	assert.equal(drag("dragover", faces, { files }), false);
+	await waitFor(() => assert.equal(shown(), "over"));
+	page.screen.getByText("Drop the picture here");
+	drag("dragleave", faces, { files });
+	await waitFor(() => assert.equal(shown(), null));
+	// Beside it: nothing is taken, and the browser doesn't open the file.
+	for (const target of [document.body, box("Name"), box("Message")])
+		assert.equal(drag("drop", target, { files }), false);
+	await settled();
+	assert.deepEqual(picks, []);
+	drag("dragover", faces, { files });
+	assert.equal(drag("drop", faces, { files }), false);
+	await picked(1);
+	await waitFor(() => assert.equal(shown(), null));
+	// Text dragged into a text field is the field's.
+	assert.equal(drag("dragover", box("Name"), { data: { "text/plain": "Web" } }), true);
+	// While the form is being sent nothing is taken, and the page stays all the same.
+	await draw(true, true);
+	assert.equal(drag("drop", faces, { files }), false);
+	assert.equal(paste(document.body, { files }), true);
+	await settled();
+	assert.equal(picks.length, 1);
+	assert.equal(shown(), null);
+});
+
+it("doesn't fetch a picture that comes as an address, and says what to do instead", async () => {
+	const { page, picks, faces, box } = await pickerBesideChat();
+	const data = {
+		"text/uri-list": "https://example.com/cat.png",
+		"text/html": '<img src="https://example.com/cat.png">',
+	};
+	const before = performance.getEntriesByType("resource").length;
+	assert.equal(drag("dragover", faces, { data }), false);
+	assert.equal(drag("drop", faces, { data }), false);
+	await page.screen.findByText(
+		"Only the address of that picture came along. Save or copy the picture itself, then try again.",
+	);
+	await settled();
+	assert.deepEqual(picks, []);
+	const asked = performance.getEntriesByType("resource").slice(before);
+	assert.ok(!asked.some(({ name }) => name.includes("example.com")));
+	assert.equal(drag("drop", box("Name"), { data }), true, "an address is text for a text field");
+});
+
+it("hears a paste only while the faces are open, and never one in the chat box", async () => {
+	const { picks, picked, draw, box } = await pickerBesideChat();
+	const files = [await pictureFile("red")];
+	assert.equal(paste(box("Message"), { files }), true, "beside the open faces");
+	await draw(false);
+	for (const target of [document.body, box("Message")]) {
+		assert.equal(paste(target, { files }), true);
+		assert.equal(drag("dragover", target, { files }), true);
+		assert.equal(drag("drop", target, { files }), true);
+	}
+	await settled();
+	assert.deepEqual(picks, []);
+	await draw();
+	paste(document.body, { files });
+	await picked(1);
+	await settled();
+	assert.equal(picks.length, 1, "once, however often it was opened");
+});
+
+it("keeps the face picked last while a pasted picture is still being read", async () => {
+	const { page, picks, faces } = await pickerBesideChat();
+	paste(document.body, { files: [await pictureFile("red")] });
+	within(faces).getByRole("radio", { name: "Orange cat" }).click();
+	await settled();
+	assert.deepEqual(picks, [DRAWN_FACES[1]]);
+	assert.equal(page.screen.getByRole("radio", { name: "Orange cat" }).getAttribute("aria-checked"), "true");
+});
+
+it("saves a face pasted in the captain's settings and at the top of its screen, for those who may change it", async () => {
+	const { page, window: settings, captain } = await settingsOf();
+	const files = [await pictureFile("red")];
+	assert.equal(paste(within(settings).getByRole("textbox", { name: "Name" }), { files }), false);
+	await waitFor(() => assert.equal(calls(page, "setFace").length, 1));
+	history.back();
+	await waitFor(() => assert.equal(page.screen.queryByRole("dialog"), null));
+	page.render(<p>Elsewhere</p>);
+	await page.screen.findByText("Elsewhere");
+	assert.equal(paste(document.body, { files }), true);
+	show(page, captain);
+	await press(page, "Change its face");
+	const sheet = await page.screen.findByRole("dialog", { name: "Change its face" });
+	assert.equal(drag("drop", within(sheet).getByRole("group", { name: "Face" }), { files }), false);
+	await waitFor(() => assert.equal(calls(page, "setFace").length, 2));
+	const [first, second] = calls(page, "setFace") as { face: string }[];
+	assert.deepEqual(second, first);
+});
+
+it("takes no face by paste or drop from a reader", async () => {
+	const { page, window: settings } = await settingsOf("viewer");
+	const files = [await pictureFile("red")];
+	assert.equal(paste(settings, { files }), true);
+	assert.equal(drag("drop", settings, { files }), true);
+	await settled();
+	assert.deepEqual(calls(page, "setFace"), []);
+});
+
+it("takes a face pasted in the New captain form", async () => {
+	const page = await componentPage({ as: "owner", builtIns: SETTINGS_BUILT_INS });
+	await makeProvider(page.team);
+	const states: MakeState<CaptainInput>[] = [];
+	const told = (state: MakeState<CaptainInput>) => void states.push(state);
+	const model = {
+		provider: await makeProvider(page.team),
+		model: ids.model("faux-thinking"),
+		thinking: "low",
+	} as const;
+	page.render(<Form blocked={false} prefill={{ model }} told={told} workspace={page.team} />);
+	const purpose = await page.screen.findByRole("textbox", { name: /What/ });
+	await page.loaded();
+	assert.equal(paste(purpose, { files: [await pictureFile("red")] }), false);
+	await waitFor(() => {
+		const state = states.at(-1);
+		assert.match(state?.kind === "ready" ? (state.input.face ?? "") : "", /^data:image/);
+	});
+	assert.equal((purpose as HTMLTextAreaElement).value, "");
 });
 
 it("shows every avatar of the library as an image the browser can draw, and opens at the set of the chosen one", async () => {
@@ -433,7 +841,11 @@ async function formAt(page: ComponentPage, workspace: WorkspaceId) {
 	};
 	const pick = async (name: string) => {
 		await page.user.click(page.screen.getByRole("button", { name: /^Access/ }));
-		await page.user.click(await page.screen.findByRole("menuitemradio", { name }));
+		// The menu draws its items again as it opens, and is gone a moment after a pick.
+		await page.screen.findByRole("menuitemradio", { name });
+		await page.loaded();
+		await page.user.click(page.screen.getByRole("menuitemradio", { name }));
+		await waitFor(() => assert.equal(page.screen.queryByRole("menuitemradio"), null));
 		await page.loaded();
 	};
 	return { now, pick, box: () => page.screen.getByRole("button", { name: /^Access/ }) };

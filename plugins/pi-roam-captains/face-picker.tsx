@@ -1,12 +1,13 @@
-// Choosing a captain's face: a drawn one, an avatar of the Winkfold library, or a picture from this device, made small
-// before it is sent. One set of faces shows at a time. The faces are a radio group with one tab stop: the arrows move
+// Choosing a captain's face: a drawn one, an avatar of the Winkfold library, or an own picture, uploaded, pasted or
+// dropped, made small before it is sent. One set of faces shows at a time. The faces are a radio group with one tab stop: the arrows move
 // among them, and only a press, Space or Enter picks, as a pick may be saved at once.
 
-import { Button, SegmentedControl } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, UploadFileIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import styles from "./captains.module.css";
 import { avatarOf, avatarsIn, DRAWN_FACES, faceUrl, PACKS, type Pack, pictureOf } from "./faces.ts";
+import { useGivenPicture } from "./given-picture.ts";
 import { messages } from "./messages.ts";
 
 /** The sets of faces: the drawn animals, then the library's packs. */
@@ -27,22 +28,31 @@ export function FacePicker({
 	const group = useRef<HTMLDivElement>(null);
 	// The person's own picture stays on offer while they try drawn ones.
 	const [kept, setKept] = useState("");
-	const [unreadable, setUnreadable] = useState(false);
+	const [trouble, setTrouble] = useState<"notAPicture" | "onlyAnAddress">();
 	const [set, setSet] = useState<Pack | "animals">(() => avatarOf(value)?.pack ?? "animals");
+	// Reading a picture takes a moment: what was picked or given since then wins.
+	const newest = useRef(0);
 	const upload = async (picked: File | undefined) => {
 		if (picked === undefined) return;
-		try {
-			const face = await pictureOf(picked);
-			setUnreadable(false);
-			setKept(face);
-			onPick(face);
-		} catch {
-			setUnreadable(true);
-		}
+		const mine = ++newest.current;
+		const face = await pictureOf(picked).catch(() => undefined);
+		if (mine !== newest.current) return;
+		setTrouble(face === undefined ? "notAPicture" : undefined);
+		if (face === undefined) return;
+		setKept(face);
+		onPick(face);
 	};
+	const zone = useRef<HTMLFieldSetElement>(null);
+	const dragged = useGivenPicture({
+		zone,
+		disabled,
+		onFile: (given) => void upload(given),
+		onAddress: () => setTrouble("onlyAnAddress"),
+	});
 	const own = value.startsWith("data:") ? value : kept;
 	// The current one leaves with the next pick: kept from now on.
 	const pick = (face: string) => {
+		newest.current += 1;
 		setKept(own);
 		onPick(face);
 	};
@@ -62,7 +72,7 @@ export function FacePicker({
 		buttons.at(to % buttons.length)?.focus();
 	};
 	return (
-		<fieldset className={styles.faces} data-captain-faces="" disabled={disabled}>
+		<fieldset className={styles.faces} data-captain-faces="" disabled={disabled} ref={zone}>
 			<legend id={legend}>{t("face")}</legend>
 			<SegmentedControl.Root
 				aria-label={t("faceSets")}
@@ -94,7 +104,7 @@ export function FacePicker({
 						title={name}
 						type="button"
 					>
-						<img alt="" src={faceUrl(face, "")} />
+						<img alt="" draggable={false} src={faceUrl(face, "")} />
 					</button>
 				))}
 			</div>
@@ -106,6 +116,7 @@ export function FacePicker({
 			>
 				{t("upload")}
 			</Button>
+			<Text className={styles.hint}>{t("pasteOrDrop")}</Text>
 			<input
 				accept="image/*"
 				aria-label={t("upload")}
@@ -119,7 +130,13 @@ export function FacePicker({
 				ref={file}
 				type="file"
 			/>
-			{unreadable ? <ErrorLine text={t("notAPicture")} /> : null}
+			{trouble === undefined ? null : <ErrorLine text={t(trouble)} />}
+			{dragged === undefined ? null : (
+				<div aria-hidden="true" className={styles.drop} data-captain-drop={dragged}>
+					<UploadFileIcon />
+					{t("dropHere")}
+				</div>
+			)}
 		</fieldset>
 	);
 }

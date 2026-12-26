@@ -66,6 +66,13 @@ export async function makeCaptain(
 	}, context);
 }
 
+/** Gives captain `captain` its line, as its owner does in its settings. */
+export async function setAbout(captain: WorkspaceId, about: string): Promise<void> {
+	await onCrew({ server: caseServer }, await owner(caseServer(), context), captain, async (crew, ctx) => {
+		await withTicks(crew, "edit")!.setAbout({ about }, ctx);
+	});
+}
+
 /** Calls the crew thing as the agent of `session` does. */
 const asAgent = (
 	session: SessionId,
