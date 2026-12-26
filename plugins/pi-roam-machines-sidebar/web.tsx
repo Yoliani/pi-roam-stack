@@ -6,6 +6,7 @@ import { pageHold } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { AskedHold } from "./asked.tsx";
+import { coversActivity } from "./covers.ts";
 import { MachinesSection, PlacesSwitch } from "./machines-section.tsx";
 import { messages } from "./messages.ts";
 import { newSessionsElsewhere } from "./new-elsewhere.tsx";
@@ -17,12 +18,13 @@ import { sessionRows } from "./session-row.tsx";
 export default defineFacet((host, self) => {
 	newSessionsElsewhere(host);
 	sessionRows(host);
+	const onShows = coversActivity(host);
 	self.contribute(CodingRailSections, [
 		{
 			slot: "body",
 			part: "edgardo.machines.machines",
 			order: 40,
-			component: MachinesSection,
+			component: (props) => <MachinesSection {...props} onShows={onShows} />,
 		},
 		{ slot: "body", part: "edgardo.machines.places", order: 49, component: PlacesSwitch },
 	]);

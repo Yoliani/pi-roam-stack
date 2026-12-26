@@ -297,8 +297,8 @@
 	display: none;
 }
 
-/* Quiet look's Activity lists the sessions at work once more: their rows here say it. It stays where the machines can't
- * load. */
+/* Quiet look's Activity lists the sessions at work once more: their rows here say it. Since 0.4.0 it is told so and draws
+ * nothing (covers.ts); this hides an older one's, which stays where the machines can't load. */
 [data-coding-section="edgardo.look.activity"]:has(
 		~ [data-coding-section="edgardo.machines.machines"] [data-machines-ready]
 	) {

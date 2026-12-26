@@ -1,7 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0]
 
+- Quiet look's Activity is told when the machines show: from its 0.4.0 on it reads nothing meanwhile, and no longer shows
+  for a moment while they load.
 - A captain's chat and crew show only under Captains, with the Captains plugin.
 - A line under each session with its progress: what its agent does and for how long, its open question, its failure or
   a new answer.
