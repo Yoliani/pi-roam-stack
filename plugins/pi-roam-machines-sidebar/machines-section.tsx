@@ -31,8 +31,10 @@ import {
 	useHost,
 	useLinks,
 	useMessages,
+	useMessageText,
 	useNames,
 	usePageSlot,
+	useRegistry,
 	useSelection,
 	useThings,
 	useWorkspace,
@@ -52,6 +54,7 @@ import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMe
 import { useAsking } from "./asked.tsx";
 import { Capped } from "./capped.tsx";
 import { groupByMachine, outside, type PlaceGroup } from "./grouping.ts";
+import { MachineActions } from "./machine-actions.ts";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { machineOf, useStartElsewhere, useThisDevice } from "./new-elsewhere.tsx";
@@ -262,7 +265,13 @@ function Machine({
 			<FoldLine
 				action={
 					machine === null ? null : (
-						<NewMenu name={name} onProject={() => setMaking({ machine: remote })} onSession={onNew} />
+						<NewMenu
+							machine={machine}
+							name={name}
+							onProject={() => setMaking({ machine: remote })}
+							onSession={onNew}
+							sessions={sessionsHere}
+						/>
 					)
 				}
 				end={
@@ -322,17 +331,23 @@ function Machine({
 	);
 }
 
-/** A machine's "+": a new session or a new project there. */
+/** A machine's "+": a new session or a new project there, and what other plugins add. */
 function NewMenu({
+	machine,
 	name,
+	sessions,
 	onSession,
 	onProject,
 }: {
+	readonly machine: MachineId;
 	readonly name: string;
+	readonly sessions: readonly SessionRow[];
 	readonly onSession: () => void;
 	readonly onProject: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const actions = useRegistry(MachineActions) ?? NO_ACTIONS;
 	// A pick opens a window or a screen, which takes the focus: only a dismissal by key gives it back here.
 	const picked = useRef(false);
 	const pick = (open: () => void) => () => {
@@ -369,12 +384,26 @@ function NewMenu({
 						<Menu.Item closeOnClick icon={<FolderIcon />} onClick={pick(onProject)}>
 							{t("newProject")}
 						</Menu.Item>
+						{actions.length === 0 ? null : <Menu.Separator />}
+						{actions.map(({ id, title, icon: Icon, run }) => (
+							<Menu.Item
+								closeOnClick
+								data-machine-action={id}
+								icon={Icon === undefined ? undefined : <Icon />}
+								key={id}
+								onClick={pick(() => run({ machine, sessions: sessions.map(({ row }) => sessionOf(row)) }))}
+							>
+								{text(title)}
+							</Menu.Item>
+						))}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
 		</Menu.Root>
 	);
 }
+
+const NO_ACTIONS = [] as const;
 
 /** What a place no list gives a row for reads: its kind and name. */
 const INFO = ["info"] as const;

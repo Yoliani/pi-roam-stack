@@ -110,6 +110,7 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 | `run-reader.ts` | What became of a run, read on its session's worker |
 | `rights.ts` | What an automation may do now |
 | `mine.ts`, `agents.ts` | The people's and the agents' way in, each call checked |
+| `wakes.ts` | Says which sessions an automation is still to wake, for the Tidy plugin |
 | `proposal.ts`, `proposal-form.tsx` | An agent's proposal and its card |
 | `told.tsx`, `hidden.ts` | What a person reads of a task, a place and a model before saying yes |
 | `page.tsx`, `form.tsx`, `rail.tsx` | The page, its form, the sidebar's part |

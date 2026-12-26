@@ -20,6 +20,12 @@ How another Pi is reached: this Pi's server signs the owner in at that Pi throug
 
 If the machine list can't load, the usual tree stays visible.
 
+## For other plugins
+
+A plugin adds items to a machine's "+" through the page registry `edgardo.machines.machine-actions` (version 1;
+`machine-actions.ts`): each has an `id`, a `title`, an `order`, maybe an `icon`, and a `run` that gets the machine and the
+sessions of this Pi shown under it. This repository's Tidy uses it.
+
 ## With Quiet look
 
 This plugin contributes to Quiet look's registry on the page, `edgardo.look.activity-covered` (a boolean, version 1;

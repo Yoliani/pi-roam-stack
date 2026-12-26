@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.tidy",
+	"version": "0.1.0",
+	"title": "Tidy",
+	"description": "Archive finished sessions: by hand from a list that says why each is offered or left out, by a rule of your own, or when an agent proposes it. Everything can be restored.",
+	"icon": "archive",
+	"requires": ["pi.coding", "pi.environments", "pi.harness", "pi.sessions"]
+}

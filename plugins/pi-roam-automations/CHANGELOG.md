@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3]
+
+- Says to the Tidy plugin, if you have it, which sessions an automation is still to wake: it archives none of them.
+
 ## [0.1.2]
 
 - **My automations is one row in the sidebar**, an icon and its name, above the captains. It still says how many need a look. The list and **New automation** are on its page.

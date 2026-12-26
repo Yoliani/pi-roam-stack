@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.2]
+
+- Other plugins can add items to a machine's "+". With the Tidy plugin it offers **Archive finished sessions…** for what
+  shows under that machine.
+
 ## [0.3.1]
 
 - Folding All places hides Archive again: in Pi Roam 1.12 it stayed below the machines.

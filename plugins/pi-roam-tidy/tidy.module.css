@@ -1,0 +1,372 @@
+/* The plugin's parts, in Elanor's tokens. A row's whole width is its target, 44 px and more on a phone. */
+
+.page {
+	flex: 1;
+	min-block-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--pane-inset, var(--semantic-dimension-space-padding-large));
+}
+
+.column,
+.sheet,
+.card,
+.form,
+.history,
+.groups,
+.progress,
+.preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.column {
+	gap: var(--semantic-dimension-space-gap-large);
+	max-inline-size: 44rem;
+	margin-inline: auto;
+}
+
+.groups,
+.form {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.head,
+.ruleHead,
+.outcome {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.warn {
+	color: var(--semantic-color-text-on-secondary-fill-warning, var(--semantic-color-text-primary));
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.empty {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+}
+
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The rule, a quiet card of its own above the history. */
+.rule {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.ruleHead {
+	align-items: flex-start;
+}
+
+.ruleWords {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 14rem;
+	overflow-wrap: anywhere;
+}
+
+.partTitle,
+.groupTitle {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.groupTitle {
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.count {
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+.field,
+.rest {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.days {
+	inline-size: 5rem;
+}
+
+.groupHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.groupHead > button {
+	margin-inline-start: auto;
+}
+
+.foldHead {
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding: 0;
+}
+
+.foldHead svg,
+.rail > svg:last-child {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.foldHead[aria-expanded="false"] svg,
+.rail[aria-expanded="false"] > svg:last-child {
+	rotate: -90deg;
+}
+
+.items {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.items > li {
+	flex: none;
+}
+
+.items > li + li {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+/* A long preview scrolls by itself, so the buttons below stay near. */
+.short {
+	max-block-size: 22rem;
+	overflow-y: auto;
+}
+
+.item {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 2.75rem;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-primary);
+}
+
+label.item {
+	cursor: pointer;
+}
+
+.words {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.125rem;
+	min-inline-size: 0;
+}
+
+.name,
+.railName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.facts > * + *::before {
+	margin-inline-end: var(--semantic-dimension-space-gap-small);
+	content: "·";
+}
+
+.place {
+	overflow-wrap: anywhere;
+}
+
+.why {
+	color: var(--semantic-color-text-primary);
+}
+
+.why[data-tidy-why="failed"] {
+	color: var(--semantic-color-text-negative, var(--semantic-color-text-primary));
+}
+
+.time {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The window's buttons stay in reach under a long list. */
+.foot {
+	position: sticky;
+	inset-block-end: -0.25rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+	/* The sheet's own gutter: the line runs across it, and no row shows below. */
+	margin-inline: calc(-1 * var(--sheet-gutter, 0px));
+	padding-block: var(--semantic-dimension-space-padding-medium) 0.25rem;
+	padding-inline: var(--sheet-gutter, 0px);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.outcomeWords {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.loading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+}
+
+.loading > span {
+	inline-size: 70%;
+	block-size: 0.75rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-skeleton);
+}
+
+.loading > span:nth-child(2) {
+	inline-size: 48%;
+}
+
+/* The sidebar's rows, on the coding app's row grid (its `--rail-*` properties). */
+.rail,
+.railItem {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-decoration: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.rail {
+	gap: var(--semantic-dimension-space-control-gap-large);
+}
+
+.rail > svg:first-child {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.rail > svg:last-child:not(:first-child) {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
+}
+
+.railItem {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline-start: calc(
+		var(--rail-row-start, 0.5rem) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-control-gap-large)
+	);
+}
+
+.railItem > .railName {
+	flex: 1;
+}
+
+.railAll {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+a.rail:focus-visible,
+a.railItem:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+@media (hover: hover) {
+	a.rail:hover,
+	a.railItem:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+@media (width < 48rem) {
+	.rail,
+	.railItem,
+	.foldHead,
+	.groupHead {
+		min-block-size: 2.75rem;
+	}
+
+	.item {
+		min-block-size: 3.25rem;
+	}
+
+	/* Every button of the plugin a thumb presses. */
+	.acts > *,
+	.foot > button,
+	.groupHead > button,
+	.item > button,
+	.item > a,
+	.outcome > button,
+	.head > button {
+		min-block-size: 2.75rem;
+	}
+
+	.rest button,
+	.field button,
+	.days {
+		min-block-size: 2.75rem;
+	}
+
+	.foot > button:last-child {
+		flex: 1;
+	}
+}

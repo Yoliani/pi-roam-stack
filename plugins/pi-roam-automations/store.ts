@@ -294,6 +294,8 @@ export const AutomationStore = automationsPlugin.local("store", {
 		tidied: method(obj({ run: Run, tidy: oneOf("", "archived", "left"), left: Left, home: str<WorkspaceId>() })),
 		/** Whether an automation is still to wake session `session`. */
 		wakes: method(obj({ session: SessionId }), bool()),
+		/** Those of `sessions` that an automation is still to wake, or whose run in them is under way. */
+		woken: method(obj({ sessions: arr(SessionId) }), arr(SessionId)),
 		forgetSession: method(obj({ session: SessionId })),
 		forgetPersons: method(obj({ persons: arr(PersonId) })),
 	},
@@ -431,6 +433,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				: query(Automations)
 						.where((row) => eq(row.session, owner.session))
 						.orderBy((row) => row.madeAt, "asc");
+
+		/** The sessions an automation is to wake again. */
+		const toWake = async (tx: Tx): Promise<Set<SessionId>> => {
+			// Index `by_due`: all that are to run again.
+			const again = await every(
+				tx,
+				query(Automations)
+					.where((row) => and(eq(row.paused, ""), gt(row.nextAt, epochOf(NEVER))))
+					.orderBy((row) => row.nextAt, "asc"),
+			);
+			return new Set(again.flatMap(({ target }) => (target.kind === "session" ? [target.session] : [])));
+		};
 
 		return {
 			revision: self.derive([revision], ([now]) => now),
@@ -669,16 +683,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row?.tidy === "archiving") tx.update(runs, { run }, now);
 					return null;
 				}, ctx),
-			wakes: ({ session }, ctx) =>
+			wakes: ({ session }, ctx) => self.tx(async (tx) => (await toWake(tx)).has(session), ctx),
+			woken: ({ sessions }, ctx) =>
 				self.tx(async (tx) => {
-					// Index `by_due`: all that are to run again.
-					const again = await every(
-						tx,
-						query(Automations)
-							.where((row) => and(eq(row.paused, ""), gt(row.nextAt, epochOf(NEVER))))
-							.orderBy((row) => row.nextAt, "asc"),
-					);
-					return again.some(({ target }) => target.kind === "session" && target.session === session);
+					const woken = await toWake(tx);
+					for (const { session } of (await tx.page(runs, openRuns, PAGE)).items) woken.add(session);
+					return sessions.filter((session) => woken.has(session));
 				}, ctx),
 			forgetSession: ({ session }, ctx) =>
 				write(async (tx) => {
