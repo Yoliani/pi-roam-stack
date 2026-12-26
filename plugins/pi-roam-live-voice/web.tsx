@@ -1,0 +1,172 @@
+import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import {
+	command,
+	ErrorLine,
+	PageConnection,
+	pageHold,
+	thingPage,
+	useAction,
+	useHeld,
+	useMessages,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
+import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
+import {
+	type ComposerButtonProps,
+	composerPart,
+	entryRenderer,
+	useOpenConversation,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { VoiceCallEntry, VoiceChannel, VoiceRequestEntry, VoiceSettingsKind, VoiceTurnEntry } from "./contract.ts";
+import { messages, settingsMessages } from "./messages.ts";
+import { voicePlugin } from "./plugin.ts";
+import { VoiceSettingsPage } from "./settings/page.tsx";
+import { awaitCaller, CallLifetime, type Failure, joinCall, useCalling, useMove } from "./ui/call.tsx";
+import { CallWindow } from "./ui/call-window.tsx";
+import { commands } from "./ui/commands.ts";
+import styles from "./ui/controls.module.css";
+import { VoiceControls } from "./ui/controls.tsx";
+import { VoiceIcon } from "./ui/icons.tsx";
+
+export default defineFacet((_host, self) => {
+	pageHold(self, CallLifetime);
+	pageHold(self, CallWindow);
+	entryRenderer(self, VoiceCallEntry, function CallNotice({ entry }) {
+		const { t } = useMessages(messages);
+		return (
+			<div className={styles.detail}>
+				{entry.data.state === "ended"
+					? t("callEnded", entry.data.name)
+					: entry.data.from
+						? t("passedHere", entry.data.name, entry.data.from)
+						: t("callStarted", entry.data.name)}
+			</div>
+		);
+	});
+	entryRenderer(self, VoiceTurnEntry, function SpokenTurn({ entry }) {
+		const { t } = useMessages(messages);
+		const { role, name, text } = entry.data;
+		return (
+			<div className={styles.detail}>{role === "user" ? t("callerSaid", name, text) : t("voiceSaid", text)}</div>
+		);
+	});
+	entryRenderer(self, VoiceRequestEntry, function SpokenRequest({ entry }) {
+		const { t } = useMessages(messages);
+		return (
+			<div>
+				<div className={styles.detail}>{t("askedByVoice")}</div>
+				{entry.data.text}
+			</div>
+		);
+	});
+	thingPage(self, VoiceSettingsKind, {
+		title: settingsMessages.message("title"),
+		icon: VoiceIcon,
+		views: [],
+		configuration: true,
+		settings: { component: VoiceSettingsPage },
+	});
+	self.contribute(Translations, [...messages.translations, ...settingsMessages.translations]);
+	for (const item of Object.values(commands)) command(self, item);
+	composerPart(self, {
+		slot: "controls",
+		part: voicePlugin.id("controls"),
+		component: VoiceComposer,
+	});
+});
+
+function VoiceComposer({ where, insert, focus }: ComposerButtonProps) {
+	const { session, conversation } = where;
+	const connection = useRegistry(PageConnection);
+
+	const calling = useCalling();
+	const move = useMove();
+	if (!session || !conversation || connection !== "connected") return null;
+	if (move?.session === session)
+		return <Arrival key={move.id} session={session} conversation={conversation} to={move.conversation} />;
+	if (calling) return null;
+	return (
+		<VoiceChannelControls
+			key={`${session}/${conversation}`}
+			session={session}
+			conversation={conversation}
+			insert={insert}
+			focus={focus}
+		/>
+	);
+}
+
+// A caller was passed to this session. The composer of the right conversation joins
+// them, so the page's own access decides whether they may.
+function Arrival({
+	session,
+	conversation,
+	to,
+}: {
+	session: SessionId;
+	conversation: ConversationKey;
+	to: ConversationKey | null;
+}) {
+	const panes = usePaneConversations(session);
+	const open = useOpenConversation();
+	useLayoutEffect(() => awaitCaller(), []);
+	const target =
+		to ??
+		(panes.kind === "ready" ? panes.conversations.find(({ kind }) => kind === "main")?.conversation : undefined);
+	useEffect(() => {
+		if (target && target !== conversation) open?.(target);
+	}, [target, conversation, open]);
+	return target === conversation ? <JoinCall session={session} conversation={conversation} /> : null;
+}
+
+function JoinCall({ session, conversation }: { session: SessionId; conversation: ConversationKey }) {
+	const [call] = useState(channelId);
+	const channel = useHeld(VoiceChannel, { session, conversation, call }, ["controls"]);
+	const held = channel.kind === "ready" ? channel.held : undefined;
+	const send = held?.can.send;
+	const action = useAction(send);
+	const settings = held?.data.controls;
+	useEffect(() => {
+		if (send && settings) joinCall(send, action, settings);
+	}, [send, action, settings]);
+	return null;
+}
+
+// Pre-hold a fresh channel so the gesture can unlock browser audio synchronously.
+function VoiceChannelControls({
+	session,
+	conversation,
+	insert,
+	focus,
+}: Pick<ComposerButtonProps, "insert" | "focus"> & {
+	session: SessionId;
+	conversation: ConversationKey;
+}) {
+	const [call, setCall] = useState(channelId);
+	const [error, setError] = useState<Failure>();
+	const channel = useHeld(VoiceChannel, { session, conversation, call }, ["controls"]);
+	if (channel.kind === "failed") return <ErrorLine text={channel.error} />;
+	const send = channel.kind === "ready" ? channel.held.can.send : undefined;
+	const settings = channel.kind === "ready" ? channel.held.data.controls : null;
+	if (!send || !settings) return null;
+	return (
+		<VoiceControls
+			key={call}
+			session={session}
+			send={send}
+			settings={settings}
+			insert={insert}
+			focus={focus}
+			error={error}
+			onEnd={(failure) => {
+				setError(failure);
+				setCall(channelId());
+			}}
+		/>
+	);
+}
+function channelId() {
+	return crypto.getRandomValues(new Uint32Array(4)).join("-");
+}

@@ -26,7 +26,7 @@ In the plugin you changed:
 | `npm run check` | Types, lint and whether Pi Roam can load it | Every plugin |
 | `npm test` | Server and logic tests | Every plugin |
 | `npm run test:page` | Page tests, in a page of a real browser | Every plugin that has them |
-| `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` | Pictures of a throwaway Pi | Captains, Pull requests, Usage and Visuals |
+| `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` | Pictures of a throwaway Pi | Annotations, Captains, Pull requests, Usage and Visuals |
 
 Page tests need Chrome or Chromium. If none is found, though Playwright has one, name its binary in `CHROMIUM_BIN`.
 
