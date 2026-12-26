@@ -1,6 +1,6 @@
 // The conversation kind on the server: who gets what, and that nobody drives a harness without This device.
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -81,6 +81,20 @@ it("refuses a folder that is no full path, and a harness it doesn't know", async
 	const ann = await k.person("Ann");
 	await assert.rejects(made(ann, "somewhere"), /full path/);
 	await assert.rejects(made(ann, tmpdir(), "vim"));
+});
+
+it("takes a folder in the home folder as ~/…", async () => {
+	const ann = await k.person("Ann");
+	const thing = await made(ann, "~/project");
+	await k.holding(ann, k.pi, thing as never, async (ref, ctx) => {
+		await until(ref.conversation!, (now) => now.folder === `${homedir()}/project`, within("it", ctx));
+	});
+	// On another machine `~` is that machine's home, known once the harness starts there.
+	const elsewhere = await made(ann, "~/project", "codex", "elsewhere");
+	await k.holding(ann, k.pi, elsewhere as never, async (ref, ctx) => {
+		await until(ref.conversation!, (now) => now.folder === "~/project", within("it", ctx));
+	});
+	await assert.rejects(made(ann, "~bob/project"), /full path/);
 });
 
 it("lets a Viewer read, not send or approve", async () => {

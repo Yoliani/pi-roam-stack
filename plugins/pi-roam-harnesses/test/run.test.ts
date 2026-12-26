@@ -1,14 +1,14 @@
 // A conversation's run against a scripted ACP agent (`fake-acp.mjs`): turns, questions, Stop, resume and load, and
 // failures, for each harness's command variable.
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { commandOf } from "../acp/acp.ts";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
-import { ConversationRun, type Saved } from "../acp/run.ts";
+import { ConversationRun, resting, type Saved } from "../acp/run.ts";
 import { commandVariable, HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 
 const FAKE = fileURLToPath(new URL("fake-acp.mjs", import.meta.url));
@@ -120,6 +120,18 @@ it("asks a person, whole, and passes on the option they chose", async () => {
 	assert.deepEqual(run.now.entries.at(-1), { kind: "agent", text: "deny" });
 });
 
+it("shows a file change it asks about, though the question itself names only the file", async () => {
+	const run = start({ harness: "codex" });
+	const { done } = run.prompt("ask edit");
+	await waitFor(run, () => run.now.status === "waiting");
+	const [question] = run.now.permissions;
+	assert.equal(question!.detail, "/work/a.ts\n- one\n- two\n+ one\n+ 2");
+	run.answer(question!.id, "allow");
+	await done;
+	const edit = run.now.entries.find((entry) => entry.kind === "tool");
+	assert.match(edit?.kind === "tool" ? edit.output : "", /\+ 2/);
+});
+
 it("offers no Allow for a call too long to show whole", async () => {
 	const run = start();
 	void run.prompt("ask long");
@@ -142,6 +154,71 @@ it("stops a running turn, and one waiting for a person", async () => {
 	run.stop();
 	await asking.done;
 	assert.deepEqual([run.now.status, run.now.permissions], ["idle", []]);
+});
+
+it("ends the calls a stopped turn left open", async () => {
+	const run = start();
+	const { done } = run.prompt("hang in a tool");
+	await waitFor(run, () => run.now.entries.at(-1)?.kind === "tool");
+	run.stop();
+	await done;
+	const call = run.now.entries.find((entry) => entry.kind === "tool");
+	assert.equal(call?.kind === "tool" && call.status, "cancelled");
+});
+
+it("keeps what a turn said while it runs, and says after a restart that it was cut", async () => {
+	const run = start();
+	void run.prompt("hang in a tool");
+	await waitFor(run, () => kept.at(-1)?.entries.at(-1)?.kind === "tool");
+	assert.equal(run.now.error, "");
+	run.close();
+	const stored = kept.at(-1)!;
+	assert.ok(stored.entries.some((entry) => entry.kind === "agent" && entry.text === "on it"));
+	for (const now of [resting(stored), start(stored).now]) {
+		assert.match(now.error, /cut/);
+		assert.deepEqual(
+			now.entries.flatMap((entry) => (entry.kind === "tool" ? [entry.status] : [])),
+			["cancelled"],
+		);
+	}
+	const next = start(stored);
+	await next.prompt("hi").done;
+	assert.equal(next.now.error, "");
+	assert.equal(kept.at(-1)?.error, "");
+});
+
+it("leaves no process behind when the harness's own child outlives its wrapper", async () => {
+	const pid = join(folder, "pid");
+	const stubborn = join(folder, "stubborn.mjs");
+	writeFileSync(
+		stubborn,
+		`import { writeFileSync } from "node:fs";
+process.on("SIGTERM", () => {});
+writeFileSync(${JSON.stringify(pid)}, String(process.pid));
+setInterval(() => {}, 1_000);`,
+	);
+	const wrapper = join(folder, "wrapper");
+	// As npx: the harness is a child, not the program itself.
+	writeFileSync(wrapper, `#!/bin/sh\n"${process.execPath}" "${stubborn}"\nexit 0\n`);
+	chmodSync(wrapper, 0o755);
+	const pipe = await launchHere([wrapper], folder, { stdout: () => {}, stderr: () => {} });
+	const until = Date.now() + 5_000;
+	while (!existsSync(pid) || readFileSync(pid, "utf8") === "") {
+		assert.ok(Date.now() < until);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+	const child = Number(readFileSync(pid, "utf8"));
+	try {
+		pipe.close();
+		await Promise.race([pipe.exited, new Promise((resolve) => setTimeout(resolve, 8_000))]);
+		assert.throws(() => process.kill(child, 0), { code: "ESRCH" });
+	} finally {
+		try {
+			process.kill(child, "SIGKILL");
+		} catch {
+			// It ended, as it should.
+		}
+	}
 });
 
 it("resumes a stored session, and starts afresh, saying so, when the harness lost it", async () => {

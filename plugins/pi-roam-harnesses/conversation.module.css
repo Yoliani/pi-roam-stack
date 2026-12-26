@@ -193,6 +193,16 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+/* Read out, not seen. */
+.announced {
+	position: absolute;
+	overflow: hidden;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .secondary {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);

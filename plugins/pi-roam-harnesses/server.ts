@@ -18,6 +18,7 @@ import {
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
+import { inHome } from "./acp/launch.ts";
 import { resting } from "./acp/run.ts";
 import { type Conversation, ConversationKind } from "./contract.ts";
 import { HARNESSES } from "./harnesses.ts";
@@ -55,9 +56,9 @@ async function checkUse(
 	checkMachine(at, caller, await machineAnswer(await ctx.get(Things, {}), workspace, at, caller, ctx));
 }
 
-/** Refuses a folder that isn't a full path. */
+/** Refuses a folder that is neither a full path nor in the home folder (`~`, `~/project`). */
 function checkFull(folder: string): void {
-	if (folder !== "~" && !isAbsolute(folder))
+	if (!isAbsolute(inHome(folder, "/")))
 		throw invalid("args", "harnesses: folder is not a full path", { message: messages.message("folderNotFull") });
 }
 
@@ -130,7 +131,7 @@ export default defineFacet((host) => {
 			const saved = {
 				harness,
 				...(elsewhere === undefined ? {} : { machine: elsewhere }),
-				folder: folder === "~" && elsewhere === undefined ? homedir() : folder,
+				folder: elsewhere === undefined ? inHome(folder, homedir()) : folder,
 				session: "",
 				turn: 0,
 				error: "",

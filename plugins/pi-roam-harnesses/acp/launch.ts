@@ -21,11 +21,16 @@ export type Launch = (
 	output: { stdout(bytes: Uint8Array): void; stderr(bytes: Uint8Array): void },
 ) => Promise<Pipe>;
 
+/** `folder` with a leading `~` as `home`. */
+export const inHome = (folder: string, home: string): string => folder.replace(/^~(?=\/|$)/, () => home);
+
 /** The program isn't on the machine's `PATH`. */
 export class NotInstalled extends Error {}
 
 export const launchHere: Launch = async ([command = "", ...args], cwd, output) => {
-	const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+	// A process group of its own: `npx` and shell wrappers run the harness as a child, which must end with them.
+	const group = process.platform !== "win32";
+	const child = spawn(command, args, { cwd, detached: group, stdio: ["pipe", "pipe", "pipe"] });
 	child.stdout.on("data", output.stdout);
 	child.stderr.on("data", output.stderr);
 	// A write to a process that just ended: `exited` tells it.
@@ -36,13 +41,21 @@ export const launchHere: Launch = async ([command = "", ...args], cwd, output) =
 		);
 		child.on("close", (code, signal) => resolve(signal ?? `exit ${code}`));
 	});
+	const killAll = () => {
+		try {
+			if (group && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+			else child.kill("SIGKILL");
+		} catch {
+			// It ended meanwhile.
+		}
+	};
 	return {
 		write: (data) => void child.stdin.write(data),
 		closeStdin: () => void child.stdin.end(),
 		close: () => {
 			child.stdin.end();
 			child.kill("SIGTERM");
-			const kill = setTimeout(() => child.kill("SIGKILL"), 5_000);
+			const kill = setTimeout(killAll, 5_000);
 			kill.unref();
 			child.once("close", () => clearTimeout(kill));
 		},

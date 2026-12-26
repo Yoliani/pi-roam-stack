@@ -59,7 +59,7 @@ export const Entry = union([
 		call: str(),
 		title: str(),
 		tool: opt(ToolKind),
-		/** `pending`, `running`, `done` or `error` (ACP's `in_progress`, `completed` and `failed` in version 1). */
+		/** `pending`, `running`, `done`, `error` or `cancelled`, cut with its turn (ACP's `in_progress`, `completed` and `failed` in version 1). */
 		status: str(),
 		output: str(),
 		input: opt(str()),
@@ -138,8 +138,8 @@ export const ConversationKind = harnessesPlugin.thing("conversation", {
 		},
 	},
 	/**
-	 * The harness, the machine it runs on (This device when absent), the folder it works in (a full path there; `~`
-	 * alone: the home folder) and the model it starts with (the harness's
+	 * The harness, the machine it runs on (This device when absent), the folder it works in (a full path there, `~` the
+	 * home folder) and the model it starts with (the harness's
 	 * own when absent).
 	 */
 	input: obj({

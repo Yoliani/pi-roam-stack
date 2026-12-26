@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0]
+
+- A turn cut off by a restart of Pi or a reload of the plugin keeps what it said until then (stored every two seconds),
+  and the conversation says that it was cut. Before, only your message was left.
+- A question shows the change it asks about also when the harness told it only with the call before, as Codex does for
+  file edits. Before, such a question offered Allow with nothing to read.
+- An edit's line shows the lines taken out and put in where the harness gives a diff, not only the file's name.
+- Calls left open by a stopped or failed turn read "Stopped" instead of running on.
+- A folder may be written `~/project`, also on another machine.
+- A harness started through a wrapper such as `npx` leaves no process behind when it doesn't end by itself.
+- Screen readers are told when the harness waits for an answer.
+
 ## [0.2.0]
 
 - The conversation looks as Pi's own transcript does: its lines in the conversation's column, the field in the dock

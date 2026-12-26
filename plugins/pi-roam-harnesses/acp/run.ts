@@ -45,6 +45,12 @@ export const DETAIL_MAX = 60_000;
 const IDLE_MS = 5 * 60_000;
 /** How long a stopped turn may take to end before its process is ended. */
 const STOP_MS = 10_000;
+/** How often a running turn's lines are stored. */
+const SAVE_MS = 2_000;
+
+/** Stored as the error of a turn while it runs: what is read when nothing was left to store its end. */
+const interrupted = (harness: HarnessId) =>
+	`${HARNESSES[harness].title} was cut off: Pi or this plugin stopped while it worked. What it said last may be missing. Send a message to go on.`;
 
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max)}…`);
 
@@ -68,9 +74,49 @@ function toolKindOf(raw: unknown): ToolKind {
 	return (TOOL_KINDS as readonly string[]).includes(kind) ? (kind as ToolKind) : "other";
 }
 
+/** What a call's content says: its texts, and each change as its file with the lines taken out and put in. */
+function contentOf(content: unknown): string {
+	return asList(content)
+		.map((one) => (one.type === "diff" ? diffOf(one) : asText(asRecord(one.content).text)))
+		.filter((text) => text !== "")
+		.join("\n");
+}
+
+function diffOf({ path, oldText, newText }: Json): string {
+	const lines = (text: string, sign: string) =>
+		text === ""
+			? []
+			: text
+					.replace(/\n$/, "")
+					.split("\n")
+					.map((line) => `${sign} ${line}`);
+	return [asText(path), ...lines(asText(oldText), "-"), ...lines(asText(newText), "+")].join("\n");
+}
+
+/**
+ * All a question says its call would do: its input, else its content (Codex tells a file change so), each as the call
+ * itself told it when the question leaves it out, else the files it names.
+ */
+function detailOf(call: Json, told: Json): string {
+	const input = call.rawInput ?? told.rawInput;
+	if (input !== undefined && JSON.stringify(input) !== "{}") return JSON.stringify(input, null, 2);
+	const content = contentOf(call.content) || contentOf(told.content);
+	if (content !== "") return content;
+	const files = asList(call.locations ?? told.locations).map(({ path }) => asText(path));
+	return [...files, "It didn't say more about what this would do."].join("\n");
+}
+
+/** `entries` once nothing runs: a call left open was cut with its turn. */
+function ended(entries: Entry[]): Entry[] {
+	const open = (entry: Entry) => entry.kind === "tool" && ["pending", "running", "in_progress"].includes(entry.status);
+	return entries.some(open)
+		? entries.map((entry) => (open(entry) ? { ...entry, status: "cancelled" } : entry) as Entry)
+		: entries;
+}
+
 /** A conversation stored and not running, as people see it. */
 export function resting({ harness, machine = "", folder, turn, error, entries, settings }: Saved): Conversation {
-	return { harness, machine, folder, status: "idle", turn, error, entries, permissions: [], settings };
+	return { harness, machine, folder, status: "idle", turn, error, entries: ended(entries), permissions: [], settings };
 }
 
 export class ConversationRun {
@@ -86,10 +132,13 @@ export class ConversationRun {
 	/** While a session loads: the history it replays is already in `#entries`. */
 	#loading = false;
 	#idle: NodeJS.Timeout | undefined;
+	#saving: NodeJS.Timeout | undefined;
+	/** What each call of this turn told of itself, whole, by its id: a question may leave it out. */
+	readonly #told = new Map<string, Json>();
 
 	constructor(saved: Saved, owner: RunOwner) {
 		this.#saved = saved;
-		this.#entries = [...saved.entries];
+		this.#entries = [...ended(saved.entries)];
 		this.#owner = owner;
 	}
 
@@ -165,6 +214,7 @@ export class ConversationRun {
 	close(): void {
 		this.#closed = true;
 		clearTimeout(this.#idle);
+		clearTimeout(this.#saving);
 		this.#cancelQuestions();
 		this.#drop();
 	}
@@ -179,15 +229,18 @@ export class ConversationRun {
 				sessionId: this.#saved.session,
 				prompt: [{ type: "text", text }],
 			});
+			if (stopReason !== "end_turn") this.#entries = ended(this.#entries);
 			if (stopReason === "cancelled") this.#add({ kind: "notice", text: "Stopped." });
 			else if (stopReason !== "end_turn") this.#add({ kind: "notice", text: `Ended: ${asText(stopReason)}` });
 		} catch (caught) {
+			this.#entries = ended(this.#entries);
 			if (this.#stopping) this.#add({ kind: "notice", text: "Stopped." });
 			else error = explained(this.#saved.harness, caught);
 		}
 		this.#cancelQuestions();
 		this.#stopping = false;
 		this.#status = "idle";
+		this.#told.clear();
 		this.#store({ error });
 		if (this.#closed) return;
 		this.#idle = setTimeout(() => this.#drop(), IDLE_MS);
@@ -312,7 +365,7 @@ export class ConversationRun {
 		if (last?.kind !== kind) this.#add({ kind, text: cut(text, TEXT_MAX) });
 		else if (last.text.length < TEXT_MAX)
 			this.#entries = [...this.#entries.slice(0, -1), { kind, text: cut(last.text + text, TEXT_MAX) }];
-		this.#owner.changed();
+		this.#changed();
 	}
 
 	#tool(update: Json): void {
@@ -320,10 +373,10 @@ export class ConversationRun {
 		const at = this.#entries.findLastIndex((entry) => entry.kind === "tool" && entry.call === call);
 		const before = this.#entries[at];
 		const was = before?.kind === "tool" ? before : undefined;
-		const output = asList(update.content)
-			.map(({ type, path, content }) => (type === "diff" ? asText(path) : asText(asRecord(content).text)))
-			.filter((text) => text !== "")
-			.join("\n");
+		const output = contentOf(update.content);
+		const { rawInput, content, locations } = update;
+		const news = Object.entries({ rawInput, content, locations }).filter(([, value]) => value !== undefined);
+		this.#told.set(call, { ...this.#told.get(call), ...Object.fromEntries(news) });
 		// What it was asked, as the harness wrote it: kept while the updates that follow leave it out.
 		const input = update.rawInput === undefined ? "" : cut(JSON.stringify(update.rawInput, null, 2), OUTPUT_MAX);
 		const asked = input || was?.input;
@@ -338,13 +391,13 @@ export class ConversationRun {
 		};
 		if (at < 0) this.#add(next);
 		else this.#entries = this.#entries.with(at, next);
-		this.#owner.changed();
+		this.#changed();
 	}
 
 	#ask(request: Json): Promise<string | undefined> {
 		if (this.#stopping || this.#closed) return Promise.resolve(undefined);
 		const call = asRecord(request.toolCall);
-		const input = call.rawInput === undefined ? "" : JSON.stringify(call.rawInput, null, 2);
+		const input = detailOf(call, this.#told.get(asText(call.toolCallId)) ?? {});
 		const whole = input.length <= DETAIL_MAX;
 		const options = asList(request.options)
 			.map(({ optionId, name, kind }) => ({
@@ -374,10 +427,20 @@ export class ConversationRun {
 		this.#entries = [...this.#entries, entry].slice(-ENTRIES_MAX);
 	}
 
+	/** New lines of the running turn: told now, stored soon, so a restart loses little of them. */
+	#changed(): void {
+		this.#owner.changed();
+		if (this.#closed) return;
+		this.#saving ??= setTimeout(() => this.#store({}), SAVE_MS);
+		this.#saving.unref();
+	}
+
 	#store(change: Partial<Saved>): void {
+		clearTimeout(this.#saving);
+		this.#saving = undefined;
 		this.#saved = { ...this.#saved, ...change, entries: this.#entries };
 		if (this.#closed) return;
-		this.#owner.keep(this.#saved);
+		this.#owner.keep(this.busy ? { ...this.#saved, error: interrupted(this.#saved.harness) } : this.#saved);
 		this.#owner.changed();
 	}
 
