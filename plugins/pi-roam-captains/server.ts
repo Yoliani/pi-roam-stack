@@ -5,6 +5,7 @@ import { serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveCaptain } from "./captain.ts";
 import { serveCrew } from "./crew.ts";
+import { serveHeldReports } from "./held.ts";
 import { AllCaptains } from "./selections.ts";
 import { CaptainStore, serveStore } from "./store.ts";
 
@@ -17,4 +18,5 @@ export default defineFacet((host, self) => {
 	serveSelections(host, [AllCaptains]);
 	serveCaptain(host);
 	serveCrew(host);
+	serveHeldReports(host);
 });

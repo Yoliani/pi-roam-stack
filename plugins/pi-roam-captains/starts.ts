@@ -22,12 +22,13 @@ import { makeWorkspace, type ServerRuntime, Things } from "@earendil-works/pi-ro
 import { type LocationChoiceInput, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { Role } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { isSpent } from "./goals.ts";
 import { crewOf } from "./members.ts";
 import { CAPTAINS } from "./plugin.ts";
 import { type CaptainRow, CaptainStore } from "./store.ts";
 import { crewTool } from "./texts.ts";
 
-/** A captain whose chat is there. */
+/** A captain whose chat is made, by its name now. */
 export type Led = CaptainRow & { readonly session: SessionId };
 
 /** Who the captain's messages to its crew are by. */
@@ -88,13 +89,31 @@ export function startsInTurn() {
  */
 const LOOKS = [0, 500, 1_500];
 
-/** Refused while as many of the crew work as the captain's limit, as it is now, allows. */
+/** Refused while a person paused the goal, and once its budget is spent. */
+async function checkGoal(led: Led, root: Root): Promise<void> {
+	const goal = await (await root.get(CaptainStore, {})).running({ crew: led.crew }, root);
+	if (goal?.status === "paused")
+		throw forbidden(
+			`captains: goal ${goal.goal} is paused, so nothing was started. The person who paused it decides when it goes ` +
+				"on: end your turn and wait until they resume or end the goal, you are told then. What already works goes on.",
+		);
+	if (goal !== null && isSpent(goal))
+		throw forbidden(
+			`captains: your crew spent the budget of goal ${goal.goal} ($${goal.terms.budget}), so nothing was started. What ` +
+				"already works goes on. Tell the person what is done and what is left, and ask them to raise the budget under " +
+				"Goal at the top of your screen, or to end the goal.",
+		);
+}
+
+/** Refused as `checkGoal` says, and while as many of the crew work as the captain's limit now allows. */
 async function checkPlace(led: Led, root: Root): Promise<void> {
 	const store = await root.get(CaptainStore, {});
 	let limit = led.crewLimit;
 	let working = 0;
 	for (const wait of LOOKS) {
 		await pause(wait);
+		// Each time anew: a person may decide while it waits.
+		await checkGoal(led, root);
 		limit = (await store.of({ captain: led.captain }, root))?.crewLimit ?? limit;
 		working = (await crewOf(led, root)).filter(({ state }) => state === "working").length;
 		if (working < limit) return;

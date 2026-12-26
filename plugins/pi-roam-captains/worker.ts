@@ -1,5 +1,5 @@
 // The plugin on a session's worker. A session in a captain's place holds the captain's crew thing from above: the
-// captain's own chat gets the directing tools, any other session there reports each of its runs. A session elsewhere
+// captain's own chat gets the directing tools, any other session there reports each of its runs and what it spent. A session elsewhere
 // gets only the tool that makes a captain. The tasks are installed everywhere, so stored ones always resume.
 
 import {
@@ -22,10 +22,11 @@ import {
 	thingHarness,
 	workspaceTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Captain, CrewKind, type Files } from "./contract.ts";
+import { Captain, type CrewId, CrewKind, type Files } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { Remind, reminderTools } from "./reminders.ts";
 import { Delivery, Report, reportHooks } from "./reports.ts";
+import { spendingHooks, spendingTeller, type Teller } from "./spending.ts";
 import { captainText, crewText } from "./texts.ts";
 import { crewTools, makeCaptain } from "./tools.ts";
 
@@ -34,9 +35,15 @@ const TASKS = [Remind, Report, Delivery];
 export default defineFacet((host) => {
 	// Registries are read from an object's `self`.
 	contribute(host, captainsPlugin.id("agent"), (self) => {
-		const { session } = self.registry(WorkerRuntime).value;
+		const { session, host: worker } = self.registry(WorkerRuntime).value;
 		const settings = self.registry(SessionSettings);
 		const harness = self.registry(SessionHarness);
+		const tellers = new Map<CrewId, Teller>();
+		const tellerOf = (crew: CrewId) => {
+			const teller = tellers.get(crew) ?? spendingTeller(crew, harness, worker);
+			tellers.set(crew, teller);
+			return teller;
+		};
 		const main = () => (settings.value?.known === true ? settings.value.main : undefined);
 		workspaceTools(self, Captain, {
 			description: "Captains: long-lived agents that direct a crew of sessions on the machines you pick.",
@@ -50,17 +57,22 @@ export default defineFacet((host) => {
 			const again = againWhen([read.captain], (captain) => captain);
 			const captain = read.captain.value;
 			if (captain === null) return { tasks: TASKS, again };
-			if (captain !== session)
+			if (captain !== session) {
+				const teller = tellerOf(crew.thing);
 				return {
 					tasks: TASKS,
 					again,
-					hooks: reportHooks(crew.thing, main, harness),
+					hooks: [...reportHooks(crew.thing, main, harness), ...spendingHooks(teller)],
+					// As it joins and as its worker starts: what an earlier one had no time to tell.
+					effect: async () => teller.tell(),
 					prompt: [crewSection(crew, captain)],
 				};
+			}
 			return {
 				tasks: TASKS,
 				again,
-				description: "Your crew: start, message, read and stop its sessions, and reminders that wake you.",
+				description:
+					"Your crew: start, message, read and stop its sessions; your goal and its progress; and reminders that wake you.",
 				tools: [...crewTools(crew.thing, here, agent), ...reminderTools(harness)],
 				prompt: [captainSection(crew)],
 			};
@@ -72,9 +84,12 @@ type Crew = HeldThing<typeof CrewKind>;
 
 const readOf = (crew: Crew) => withTicks(crew.ref, "read");
 
-/** What the captain reads in every request: how it works, its limit now, then its rules as they are now. */
+/** What the captain reads in every request: how it works, its limit and goal now, then its rules as they are now. */
 function captainSection(crew: Crew): PromptSection {
-	return withRules("captain", crew, "rules", (files) => captainText(files, readOf(crew)?.limit.value));
+	return withRules("captain", crew, "rules", (files) => {
+		const read = readOf(crew);
+		return captainText(files, read?.limit.value, read?.goals.value);
+	});
 }
 
 /** What a crew session reads in every request: who leads it, its role, then the crew's rules as they are now. */

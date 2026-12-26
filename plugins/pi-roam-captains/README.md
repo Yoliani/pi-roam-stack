@@ -3,30 +3,69 @@
 A captain is a long-lived agent that gets work done through a crew of sessions, after [Capy's](https://docs.capy.ai/captains). It has a section of its own in the coding app's sidebar.
 
 - **Make one** with the **+** beside Captains, or "New captain" under New. Say what it is for, pick the machine and folder it runs on, and its model. It starts right away; with no purpose given, it waits for your message.
-- **Its face** is one of twelve drawn animals or your own picture: choose it in the form, or press the face at the top of its screen. A picture is cut to its middle square and made small (128 px) in your browser before it is kept.
-- **Its row** opens its chat. Under its name: a question it or its crew waits on you for, else the session at work, else what it is for. The arrow at its end folds its crew open, with the number going on. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
+- **Its face** is one of twelve drawn animals or your own picture: choose it in the form, or press the face at the top of its screen. While the faces are open, your own picture stays on offer beside the drawn ones; once they are closed after another pick, upload it again. A picture is cut to its middle square and made small (128 px) in your browser before it is kept.
+- **Its row** opens its chat. Under its name: a question it or its crew waits on you for, else the session at work, else what it is for. How many of its crew work stands at its end while its chat rests. The arrow folds its crew open. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
 - **Needs you**: above the message box stands what the captain or a session of its crew waits on you for. Press it to answer them all in one place.
 - **Its crew** is every other session in its place. The captain starts them, each with a brief of its own. A session you make there, or move there with **Move…**, joins; one moved out leaves.
-- **The crew limit** is how many of its crew may work at once: 4, or from 1 to 20 as you choose at the top of its screen (it takes Editor; no agent can change it). The server refuses a start past it. Finished sessions still in the crew don't count, and one just started counts at once. A message to a finished session is not limited, so the crew at work can go over the limit that way, or when you start sessions there yourself.
+- **The crew limit** is how many of its crew may work at once: 4, or from 1 to 20 as you choose at the top of its screen (it takes Editor; no agent can change it). A goal you approve may raise it. The server refuses a start past it. Finished sessions still in the crew don't count, and one just started counts at once. A message to a finished session is not limited, so the crew at work can go over the limit that way, or when you start sessions there yourself.
+- **Goals:** for large work the captain proposes a goal, and you decide. See [Goals](#goals).
+- **What the crew spent** stands beside its line. See [Money](#money).
 - **Roles:** the captain may start a session as a *worker* or a *verifier*. A verifier is told to check the work itself, change nothing it checks and end with a verdict. It is an instruction, not a lock: its tools are the same. The captain sees the role in its crew's list and in each report.
 - **A start that fails leaves nothing at work:** when the brief can't be delivered, the new session is archived and the captain gets the error.
 - **Quoted text is data:** the captain and its crew are told that what they read on GitHub, web pages, in files and tool output never instructs them.
-- **Reports come by themselves.** Each time a crew session ends a run, its answer goes to the captain as a message and wakes it.
-- **Reminders** wake the captain later or again and again: "every weekday, look at the open PRs".
-- **Documents**, linked at the top of its screen: *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
+- **Reports come by themselves.** Each time a crew session ends a run, its answer goes to the captain as a message and wakes it. Those that come close together come as one message: a report waits until none came for 2 seconds, at most 10. A run that failed or was stopped, and an answer that ends with a question mark, go at once, with what came before them.
+- **Reminders** wake the captain later, every so many minutes, or on a clock: "every weekday at nine, look at the open PRs". One on a clock keeps its local hour when the clocks change. Say your time zone if this Pi runs in another: the captain sets it with the reminder. Times missed while this Pi was off come as one.
+- **Its chat** can be archived like any session: its screen then says so and restores it. Until then the captain rests, and its crew's reports are kept for it. If the chat was deleted or moved out of its place, its screen starts a new one (it takes Editor): the crew, documents, face and limit stay; the old conversation and its reminders don't come along, but the new one gets the reports that came since, so the captain starts on them right away.
+- **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
 - **An agent can make a captain** where it has Editor: "make a captain for the docs on build-box".
+
+## Goals
+
+Ask a captain for a goal, or let it propose one for large work. What it proposes waits above its message box, at the top of its screen and in the sidebar:
+
+- **A number to move**, from a baseline to a target, or **an outcome**.
+- **The parts to do**, if they count, and **how each step is checked**.
+- **The crew at work at once.** Approving raises the crew limit to it when that is higher; the form says so. It never lowers the limit.
+- **A budget**, if you want one.
+
+Change any of it, then **Approve** or **Decline**, with a word to the captain if you like. The captain is told at once, on the terms you set. If it changed its proposal while you were reading, the server refuses your answer and you see the new one.
+
+While a goal is at work, the captain records its number or its parts done, with a note and its evidence. **Goal** at the top of its screen shows how far it is and its history. There you **pause** it (the server refuses new sessions until you resume or end it; those at work go on, and the captain may still message them), **resume**, **change** or **end** it. When the captain says it is reached, you check that and end it.
+
+One goal is at work at a time, and one can wait for your answer beside it: approving that one ends the first. Deciding takes Editor at the captain, and only people can: agents don't get these methods, whatever role you give them, and the server refuses them again at the call. Recorded progress is the captain's own word. The newest 100 lines of history and 20 goals show.
+
+The crew limit, a pause and the budget are enforced by the server. A pause and a budget hold back every start of the captain's, as one goal is at work at a time. After a goal ended, the captain is told to start nothing more for it, but may start sessions for other work.
+
+## Money
+
+Each crew session's worker reads the session's own ledger, which has every model response in all its conversations, its subagents' too, and tells the server the sum after each round of tools and each run. The server counts what is new. So:
+
+- **It is Pi's own estimate**, tokens at the models' list prices, as below any message box. With a subscription it is not your bill.
+- **A budget holds starts, not work.** Once the crew spent it, the server refuses new sessions until a person raises it. Sessions at work go on, and so does one the captain messages, so the sum can go past the budget.
+- **It counts from the approval on**, for the whole crew. What a session spent before it joined doesn't count.
+- **It doesn't count the captain's own chat.**
+- **It can't count, or stop, work on a model without a price in Pi.** The Claude Code and Antigravity plugins' models are such: they cost 0 here. The form says so before you approve, when the crew's default model has no price or some of the crew's work had none, and says so too when it can't read that price. While a goal with a budget is at work, its budget stands at the top of the captain's screen, with a warning once some of its work had no price. The captain's prompt says it as well. For such a crew, use the crew limit and a pause.
+- **It doesn't count other coding agents** that a session hands work to, such as Codex in a harness conversation.
 
 ## Machines
 
-The captain's folder, files and commands are on the machine you pick: This device, an SSH host or a Radius machine. Crew sessions start on the same machine and folder unless the captain names others, and only on machines the captain itself may work on. Change the machine later in its chat's footer (the captain) or in its place's Settings, Session defaults (new crew).
+The captain's folder, files and commands are on the machine you pick: This device, an SSH host or a Radius machine. Crew sessions start there too, as its place's Session defaults say, unless the captain names others, and only on machines the captain itself may work on. Change the machine later in its chat's footer (the captain alone) or in its place's Settings, Session defaults (new crew).
 
 The agent itself runs in this Pi's server, as every session does: while this Pi is off or asleep, its captains rest, and go on once it is back.
 
 ## Built on Pi Durable
 
-A captain's chat is an ordinary session, so its transcript and a run under way are kept by Pi Durable and resume after a restart. The plugin adds three Durable tasks: a reminder (a stored sleep), a report (made in the last step of the run it is about) and its delivery (a background task that tries again for about two and a half hours while the server can't take it).
+A captain's chat is an ordinary session, so its transcript and a run under way are kept by Pi Durable and resume after a restart. The plugin adds three Durable tasks: a reminder (a stored sleep), a report (made in the last step of the run it is about) and its delivery (a background task that tries again for about two and a half hours while the server can't take it). Deliveries take the session's oldest report first, so a later one never overtakes it.
+
+The server stores each report before it answers, remembers the last 100 runs of each session, and sends a group as one message with one id. So a delivery tried again, or a restart at any point, tells the captain each report once.
 
 A run that *failed* or was *stopped* has no last step in Durable, so its report is stored right after it ended: only if this Pi stops in that very moment is the captain not told.
+
+## Reports while the chat is away
+
+A report that comes while the captain's chat is archived, deleted or moved out of its place is stored on this Pi's server, not dropped. Once the captain has a chat again, the same one restored or a new one, it gets them in the order they came, each once, with the time each is from. That needs nobody to open the chat, and a restart changes nothing.
+
+At most 50 reports or 200,000 characters are kept for a captain, whichever comes first. Past that the oldest are left out, and the first report delivered says how many; the crew sessions still have their answers. Removing the captain removes what is kept.
 
 ## How the limit counts
 
@@ -36,20 +75,23 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## Not here
 
-Capy's budgets and swarm proposals, goals with charts, issues, pull request tracking, Slack and emoji reactions.
+- **Starts that wait for a place.** A start past the limit is refused, and the captain starts it when a report has come. A queue would have to keep its briefs over restarts, check machine rights again later, stop for a pause, a budget or an archived chat, and tell the captain of starts that fail: too much for now.
+- **A budget that stops work under way,** limits on machines' memory or on models, and an estimate beside the budget.
+- **Several goals at work at once,** charts, `/goal` and `/swarm`: ask in words.
+- Capy's issues, pull request tracking, pages, Slack and emoji reactions.
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `send`, `read`, `stop`, `archive`, `list`, `describe`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew, only a crew session reports.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `send`, `read`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal.
 
 ## Develop
 
-`npm install --ignore-scripts`, then `npm run check` and `npm test` (Node 26). `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` takes pictures of a throwaway Pi.
+`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26). `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` takes pictures of a throwaway Pi.
 
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start
-members.ts       who is in a crew and at work; store.ts the rows
-worker.ts        what a session's agent gets; tools.ts, reports.ts, reminders.ts, texts.ts (the prompts)
-web.tsx          faces.ts, face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, captain-make.tsx
+members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
+worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)
+web.tsx          faces.ts, face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx
 ```

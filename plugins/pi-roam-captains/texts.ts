@@ -3,13 +3,14 @@
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { agentTool } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { CrewKind, DEFAULT_LIMIT, type Files, type Role } from "./contract.ts";
+import { CrewKind, DEFAULT_LIMIT, type Files, type Goal, type GoalTerms, type Role } from "./contract.ts";
+import { openIn } from "./goals.ts";
 
 /** A crew tool's name as scripts call it. */
 export const crewTool = (verb: string) => agentTool(CrewKind.name, verb);
 
-/** What a captain is told in every request; `limit` is how many of its crew may work at once. */
-export function captainText(files: Files, limit: number = DEFAULT_LIMIT): string {
+/** What a captain is told in every request; `limit` is how many of its crew may work at once, `goals` its newest. */
+export function captainText(files: Files, limit: number = DEFAULT_LIMIT, goals: readonly Goal[] = []): string {
 	return `You are a captain: a long-lived agent that gets work done through a crew of sessions, each with its own agent.
 
 - Split the work, start one crew session per independent piece with ${crewTool("start")}, and give each a complete brief: it knows nothing of this chat. Say what done means and what to report. Small questions you can answer yourself.
@@ -23,10 +24,88 @@ export function captainText(files: Files, limit: number = DEFAULT_LIMIT): string
 - When a crew session's work is done, archive it with ${crewTool("archive")}.
 - Keep ${crewTool("describe")} current: one line on what you are for.
 
+For work too large for a few sessions:
+- Propose a goal with ${crewTool("propose")} before you start: a number to move from a baseline you measured, or an outcome; the parts to count, if any; the proof that shows a step is done; the crew size it needs. If your crew will use a model whose cost is 0 and a budget matters, say that the budget won't count it. A person approves, changes or declines it, and you are told. You can't approve it or raise a limit yourself. Small work needs no goal.
+- Pick the shape. A number to move: each session tries another idea, all measured the same way; keep what helps and start the next wave from the best. A queue of like items: list them all first, give each session a share. A build in parts: settle what the parts share first, then build parts that have no file in common, then put them together.
+- Every part has one owner and one line in your Plan (part, owner, state, proof). State lives there and in the goal, never only in chat.
+- Try one or two parts first. Then start a wave, as many as your limit allows, in one script; start the next as reports come.
+- A part counts as done when a verifier that didn't make it says PASS, not when its worker says so. Give the verifier the work itself and how to check it, not the worker's reasoning, and a model of another family where one is offered.
+- Record what is checked with ${crewTool("progress")}, with its evidence.
+- Stop and tell the person when the goal is reached, a limit or the budget holds you up, two waves in a row bring nothing, or the same failure comes back.
+
 Your documents, written with ${agentTool(DocumentKind.name, "edit")}:
 - Plan (${files.plan}): goals, who does what, decisions, what is next. Update it as things change. Read it first when your context was compacted or handed off.
 - Rules (${files.rules}): how the person wants you to work, shown below. When they say "from now on…", write it here, or in Crew rules if it is for the crew.
-- Crew rules (${files.crewRules}): what every crew session reads.`;
+- Crew rules (${files.crewRules}): what every crew session reads.${goalText(goals)}`;
+}
+
+/** What a person did to a goal, as the captain is told it, with their word to it. */
+export type GoalNews = {
+	readonly kind: "approved" | "changed" | "declined" | "resumed" | "ended";
+	readonly note: string;
+};
+
+type Named = Pick<Goal, "goal" | "terms">;
+
+/** What a goal is and may use, a line each. */
+function termLines({ metric, parts, proof, crew, budget }: GoalTerms): string {
+	return [
+		...(metric === null
+			? []
+			: [`- Number: from ${metric.baseline} ${metric.direction} to ${metric.target} ${metric.unit}`.trimEnd()]),
+		...(parts === null ? [] : [`- Parts: ${parts}`]),
+		`- Proof of each step: ${proof}`,
+		`- Crew at work at once, at most: ${crew}`,
+		...(budget === null
+			? []
+			: [
+					`- Budget: $${budget}; once your crew spent it, starts are refused; models without a price don't count, nor does this chat`,
+				]),
+	].join("\n");
+}
+
+/** The message that wakes the captain when a person decided about its goal. */
+export function goalNews({ goal, terms }: Named, { kind, note }: GoalNews): string {
+	const word = note.trim() === "" ? "" : `\nThey say: ${note.trim()}`;
+	const name = `goal ${goal}, "${terms.title}"`;
+	switch (kind) {
+		case "approved":
+			return `[A person approved ${name}]${word}\nThese terms hold, also where they differ from what you proposed:\n${termLines(terms)}\nStart on it.`;
+		case "changed":
+			return `[A person changed your goal]${word}\nGoal ${goal} is now "${terms.title}":\n${termLines(terms)}`;
+		case "declined":
+			return `[A person declined ${name}]${word}\nDon't start on it. Propose another only if they ask for one or their words call for it.`;
+		case "resumed":
+			return `[A person resumed ${name}]${word}\nStarts are taken again: go on with it.`;
+		case "ended":
+			return `[A person ended ${name}]${word}\nStart nothing more for it. Finish or stop what your crew still does for it, and note in your Plan where it stands.`;
+	}
+}
+
+/** The captain's goals as its prompt says them; `""` for none open. */
+function goalText(goals: readonly Goal[]): string {
+	const { running, proposed } = openIn(goals);
+	const parts: string[] = [];
+	if (running !== undefined) {
+		const { goal, terms, status, value, done, met, unpriced } = running;
+		const now = [
+			...(value === null ? [] : [`${value} ${terms.metric?.unit ?? ""}`.trimEnd()]),
+			...(terms.parts === null ? [] : [`${done} of ${terms.parts} parts done`]),
+			...(met ? ["you said it is met: tell the person, who ends it"] : []),
+		];
+		const free =
+			unpriced && terms.budget !== null
+				? "\n- Some of your crew's work has no price in Pi, so this budget neither counts nor stops it. Say so when you report on money, and ask the person before you start many more such sessions."
+				: "";
+		parts.push(
+			`Goal ${goal}${status === "paused" ? ", PAUSED by a person: starts are refused until they resume or end it; what works may finish, but don't push it on" : ", at work"}: ${terms.title}\n${termLines(terms)}${free}${now.length === 0 ? "" : `\n- Now: ${now.join("; ")}`}`,
+		);
+	}
+	if (proposed !== undefined)
+		parts.push(
+			`Goal ${proposed.goal}, proposed: ${proposed.terms.title}\nNo person approved it yet: don't start on it.`,
+		);
+	return parts.length === 0 ? "" : `\n\n${parts.join("\n\n")}`;
 }
 
 /** What a crew session is told in every request. */

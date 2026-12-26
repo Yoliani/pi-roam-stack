@@ -1,0 +1,422 @@
+// The captain's screen, faces and form in a page of a real browser, on a real server: what a captain or its crew does is
+// done as that agent (`captain-world.node.ts`), what a person decides is pressed or sent by the page. The coding app's
+// session frame and message box are stand-ins: the real ones start the chat's worker, and what is tested stands around
+// them.
+// roam-test: server test/page-server.ts
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { RequestInbox, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import {
+	type ComponentPage,
+	type ComponentPageOptions,
+	componentPage,
+} from "@earendil-works/pi-roam/v1/testing/component";
+import { componentOf, type MakeState } from "@earendil-works/pi-roam/v1/web";
+import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
+import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
+import { waitFor, within } from "@testing-library/dom";
+import { type ComponentProps, useState } from "react";
+import { BudgetNotice } from "../budget.tsx";
+import { CaptainMake } from "../captain-make.tsx";
+import { CaptainScreen } from "../captain-screen.tsx";
+import { type CaptainInput, CrewKind, type GoalTerms } from "../contract.ts";
+import { FacePicker } from "../face-picker.tsx";
+import { DRAWN_FACES } from "../faces.ts";
+import {
+	approve,
+	askAll,
+	makeCaptain,
+	makeProvider,
+	progress,
+	propose,
+	settle,
+	tellSpent,
+	thisDevice,
+} from "./captain-world.node.ts";
+
+const CHAT = [
+	componentOf(
+		SessionFrame,
+		({ session }) => <SessionComposer {...({ session } as ComponentProps<typeof SessionComposer>)} />,
+		{ replaces: true },
+	),
+	componentOf(Composer, () => null),
+	componentOf(SessionComposer, () => <p>The chat</p>),
+];
+
+/** A page and a captain "Storefront" in its Team, with its chat, not drawn yet. */
+async function opened(as: ComponentPageOptions["as"] = "editor") {
+	const page = await componentPage({ as, builtIns: ["things", "coding"], components: CHAT });
+	return { page, ...(await makeCaptain(page.team)) };
+}
+
+const show = (page: ComponentPage, captain: WorkspaceId) =>
+	page.render(<CaptainScreen {...({ workspace: captain } as ComponentProps<typeof CaptainScreen>)} />);
+
+const by = ({ person }: ComponentPage) => ({ kind: "person", person }) as const;
+
+const makeSession = async (page: ComponentPage, workspace: WorkspaceId, name: string): Promise<SessionId> =>
+	sessionOf(
+		await page.things.makeWorkspace({ kind: SessionWorkspace.name, workspace, name, input: {}, by: by(page) }),
+	);
+
+const archive = (page: ComponentPage, parent: WorkspaceId, workspace: WorkspaceId) =>
+	page.things.setArchived({ workspace, parent, archived: true });
+
+/** What the page asked of `method`, in order. */
+const calls = (page: ComponentPage, method: string) =>
+	page.calls.log.filter((call) => call.method === method).map(({ args }) => args[0]);
+
+const button = (page: ComponentPage, name: string) => page.screen.findByRole("button", { name });
+/** Presses the one button `name` once what the page still loads can't move it. */
+const press = async (page: ComponentPage, name: string) => {
+	await button(page, name);
+	await page.loaded();
+	await page.user.click(page.screen.getByRole("button", { name }));
+};
+const field = (page: ComponentPage, name: string) => page.screen.getByRole("textbox", { name });
+
+const retype = async (page: ComponentPage, name: string, text: string) => {
+	await page.user.clear(field(page, name));
+	await page.user.type(field(page, name), text);
+};
+
+const TERMS: GoalTerms = {
+	title: "Make the sign-up page fast",
+	metric: { unit: "ms", baseline: 900, target: 300, direction: "down" },
+	parts: null,
+	proof: "npm run bench",
+	crew: 9,
+	budget: 5,
+};
+
+it("shows a captain's chat, and its documents in their order with the others behind More", async () => {
+	const { page, captain } = await opened();
+	const note = { kind: DocumentKind.name, workspace: captain, name: "A note", input: { markdown: "" }, by: by(page) };
+	await page.things.make(note);
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await page.loaded();
+	assert.deepEqual(
+		page.screen.getAllByRole("link").map((link) => link.textContent),
+		["Plan", "Rules", "Crew rules"],
+	);
+	await press(page, "More documents");
+	assert.equal((await page.screen.findByRole("menuitem")).textContent, "A note");
+});
+
+it("offers to restore an archived chat, found past the archive's first page", async () => {
+	const { page, captain, chat } = await opened();
+	// The newest archived come first: the chat goes before all of them.
+	await archive(page, captain, chat);
+	const names = Array.from({ length: 60 }, (_, index) => `Old ${index}`);
+	for (const name of names) await archive(page, captain, await makeSession(page, captain, name));
+	show(page, captain);
+	await page.screen.findByText(/chat is archived/);
+	const more = page.calls.log.filter(({ contract, method }) => contract.includes("archived") && method === "more");
+	assert.ok(more.length > 0, "the chat is past the first page");
+	await page.loaded();
+	assert.ok(page.screen.queryByRole("button", { name: "Start a new chat" }) === null);
+	await press(page, "Restore its chat");
+	await page.screen.findByText("The chat");
+	assert.deepEqual(calls(page, "archiveWorkspace"), [{ workspace: chat, archived: false }]);
+});
+
+it("offers a new chat when the captain's is gone, to those who may start one", async () => {
+	const { page, captain, chat } = await opened();
+	await archive(page, captain, await makeSession(page, captain, "Old"));
+	await page.things.removeWorkspace({ workspace: chat });
+	show(page, captain);
+	await page.screen.findByText(/was deleted or moved away/);
+	await press(page, "Start a new chat");
+	await page.screen.findByText("The chat");
+	assert.equal(calls(page, "newChat").length, 1);
+});
+
+it("offers a reader no new chat when the captain's is gone", async () => {
+	const { page, captain, chat } = await opened("viewer");
+	await page.things.removeWorkspace({ workspace: chat });
+	show(page, captain);
+	await page.screen.findByText(/was deleted or moved away/);
+	await page.loaded();
+	assert.ok(page.screen.queryByRole("button", { name: "Start a new chat" }) === null);
+});
+
+const PICTURE = "data:image/png;base64,iVBORw0KGgo=";
+
+it("offers the faces as one group: arrows move, a press picks, and an own picture stays", async () => {
+	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const picks: string[] = [];
+	function Picker() {
+		const [value, setValue] = useState(PICTURE);
+		const pick = (face: string) => {
+			picks.push(face);
+			setValue(face);
+		};
+		return <FacePicker disabled={false} onPick={pick} value={value} />;
+	}
+	page.render(<Picker />);
+	const group = await page.screen.findByRole("radiogroup", { name: "Face" });
+	const radio = (name: string) => within(group).getByRole("radio", { name });
+	assert.equal(radio("Your picture").getAttribute("aria-checked"), "true");
+	await page.user.tab();
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Your picture");
+	await page.user.keyboard("{ArrowRight}{ArrowRight}");
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Orange cat");
+	assert.deepEqual(picks, []);
+	await page.user.keyboard("{Enter}");
+	assert.deepEqual(picks, [DRAWN_FACES[1]]);
+	assert.equal(radio("Orange cat").getAttribute("aria-checked"), "true");
+	await page.user.click(radio("Your picture"));
+	assert.deepEqual(picks, [DRAWN_FACES[1], PICTURE]);
+	// Round the end, and one name each.
+	await page.user.keyboard("{ArrowLeft}");
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Penguin on pink");
+	const names = within(group)
+		.getAllByRole("radio")
+		.map((each) => each.getAttribute("aria-label"));
+	assert.equal(new Set(names).size, 13);
+});
+
+it("counts what waits past the Inbox's first page, and says so when it can't be read", async () => {
+	const { page, captain, chat } = await opened();
+	const helper = await makeSession(page, captain, "Helper");
+	const elsewhere = await makeSession(page, page.team, "Elsewhere");
+	// The newest come first, a hundred a page: the crew's is on the second.
+	await askAll(helper, ["Drop the index?"]);
+	await askAll(
+		elsewhere,
+		Array.from({ length: 100 }, (_, index) => `Not ours ${index}`),
+	);
+	await askAll(chat, ["Merge it?"]);
+	show(page, captain);
+	const needs = () => document.querySelector("[data-captain-needs]")?.textContent;
+	await waitFor(() => assert.equal(needs(), "2Merge it?"));
+	await page.loaded();
+	assert.ok(calls(page, "actionablePage").some((args) => (args as { after?: string }).after !== undefined));
+	page.calls.refuse(RequestInbox, "actionablePage", new Error("the Inbox is away"));
+	await askAll(helper, ["And the table?"]);
+	await page.screen.findByText("Couldn't read what waits for you.");
+	assert.equal(needs(), "2Merge it?", "what was read last stays");
+	await press(page, "Try again");
+	await waitFor(() => assert.ok(page.screen.queryByText("Couldn't read what waits for you.") === null));
+	await waitFor(() => assert.equal(needs(), "3Merge it?"));
+});
+
+it("starts the form from what was suggested, machine and model included", async () => {
+	const page = await componentPage({
+		builtIns: ["things", "coding", "environments", "mentions", "preferences", "providers", "sessions", "transcript"],
+	});
+	const prefill: CaptainInput = {
+		purpose: "Look after the docs.",
+		location: { kind: "folder", location: { machine: await thisDevice(), folder: "~/docs" } },
+		model: { provider: await makeProvider(page.team), model: ids.model("faux-thinking"), thinking: "low" },
+		face: "drawn:4",
+	};
+	const states: MakeState<CaptainInput>[] = [];
+	page.render(
+		<CaptainMake
+			blocked={false}
+			onState={(state) => void states.push(state)}
+			prefill={prefill}
+			workspace={page.team}
+		/>,
+	);
+	await waitFor(() => assert.equal(states.at(-1)?.kind, "ready"));
+	await page.loaded();
+	assert.deepEqual(states.at(-1), { kind: "ready", input: prefill });
+});
+
+it("offers the goal a captain proposes above its message box, and approves it as the person changed it", async () => {
+	const { page, captain, chat } = await opened();
+	const before = { ...TERMS, title: "Tidy up", crew: 4 };
+	await propose(chat, before);
+	await approve(captain, 1, 1, before);
+	// Said three times over: what is approved is the third.
+	for (const crew of [7, 8, 9]) await propose(chat, { ...TERMS, crew });
+	show(page, captain);
+	const offer = await button(page, "Goal to approve: Make the sign-up page fast");
+	assert.ok(offer.compareDocumentPosition(page.screen.getByText("The chat")) & Node.DOCUMENT_POSITION_FOLLOWING);
+	await page.loaded();
+	await page.user.click(offer);
+	await page.screen.findByText("This raises the crew limit from 4 to 9. Approving it ends the goal at work: Tidy up");
+	const approveButton = () => page.screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+	await retype(page, "Crew at work at once", "21");
+	await page.screen.findByText("Enter a whole number from 1 to 20.");
+	assert.ok(approveButton().disabled || approveButton().getAttribute("aria-disabled") === "true");
+	await retype(page, "Crew at work at once", "3");
+	await page.screen.findByText(/The crew limit stays at 4/);
+	await page.user.clear(field(page, "Budget in dollars"));
+	await page.user.type(field(page, "A word to the captain (optional)"), " Not the images. ");
+	// By keyboard alone.
+	approveButton().focus();
+	await page.user.keyboard("{Enter}");
+	await waitFor(() => assert.equal(calls(page, "agree").length, 1));
+	const terms = { ...TERMS, crew: 3, budget: null };
+	assert.deepEqual(calls(page, "agree"), [{ goal: 2, revision: 3, note: "Not the images.", terms }]);
+	await page.screen.findByRole("button", { name: "Goal 0%", hidden: true });
+	assert.equal(document.querySelector("[data-captain-limit]")?.getAttribute("data-captain-limit"), "4");
+});
+
+it("declines a proposal, and says why when the server refuses", async () => {
+	const { page, captain, chat } = await opened();
+	await propose(chat, TERMS);
+	show(page, captain);
+	await press(page, "Goal to approve");
+	page.calls.refuse(CrewKind, "settle", new Error("This goal changed meanwhile."));
+	await press(page, "Decline");
+	assert.match((await page.screen.findByRole("alert")).textContent ?? "", /This goal changed meanwhile\./);
+	await press(page, "Decline");
+	await waitFor(() => assert.ok(document.querySelector("[data-goal-past='1']") !== null));
+	const declined = { goal: 1, revision: 1, note: "", to: "declined" };
+	assert.deepEqual(calls(page, "settle"), [declined, declined]);
+	assert.match(document.querySelector("[data-goal-past='1']")?.textContent ?? "", /declined/i);
+});
+
+it("shows how far the goal is, what was recorded and spent, and pauses, changes and ends it", async () => {
+	const { page, captain, chat } = await opened();
+	const helper = await makeSession(page, captain, "Helper");
+	await tellSpent(helper, 0, false);
+	const before = { ...TERMS, title: "The one before" };
+	await propose(chat, before);
+	await approve(captain, 1, 1, before);
+	await tellSpent(helper, 2.496, false);
+	await settle(captain, 1, 2, "ended");
+	await propose(chat, TERMS);
+	await approve(captain, 2, 1, TERMS);
+	await tellSpent(helper, 7.5, true);
+	await progress(chat, { goal: 2, value: 600, note: "Smaller pictures", evidence: "commit abc" });
+	show(page, captain);
+	await page.screen.findByText(/Crew spent \$7\.50/);
+	await page.loaded();
+	await press(page, "Goal 50%");
+	await page.screen.findByText("600 ms now, from 900 to 300 ms");
+	await page.screen.findByText("$5.00 of $5.00 spent");
+	await page.screen.findByText(/no more sessions start until you raise it/);
+	await page.screen.findAllByText(/has no price in Pi/);
+	const history = (await page.screen.findAllByRole("list", { name: "History", hidden: true }))[0]!;
+	assert.match(history.textContent ?? "", /600 ms.*Smaller pictures.*Evidence: commit abc.*Approved/);
+	assert.doesNotMatch(history.textContent ?? "", /Ended/, "another goal's history is under that goal");
+	page.screen.getByText("The one before");
+	await press(page, "Pause");
+	await button(page, "Resume");
+	assert.deepEqual(calls(page, "settle"), [{ goal: 2, revision: 2, note: "", to: "paused" }]);
+	await press(page, "Change…");
+	await retype(page, "Budget in dollars", "12.5");
+	await press(page, "Save");
+	await page.screen.findByText("$5.00 of $12.50 spent");
+	const terms = { ...TERMS, budget: 12.5 };
+	assert.deepEqual(calls(page, "agree"), [{ goal: 2, revision: 3, note: "", terms }]);
+	await press(page, "End goal");
+	await page.screen.findByText("End this goal?");
+	assert.equal(calls(page, "settle").length, 1, "it asks first");
+	await page.user.click(page.screen.getAllByRole("button", { name: "End goal" }).at(-1)!);
+	await waitFor(() => assert.ok(document.querySelector("[data-goal-past='2']") !== null));
+	assert.deepEqual(calls(page, "settle").slice(1), [{ goal: 2, revision: 4, note: "", to: "ended" }]);
+});
+
+it("shows a reader the goals without anything to decide", async () => {
+	const { page, captain, chat } = await opened("viewer");
+	await propose(chat, TERMS);
+	show(page, captain);
+	await press(page, "Goal to approve");
+	await page.screen.findByText("npm run bench");
+	await page.loaded();
+	for (const name of ["Approve", "Decline"]) assert.ok(page.screen.queryByRole("button", { name }) === null);
+	assert.ok(document.querySelector("[data-captain-proposal]") === null);
+});
+
+it("shows no goal button where there never was a goal", async () => {
+	const { page, captain } = await opened();
+	show(page, captain);
+	await page.screen.findByText("The chat");
+	await page.loaded();
+	assert.ok(document.querySelector("[data-captain-goal]") === null);
+});
+
+const NOT_READ = /price of the crew's default model can't be read here/;
+const OWN_CHAT = /captain's own chat isn't counted/;
+
+it("says before the approval what a budget doesn't stop, and only while there is one", async () => {
+	const { page, captain, chat } = await opened();
+	await tellSpent(await makeSession(page, captain, "Helper"), 0, true);
+	await propose(chat, TERMS);
+	show(page, captain);
+	await press(page, "Goal to approve");
+	// No provider offers a model here: the price is not known, and it says that, not a guess.
+	await page.screen.findByText(NOT_READ);
+	page.screen.getByText(/Part of the crew's work so far has no price/);
+	page.screen.getByText(OWN_CHAT);
+	await page.user.clear(field(page, "Budget in dollars"));
+	await waitFor(() => assert.ok(page.screen.queryByText(NOT_READ) === null));
+	assert.ok(page.screen.queryByText(OWN_CHAT) === null);
+	await page.user.type(field(page, "Budget in dollars"), "3");
+	await page.screen.findByText(NOT_READ);
+});
+
+it("says plainly that a budget won't stop a default model without a price", async () => {
+	const { page, captain, chat } = await opened();
+	await makeProvider(page.team);
+	await propose(chat, TERMS);
+	show(page, captain);
+	await press(page, "Goal to approve");
+	await page.screen.findByText(
+		"The crew's default model, faux-1, has no price in Pi. This budget won't count or stop its work.",
+	);
+	// The test's provider has no model with a price: that answer is given by hand.
+	page.render(
+		<>
+			<p>Ready</p>
+			<BudgetNotice price={{ kind: "priced" }} worked={false} />
+		</>,
+	);
+	await page.screen.findByText("Ready");
+	assert.ok(document.querySelector("[data-budget-notice]") === null);
+});
+
+it("shows a goal's budget on the captain's screen, with the work it doesn't stop", async () => {
+	const { page, captain, chat } = await opened();
+	const helper = await makeSession(page, captain, "Helper");
+	await tellSpent(helper, 0, false);
+	await propose(chat, TERMS);
+	await approve(captain, 1, 1, TERMS);
+	await tellSpent(helper, 1.5, true);
+	show(page, captain);
+	const budget = () => document.querySelector<HTMLElement>("[data-captain-budget]");
+	await waitFor(() => assert.ok(budget() !== null));
+	within(budget()!).getByText("Goal budget: $1.50 of $5.00 spent. The captain's own chat isn't counted.");
+	within(budget()!).getByText("Part of this goal's work has no price in Pi. This budget doesn't count or stop it.");
+	await settle(captain, 1, 2, "ended");
+	await button(page, "Goals");
+	await page.loaded();
+	assert.ok(budget() === null, "none once the goal ended");
+	const free = { ...TERMS, budget: null };
+	await propose(chat, free);
+	await approve(captain, 2, 1, free);
+	await tellSpent(helper, 2, true);
+	await button(page, "Goal 0%");
+	await page.loaded();
+	assert.ok(budget() === null, "none for a goal without one");
+});
+
+it("tells a person that a pause holds starts back", async () => {
+	const { page, captain, chat } = await opened();
+	await propose(chat, TERMS);
+	await approve(captain, 1, 1, TERMS);
+	await settle(captain, 1, 2, "paused");
+	show(page, captain);
+	await press(page, "Goal paused");
+	await page.screen.findByText("Paused: no new sessions start until you resume or end the goal. Those at work go on.");
+});
+
+it("shows a reader the proposed budget, and what it doesn't stop", async () => {
+	const { page, captain, chat } = await opened("viewer");
+	await propose(chat, TERMS);
+	show(page, captain);
+	await press(page, "Goal to approve");
+	await page.screen.findByText("$5.00");
+	await page.screen.findByText(NOT_READ);
+});

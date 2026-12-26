@@ -1,17 +1,21 @@
 // A crew session's reports, on its worker. When a run of its main conversation answers, Durable creates `Report` in
-// the run's own last step, which hands over to `Delivery`, a background task of the conversation: the run is over at
-// once, and the report still arrives after a restart, or once the server is back. A run that failed or was stopped
-// has no such step in Durable (`onRunEnd` only observes): its delivery is stored right after its end.
+// the run's own last step, which puts the report in the conversation's outbox and hands over to `Delivery`, a
+// background task: the run is over at once, and the report still arrives after a restart, or once the server is back.
+// Deliveries take the oldest report first, so one that is tried again is not overtaken by the next run's. A run that
+// failed or was stopped has no such step in Durable (`onRunEnd` only observes): its report is stored right after its
+// end.
 
 import { AssistantEntry, type Context, type JsonValue, reportError } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type ConversationId,
 	chord,
+	defineDoc,
 	defineTask,
 	GenerationTask,
 	hook,
 	hookTask,
+	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import { getThingWith, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type CrewId, CrewKind, type Outcome } from "./contract.ts";
@@ -32,16 +36,41 @@ const send = (news: News, context: Context) =>
 		await (await getThingWith(CrewKind, crew, "work", ctx)).report(report, ctx);
 	}, context);
 
-/** Delivers one report, trying again while the server can't take it. */
-export const Delivery = defineTask<News, { phase: "send"; tries: number }, null>({
-	name: captainsPlugin.id("delivery"),
+/** The conversation's reports not delivered yet, the oldest first. */
+const Outbox = defineDoc<{ news: News[] }>({
+	kind: captainsPlugin.id("outbox"),
 	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ news: [] }),
+	checkpointWhen: () => true,
+});
+
+/** A delivery to crew thing `crew`: of the outbox's reports for it, or of the one version 1 stored in the task itself. */
+type Due = { readonly crew: CrewId; readonly own: News | null };
+
+/** Delivers the reports in the outbox, the oldest first, trying again while the server can't take it. */
+export const Delivery = defineTask<Due, { phase: "send"; tries: number }, null>({
+	name: captainsPlugin.id("delivery"),
+	version: 2,
+	// Casts: version 1 wrote both, with the same phases.
+	migrate: (input, checkpoint) => {
+		const own = input as unknown as News;
+		return { input: { crew: own.crew, own }, checkpoint: checkpoint as { phase: "send"; tries: number } };
+	},
 	initial: () => ({ phase: "send", tries: 0 }),
 	phases: {
 		send: async (task, runtime, context) => {
+			const { crew, own } = task.input;
 			const { tries } = task.state.checkpoint;
+			const outbox = await runtime.snapshot(Outbox, runtime.conversationId, context);
+			const news = own ?? outbox?.news.find((each) => each.crew === crew);
+			// Another run's delivery took it along.
+			if (news === undefined) return runtime.commit(() => DONE, context);
+			let gaveUp = false;
 			try {
-				await send(task.input, context);
+				await send(news, context);
 			} catch (error) {
 				// The worker is closing: the next one runs this phase again.
 				if (context.abortSignal?.aborted === true) throw error;
@@ -49,8 +78,16 @@ export const Delivery = defineTask<News, { phase: "send"; tries: number }, null>
 				if (wait !== undefined)
 					return runtime.sleepUntil(runtime.now() + wait, { phase: "send", tries: tries + 1 }, context);
 				reportError("captains: a crew session's report was not delivered", error, context);
+				gaveUp = true;
 			}
-			return runtime.commit(() => DONE, context);
+			return runtime.commit(async (tx) => {
+				if (own !== null) return DONE;
+				const doc = await tx.doc(Outbox, runtime.conversationId);
+				doc.news = doc.news.filter((each) => each.crew !== crew || each.run !== news.run);
+				// Each report has a delivery of its own: after giving one up, the others try theirs.
+				if (gaveUp || !doc.news.some((each) => each.crew === crew)) return DONE;
+				return { status: "sleeping", until: runtime.now(), checkpoint: { phase: "send", tries: 0 } };
+			}, context);
 		},
 	},
 	abort: (_task, runtime, context) => runtime.commit(() => ABORTED, context),
@@ -60,6 +97,13 @@ export const Delivery = defineTask<News, { phase: "send"; tries: number }, null>
 const deliveryOf = (conversationId: ConversationId) =>
 	({ ownership: { kind: "conversation" }, conversationId, background: true }) as const;
 
+/** Puts `news` in conversation `conversationId`'s outbox and hands it over to a `Delivery`, in the caller's commit. */
+async function post(tx: Tx, news: News, conversationId: ConversationId): Promise<void> {
+	const doc = await tx.doc(Outbox, conversationId);
+	if (!doc.news.some(({ crew, run }) => crew === news.crew && run === news.run)) doc.news.push(news);
+	await tx.createTask(Delivery, { crew: news.crew, own: null }, deliveryOf(conversationId));
+}
+
 /** Hands an answered run's report over to `Delivery`, in one commit. */
 export const Report = defineTask<News, { phase: "hand" }, null>({
 	name: captainsPlugin.id("report"),
@@ -68,7 +112,7 @@ export const Report = defineTask<News, { phase: "hand" }, null>({
 	phases: {
 		hand: (task, runtime, context) =>
 			runtime.commit(async (tx) => {
-				await tx.createTask(Delivery, task.input, deliveryOf(runtime.conversationId));
+				await post(tx, task.input, runtime.conversationId);
 				return DONE;
 			}, context),
 	},
@@ -93,21 +137,22 @@ export function reportHooks(crew: CrewId, main: () => ConversationKey | undefine
 				return { tasks: [hookTask(Report, news)] };
 			},
 			onRunEnd: async (end, api, context) => {
-				if (end.kind !== "unanswered" || conversationKey(api.conversationId) !== main()) return;
-				const stopped = end.reason === "aborted";
-				const text = stopped
-					? "It was stopped."
-					: `${end.reason}${end.detail === undefined ? "" : `: ${end.detail}`}`;
-				const news = {
-					crew,
-					run: `end-${end.taskId}`,
-					outcome: stopped ? "stopped" : "failed",
-					text: cut(text),
-				} as const;
-				await harness.value?.durable.commit(
-					(tx) => tx.createTask(Delivery, news, deliveryOf(api.conversationId)),
-					context,
-				);
+				if (conversationKey(api.conversationId) !== main()) return;
+				let news: News;
+				if (end.kind === "unanswered") {
+					const stopped = end.reason === "aborted";
+					const text = stopped
+						? "It was stopped."
+						: `${end.reason}${end.detail === undefined ? "" : `: ${end.detail}`}`;
+					const outcome = stopped ? "stopped" : "failed";
+					news = { crew, run: `end-${end.taskId}`, outcome, text: cut(text) };
+				} else {
+					// Answered, but cut off before `Report` surely handed over: told again, the server takes it once.
+					if (end.cut === undefined) return;
+					const message = (await api.entry(AssistantEntry, end.answer, context))?.model?.[0];
+					news = { crew, run: String(end.answer), outcome: "answered", text: textOf(message) };
+				}
+				await harness.value?.durable.commit((tx) => post(tx, news, api.conversationId), context);
 			},
 		}),
 	];

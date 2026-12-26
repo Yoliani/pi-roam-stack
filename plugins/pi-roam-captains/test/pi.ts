@@ -1,6 +1,6 @@
 // A throwaway Pi with this plugin and a scripted model, for the tests: the real server, its session workers processes.
 
-import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import {
 	type FolderPath,
 	idOf,
 	type PiRoamPrincipal,
+	type Reference,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -32,20 +33,53 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { Captain, type CaptainInput, type CaptainSummary } from "../contract.ts";
+import { Captain, type CaptainInput, type CaptainSummary, type CrewId, CrewKind } from "../contract.ts";
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
 
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 
-/** Starts one; `close` ends it and removes its folders. */
-export async function testPi() {
+/** What an answer of the test's model says it used: a cent, or nothing at all, as a provider that counts no tokens. */
+const USED = {
+	priced: "Object.assign(message.usage.cost, { output: 0.01, total: 0.01 })",
+	uncounted: "Object.assign(message.usage, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 })",
+} as const;
+
+/** The test model's answer saying so: its stream's messages carry it, as a real provider's do. */
+const answering = (used: keyof typeof USED) => `const stream = faux.provider.streamSimple(model, context, options);
+			const price = (message) => message && ${USED[used]};
+			return new Proxy(stream, { get: (from, key) => {
+				if (key === "result") return async () => { const message = await from.result(); price(message); return message; };
+				if (key === Symbol.asyncIterator) return async function* () {
+					for await (const event of from) { price(event.message); price(event.error); yield event; }
+				};
+				const value = from[key];
+				return typeof value === "function" ? value.bind(from) : value;
+			} });`;
+
+/**
+ * Starts one; `close` ends it and removes its folders. `old`: the plugin's files that are another version's at first;
+ * `used`: what its model's answers say they used, when not tokens without a price.
+ */
+export async function testPi(old: Readonly<Record<string, string>> = {}, used?: keyof typeof USED) {
 	// A plugin root may not hold Pi's own plugins, which node_modules does: the server loads a copy without it.
 	const base = await mkdtemp(join(tmpdir(), "captains-"));
 	const plugin = join(base, "captains");
 	await cp(HERE, plugin, { recursive: true, filter: (path) => !/\/(node_modules|test|\.git)$/.test(path) });
+	for (const [file, text] of Object.entries(old)) await writeFile(join(plugin, file), text);
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "captains-work-"))));
-	let server: TestServer = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+	const changed = join(base, "model");
+	if (used !== undefined) {
+		await cp(TEST_MODEL_PROVIDER, changed, { recursive: true });
+		const worker = join(changed, "worker.ts");
+		const code = await readFile(worker, "utf8");
+		const at = "return faux.provider.streamSimple(model, context, options);";
+		if (!code.includes(at)) throw new Error("the test model provider changed: change its answers anew");
+		await writeFile(worker, code.replace(at, answering(used)));
+	}
+	const plugins =
+		used === undefined ? { plugins: [plugin, TEST_MODEL_PROVIDER] } : { plugins: [plugin], shipped: [changed] };
+	let server: TestServer = await testServer(plugins, context);
 	const owner: PagePerson = await machineOwner(server, context);
 	const by = { kind: "person", person: owner.person } as const;
 	const asServer = <T>(act: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => server.host.root(act, context);
@@ -106,6 +140,11 @@ export async function testPi() {
 		restart: async () => {
 			server = await server.restart(context);
 		},
+		/** Restarts it with the plugin's files as they are here. */
+		update: async () => {
+			for (const file of Object.keys(old)) await cp(join(HERE, file), join(plugin, file));
+			server = await server.restart(context);
+		},
 		server: () => server,
 		close: async () => {
 			await server.close(context);
@@ -113,6 +152,25 @@ export async function testPi() {
 			await rm(folder, { recursive: true, force: true });
 		},
 	};
+}
+
+/** Runs `act` as `who` on the crew thing held from `workspace`, over a link signed in as them. */
+export async function onCrew<T>(
+	pi: Pick<TestPi, "server">,
+	who: PiRoamPrincipal,
+	workspace: WorkspaceId,
+	act: (
+		crew: Reference<typeof CrewKind.contract>,
+		ctx: Ctx<PiRoamPrincipal>,
+		at: { readonly workspace: WorkspaceId; readonly thing: CrewId },
+	) => Promise<T>,
+): Promise<T> {
+	return (await pi.server().client(who, context)).root(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace, kind: CrewKind.name, from: "" });
+		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the crew", ctx))).rows;
+		const at = { workspace, thing: idOf(CrewKind, row!)! };
+		return act(await ctx.get(CrewKind.contract, at), ctx, at);
+	}, context);
 }
 
 /** Asks `look` until it answers something, for at most `seconds`. */

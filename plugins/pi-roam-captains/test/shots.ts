@@ -18,7 +18,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Captain } from "../contract.ts";
+import { Captain, type CaptainSummary } from "../contract.ts";
 
 const HERE = resolve(import.meta.dirname, "..");
 const folder = resolve(process.argv[2] ?? "/tmp/pi-roam-captains");
@@ -183,8 +183,81 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	);
 	await wait(4_000);
 	await shot("made-dark");
-	await page.open(`/at/w/${workspace}`);
+	// Its chat archived, then deleted.
+	const chat = await server.host.root(async (ctx) => {
+		const [facts] = await (await ctx.get(Things, {})).factsOf({ rows: [data.workspace] }, ctx);
+		return (facts?.summary as CaptainSummary).session!;
+	}, context);
+	const inPlace = (gone: boolean) =>
+		server.host.root(async (ctx) => {
+			const place = withTicks(await ctx.get(Workspace, { workspace: data.workspace }), "move")!;
+			if (gone) await place.removeWorkspace({ workspace: chat }, ctx);
+			else await place.archiveWorkspace({ workspace: chat, archived: true }, ctx);
+		}, context);
+	await inPlace(false);
+	await page.open(`/at/w/${data.workspace}?app=${CodingApp}`);
+	await wait(2_000);
+	await shot("archived-chat-dark");
+	await inPlace(true);
+	await shot("gone-chat-dark");
+	await browser.click("[data-captain-away] button");
+	await wait(3_000);
+	await shot("new-chat-dark");
+	// A goal: proposed, approved, at work with its history, and a group of reports.
+	const goal = {
+		title: "Get the sign-up page under 300 ms",
+		metric: { unit: "ms", baseline: 900, target: 300 },
+		parts: 6,
+		proof: "npm run bench, the median of three runs; a verifier repeats it on the commit",
+		crew: 8,
+		budget: 25,
+	};
+	const call = (verb: string, args: object) =>
+		`await tools.edgardo__captains__crew__${verb}(${JSON.stringify(args)});`;
+	const parts = ["Images", "Fonts", "Queries"].map((name) => start(name, `Speed up: ${name}`, done)).join("\n");
+	const speed = await other("Speed", "drawn:2", "Make sign-up fast.", [
+		callAnswer("codemode", { code: `${call("describe", { about: "Fast pages" })}\n${call("propose", goal)}` }),
+		"I measured 900 ms. The goal is ready for you to approve.",
+		callAnswer("codemode", {
+			code: `${call("progress", { goal: 1, value: 640, done: 2, note: "Smaller images and one query less", evidence: "bench on 3f2c1ab: 640 ms, verifier says PASS" })}
+${call("progress", { goal: 1, value: 480, done: 3, note: "Fonts load late", evidence: "bench on 91be04d: 480 ms" })}
+${parts}`,
+		}),
+		"The first wave is out.",
+		"Three parts came back, all with passing tests.",
+	]);
+	await wait(3_000);
+	await page.open(`/at/w/${speed.workspace}?app=${CodingApp}`);
+	await wait(3_000);
+	await shot("goal-pill-dark");
+	await browser.click("[data-captain-proposal]");
+	await shot("goal-proposed-dark");
+	// The scripted model costs nothing: the form must have read that from the real server, and said so.
+	const notice = await browser.evaluate(`document.querySelector("[data-budget-notice]")?.textContent ?? ""`);
+	if (!String(notice).includes("has no price in Pi")) throw new Error(`the budget's notice says: ${notice}`);
+	await browser.colorScheme("light");
 	await browser.size(PHONE);
+	await wait(1_000);
+	await shot("goal-proposed-phone");
+	await browser.evaluate(`document.querySelector("[data-goal-approve]").scrollIntoView()`);
+	await shot("goal-approve-phone");
+	await browser.click("[data-goal-approve]");
+	await wait(9_000);
+	await shot("goal-running-phone");
+	await browser.size({ ...DESKTOP, width: 1440 });
+	await browser.colorScheme("dark");
+	await shot("goal-running-dark");
+	await browser.click("[data-goal-change]");
+	await shot("goal-change-dark");
+	await browser.escape();
+	await wait(500);
+	await shot("goal-chat-dark");
+	const budget = await browser.evaluate(`document.querySelector("[data-captain-budget]")?.textContent ?? ""`);
+	if (!String(budget).includes("has no price in Pi")) throw new Error(`the budget on the screen says: ${budget}`);
+	await browser.size(PHONE);
+	await wait(1_000);
+	await shot("goal-chat-phone");
+	await page.open(`/at/w/${workspace}`);
 	await wait(2_000);
 	await shot("captain-phone");
 } finally {

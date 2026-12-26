@@ -6,6 +6,7 @@ import {
 	epochNow,
 	type PiRoamPrincipal,
 	sessionOf,
+	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -21,6 +22,11 @@ const STARTING = 120_000;
 
 /** A session in a captain's place; `ran`: it has worked, or works. */
 type Placed = Member & { readonly ran: boolean };
+
+/** Captain `captain`'s name now: people rename its place, and the row keeps the one it was made with. */
+export async function nameOf(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
+	return (await until((await ctx.get(Workspace, { workspace: captain })).info, () => true, ctx)).name;
+}
 
 /** The sessions right in place `captain`, the newest activity first; `ctx` is the server's. */
 export async function sessionsIn(captain: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<Placed[]> {
