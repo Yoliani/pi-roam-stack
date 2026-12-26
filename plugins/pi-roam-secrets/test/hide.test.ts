@@ -1,0 +1,167 @@
+// Which forms of a value are hidden in a command's output, and what the threat model says is not. Pure.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { hide } from "../hide.ts";
+import { VALUE_MIN } from "../rules.ts";
+
+const TOKEN = "demo_live_4f7A1c9E2b/Xy+Zw==";
+const KEY_FILE = [
+	"-----BEGIN PRIVATE KEY-----",
+	"bm90LWEtcmVhbC1rZXktZmlyc3QtbGluZS1hYmNkZWZnaGlqa2xtbm9wcXJzdHV2",
+	"bm90LWEtcmVhbC1rZXktc2Vjb25kLWxpbmUtMDEyMzQ1Njc4OWFiY2RlZmdoaWpr",
+	"c2hvcnQtZW5k",
+	"-----END PRIVATE KEY-----",
+	"",
+].join("\n");
+
+const hidden = (text: string, value = TOKEN) => hide(text, [{ name: "KEY", value }]);
+const b64 = (text: string) => Buffer.from(text).toString("base64");
+
+/** No `length` characters in a row of `value` are left in `text`. */
+function gone(text: string, value: string, length = 12) {
+	const left = text.toLowerCase().replace(/\s/g, "");
+	const all = value.toLowerCase().replace(/\s/g, "");
+	for (let at = 0; at + length <= all.length; at++)
+		assert.ok(!left.includes(all.slice(at, at + length)), `left in: ${text}`);
+}
+
+describe("a value in a command's output", () => {
+	it("is hidden as it is, wherever it stands, and nothing else is", async () => {
+		assert.equal(await hidden(`token=${TOKEN}; ok`), "token=[hidden KEY]; ok");
+		assert.equal(await hidden(`${TOKEN}${TOKEN}`), "[hidden KEY]");
+		assert.equal(await hidden("Bearer demo_live\n31 payments"), "Bearer demo_live\n31 payments");
+	});
+
+	it("is hidden in the forms programs print it in", async () => {
+		const forms = {
+			base64: b64(TOKEN),
+			"base64 with a line break": b64(`${TOKEN}\n`),
+			"base64 for addresses": Buffer.from(TOKEN).toString("base64url"),
+			hexadecimal: Buffer.from(TOKEN).toString("hex"),
+			"hexadecimal in capitals": Buffer.from(TOKEN).toString("hex").toUpperCase(),
+			address: encodeURIComponent(TOKEN),
+			"address in small letters": encodeURIComponent(TOKEN).toLowerCase(),
+			JSON: JSON.stringify(TOKEN).slice(1, -1).replaceAll("/", "\\/"),
+			capitals: TOKEN.toUpperCase(),
+			"one character a line": [...TOKEN].join("\n"),
+			spaced: [...TOKEN].join(" "),
+			coloured: `\u001b[31m${TOKEN.slice(0, 9)}\u001b[0m${TOKEN.slice(9)}`,
+		};
+		for (const [form, text] of Object.entries(forms))
+			assert.equal((await hidden(`<${text}>`)).replace(/=*>$/, ">"), "<[hidden KEY]>", form);
+	});
+
+	it("is hidden inside a longer text's base64, at every offset", async () => {
+		for (const user of ["", "a", "ab", "abc", "user@example.com:"]) {
+			const text = await hidden(`Authorization: Basic ${b64(`${user}${TOKEN}`)}`);
+			assert.match(text, /\[hidden KEY\]/);
+			for (const piece of [b64(TOKEN), b64(` ${TOKEN}`), b64(`  ${TOKEN}`)]) gone(text, piece.slice(4, -4));
+		}
+	});
+
+	it("is hidden in a dump of its bytes", async () => {
+		const bytes = Buffer.from(TOKEN);
+		const rows = [0, 16].map((from) => {
+			const row = bytes.subarray(from, from + 16);
+			const pairs = row.toString("hex").match(/.{1,4}/g)!;
+			return `${from.toString(16).padStart(8, "0")}: ${pairs.join(" ").padEnd(40)} ${row.toString("latin1")}`;
+		});
+		const text = await hidden(rows.join("\n"));
+		gone(text, bytes.toString("hex"), 24);
+		gone(text, TOKEN);
+	});
+
+	it("of several lines is hidden whole, by its lines and by a piece of one", async () => {
+		const [, first, second, last] = KEY_FILE.split("\n") as [string, string, string, string];
+		assert.equal(
+			await hidden(KEY_FILE, KEY_FILE),
+			"-----BEGIN PRIVATE KEY-----\n[hidden KEY]\n-----END PRIVATE KEY-----\n",
+		);
+		assert.equal(await hidden(`1: ${second}`, KEY_FILE), "1: [hidden KEY]");
+		assert.equal(await hidden(`…${first.slice(20, 40)}…`, KEY_FILE), "…[hidden KEY]…");
+		assert.equal(await hidden(last, KEY_FILE), "[hidden KEY]");
+		const json = await hidden(JSON.stringify({ key: KEY_FILE }), KEY_FILE);
+		for (const line of [first, second, last]) gone(json, line);
+		gone(await hidden(b64(KEY_FILE).replace(/(.{76})/g, "$1\n"), KEY_FILE), b64(KEY_FILE).slice(0, -4));
+	});
+
+	it("leaves a key file's first and last line alone: they are in every key", async () => {
+		const other = "-----BEGIN PRIVATE KEY-----\n(another)\n-----END PRIVATE KEY-----";
+		assert.equal(await hidden(other, KEY_FILE), other);
+	});
+
+	it("shorter than 12 characters is hidden whole, also spaced and in another case", async () => {
+		assert.equal(await hidden("pin 4711-abc, PIN 4711-ABC", "4711-abc"), "pin [hidden KEY], PIN [hidden KEY]");
+		assert.equal(await hidden("4711- abc", "4711-abc"), "[hidden KEY]");
+		assert.equal(await hidden("4711-ab 4711", "4711-abc"), "4711-ab 4711");
+	});
+
+	it("saved when shorter ones were still taken is hidden as it is", async () => {
+		assert.equal(await hidden("pin 4711, late step", "4711"), "pin [hidden KEY], late step");
+	});
+
+	it("doesn't hold up the server while a long one is looked for", async () => {
+		let turns = 0;
+		const ticking = setInterval(() => turns++, 1);
+		const value = Array.from({ length: 1800 }, (_, at) => (at * 7919 + 104729).toString(36).padStart(9, "x")).join(
+			"/",
+		);
+		const text = `${"lorem ipsum ".repeat(20_000)}${value}`;
+		assert.ok((await hidden(text, value)).endsWith("ipsum [hidden KEY]"));
+		clearInterval(ticking);
+		assert.ok(turns > 5, `${turns} turns`);
+	});
+
+	it("is hidden when it has invisible or control characters itself", async () => {
+		for (const odd of ["\u200b", "\u00ad", "\u0007", "\u001b", "\u2066", "\ufe0f", "\u{e0041}"]) {
+			const value = `demo_key1${odd}_secret99`;
+			assert.equal(await hidden(`<${value}>`, value), "<[hidden KEY]>", JSON.stringify(odd));
+			assert.equal(await hidden("<demo_key1_secret99>", value), "<[hidden KEY]>", JSON.stringify(odd));
+		}
+	});
+
+	it("of the shortest length is hidden in base64 at every offset, in hexadecimal and wrapped", async () => {
+		const value = "a7-Kp?2x".slice(0, VALUE_MIN);
+		assert.equal(value.length, VALUE_MIN);
+		for (const before of ["", "a", "a:", "abc:", "user:"])
+			for (const after of ["", "\n", "ab", "abc"])
+				assert.match(await hidden(`Basic ${b64(before + value + after)}`, value), /\[hidden KEY\]/, before + after);
+		assert.equal(await hidden(Buffer.from(value).toString("hex"), value), "[hidden KEY]");
+		assert.equal(await hidden([...value].join("\n"), value), "[hidden KEY]");
+	});
+
+	it("is hidden as HTML's &apos; and as Go's JSON writes < > and &", async () => {
+		assert.equal(await hidden("ab&apos;cd&apos;ef&apos;gh", "ab'cd'ef'gh"), "[hidden KEY]");
+		assert.equal(await hidden("ab\\u003ccd\\u003eef\\u0026gh", "ab<cd>ef&gh"), "[hidden KEY]");
+	});
+
+	it("is hidden in the other Unicode form of its letters", async () => {
+		const value = "contraseña-pública-é1";
+		const [composed, parted] = [value.normalize("NFC"), value.normalize("NFD")];
+		assert.notEqual(composed, parted);
+		for (const saved of [composed, parted])
+			for (const printed of [composed, parted]) {
+				assert.equal(await hidden(`<${printed}>`, saved), "<[hidden KEY]>");
+				assert.match(await hidden(b64(printed), saved), /^\[hidden KEY\]=*$/);
+			}
+	});
+
+	it("saved in a form that was long enough is hidden in the shorter one too", async () => {
+		const saved = "cafe\u0301123";
+		for (const printed of [saved, "caf\u00e9123"])
+			assert.equal(await hidden(`<${printed}>`, saved), "<[hidden KEY]>", JSON.stringify(printed));
+	});
+
+	it("names the key it belongs to", async () => {
+		const keys = [
+			{ name: "FIRST", value: "first-demo-value-1" },
+			{ name: "SECOND", value: "second-demo-value-2" },
+		];
+		assert.equal(await hide("first-demo-value-1 second-demo-value-2", keys), "[hidden FIRST] [hidden SECOND]");
+	});
+
+	it("is not recognised in the forms the threat model names", async () => {
+		const unseen = [[...TOKEN].reverse().join(""), TOKEN.slice(0, 11), [...TOKEN].join("-"), b64(b64(TOKEN))];
+		for (const text of unseen) assert.equal(await hidden(text), text);
+	});
+});
