@@ -179,7 +179,7 @@ it("a form: says what is missing, checks numbers, and sends what was filled in",
 	await page.user.type(field(/People/), "40");
 	await press(opened, "Book it");
 	assert.equal((await page.screen.findByRole("alert")).textContent, "2 fields need a look.");
-	assert.equal(document.activeElement, field(/Name of the group/), "the first one to fix has the focus");
+	assert.ok(document.activeElement === field(/Name of the group/), "the first one to fix has the focus");
 	assert.ok(page.screen.getByText("At most 24"));
 	await page.user.type(field(/Name of the group/), "Night readers");
 	await page.user.clear(field(/People/));

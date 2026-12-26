@@ -1,0 +1,50 @@
+// Refuses an element in a comparing assertion: when that fails, Node prints the element and through React the whole page,
+// gigabytes a second. It sees an element only where it is written in the assertion, not one from a variable or a helper.
+// The same file is in every plugin; change tools/test-guard/, then run `node tools/test-guard/sync.ts`.
+language js(typescript, jsx)
+
+pattern member_name() {
+	r"^(?:activeElement|parentElement|firstElementChild|lastElementChild|nextElementSibling|previousElementSibling|documentElement)$"
+}
+
+pattern method_name() {
+	r"^(?:(?:get|query|find)(?:All)?By[A-Z][A-Za-z]*|querySelector|querySelectorAll|getElementById|getElementsBy[A-Za-z]+|closest|elementFromPoint)$"
+}
+
+// After `?.` Biome takes no variable name: the usual ones are written out.
+pattern element() {
+	or {
+		`document.body`,
+		`$_.$name` where { $name <: member_name() },
+		`$_.$name($...)` where { $name <: method_name() },
+		`$_.$name<$_>($...)` where { $name <: method_name() },
+		`$object?.parentElement`,
+		`$object?.firstElementChild`,
+		`$object?.lastElementChild`,
+		`$object?.nextElementSibling`,
+		`$object?.previousElementSibling`,
+		`$object?.activeElement`,
+		`$object?.closest($selector)`,
+		`$object?.querySelector($selector)`,
+		`$object?.querySelectorAll($selector)`,
+		`$object?.closest<$type>($selector)`,
+		`$object?.querySelector<$type>($selector)`,
+		`$object?.querySelectorAll<$type>($selector)`
+	}
+}
+
+pattern element_like() {
+	or {
+		element(),
+		`$inner!` where { $inner <: element() },
+		`($inner)` where { $inner <: element() },
+		`await $inner` where { $inner <: element() },
+		`$inner as $_` where { $inner <: element() }
+	}
+}
+
+`assert.$method($first, $second, $...)` where {
+	$method <: r"^(?:equal|strictEqual|deepEqual|deepStrictEqual|notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual|partialDeepStrictEqual)$",
+	or { $first <: element_like(), $second <: element_like() },
+	register_diagnostic(span=$method, message="An element in a comparing assertion can take all of the memory when it fails. Write assert.ok(element === null), or compare its text or a count: assert.equal(element?.textContent, text).")
+}

@@ -466,7 +466,7 @@ it("leaves pasted text alone, also text that brings a picture of itself into a t
 	assert.equal(paste(box("Name"), { files: [NOTE()] }), true);
 	await settled();
 	assert.deepEqual(picks, []);
-	assert.equal(page.screen.queryByRole("alert"), null);
+	assert.ok(page.screen.queryByRole("alert") === null);
 });
 
 it("says so when what is pasted or dropped is no picture, and takes the next one", async () => {
@@ -477,7 +477,7 @@ it("says so when what is pasted or dropped is no picture, and takes the next one
 	const red = await pictureFile("red");
 	paste(document.body, { files: [red] });
 	await picked(1);
-	await waitFor(() => assert.equal(page.screen.queryByText(words), null));
+	await waitFor(() => assert.ok(page.screen.queryByText(words) === null));
 	// One that only says it is a picture.
 	assert.equal(drag("drop", faces, { files: [new File(["no"], "a.png", { type: "image/png" })] }), false);
 	await page.screen.findByText(words);
@@ -572,7 +572,7 @@ it("saves a face pasted in the captain's settings and at the top of its screen, 
 	assert.equal(paste(within(settings).getByRole("textbox", { name: "Name" }), { files }), false);
 	await waitFor(() => assert.equal(calls(page, "setFace").length, 1));
 	history.back();
-	await waitFor(() => assert.equal(page.screen.queryByRole("dialog"), null));
+	await waitFor(() => assert.ok(page.screen.queryByRole("dialog") === null));
 	page.render(<p>Elsewhere</p>);
 	await page.screen.findByText("Elsewhere");
 	assert.equal(paste(document.body, { files }), true);
@@ -737,7 +737,7 @@ it("opens a captain's settings from its row's menu, saves each change as it is m
 		["Rules", "Crew rules", "Plan"],
 	);
 	history.back();
-	await waitFor(() => assert.equal(page.screen.queryByRole("dialog"), null));
+	await waitFor(() => assert.ok(page.screen.queryByRole("dialog") === null));
 });
 
 it("changes the model of the captain's own chat and of its new crew sessions, each alone", async () => {
@@ -747,7 +747,7 @@ it("changes the model of the captain's own chat and of its new crew sessions, ea
 		await page.screen.findByRole("option", { name: /faux-thinking/ });
 		await page.loaded();
 		await page.user.click(page.screen.getByRole("option", { name: /faux-thinking/ }));
-		await waitFor(() => assert.equal(page.screen.queryByRole("option"), null));
+		await waitFor(() => assert.ok(page.screen.queryByRole("option") === null));
 		await page.loaded();
 	};
 	await pick("chat");
@@ -774,8 +774,8 @@ it("shows a reader a captain's settings without anything to change", async () =>
 	const { page, window, part } = await settingsOf("viewer");
 	within(window).getByText("You can look at these settings. Changing them takes Editor here.");
 	for (const box of within(window).getAllByRole<HTMLInputElement>("textbox")) assert.ok(box.readOnly);
-	assert.equal(within(window).queryByRole("radiogroup"), null);
-	assert.equal(part("crew").queryByRole("combobox"), null);
+	assert.ok(within(window).queryByRole("radiogroup") === null);
+	assert.ok(part("crew").queryByRole("combobox") === null);
 	assert.deepEqual(
 		within(window)
 			.getAllByRole("button")
@@ -795,7 +795,7 @@ it("lists the sessions in projects the captain follows, and stops following one"
 	await within(window).findByRole("link", { name: "Fix login" });
 	await page.loaded();
 	await page.user.click(part("followed").getByRole("button", { name: "Stop following" }));
-	await waitFor(() => assert.equal(window.querySelector('[data-captain-settings-part="followed"]'), null));
+	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-part="followed"]') === null));
 	assert.deepEqual(calls(page, "unfollow"), [{ session }]);
 });
 
@@ -845,7 +845,7 @@ async function formAt(page: ComponentPage, workspace: WorkspaceId) {
 		await page.screen.findByRole("menuitemradio", { name });
 		await page.loaded();
 		await page.user.click(page.screen.getByRole("menuitemradio", { name }));
-		await waitFor(() => assert.equal(page.screen.queryByRole("menuitemradio"), null));
+		await waitFor(() => assert.ok(page.screen.queryByRole("menuitemradio") === null));
 		await page.loaded();
 	};
 	return { now, pick, box: () => page.screen.getByRole("button", { name: /^Access/ }) };
@@ -862,7 +862,7 @@ it("chooses Editor on the whole Pi for a new captain, says what each choice mean
 	assert.equal(root.length, 1);
 	page.screen.getByText(/can change and delete sessions and whole projects/);
 	page.screen.getByText(/become Private, and only you may have a role there/);
-	assert.equal(page.screen.queryByRole("checkbox", { name: /Private/ }), null, "it is Private anyway");
+	assert.ok(page.screen.queryByRole("checkbox", { name: /Private/ }) === null, "it is Private anyway");
 	await pick("Admin on the whole Pi");
 	page.screen.getByText(/nobody can promise that this captain stays the only one/);
 	assert.deepEqual(now(), { role: "admin", places: root });
@@ -929,7 +929,7 @@ it("gives what was chosen in the form once the captain has its chat, or says it 
 	show(page, first.captain);
 	await waitFor(() => assert.deepEqual(calls(page, "giveAccess"), [{ wish: access }]));
 	await page.loaded();
-	assert.equal(page.screen.queryByText(/isn't given yet/), null);
+	assert.ok(page.screen.queryByText(/isn't given yet/) === null);
 	page.render(<p>Elsewhere</p>);
 	await page.screen.findByText("Elsewhere");
 	// As if the page went away before it was given: the next one still knows.
@@ -939,7 +939,7 @@ it("gives what was chosen in the form once the captain has its chat, or says it 
 	await page.screen.findByText("What you chose as you made it isn't given yet.");
 	await page.screen.findByText(/Not now\./);
 	await press(page, "Finish giving access");
-	await waitFor(() => assert.equal(page.screen.queryByText(/isn't given yet/), null));
+	await waitFor(() => assert.ok(page.screen.queryByText(/isn't given yet/) === null));
 	assert.equal(calls(page, "giveAccess").length, 3);
 	page.render(<p>Elsewhere</p>);
 	await page.screen.findByText("Elsewhere");
@@ -959,9 +959,9 @@ it("doesn't carry what was chosen for one captain over to the next one shown", a
 	await page.screen.findByText(/isn't given yet/);
 	// The same screen, as a press in the sidebar shows the other.
 	show(page, second.captain);
-	await waitFor(() => assert.equal(page.screen.queryByText(/isn't given yet/), null));
+	await waitFor(() => assert.ok(page.screen.queryByText(/isn't given yet/) === null));
 	await page.loaded();
-	assert.equal(page.screen.queryByRole("button", { name: "Finish giving access" }), null);
+	assert.ok(page.screen.queryByRole("button", { name: "Finish giving access" }) === null);
 	show(page, first.captain);
 	await page.screen.findByText("The chat");
 	await waitFor(() => assert.equal(calls(page, "giveAccess").length, 2));
@@ -976,7 +976,7 @@ it("finishes in its settings what was chosen in the form", async () => {
 	await part("access").findByText("What you chose as you made it isn't given yet.");
 	await page.user.click(part("access").getByRole("button", { name: "Finish giving access" }));
 	await part("access").findByRole("button", { name: "Take access back" });
-	assert.equal(part("access").queryByText(/isn't given yet/), null);
+	assert.ok(part("access").queryByText(/isn't given yet/) === null);
 });
 
 it("offers no access while someone who is no Admin can change what comes from above, and names them", async () => {
@@ -1092,7 +1092,7 @@ it("makes another session once the one before was taken back", async () => {
 		const { session } = calls(page, "follow").at(-1) as { session: SessionId };
 		await archive(page, webshop, session);
 		await page.loaded();
-		assert.equal(within(sheet).queryByText(/is made but not started yet/), null);
+		assert.ok(within(sheet).queryByText(/is made but not started yet/) === null);
 	}
 	assert.equal(calls(page, "makeWorkspace").length, 2);
 	assert.deepEqual(await sessionsAt(webshop), []);
