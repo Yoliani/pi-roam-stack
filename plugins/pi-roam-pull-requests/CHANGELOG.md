@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0]
+
+- The session's pull request and its status under the message box, such as `#123 Waiting for review`; a press opens the tab. With several, `+2` lists them all.
+- The pull request worked on comes first: the branch's open one, then other open ones, then merged and closed ones. `+2` turns red when another has failed checks or conflicts, yellow when changes are requested.
+- A branch's pull request stays its session's after another branch is checked out, once the session's agent worked on it.
+- Every pull request a command opens is linked, not only the last. One a command only mentions, or lists, no longer is.
+- A review asked for or given shows also where the branch requires none.
+- "Ask the agent" in the tab writes failing checks, conflicts or open review threads in the message box for you to send.
+- An address is linked only when GitHub has that pull request.
+- What is kept for a session goes when the session is deleted.
+
 ## [0.1.0]
 
 - A badge with each session's pull request, its state and checks, for the sidebar.

@@ -1,38 +1,48 @@
 // What this plugin asks GitHub, and its answers in the contract's words. Answers are another service's: every field is
 // read as possibly missing.
 
-import type { Check, PullDetail, PullFile, PullRef, PullSummary, Said } from "./contract.ts";
+import type { Check, Problem, PullDetail, PullFile, PullRef, PullSummary, Said } from "./contract.ts";
 import { FILES_PAGE } from "./contract.ts";
-import type { Gh } from "./gh.ts";
+import { type Gh, GhError } from "./gh.ts";
 import { type Checkout, keyOf } from "./refs.ts";
 
 const SUMMARY = `number title url state isDraft mergeable reviewDecision additions deletions changedFiles headRefName
-baseRefName updatedAt headRepositoryOwner { login } repository { name owner { login } }
+baseRefName updatedAt asked: reviewRequests(first: 1) { totalCount }
+lastReviews: latestReviews(first: 20) { nodes { state } } headRepositoryOwner { login } repository { name owner { login } }
 commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } }`;
 
 /** How many lookups one request holds. */
 const BATCH = 20;
 
-/** The pull request each of `wanted` names, by place: `undefined` where there is none. All of one host. */
+/** A lookup's answer: a pull request, none, or why GitHub did not say. */
+export type Found = { readonly pull?: PullSummary | undefined; readonly problem?: Problem };
+
+/** The pull request each of `wanted` names, by place. All of one host. */
 export async function findPulls(
 	gh: Gh,
 	host: string,
 	wanted: readonly Checkout[],
 	signal?: AbortSignal,
-): Promise<(PullSummary | undefined)[]> {
+): Promise<Found[]> {
 	const batches: Checkout[][] = [];
 	for (let at = 0; at < wanted.length; at += BATCH) batches.push(wanted.slice(at, at + BATCH));
 	const answers = await Promise.all(
 		batches.map(async (batch) => {
-			const data = await gh.graphql(
+			const { data, errors } = await gh.graphql(
 				host,
 				`{ ${batch.map((each, at) => `p${at}: ${lookup(each)}`).join("\n")} }`,
 				signal,
 			);
-			return batch.map((each, at) => {
+			return batch.map((each, at): Found => {
 				const found = data[`p${at}`] as Raw | null | undefined;
 				const raw = each.kind === "pull" ? found?.pullRequest : branchPull(each, found);
-				return raw == null ? undefined : summaryOf(host, raw);
+				if (raw != null) return { pull: summaryOf(host, raw) };
+				// The repository or the pull request itself was refused (gone, private, an organization's sign-on): deeper
+				// refusals are of parts, such as the checks.
+				const refused = errors.find(({ path }) => path?.[0] === `p${at}` && path.length <= 2);
+				return refused === undefined
+					? {}
+					: { problem: { kind: "failed", detail: refused.message ?? "GitHub refused it" } };
 			});
 		}),
 	);
@@ -69,7 +79,7 @@ function branchPull(at: Extract<Checkout, { kind: "branch" }>, found: Raw | null
 	return all.find((each) => each.state === "OPEN") ?? all[0];
 }
 
-const DETAIL = `${SUMMARY} body createdAt author { login } labels(first: 20) { nodes { name } }
+const DETAIL = `${SUMMARY} headRefOid body createdAt author { login } labels(first: 20) { nodes { name } }
 checks: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename
 	... on CheckRun { name status conclusion detailsUrl checkSuite { workflowRun { workflow { name } } } }
 	... on StatusContext { context state targetUrl } } } } } } }
@@ -82,13 +92,16 @@ reviewThreads(last: 50) { totalCount nodes { isResolved isOutdated path line
 
 /** One pull request whole, but for its files. */
 export async function readPull(gh: Gh, ref: PullRef, signal?: AbortSignal): Promise<PullDetail | undefined> {
-	const data = await gh.graphql(
+	const { data, errors } = await gh.graphql(
 		ref.host,
 		`{ repository(owner: ${text(ref.owner)}, name: ${text(ref.repo)}) { pullRequest(number: ${ref.number}) { ${DETAIL} } } }`,
 		signal,
 	);
 	const raw = (data.repository as Raw | null)?.pullRequest;
-	return raw == null ? undefined : detailOf(ref.host, raw);
+	if (raw != null) return detailOf(ref.host, raw);
+	const said = errors[0]?.message;
+	if (said !== undefined) throw new GhError({ kind: "failed", detail: said });
+	return undefined;
 }
 
 /** Page `page` of a pull request's files. */
@@ -113,7 +126,7 @@ export function summaryOf(host: string, raw: Raw): PullSummary {
 		title: raw.title,
 		state: raw.state === "MERGED" ? "merged" : raw.state === "CLOSED" ? "closed" : raw.isDraft ? "draft" : "open",
 		checks: CHECKS[nodes(raw.commits)[0]?.commit?.statusCheckRollup?.state as string] ?? "none",
-		review: REVIEWS[raw.reviewDecision as string] ?? "none",
+		review: REVIEWS[raw.reviewDecision as string] ?? reviewAsked(raw),
 		conflicts: raw.mergeable === "CONFLICTING",
 		head: raw.headRefName,
 		base: raw.baseRefName,
@@ -136,6 +149,14 @@ const REVIEWS: Readonly<Record<string, PullSummary["review"]>> = {
 	CHANGES_REQUESTED: "changes",
 	REVIEW_REQUIRED: "required",
 };
+
+/** Where a branch needs no review GitHub decides nothing: the reviews given and asked for say it. */
+function reviewAsked(raw: Raw): PullSummary["review"] {
+	const given = nodes(raw.lastReviews).map(({ state }) => state);
+	if (given.includes("CHANGES_REQUESTED")) return "changes";
+	if ((raw.asked?.totalCount ?? 0) > 0) return "required";
+	return given.includes("APPROVED") ? "approved" : "none";
+}
 
 const OUTCOMES: Readonly<Record<string, NonNullable<Said["outcome"]>>> = {
 	APPROVED: "approved",
@@ -189,6 +210,7 @@ export function detailOf(host: string, raw: Raw): PullDetail {
 		createdAt: raw.createdAt,
 		body: raw.body ?? "",
 		commits: raw.commits?.totalCount ?? 0,
+		...(raw.headRefOid == null ? {} : { sha: String(raw.headRefOid) }),
 		labels: nodes(raw.labels).map((each) => String(each.name)),
 		allChecks: nodes(nodes(raw.checks)[0]?.commit?.statusCheckRollup?.contexts).map(checkOf),
 		reviewers: [...waiting, ...reviewed],

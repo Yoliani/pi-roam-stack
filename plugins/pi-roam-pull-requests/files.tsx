@@ -19,7 +19,7 @@ import { type PullsReader, useRead } from "./read.ts";
 /** A diff longer than this waits folded. */
 const LONG = 400;
 
-export function Files({ detail, pulls, turn }: { detail: PullDetail; pulls: PullsReader; turn: number }) {
+export function Files({ detail, pulls, turn }: { detail: PullDetail; pulls: PullsReader; turn: string }) {
 	const [pages, setPages] = useState<readonly number[]>([1]);
 	return (
 		<div className={styles.files}>
@@ -42,7 +42,7 @@ function MoreFiles({ onMore }: { readonly onMore: () => void }) {
 	);
 }
 
-function FilesPage({ pull, pulls, page, turn }: { pull: PullDetail; pulls: PullsReader; page: number; turn: number }) {
+function FilesPage({ pull, pulls, page, turn }: { pull: PullDetail; pulls: PullsReader; page: number; turn: string }) {
 	const { t } = useMessages(messages);
 	const { value, error } = useRead(`${pull.url}\n${page}\n${turn}`, (ctx) =>
 		pulls.files({ ref: pull.ref, page }, ctx),

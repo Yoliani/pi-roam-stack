@@ -5,6 +5,7 @@ import { githubTags } from "@earendil-works/elanor-markdown/core";
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Heading, IconButton, Input, Link, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CloseIcon,
 	ErrorLine,
@@ -29,17 +30,19 @@ import {
 } from "./contract.ts";
 import { readAnew, useSessionPulls } from "./feed.tsx";
 import { Files, Lines } from "./files.tsx";
+import { type Chat, Hand } from "./hand.tsx";
 import { ChecksDot, PullGlyph } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import styles from "./pulls.module.css";
 import { type PullsReader, useRead } from "./read.ts";
 import { keyOf, pullsIn } from "./refs.ts";
+import { workOn } from "./work.ts";
 
 /** How often the tab reads its pull request again while seen: sooner while checks run. */
 const RUNNING_MS = 20_000;
 const STILL_MS = 60_000;
 
-export function Pane({ session, route }: SidePartProps<PullRef | undefined>) {
+export function Pane({ session, conversation, route }: SidePartProps<PullRef | undefined>) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(Pulls, {}, []);
 	const answer = useSessionPulls(session);
@@ -71,6 +74,7 @@ export function Pane({ session, route }: SidePartProps<PullRef | undefined>) {
 				<NoPull answer={answer} pulls={pulls} session={session} />
 			) : (
 				<Pull
+					conversation={conversation}
 					key={keyOf(ref)}
 					linked={answer?.pulls.some((each) => each.linked && keyOf(each.pull.ref) === keyOf(ref)) ?? false}
 					onUnlinked={() => route.replace(undefined)}
@@ -139,12 +143,14 @@ function Pull({
 	pullRef,
 	pulls,
 	session,
+	conversation,
 	linked,
 	onUnlinked,
 }: {
 	readonly pullRef: PullRef;
 	readonly pulls: PullsReader;
 	readonly session: SessionId;
+	readonly conversation: ConversationKey;
 	readonly linked: boolean;
 	readonly onUnlinked: () => void;
 }) {
@@ -244,20 +250,26 @@ function Pull({
 				</SegmentedControl.Root>
 			</header>
 			<div className={styles.body} key={face}>
-				{face === "files" ? <Files detail={detail} pulls={pulls} turn={asked} /> : <Overview detail={detail} />}
+				{face === "files" ? (
+					<Files detail={detail} pulls={pulls} turn={`${asked} ${detail.sha ?? ""}`} />
+				) : (
+					<Overview chat={{ session, conversation }} detail={detail} />
+				)}
 			</div>
 		</>
 	);
 }
 
-function Overview({ detail }: { readonly detail: PullDetail }) {
+function Overview({ detail, chat }: { readonly detail: PullDetail; readonly chat: Chat }) {
 	const { t } = useMessages(messages);
+	const work = workOn(detail);
 	const open = detail.state === "open" || detail.state === "draft";
 	return (
 		<>
 			{open && detail.conflicts ? <Text className={styles.problem}>{t("conflictsLong", detail.base)}</Text> : null}
+			{work.conflicts === undefined ? null : <HandLine chat={chat} words={work.conflicts} />}
 			<Words text={detail.body} />
-			<Checks checks={detail.allChecks} state={detail.checks} />
+			<Checks chat={chat} checks={detail.allChecks} state={detail.checks} work={work.checks} />
 			{detail.reviewers.length === 0 ? null : (
 				<Part title={t("reviews")}>
 					<ul className={styles.list}>
@@ -274,6 +286,7 @@ function Overview({ detail }: { readonly detail: PullDetail }) {
 			)}
 			{detail.said.length === 0 ? null : (
 				<Part title={t("conversation")}>
+					{work.threads === undefined ? null : <HandLine chat={chat} words={work.threads} />}
 					{detail.saidBefore === 0 ? null : (
 						<Link href={detail.url} rel="noreferrer" target="_blank">
 							{t("saidBefore", detail.saidBefore)}
@@ -285,6 +298,15 @@ function Overview({ detail }: { readonly detail: PullDetail }) {
 				</Part>
 			)}
 		</>
+	);
+}
+
+/** The button in a line of its own, as wide as its words. */
+function HandLine(props: { readonly chat: Chat; readonly words: string }) {
+	return (
+		<div className={styles.hand}>
+			<Hand {...props} />
+		</div>
 	);
 }
 
@@ -302,7 +324,17 @@ function Part({ title, children }: { readonly title: string; readonly children: 
 const ORDER: readonly Check["state"][] = ["failing", "pending", "passing", "skipped"];
 
 /** The checks, the ones to look at first; the ones that went well wait folded. */
-function Checks({ checks, state }: { readonly checks: readonly Check[]; readonly state: PullDetail["checks"] }) {
+function Checks({
+	checks,
+	state,
+	chat,
+	work,
+}: {
+	readonly checks: readonly Check[];
+	readonly state: PullDetail["checks"];
+	readonly chat: Chat;
+	readonly work: string | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const [all, setAll] = useState(false);
 	if (checks.length === 0 || state === "none") return null;
@@ -316,6 +348,7 @@ function Checks({ checks, state }: { readonly checks: readonly Check[]; readonly
 			<div className={styles.item}>
 				<ChecksDot state={state} />
 				<span className={styles.itemName}>{words.join(" · ")}</span>
+				{work === undefined ? null : <Hand chat={chat} words={work} />}
 				{loud.length === sorted.length ? null : (
 					<Button aria-expanded={all} density="compact" hierarchy="tertiary" onClick={() => setAll(!all)}>
 						{all ? t("fewer") : t("all", sorted.length)}

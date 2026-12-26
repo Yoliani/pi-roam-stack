@@ -15,9 +15,15 @@ export class GhError extends Error {
 	}
 }
 
+/** What GitHub answered: parts it refused are `null` in `data`, each with its reason in `errors`. */
+export type Answer = {
+	readonly data: Record<string, unknown>;
+	readonly errors: readonly { readonly message?: string; readonly path?: readonly (string | number)[] }[];
+};
+
 export type Gh = {
-	/** A GraphQL answer's `data`; parts GitHub refused are `null` in it. */
-	readonly graphql: (host: string, query: string, signal?: AbortSignal) => Promise<Record<string, unknown>>;
+	/** A GraphQL answer. */
+	readonly graphql: (host: string, query: string, signal?: AbortSignal) => Promise<Answer>;
 	/** A REST answer to a GET. */
 	readonly rest: (host: string, path: string, signal?: AbortSignal) => Promise<unknown>;
 };
@@ -31,9 +37,9 @@ export const gh: Gh = {
 	graphql: async (host, query, signal) => {
 		const out = await run(["api", "graphql", "--hostname", host, "--input", "-"], JSON.stringify({ query }), signal);
 		// One repository that is gone fails the command, with the others' answers still there.
-		const answer = parsed(out.stdout) as { data?: Record<string, unknown> | null } | undefined;
+		const answer = parsed(out.stdout) as { data?: Answer["data"] | null; errors?: Answer["errors"] } | undefined;
 		if (answer?.data == null) throw failure(out);
-		return answer.data;
+		return { data: answer.data, errors: Array.isArray(answer.errors) ? answer.errors : [] };
 	},
 	rest: async (host, path, signal) => {
 		const out = await run(["api", "--hostname", host, "--method", "GET", path], "", signal);

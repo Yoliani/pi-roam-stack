@@ -152,7 +152,11 @@ try {
 		]),
 	);
 	await session("Weekly notes", await model("Answers", ["Done."]));
-	await session("Faster checkout", await model("Answers too", ["Done."]), shop);
+	const branched = await session(
+		"Faster checkout",
+		await model("Answers too", ["Done.", cd(temporary, "sleep 3"), "Done again."]),
+		shop,
+	);
 	await session("Coupon codes", await model("Answers three", ["Done."]), coupons);
 	const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 	const shot = async (name: string) => {
@@ -169,6 +173,11 @@ try {
 		console.log(await browser.evaluate("document.body.innerText"));
 		assert.fail(`never: ${what}`);
 	};
+	const send = (workspace: WorkspaceId, text: string) =>
+		server.host.root(async (ctx) => {
+			const control = await ctx.get(SessionControl, { session: sessionOf(workspace) });
+			await control.send({ text, author: { ...by, name: "Ana" }, requestId: text }, ctx);
+		}, context);
 	const gone = await model("Gone", ["never"]);
 	const failing = await make(SessionWorkspace, shop, "Migrate the orders table", { model: gone });
 	await server.host.root(async (ctx) => {
@@ -195,6 +204,29 @@ try {
 			`JSON.stringify([...document.querySelectorAll("[data-session-detail]")].map((e) => e.innerText))`,
 		),
 	);
+	await until("the line under the message box", `!!document.querySelector('[data-pull-chip="15"]')`);
+	await browser.click(`[data-pull-chip="15"]`);
+	await until("the tab, from that line", `!!document.querySelector('[data-pull-pane] [data-pull-check="failing"]')`);
+	await shot("line");
+	// What a branch had stays its session's once the session's agent worked on it and another branch is out.
+	await page.open(`/at/w/${branched}`);
+	await until("the branch's own in the line", `!!document.querySelector('[data-pull-chip="12"]')`);
+	await send(branched, "Once more");
+	await until("the agent's answer", `document.body.innerText.includes("Done again.")`);
+	await wait(3000);
+	execFileSync("git", ["-C", join(temporary, "faster-cart"), "checkout", "-b", "other"], { stdio: "ignore" });
+	await wait(21_000);
+	await page.open(`/at/w/${branched}`);
+	await until("the one the branch had", `!!document.querySelector('[data-pull-chip="12"]')`);
+	await page.open(`/at/w/${failing}`);
+	await wait(3000);
+	assert.equal(
+		await browser.evaluate(`document.querySelectorAll('[data-pull-chip]').length`),
+		0,
+		"not of a session that never worked on it",
+	);
+	await page.open(`/at/w/${made}`);
+	await until("the session again", `!!document.querySelector('[data-pull-badge="15"]')`);
 	const fold = `document.querySelector('[aria-label="Hide what is in Notes"]').click()`;
 	await browser.evaluate(fold);
 	await shot("folded");

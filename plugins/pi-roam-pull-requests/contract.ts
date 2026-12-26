@@ -58,11 +58,17 @@ export type PullSummary = Static<typeof PullSummary>;
 export const Problem = obj({ kind: oneOf("no-gh", "signed-out", "failed"), detail: str() });
 export type Problem = Static<typeof Problem>;
 
-/** A session and the folder it works in. */
-export const Place = obj({ session: SessionId, at: opt(LocationInput) });
+/**
+ * A session and the folder it works in. `worked`: its agent works there now or just did, so the branch's open pull
+ * request is the session's and is kept; a session at rest may share the folder with others.
+ */
+export const Place = obj({ session: SessionId, at: opt(LocationInput), worked: opt(bool()) });
 export type Place = Static<typeof Place>;
 
-/** A session's pull requests: the ones linked to it, newest first, then its branch's. */
+/**
+ * A session's pull requests, the one worked on first (`inOrder`). `linked`: kept for the session, so it can be taken
+ * off; its branch's own shows as long as the branch is checked out.
+ */
 export const SessionPulls = obj({
 	session: SessionId,
 	pulls: arr(obj({ pull: PullSummary, linked: bool() })),
@@ -104,6 +110,8 @@ export const PullDetail = obj({
 	createdAt: str(),
 	body: str(),
 	commits: int({ min: 0 }),
+	/** Its newest commit: another one has other files. */
+	sha: opt(str()),
 	labels: arr(str()),
 	allChecks: arr(Check),
 	reviewers: arr(obj({ name: str(), state: oneOf("waiting", "approved", "changes", "commented", "dismissed") })),
@@ -130,7 +138,7 @@ export const FILES_PAGE = 100;
 
 /** Pull requests as the owner's `gh` reads them. Owner only. */
 export const Pulls = pullsPlugin.remote("pulls", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -140,6 +148,7 @@ export const Pulls = pullsPlugin.remote("pulls", {
 		of: method(obj({ places: arr(Place, { max: 200 }), fresh: bool() }), arr(SessionPulls)),
 		detail: method(obj({ ref: PullRef }), PullDetail),
 		files: method(obj({ ref: PullRef, page: int({ min: 1, max: 30 }) }), arr(PullFile)),
+		/** Links one GitHub has; refused, with why, for an address that is none. */
 		link: method(obj({ session: SessionId, ref: PullRef })),
 		unlink: method(obj({ session: SessionId, ref: PullRef })),
 	},
