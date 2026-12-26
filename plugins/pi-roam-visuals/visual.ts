@@ -75,6 +75,8 @@ const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? val
 
 /** Controls, and the marks that reorder or hide text. The joiners stay: emoji and some scripts need them. */
 const HIDDEN = /[\p{Cc}\p{Cs}\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/gu;
+/** Anything a reader sees: neither hidden nor a space. */
+const SEEN = /[^\s\p{Cc}\p{Cs}\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u;
 
 /**
  * `value` as one plain line of at most `limit` characters; "" for what is no text or number. `cut` is called for one that
@@ -82,14 +84,12 @@ const HIDDEN = /[\p{Cc}\p{Cs}\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\
  */
 export function plain(value: unknown, limit: number, cut?: () => void): string {
 	if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return "";
-	const text = String(value)
-		// Before the patterns run: a huge text costs them nothing.
-		.slice(0, limit * 4)
-		.replace(HIDDEN, " ")
-		.replace(/\s+/g, " ")
-		.trim();
+	const whole = String(value);
+	// Before the patterns run: a huge text costs them nothing.
+	const end = limit * 4;
+	const text = whole.slice(0, end).replace(HIDDEN, " ").replace(/\s+/g, " ").trim();
 	const letters = Array.from(text);
-	if (letters.length <= limit) return text;
+	if (letters.length <= limit && !SEEN.test(whole.slice(end))) return text;
 	cut?.();
 	return `${letters.slice(0, limit - 1).join("")}…`;
 }
@@ -131,7 +131,9 @@ function number(value: unknown): number | null | undefined {
 	const read = typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value;
 	if (typeof read !== "number") return undefined;
 	const size = Math.abs(read);
-	return size === 0 || (size >= LIMITS.smallest && size <= LIMITS.largest) ? read : undefined;
+	// Not `read`: it may be -0, which would show as "-0".
+	if (size === 0) return 0;
+	return size >= LIMITS.smallest && size <= LIMITS.largest ? read : undefined;
 }
 
 function readChart(head: Head, kind: "bars" | "line", given: Bag, texts: Texts): Visual {
@@ -217,11 +219,16 @@ function readFlow(head: Head, given: Bag, texts: Texts): Visual {
 				`${at + 1}`,
 				text || null,
 				...(noted ? [note] : []),
-				exits.map(exitWords).join(", "),
+				exits.slice(0, LIMITS.steps).map(exitWords).join(", "),
 			]),
 		});
 	if (steps.length > LIMITS.steps)
 		return instead("too-many", `${steps.length} steps, at most ${LIMITS.steps} are drawn`);
+	const crowded = steps.findIndex(({ exits }) => exits.length > LIMITS.steps);
+	if (crowded >= 0) {
+		const exits = `${steps[crowded]!.exits.length} exits, at most ${LIMITS.steps} are drawn`;
+		return instead("too-many", `step ${crowded + 1} has ${exits}`);
+	}
 	const empty = steps.findIndex(({ text }) => text === "");
 	if (empty >= 0) return instead("bad-steps", `step ${empty + 1} has no text`);
 	for (const [at, { exits }] of steps.entries()) {

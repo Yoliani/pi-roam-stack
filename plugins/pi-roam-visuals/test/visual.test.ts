@@ -1,6 +1,7 @@
 // What an agent's data becomes: the limits, the reasons it isn't drawn, and what the agent is told.
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { rowsOf, tabbed } from "../copy.ts";
 import { type Chart, type Compare, type Flow, LIMITS, plain, readVisual, type Table, wordsFor } from "../visual.ts";
 import * as samples from "./samples.ts";
 
@@ -181,4 +182,69 @@ it("a pick that isn't there picks nothing", () => {
 	for (const pick of [0, 4, -1, 1.5, "x", undefined])
 		assert.equal((readVisual({ ...samples.COMPARE, pick }) as Compare).pick, undefined, String(pick));
 	assert.equal((readVisual({ ...samples.COMPARE, pick: 2 }) as Compare).pick, 1);
+});
+
+it("says so when a text lost its end behind a run of spaces", () => {
+	let cuts = 0;
+	assert.equal(
+		plain(`Cost${" ".repeat(400)}only with a contract`, 60, () => void cuts++),
+		"Cost…",
+	);
+	assert.equal(cuts, 1);
+	assert.equal(
+		plain(`Cost${" ".repeat(400)}`, 60, () => void cuts++),
+		"Cost",
+	);
+	assert.equal(cuts, 1, "nothing but spaces is nothing lost");
+});
+
+it("draws no step with more ways out than there can be steps", () => {
+	const next = Array.from({ length: 5000 }, () => ({ to: 2, label: "again" }));
+	const table = readVisual({ kind: "flow", title: "x", steps: [{ text: "a", next }, { text: "b" }] }) as Table;
+	assert.deepEqual([table.kind, table.why], ["table", "too-many"]);
+	assert.equal(table.fault, "step 1 has 5000 exits, at most 12 are drawn");
+	assert.ok(JSON.stringify(table).length < 1000);
+});
+
+it("has one zero", () => {
+	const { series } = readVisual(bars([-0, "-0", 1])) as Chart;
+	assert.deepEqual(series[0]!.values, [0, 0, 1]);
+});
+
+it("gives a drawing's data as rows for a spreadsheet: its numbers as they are, missing ones empty", () => {
+	const words = { step: "Step", text: "What happens", note: "Note", leadsTo: "Leads to" };
+	const copied = (given: object) => tabbed(rowsOf(readVisual(given), words)).split("\n");
+	assert.deepEqual(copied(samples.BARS).slice(0, 3), ["\tTime (s)", "Install\t48", "Lint\t35"]);
+	assert.equal(copied(samples.BARS)[5], "Publish\t");
+	assert.deepEqual(
+		copied({ ...samples.BARS, series: [{ name: "", values: samples.BARS.series[0]!.values }] })[0],
+		"\t(s)",
+	);
+	assert.equal(copied(samples.COMPARE)[3], "Several machines\tYes\tYes\t");
+	assert.deepEqual(copied(samples.LOST_STEP), [
+		"Step\tWhat happens\tNote\tLeads to",
+		"1\tAsk\tBy mail\tyes → 7",
+		"2\tWait\t\t",
+	]);
+	assert.equal(copied(samples.FLOW)[2], "2\tIs its signature valid?\t\tno → 3, yes → 4");
+	assert.equal(copied(samples.FLOW)[4], "4\tWaits in the queue\t\t→ 5");
+});
+
+it("copies no formula a spreadsheet would run, and leaves signed numbers alone", () => {
+	const cells = ["=HYPERLINK(1)", "@SUM(1)", "+1+cmd|x", "-5%", "-$5.20", "+3", "-"];
+	const given = {
+		kind: "compare",
+		options: cells.map((_, at) => `o${at}`).slice(0, 4),
+		rows: [
+			{ name: "=a", cells: cells.slice(0, 4) },
+			{ name: "b", cells: [...cells.slice(4), "x"] },
+		],
+	};
+	const words = { step: "", text: "", note: "", leadsTo: "" };
+	assert.deepEqual(
+		tabbed(rowsOf(readVisual(given), words))
+			.split("\n")
+			.slice(1),
+		["'=a\t'=HYPERLINK(1)\t'@SUM(1)\t'+1+cmd|x\t-5%", "b\t-$5.20\t+3\t-\tx"],
+	);
 });

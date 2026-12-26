@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0]
+
+- **Copy data**, at a drawing's top: its values as rows, to paste into a spreadsheet or a document.
+- A text that lost its end behind a long run of spaces ends in "…", and the agent hears of it.
+- Zero never shows as "-0".
+- A flow's step with more than 12 ways out shows as a table instead of filling the chat.
+- "All values" is easier to press with a finger.
+
 ## [0.2.0]
 
 - **Changed: web addresses show whole.** Until now their `https://` was removed, which also emptied or changed texts such as `http://` or `postgres://db`. They are still only text: nothing in a drawing can be pressed to open an address. Drawings already made show theirs whole too.

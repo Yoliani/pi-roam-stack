@@ -17,6 +17,7 @@ The agent decides when to draw. You can also ask it to, or tell it not to.
 - **Only text and numbers reach the drawing**, each within a limit (`LIMITS` in `visual.ts`). No HTML, no code and no links: a web address shows whole, as text you can't press.
 - **Colour never stands alone.** Bars have their names beside them; lines have their own marks and dashes.
 - **Every value of a line** opens as a table with "All values".
+- **"Copy data"** copies a drawing's values as rows, to paste into a spreadsheet or a document. A text that a spreadsheet would run as a formula gets a `'` before it.
 - **Screen readers** get a summary and the data as a table.
 - **It moves once**, as it arrives, and not at all if you asked your device for less motion.
 - **It follows your theme**, in light, dark and high contrast, and the width of the chat.
@@ -27,7 +28,7 @@ The agent decides when to draw. You can also ask it to, or tell it not to.
 | --- | --- |
 | Bars | 40 bars, 4 series |
 | Lines | 120 points, 4 series |
-| Flow | 12 steps |
+| Flow | 12 steps, 12 ways out of each |
 | Comparison | 4 options, 12 criteria |
 
 - Only a session's main agent draws. Subagents report in text.
@@ -66,6 +67,7 @@ CHROMIUM_BIN=<chromium> npm run shots -- [folder] [--beside=<plugin folder>]
 ```text
 worker.ts        the tool; its description is the agents' whole rule of when to draw
 visual.ts        reads what the agent gave, for the page and for the tool's answer
+copy.ts          a drawing's data as rows, for "Copy data"
 geometry.ts      scales, labels and a flow's lanes
 visual-card.tsx  a drawing in the transcript; chart-view, flow-view and table-view draw each kind
 arrival.ts       why it moves only once

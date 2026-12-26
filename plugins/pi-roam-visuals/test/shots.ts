@@ -125,7 +125,7 @@ for (const [size, viewport] of [
 			}
 		}
 		// The values behind their button, last: it changes the page.
-		await browser.click("[data-visual=line] button");
+		await browser.click("[data-visual=line] button[aria-expanded]");
 		await wait(600);
 		await browser.screenshot(join(folder, `${size}-values.png`));
 		for (const error of [...browser.errors, ...server.errors, ...server.pageErrors])

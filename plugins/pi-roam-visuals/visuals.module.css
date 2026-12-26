@@ -4,6 +4,7 @@
  */
 
 .visual {
+	position: relative;
 	container-type: inline-size;
 	/* A container has no width of its content's: in the transcript's row it is told to fill it. */
 	inline-size: 100%;
@@ -15,7 +16,16 @@
 	user-select: text;
 }
 
+/* At the title's end, which leaves it room. */
+.visual > .copy {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
 .title {
+	padding-inline-end: calc(var(--semantic-dimension-size-x-large) + var(--semantic-dimension-space-gap-small));
 	margin-block-end: var(--semantic-dimension-space-gap-medium);
 	font: var(--semantic-typography-ui-primary);
 	font-weight: var(--semantic-font-weight-ui-emphasis);
@@ -538,6 +548,19 @@
 	.next::after,
 	.jump::after {
 		background: CanvasText;
+	}
+}
+
+/* A finger's target, no larger to look at. */
+@media (pointer: coarse) {
+	.toggle {
+		min-block-size: 44px;
+	}
+
+	.visual > .copy::after {
+		content: "";
+		position: absolute;
+		inset: -8px 0 -8px -16px;
 	}
 }
 

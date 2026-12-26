@@ -87,7 +87,7 @@ it("bars below zero run the other way from the same line", async () => {
 
 it("bars of several series name each bar", async () => {
 	const figure = await show(samples.GROUPS);
-	assert.equal(figure.querySelector("[aria-hidden]")!.textContent!.match(/Edge and cache/g)!.length, 3);
+	assert.equal(figure.querySelector("div[aria-hidden]")!.textContent!.match(/Edge and cache/g)!.length, 3);
 	assert.equal(figure.querySelectorAll("[data-visual-bar]").length, 11);
 });
 
@@ -202,4 +202,27 @@ it("moves as it arrives, and not when shown again or after a reload", async () =
 	assert.equal(arriving("a", now - 100, now, now - 50), false, "the page opened after it: a reload");
 	assert.equal(arriving("a", now - 60_000, now, now - 90_000), false, "an old drawing opened later");
 	assert.equal(arriving("a", undefined, now, 0), false);
+});
+
+it("copies a drawing's data with one press, and has nothing to copy without data", async () => {
+	await show(samples.LINE);
+	await page.user.click(page.screen.getByRole("button", { name: "Copy data" }));
+	const copied = await navigator.clipboard.readText();
+	assert.deepEqual(copied.split("\n").slice(0, 2), [
+		"\tWeb (errors a day)\tMobile (errors a day)",
+		"1 Dec\t1240\t820",
+	]);
+	assert.equal(copied.split("\n")[4], "4 Dec\t\t830");
+	await page.close(context);
+	const rows = Array.from({ length: 45 }, (_, at) => ({ name: `r${at}`, cells: ["a", "b"] }));
+	await show({ kind: "compare", title: "Long", options: ["x", "y"], rows });
+	await page.user.click(page.screen.getByRole("button", { name: "Copy data" }));
+	assert.match(
+		await navigator.clipboard.readText(),
+		/r39\ta\tb\n5 more rows not shown\.$/,
+		"it says what it leaves out",
+	);
+	await page.close(context);
+	await show({ kind: "bars", title: "Nothing" });
+	assert.ok(page.screen.queryByRole("button") === null);
 });
