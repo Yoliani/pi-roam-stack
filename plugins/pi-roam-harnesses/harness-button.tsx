@@ -17,7 +17,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useRef } from "react";
 import { ConversationKind } from "./contract.ts";
+import { useFooterRoom } from "./footer-room.ts";
 import styles from "./harness-footer.module.css";
 import { HarnessLogo } from "./harness-footer.tsx";
 import { HARNESS_IDS, HARNESSES, type HarnessId } from "./harnesses.ts";
@@ -73,6 +75,9 @@ export function HarnessMenu({ session, where }: { readonly session: SessionId; r
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const make = held?.can.make;
 	const action = useAction(held);
+	const lead = useRef<HTMLSpanElement>(null);
+	const shown = side !== undefined && make !== undefined;
+	useFooterRoom(lead, "--footer-room-harnesses", shown);
 	if (side === undefined || make === undefined) return null;
 	const pick = (harness: HarnessId) => {
 		if (where === undefined) return;
@@ -82,42 +87,48 @@ export function HarnessMenu({ session, where }: { readonly session: SessionId; r
 		});
 	};
 	return (
-		<span className={styles.lead}>
-			<Menu.Root popup={popup}>
-				<Menu.Trigger
-					aria-label={t("chooseHarness")}
-					className={styles.lead}
-					data-harness-button=""
-					disabled={action.pending}
-					title={t("chooseHarness")}
-				>
-					<PiMark size={16} />
-				</Menu.Trigger>
-				<Menu.Portal>
-					<Menu.Positioner align="start" side="top">
-						<Menu.Popup>
-							<Menu.Group>
-								<Menu.GroupLabel>{t("workWith")}</Menu.GroupLabel>
-								{HARNESS_IDS.map((id) => (
-									<Menu.Item
-										data-harness-pick={id}
-										disabled={where === undefined}
-										icon={<HarnessLogo harness={id} />}
-										key={id}
-										onClick={() => pick(id)}
-									>
-										{HARNESSES[id].title}
-									</Menu.Item>
-								))}
-							</Menu.Group>
-						</Menu.Popup>
-					</Menu.Positioner>
-				</Menu.Portal>
-			</Menu.Root>
-			<span aria-hidden="true" className={styles.bar}>
-				|
+		<>
+			<span className={styles.lead} ref={lead}>
+				<Menu.Root popup={popup}>
+					<Menu.Trigger
+						aria-label={t("chooseHarness")}
+						className={styles.lead}
+						data-harness-button=""
+						disabled={action.pending}
+						title={t("chooseHarness")}
+					>
+						<PiMark size={16} />
+					</Menu.Trigger>
+					<Menu.Portal>
+						<Menu.Positioner align="start" side="top">
+							<Menu.Popup>
+								<Menu.Group>
+									<Menu.GroupLabel>{t("workWith")}</Menu.GroupLabel>
+									{HARNESS_IDS.map((id) => (
+										<Menu.Item
+											data-harness-pick={id}
+											disabled={where === undefined}
+											icon={<HarnessLogo harness={id} />}
+											key={id}
+											onClick={() => pick(id)}
+										>
+											{HARNESSES[id].title}
+										</Menu.Item>
+									))}
+								</Menu.Group>
+							</Menu.Popup>
+						</Menu.Positioner>
+					</Menu.Portal>
+				</Menu.Root>
+				<span aria-hidden="true" className={styles.bar}>
+					|
+				</span>
 			</span>
-			{action.error === undefined ? null : <span role="alert">{action.error}</span>}
-		</span>
+			{action.error === undefined ? null : (
+				<span className={styles.refused} role="alert">
+					{action.error}
+				</span>
+			)}
+		</>
 	);
 }

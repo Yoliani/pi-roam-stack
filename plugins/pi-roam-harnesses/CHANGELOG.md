@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1]
+
+- On a phone the row under the message box takes one line where it fits, else two tidy ones: a long model name is cut
+  short instead of taking a line of its own, and the figures run from edge to edge.
+- Why a pick was refused stands on a line of its own on a phone.
+
 ## [0.3.0]
 
 - A turn cut off by a restart of Pi or a reload of the plugin keeps what it said until then (stored every two seconds),

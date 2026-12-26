@@ -6,10 +6,11 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useRef } from "react";
 import type { PullSummary } from "./contract.ts";
 import { PullPane } from "./contract.web.ts";
 import { useSessionPulls, useWork } from "./feed.tsx";
+import { useFooterRoom } from "./footer-room.ts";
 import { usePullHref } from "./href.ts";
 import { PullGlyph } from "./marks.tsx";
 import { messages } from "./messages.ts";
@@ -35,11 +36,13 @@ function InSession({
 	useWork(session, rows.find((row) => row.conversation === conversation)?.run.kind === "busy");
 	const pulls = (useSessionPulls(session)?.pulls ?? []).map(({ pull }) => pull);
 	const [first, ...others] = pulls;
+	const chips = useRef<HTMLSpanElement>(null);
+	useFooterRoom(chips, "--footer-room-pulls", first !== undefined);
 	if (first === undefined) return null;
 	const status = statusOf(first);
 	const words = `${t("badge", first.ref.number, first.title)} · ${t(`status_${status}`)}`;
 	return (
-		<span className={styles.chips} data-several={others.length > 0 ? "" : undefined}>
+		<span className={styles.chips} data-several={others.length > 0 ? "" : undefined} ref={chips}>
 			<PullLink className={styles.chip} label={words} pull={first} session={session}>
 				<PullGlyph state={first.state} />
 				<span>#{first.ref.number}</span>
