@@ -139,6 +139,9 @@ it("a value with characters no one sees is named before it is saved, and one pre
 	await page.user.type(field, "short");
 	await page.screen.findByText(/fewer than 8 characters/);
 	await page.user.clear(field);
+	await page.user.type(field, "cafe\u0301123");
+	await page.screen.findByText(/fewer than 8 characters/);
+	await page.user.clear(field);
 	await page.user.type(field, `demo\u200b${VALUE}`);
 	await page.screen.findByText(/characters no one can see/);
 	const save = document.querySelector<HTMLButtonElement>("[data-secrets-save]")!;
@@ -392,6 +395,26 @@ it("a plugin's card allows a key there is, with a press and without its value", 
 	await find("[data-secrets-done]");
 	assert.equal(await mayRead(PLUGIN, key), true);
 	assert.ok(!holds(VALUE));
+});
+
+it("a plugin's card for a key in use says where it applies, and Allow says it too", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
+	const allow = async () => (await find("[data-secrets-plugin-allow]")).textContent;
+	await addKey("ONE_KEY", VALUE, only(shop.project));
+	page.render(<Card request={await pluginAsks(PLUGIN, "ONE_KEY", shop.project)} />);
+	assert.equal(await allow(), "Allow in Coffee shop");
+	page.render(null);
+	await addKey("TWO_KEY", VALUE, only(shop.project, blog.project));
+	page.render(<Card request={await pluginAsks(PLUGIN, "TWO_KEY", shop.project)} />);
+	assert.equal(await allow(), "Allow in 2 projects");
+	await page.screen.findByText("The key applies in: Coffee shop, Travel blog.");
+	page.render(null);
+	await addKey("ALL_KEY", VALUE, EVERYWHERE);
+	page.render(<Card request={await pluginAsks(PLUGIN, "ALL_KEY", shop.project)} />);
+	assert.equal(await allow(), "Allow everywhere");
+	await page.screen.findByText("The key applies everywhere: in every project and chat.");
 });
 
 it("a plugin's card takes a missing key, for its project alone, and says when it would widen another", async () => {

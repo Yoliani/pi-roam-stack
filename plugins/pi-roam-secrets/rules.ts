@@ -50,7 +50,8 @@ export function wrongValue(value: string): "short" | "long" | "unseen" | undefin
 	// First: a pasted mark is what is wrong, whatever is left without it.
 	if (value.search(UNSEEN) !== -1) return "unseen";
 	const secret = value.split("\n").filter((line) => !FRAME.test(line.trim()));
-	if (secret.join("").replace(/\s/g, "").length < VALUE_MIN) return "short";
+	// In its shortest form: a program may print an accented letter as one character that was saved as two.
+	if (secret.join("").replace(/\s/g, "").normalize("NFC").length < VALUE_MIN) return "short";
 	if (new TextEncoder().encode(value).length > VALUE_MAX) return "long";
 	return undefined;
 }

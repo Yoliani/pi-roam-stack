@@ -57,11 +57,11 @@ export async function hide(text: string, keys: readonly Hidden[]): Promise<strin
 async function soughtOf(value: string): Promise<Sought> {
 	const runs = new Set<string>();
 	const whole = new Map<number, Set<string>>();
-	// A shorter value is not saved any more; one from before is still looked for as it is.
-	const itself = pack(plain(value)).text;
+	// A shorter value is not saved any more; one from before is still looked for as it is, in both of its Unicode forms.
+	const itself = new Set(writingsOf(value).map((each) => pack(plain(each)).text));
 	for (const form of formsOf(value)) {
 		const { text } = pack(plain(form));
-		if (text === "" || (text.length < VALUE_MIN && text !== itself)) continue;
+		if (text === "" || (text.length < VALUE_MIN && !itself.has(text))) continue;
 		if (text.length < RUN) whole.set(text.length, (whole.get(text.length) ?? new Set()).add(text));
 		for (let at = 0; at + RUN <= text.length; at++) {
 			runs.add(text.slice(at, at + RUN));
@@ -94,8 +94,7 @@ function pack(text: string): { readonly text: string; readonly at: Uint32Array }
 
 /** The forms `value` is printed in. */
 function formsOf(value: string): readonly string[] {
-	// A letter with an accent is one character or two, and some programs and file systems change one into the other.
-	const parts = [...new Set(partsOf(value).flatMap((part) => [part, part.normalize("NFC"), part.normalize("NFD")]))];
+	const parts = writingsOf(value);
 	const encoded = new Set<string>();
 	for (const part of parts) {
 		const json = JSON.stringify(part).slice(1, -1);
@@ -129,6 +128,14 @@ function formsOf(value: string): readonly string[] {
 		for (const each of base64Of(bytes)) encoded.add(each);
 	}
 	return [...new Set([...parts, ...encoded])];
+}
+
+/**
+ * What is secret of `value`, unencoded. A letter with an accent is one character or two, and some programs and file
+ * systems change one into the other.
+ */
+function writingsOf(value: string): readonly string[] {
+	return [...new Set(partsOf(value).flatMap((part) => [part, part.normalize("NFC"), part.normalize("NFD")]))];
 }
 
 /** What is secret of `value`: all of it, but for a key file without its first and last lines. */

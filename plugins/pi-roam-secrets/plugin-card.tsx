@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PluginKeyRequest } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { OwnKeys, type PluginAsk } from "./own.ts";
-import { usePlaces } from "./places.tsx";
+import { usePlaceLabel, usePlaces } from "./places.tsx";
 import { type HeldOwn, NO_READ, Others, usePlacesStamp, ValueForm } from "./request-card.tsx";
 import styles from "./secrets.module.css";
 
@@ -49,6 +49,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 		if (read.kind === "done") setAsked(read.value);
 	}, [overlap, plain, form.input.ask]);
 	const { places, error: unplaced } = usePlaces();
+	const label = usePlaceLabel(places);
 	const stamp = usePlacesStamp(places, form.workspace);
 	const [taken, setTaken] = useState(false);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: read again when a place it speaks of changed.
@@ -99,12 +100,31 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 				{here === null ? ` ${t("pluginAgents")}` : ""}
 			</Text>
 			{here !== null ? (
-				<div className={styles.ends}>
-					{decline}
-					<Button data-secrets-plugin-allow="" onClick={() => void settle(async () => here.key)} pending={pending}>
-						{t("pluginAllow")}
-					</Button>
-				</div>
+				<>
+					{/* The permission holds wherever the key applies, not only where the plugin asks. */}
+					<Text data-secrets-plugin-where="">
+						{here.scope.kind === "everywhere"
+							? t("pluginAppliesAll")
+							: t("pluginApplies", here.scope.places.map(label).join(", "))}
+					</Text>
+					<div className={styles.ends}>
+						{decline}
+						<Button
+							data-secrets-plugin-allow=""
+							onClick={() => void settle(async () => here.key)}
+							pending={pending}
+						>
+							{here.scope.kind === "everywhere"
+								? t("askAllowAll")
+								: t(
+										"pluginAllowIn",
+										here.scope.places.length === 1
+											? label(here.scope.places[0]!)
+											: t("placesCount", here.scope.places.length),
+									)}
+						</Button>
+					</div>
+				</>
 			) : kept ? (
 				<>
 					<Others

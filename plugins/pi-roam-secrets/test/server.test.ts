@@ -73,6 +73,8 @@ describe("the owner", () => {
 			["LD_PRELOAD", VALUE],
 			["DEMO_KEY", " q9-7k2x "],
 			["DEMO_KEY", "a b c d e f"],
+			// 8 characters as it is, 7 as most programs print it.
+			["DEMO_KEY", "cafe\u0301123"],
 			["DEMO_KEY", `demo\u200b${VALUE}`],
 			["DEMO_KEY", `demo\u0007${VALUE}`],
 			["DEMO_KEY", `${VALUE}\0${VALUE}`],

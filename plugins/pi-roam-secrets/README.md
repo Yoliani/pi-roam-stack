@@ -94,6 +94,8 @@ export default defineFacet((host, self) => {
 - A command's output comes once it has ended, its last 2,000 lines or 50,000 characters, and without a file with the rest. It has 5 minutes, or up to an hour if the agent says so.
 - Values are hidden in the output of `run` only: not in a file it wrote and another tool reads, and not in terminals. [What is recognised](docs/threat-model.md#hiding-values-in-output).
 - The field for a value shows dots but isn't a password field, so that browsers don't offer to remember the key. A screen reader may say aloud what you type there.
+- Plugins' cards that were open before the update to this version aren't tied together until the plugin asks again: if you decline one, its others for that key can still be allowed until then. After you take a permission back they stay in the Inbox, but can only be declined.
+- With a key's page open in two tabs, switching between "Everywhere" and "Only in…" in one doesn't move the switch in the other until you open that page again. What was saved last counts.
 - Conversations of [Agent harnesses](../pi-roam-harnesses/README.md) and Antigravity's own agent work with their own tools, so they can't use these keys.
 - A backup holds the values encrypted, without the vault's key: keep Pi's recovery key.
 - With the plugin off, the keys stay in the vault and nothing uses them.

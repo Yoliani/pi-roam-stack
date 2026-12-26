@@ -138,7 +138,9 @@ export const messages = secretsPlugin.messages({
 		pluginAgents: "Agents in the place you allow can then use this key in commands too.",
 		pluginNoPlace:
 			"It asks for no project. If you choose projects, it gets the key only when it asks for one of them.",
-		pluginAllow: "Allow",
+		pluginApplies: (places: string) => `The key applies in: ${places}.`,
+		pluginAppliesAll: "The key applies everywhere: in every project and chat.",
+		pluginAllowIn: (places: string) => `Allow in ${places}`,
 		pluginDone: "Answered. You can change it on the key's page.",
 		pluginUnknown: "Secrets didn't make this request, or it is out of date. Decline it.",
 	},
@@ -262,7 +264,9 @@ export const messages = secretsPlugin.messages({
 		pluginAgents: "Los agentes del lugar que permitas también podrán usar esta clave en comandos.",
 		pluginNoPlace:
 			"No la pide para ningún proyecto. Si eliges proyectos, solo la recibe cuando la pida para uno de ellos.",
-		pluginAllow: "Permitir",
+		pluginApplies: (places: string) => `La clave vale en: ${places}.`,
+		pluginAppliesAll: "La clave vale en todas partes: en cada proyecto y chat.",
+		pluginAllowIn: (places: string) => `Permitir en ${places}`,
 		pluginDone: "Respondido. Puedes cambiarlo en la página de la clave.",
 		pluginUnknown: "Secretos no hizo esta petición, o está anticuada. Recházala.",
 	},

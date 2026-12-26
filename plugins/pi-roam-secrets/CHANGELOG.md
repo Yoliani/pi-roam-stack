@@ -9,6 +9,7 @@
 - **Changed: agents run no command with a key where "Run commands" is off in Coding tools.**
 - A card says exactly what it allows before you press, and allows only that: which projects, or everywhere, and which machine. For a chat or a plugin in no project nothing is chosen until you do. Two projects of one name are told apart, and a new name shows at once.
 - Fixed: a value with invisible characters wasn't hidden in a command's output. Such characters are now named and refused when you save.
+- An accented letter counts as one character towards the 8 a value needs.
 - Fixed: accented letters are hidden in both of their Unicode forms.
 - Fixed: values are also hidden as HTML's `&apos;` and in Go's JSON.
 - Fixed: a long key no longer holds up Pi while it is looked for in an output.

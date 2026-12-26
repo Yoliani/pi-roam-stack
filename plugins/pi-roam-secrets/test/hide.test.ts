@@ -146,6 +146,12 @@ describe("a value in a command's output", () => {
 			}
 	});
 
+	it("saved in a form that was long enough is hidden in the shorter one too", async () => {
+		const saved = "cafe\u0301123";
+		for (const printed of [saved, "caf\u00e9123"])
+			assert.equal(await hidden(`<${printed}>`, saved), "<[hidden KEY]>", JSON.stringify(printed));
+	});
+
 	it("names the key it belongs to", async () => {
 		const keys = [
 			{ name: "FIRST", value: "first-demo-value-1" },

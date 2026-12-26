@@ -61,11 +61,11 @@ Before output leaves the server, everything that looks like a key given to that 
 
 **Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON (as JavaScript, Python and Go write it) and HTML form.
 
-**Not recognised:** fewer than 12 characters in a row; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters. A value of 8 to 11 characters is recognised only whole.
+**Not recognised:** fewer than 12 characters in a row; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
 
 **Not accepted when you save:**
 
-- A value with fewer than 8 characters, not counting spaces. In base64 only the middle of a value is its own, and of a shorter one too little is left to tell it from other text. So a PIN can't be kept here.
+- A value with fewer than 8 characters, not counting spaces and an accented letter as one. In base64 only the middle of a value is its own, and of a shorter one too little is left to tell it from other text. So a PIN can't be kept here.
 - A value with characters no one sees, such as zero width spaces, soft hyphens or control characters. They nearly always come from copying, and the key wouldn't work with them. The form says so and removes them if you like.
 
 **Not stopped:** a command that already runs goes on with its key when you delete the key, take a place or a machine back, or replace the value.
