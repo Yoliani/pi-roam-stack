@@ -135,10 +135,9 @@ export function serveProvider(
 					catalog,
 				})),
 				models: self.list("models", offered.rows).value,
-				authorize: async () => {
-					const { value } = offered.catalog;
-					if (offered.models.value.length === 0)
-						throw refusal("notListed", value.kind === "failed" ? value.details : "");
+				authorize: async (_args, ctx) => {
+					// Signed in since the last look, maybe: this look refuses with why not.
+					if (offered.models.value.length === 0) await offered.refresh({}, ctx);
 					return { auth: { apiKey: "external-process" }, source: "Antigravity CLI" };
 				},
 				signInAgain: async () => {

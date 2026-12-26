@@ -132,7 +132,7 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes an Antigravity conversation in your session, or in a place (${WORKSPACE_FROM}), working in \`folder\` (a ` +
-			"full path on This device). `model`: an id `agy models` lists without its thinking level (gemini-4-neon); " +
+			"full path on This device, or ~/…). `model`: an id `agy models` lists without its thinking level (gemini-4-neon); " +
 			`Antigravity's default when left out. Answers \`{ conversation }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: opt(WorkspaceId),

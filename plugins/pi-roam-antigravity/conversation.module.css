@@ -18,6 +18,13 @@
 	overflow-y: auto;
 }
 
+.answer {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 .text,
 .user {
 	overflow-wrap: anywhere;

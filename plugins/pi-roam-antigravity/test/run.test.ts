@@ -1,11 +1,12 @@
 // A conversation's run against a scripted `agy acp` (`fake-agy.mjs`): turns, questions, Stop, resume and failures.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ConversationRun, type Saved } from "../agy/run.ts";
+import { AcpProcess } from "../agy/acp.ts";
+import { ConversationRun, resting, type Saved } from "../agy/run.ts";
 
 let folder: string;
 let runs: ConversationRun[];
@@ -72,6 +73,83 @@ it("asks a person, whole, and passes on the option they chose", async () => {
 	assert.equal(run.answer(question!.id, "allow"), false);
 	await done;
 	assert.deepEqual(run.now.entries.at(-1), { kind: "agent", text: "deny" });
+});
+
+it("shows a file change it asks about, though the question itself names only the file", async () => {
+	const run = start();
+	const { done } = run.prompt("ask edit");
+	await waitFor(run, () => run.now.status === "waiting");
+	const [question] = run.now.permissions;
+	assert.equal(question!.detail, "/work/a.ts\n- one\n- two\n+ one\n+ 2");
+	run.answer(question!.id, "allow");
+	await done;
+});
+
+it("ends the calls a stopped turn left open", async () => {
+	const run = start();
+	const { done } = run.prompt("hang in a tool");
+	await waitFor(run, () => run.now.entries.at(-1)?.kind === "tool");
+	run.stop();
+	await done;
+	const call = run.now.entries.find((entry) => entry.kind === "tool");
+	assert.equal(call?.kind === "tool" && call.status, "cancelled");
+});
+
+it("keeps what a turn said while it runs, and says after a restart that it was cut", async () => {
+	const run = start();
+	void run.prompt("hang in a tool");
+	await waitFor(run, () => kept.at(-1)?.entries.at(-1)?.kind === "tool");
+	assert.equal(run.now.error, "");
+	run.close();
+	const stored = kept.at(-1)!;
+	assert.ok(stored.entries.some((entry) => entry.kind === "agent" && entry.text === "on it"));
+	for (const now of [resting(stored), start(stored).now]) {
+		assert.match(now.error, /cut/);
+		assert.deepEqual(
+			now.entries.flatMap((entry) => (entry.kind === "tool" ? [entry.status] : [])),
+			["cancelled"],
+		);
+	}
+	const next = start(stored);
+	await next.prompt("hi").done;
+	assert.equal(next.now.error, "");
+	assert.equal(kept.at(-1)?.error, "");
+});
+
+it("leaves no process behind when agy's own child outlives it", async () => {
+	const pid = join(folder, "pid");
+	const stubborn = join(folder, "stubborn.mjs");
+	writeFileSync(
+		stubborn,
+		`import { writeFileSync } from "node:fs";
+process.on("SIGTERM", () => {});
+writeFileSync(${JSON.stringify(pid)}, String(process.pid));
+setInterval(() => {}, 1_000);`,
+	);
+	const wrapper = join(folder, "wrapper");
+	writeFileSync(wrapper, `#!/bin/sh\n"${process.execPath}" "${stubborn}"\nexit 0\n`);
+	chmodSync(wrapper, 0o755);
+	process.env.PI_ANTIGRAVITY_COMMAND = wrapper;
+	const agy = new AcpProcess(folder, { update: () => {}, permission: async () => undefined, exited: () => {} });
+	const running = Date.now() + 5_000;
+	while (!existsSync(pid) || readFileSync(pid, "utf8") === "") {
+		assert.ok(Date.now() < running);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+	const child = Number(readFileSync(pid, "utf8"));
+	const gone = () => {
+		try {
+			return !process.kill(child, 0);
+		} catch {
+			return true;
+		}
+	};
+	agy.close();
+	const until = Date.now() + 8_000;
+	while (!gone() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+	const ended = gone();
+	if (!ended) process.kill(child, "SIGKILL");
+	assert.ok(ended);
 });
 
 it("offers no Allow for a call too long to show whole", async () => {

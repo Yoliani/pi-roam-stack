@@ -1,7 +1,9 @@
 // A conversation's view: its lines, the questions it asks a person, and the field to answer it, with its settings. The
-// list follows its end while the reader is at it. Everything Antigravity wrote is drawn as text, never as HTML.
+// list follows its end while the reader is at it. Antigravity's answers are drawn as Markdown (raw HTML in them as text), the
+// rest as text.
 
-import { Button, Notice, Stack, Text, TextArea } from "@earendil-works/elanor-react";
+import { Markdown } from "@earendil-works/elanor-markdown/react";
+import { Button, CopyButton, Notice, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import { type Action, ErrorLine, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ConversationKind, Entry, Permission, Setting } from "./contract.ts";
@@ -74,7 +76,14 @@ function Line({ entry }: { readonly entry: Entry }) {
 				</article>
 			);
 		case "agent":
-			return <article className={styles.text}>{entry.text}</article>;
+			return (
+				<article className={styles.answer} data-antigravity-answer="">
+					<Markdown breaks text={entry.text} />
+					<div>
+						<CopyButton aria-label={t("copyAnswer")} copiedLabel={t("copied")} value={entry.text} />
+					</div>
+				</article>
+			);
 		case "notice":
 			return <Text className={styles.secondary}>{entry.text}</Text>;
 		case "thought":

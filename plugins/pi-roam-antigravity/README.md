@@ -16,7 +16,7 @@ against your Google plan.
 
 ## Use it
 
-- **You:** pick a model, or make an "Antigravity conversation", name its folder (a full path), and write to it. Model, thinking level
+- **You:** pick a model, or make an "Antigravity conversation", name its folder (a full path or `~/…`), and write to it. Model, thinking level
   and mode appear below the field once `agy` first started; they are the ones your account offers.
 - **Pi's agents:** `api("edgardo__antigravity__conversation")` in a script: `make`, `prompt`, `read`, `stop`.
 
@@ -55,7 +55,8 @@ Rahul Arya).
 - `agy` runs on This device. In the model picker, Pi's tools still work wherever the session does.
 - Conversations take text prompts only. Antigravity reads files in the folder itself.
 - An `agy` process ends after five idle minutes, and when the plugin reloads or Pi stops; a turn running then is cut.
-  The next message resumes the session.
+  A conversation keeps what it said until about two seconds before and says that it was cut. The next message resumes
+  the session.
 - Models have no price here, and their output limit is an assumption (64,000): `agy` tells neither.
 - The last 1,000 lines of a conversation are kept here. Deleting one here leaves Antigravity's own history in place.
 

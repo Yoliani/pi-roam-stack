@@ -112,6 +112,19 @@ it("goes on in a new session when the one with the open calls is gone", async ()
 	assert.match(textOf(answer), /Result of bash.*late.*echo on/s);
 });
 
+it("answers with an error when its session can't even be made", { timeout: 10_000 }, async () => {
+	const before = process.env.TMPDIR;
+	process.env.TMPDIR = join(folder, "gone");
+	try {
+		const answer = await ask([user("echo hi")]);
+		assert.equal(answer.stopReason, "error");
+		assert.match(answer.errorMessage ?? "", /ENOENT/);
+	} finally {
+		if (before === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = before;
+	}
+});
+
 it("gives Pi's instructions to the session, and says when nobody is signed in", async () => {
 	await ask([user("echo hi")]);
 	assert.match(sent("session/new")[0].params._meta.antigravity.systemPrompt.append, /Be Pi\./);

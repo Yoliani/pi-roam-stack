@@ -37,6 +37,14 @@ it("answers that a long call still runs, and gives its result to a later wait", 
 	assert.equal(calls.length, 1);
 });
 
+it("listens no more when it was closed while it started", async () => {
+	const early = new ToolBridge(() => {});
+	const starting = early.start();
+	early.close();
+	const { url } = await starting.catch(() => ({ url: undefined }));
+	if (url !== undefined) await assert.rejects(fetch(asText(url), { method: "POST" }));
+});
+
 it("refuses a caller without the token, and a tool Pi doesn't offer", async () => {
 	assert.equal((await post({ authorization: "Bearer guess" }, "bash", {})).status, 401);
 	assert.match(await call("rm", {}), /offers no tool/);

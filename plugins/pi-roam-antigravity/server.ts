@@ -3,6 +3,7 @@
 // device where they see the conversation, read at the call: `agy` edits files and runs commands there.
 
 import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import {
 	type Caller,
@@ -101,7 +102,8 @@ export default defineFacet((host, self) => {
 			};
 		},
 		// Runs nothing, and says nothing of the disk: the folder is looked at when a prompt passed the device's check.
-		making: async ({ thing, input: { folder, model } }, ctx) => {
+		making: async ({ thing, input: { folder: named, model } }, ctx) => {
+			const folder = named.replace(/^~(?=\/|$)/, () => homedir());
 			if (!isAbsolute(folder))
 				throw invalid("args", "antigravity: folder is not a full path", {
 					message: messages.message("folderNotFull"),

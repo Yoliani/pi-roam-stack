@@ -68,7 +68,11 @@ export function streamAntigravity(
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
 	const stream = createAssistantMessageEventStream();
-	void answer(new Answer(model, stream), model, context, options);
+	const out = new Answer(model, stream);
+	// What fails before the turn (its scratch folder can't be made) ends the answer too: nobody else would.
+	answer(out, model, context, options).catch((error: unknown) =>
+		out.failed(options?.signal?.aborted === true, explained(error)),
+	);
 	return stream;
 }
 
