@@ -14,10 +14,11 @@ import {
 	SessionRequests,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationId, drawnInput, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { LiveDoc, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { RunEntry, RunReader, type Seen } from "./own.ts";
+import { type Left, RunEntry, RunReader, type Seen } from "./own.ts";
 
 const PAGE = 100;
 /** How far back a run's task is looked for, in pages. */
@@ -42,31 +43,50 @@ export function serveRunReader(host: FacetHost<PiRoamPrincipal>): void {
 					const { rows } = await requests.page({ closed: false, limit: 1 }, root);
 					return rows.some(({ raisedAt }) => raisedAt >= since);
 				}, context);
+			/** The conversation's live state, and what was said after run `run`'s task (`undefined`: it isn't there). */
+			const read = async (conversation: ConversationKey, run: string, ctx: Context) => {
+				const open = (await until(harness, (value) => value !== undefined, ctx))!;
+				const found = await open.durable.conversation(conversationId(conversation), ctx);
+				if (found === undefined) return undefined;
+				const said = await found.commit(async (tx) => {
+					const live = await tx.doc(LiveDoc, found.id);
+					const after: Said[] = [];
+					let at: Parameters<typeof tx.scanEntries>[2];
+					for (let page = 0; page < PAGES; page++) {
+						const { items, next } = await tx.scanEntries(
+							{ conversationId: found.id, order: "descending" },
+							PAGE,
+							at,
+						);
+						for (const entry of items) {
+							if (isTaskOf(run, entry)) return { live: liveOf(live), after };
+							after.unshift(saidIn(entry));
+						}
+						if (next === undefined) break;
+						at = next;
+					}
+					return { live: liveOf(live), after: undefined };
+				}, ctx);
+				return { ...said, open };
+			};
 			return {
 				look: async ({ conversation, run, since }, ctx) => {
-					const open = (await until(harness, (value) => value !== undefined, ctx))!;
-					const found = await open.durable.conversation(conversationId(conversation), ctx);
+					const found = await read(conversation, run, ctx);
 					if (found === undefined) return { state: "absent", ...NOTHING };
-					const { live, after } = await found.commit(async (tx) => {
-						const live = await tx.doc(LiveDoc, found.id);
-						const after: Said[] = [];
-						let at: Parameters<typeof tx.scanEntries>[2];
-						for (let page = 0; page < PAGES; page++) {
-							const { items, next } = await tx.scanEntries(
-								{ conversationId: found.id, order: "descending" },
-								PAGE,
-								at,
-							);
-							for (const entry of items) {
-								if (isTaskOf(run, entry)) return { live: liveOf(live), after };
-								after.unshift(saidIn(entry));
-							}
-							if (next === undefined) break;
-							at = next;
-						}
-						return { live: liveOf(live), after: undefined };
-					}, ctx);
-					return seenIn(live, after, await asksSince(since, ctx));
+					return seenIn(found.live, found.after, await asksSince(since, ctx));
+				},
+				unrest: async ({ conversation, run }, ctx) => {
+					const found = await read(conversation, run, ctx);
+					if (found === undefined) return { left: "busy" };
+					const { live, after, open } = found;
+					return {
+						left: unrestIn(after, {
+							// Any work of the session, a subagent's too.
+							running: live.running || open.active.value,
+							scheduled: open.deadline.value.wakeAt !== undefined,
+							asks: await asksSince(0, ctx),
+						}),
+					};
 				},
 			};
 		},
@@ -86,7 +106,7 @@ const liveOf = (live: { readonly run?: unknown; readonly runFailure?: { reason: 
 /** An entry after the run's task: somebody's input, an answer that ended a run, or something in between. */
 export type Said =
 	| { readonly kind: "input" }
-	| { readonly kind: "answer"; readonly text: string; readonly model: string }
+	| { readonly kind: "answer"; readonly text: string; readonly model: string; readonly asks: boolean }
 	| { readonly kind: "step"; readonly model: string };
 
 type Entry = NonNullable<Parameters<typeof AssistantEntry.is>[0]>;
@@ -99,17 +119,20 @@ function isTaskOf(run: string, entry: Entry): boolean {
 }
 
 function saidIn(entry: Entry): Said {
-	if (inputAuthor(entry) !== undefined) return { kind: "input" };
+	const author = inputAuthor(entry);
+	// What the run's own subagents report is part of its work.
+	if (author?.kind === "subagent" || author?.kind === "conversation") return { kind: "step", model: "" };
+	if (author !== undefined || entry.kind === ChatEntry.kind) return { kind: "input" };
 	if (!AssistantEntry.is(entry)) return { kind: "step", model: "" };
 	const message = entry.model?.[0];
 	if (message?.role !== "assistant") return { kind: "step", model: "" };
 	const text = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 	return message.stopReason === "stop" && text.trim() !== ""
-		? { kind: "answer", text: text.trim().slice(0, ANSWER_MAX), model: message.model }
+		? { kind: "answer", text: text.trim().slice(0, ANSWER_MAX), model: message.model, asks: endsAsking(text) }
 		: { kind: "step", model: message.model };
 }
 
-const NOTHING = { answer: "", reason: "", detail: "", model: "" } as const;
+const NOTHING = { answer: "", reason: "", detail: "", model: "", movedOn: false } as const;
 
 /** What `live` and the entries `after` the run's task say (`undefined`: its task isn't there); `asks`: it waits for a person. */
 export function seenIn(live: Live, after: readonly Said[] | undefined, asks: boolean): Seen {
@@ -123,11 +146,47 @@ export function seenIn(live: Live, after: readonly Said[] | undefined, asks: boo
 	const model = last !== undefined && last.kind !== "input" ? last.model : "";
 	const now = { ...NOTHING, answer: answer?.text ?? "", model };
 	const movedOn = other !== -1 && answer !== undefined;
-	if (movedOn) return { state: "answered", ...now };
+	if (movedOn) return { state: "answered", ...now, movedOn };
 	if (asks) return { state: "waiting", ...now };
 	if (live.running) return { state: "working", ...now };
 	if (answer !== undefined && live.reason === "") return { state: "answered", ...now };
 	if (live.reason === "aborted") return { state: "stopped", ...now };
 	if (live.reason !== "") return { state: "failed", ...now, reason: live.reason, detail: live.detail };
 	return { state: "quiet", ...now };
+}
+
+/**
+ * Why a session whose run is done is not at rest, by what was said `after` the run's task; `""`: it is. Whatever isn't
+ * plainly the run's own finished work leaves it as it is.
+ */
+export function unrestIn(
+	after: readonly Said[] | undefined,
+	now: { readonly running: boolean; readonly scheduled: boolean; readonly asks: boolean },
+): Left {
+	if (now.running) return "busy";
+	if (now.asks) return "asks";
+	if (after === undefined || after.some(({ kind }) => kind === "input")) return "written";
+	const last = after.at(-1);
+	// Something came after its answer.
+	if (last?.kind !== "answer") return "written";
+	if (last.asks) return "asks";
+	return now.scheduled ? "scheduled" : "";
+}
+
+/**
+ * Whether `text` ends by asking something: a question mark in its last two paragraphs, a list counting with the one
+ * before it. Those in code and addresses don't count. A question that asks nobody only leaves a session where it is.
+ */
+export function endsAsking(text: string): boolean {
+	const plain = text
+		.replace(/```[\s\S]*?(```|$)/g, " ")
+		.replace(/`[^`\n]*`/g, " ")
+		.replace(/https?:\/\/[^\s)>\]]+/g, " ");
+	const blocks = plain.split(/\n\s*\n/).filter((block) => block.trim() !== "");
+	let whole = 0;
+	for (const block of blocks.reverse()) {
+		if (/[?？؟]/.test(block)) return true;
+		if (!/^\s*([-*+•]|\d+[.)])\s/.test(block) && ++whole === 2) return false;
+	}
+	return false;
 }

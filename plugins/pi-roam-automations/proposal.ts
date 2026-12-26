@@ -8,7 +8,16 @@ import { AutomationId, Draft } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 
 export const Proposal = automationsPlugin.request("proposal", {
-	version: 1,
+	// Version 1 knew no `archive`.
+	version: 2,
+	migrate: {
+		// Casts: the older version wrote both, all else as now.
+		input: (old) => {
+			const { draft } = old as { draft: Omit<Draft, "archive"> };
+			return { draft: { ...draft, archive: true } };
+		},
+		answer: (old) => old as { automation: AutomationId },
+	},
 	input: obj({ draft: Draft }),
 	answer: obj({ automation: AutomationId }),
 	raisedBy: "agents",

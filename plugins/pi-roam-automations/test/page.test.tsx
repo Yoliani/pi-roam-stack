@@ -11,7 +11,7 @@ import type { AutomationId, Draft } from "../own.ts";
 import { AutomationsScreen, pageRoute, type Shown } from "../page.tsx";
 import { ProposalForm } from "../proposal-form.tsx";
 import { AUTOMATIONS_SECTION } from "../rail.tsx";
-import { addAutomation, addRun, makeProject, makeSession, propose, stored } from "./world.node.ts";
+import { addAutomation, addDone, addRun, isArchived, makeProject, makeSession, propose, stored } from "./world.node.ts";
 
 const open = () => componentPage({ as: "editor" });
 
@@ -35,6 +35,7 @@ const daily = (place: WorkspaceId): Draft => ({
 	task: "Look at the reviews",
 	when: { kind: "clock", time: "09:00", days: ["mon"], zone: "UTC" },
 	target: { kind: "new", place, location: null, model: null },
+	archive: true,
 });
 
 it("makes an automation from the form, saying what is missing and when it runs", async () => {
@@ -58,6 +59,7 @@ it("makes an automation from the form, saying what is missing and when it runs",
 	const [made] = await stored(page.person);
 	assert.equal(made!.when.kind === "clock" && made!.when.days.join(), "mon,tue,wed,thu");
 	assert.deepEqual(made!.target, { kind: "new", place, location: null, model: null });
+	assert.equal(made!.archive, true, "on at first");
 	await page.screen.findByText("It hasn't run yet.");
 });
 
@@ -82,6 +84,45 @@ it("pauses, resumes, changes and removes one, and keeps what an edit doesn't tou
 	await page.user.click(document.querySelector("[data-things-confirm-go]")!);
 	await page.screen.findByText("No automations yet");
 	assert.deepEqual(await stored(page.person), []);
+});
+
+it("keeps an automation's finished sessions when its switch is turned off", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const automation = await addAutomation(page.person, daily(place));
+	show(page, { kind: "edit", automation });
+	const archive = await page.screen.findByRole("switch", { name: /^Archive finished sessions/ });
+	assert.equal(archive.getAttribute("aria-checked"), "true");
+	await page.loaded();
+	await page.user.click(archive);
+	await press(page, "Save");
+	await page.screen.findByText("Kept when its run is done");
+	assert.equal((await stored(page.person))[0]!.archive, false);
+});
+
+it("keeps the result of a run whose session is archived, and restores that with one press", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const automation = await addAutomation(page.person, daily(place));
+	const session = await makeSession(place, page.person, "Reviews");
+	await addDone(automation, session, place, "archived");
+	show(page, { kind: "one", automation });
+	await page.screen.findByText("Its session is archived.");
+	await page.screen.findByText("All sent.");
+	assert.ok(page.screen.queryByRole("link", { name: "Open session" }) === null);
+	await press(page, "Restore and open");
+	await waitFor(async () => assert.equal(await isArchived(session), false));
+	await waitFor(() => assert.ok(location.pathname.includes(session)));
+});
+
+it("says why a session was not archived", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person);
+	const automation = await addAutomation(page.person, daily(place));
+	await addDone(automation, await makeSession(place, page.person, "Reviews"), place, "left");
+	show(page, { kind: "one", automation });
+	await page.screen.findByText("Its session was not archived: it asks something.");
+	await page.screen.findByRole("link", { name: "Open session" });
 });
 
 it("puts what failed or waits first, on the page and in the sidebar, folded too", async () => {
@@ -147,6 +188,7 @@ it("makes a proposed automation the approver's with one press, and links to it",
 	const request = await propose(session, daily(place));
 	page.render(<Asked request={request} />);
 	await page.screen.findByText("Look at the reviews");
+	await page.screen.findByText("Archived once its run is done");
 	assert.deepEqual(await stored(page.person), []);
 	await press(page, "Approve");
 	await waitFor(async () => assert.deepEqual(await stored(page.person), [{ ...daily(place), paused: "", request }]));

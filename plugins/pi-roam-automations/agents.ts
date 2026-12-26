@@ -40,7 +40,10 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 					const now = epochNow();
 					checkSoon(when, now);
 					const target = { kind: "session", session } as const;
-					return shown(await store.add({ owner, name, task, when, target, request: "", now }, ctx), ctx);
+					return shown(
+						await store.add({ owner, name, task, when, target, archive: true, request: "", now }, ctx),
+						ctx,
+					);
 				},
 				list: async (_args, ctx) => ({
 					automations: await Promise.all((await store.ofOwner({ owner }, ctx)).map((row) => shown(row, ctx))),

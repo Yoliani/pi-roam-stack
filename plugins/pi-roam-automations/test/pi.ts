@@ -223,6 +223,8 @@ export const DRAFT = {
 	name: "News",
 	task: "Look at the news",
 	when: { kind: "every", minutes: 60 },
+	/** Off: the tests of it say so. */
+	archive: false,
 } as const;
 
 /** A new session for each run in place `place`, as its defaults say. */

@@ -1,7 +1,7 @@
 // The texts people read, in English and Spanish.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
-import type { Lost, RunState, RunWhy } from "./own.ts";
+import type { Left, Lost, RunState, RunWhy } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 
 /** Weekday `day` (0: Monday) as the reader's language shortens it. */
@@ -92,6 +92,28 @@ const STATE_ES: Record<RunState, string> = {
 	failed: "Falló",
 	stopped: "Detenida",
 };
+const LEFT_EN: Record<Left, string> = {
+	"": "",
+	asks: "it asks something",
+	written: "somebody wrote in it",
+	busy: "something still ran in it",
+	scheduled: "something is to wake it later",
+	open: "somebody had it open",
+	denied: "you may not archive it there",
+	failed: "archiving it failed",
+	interrupted: "Pi stopped before it was archived",
+};
+const LEFT_ES: Record<Left, string> = {
+	"": "",
+	asks: "pregunta algo",
+	written: "alguien escribió en ella",
+	busy: "aún había algo en marcha en ella",
+	scheduled: "algo la despertará más tarde",
+	open: "alguien la tenía abierta",
+	denied: "no puedes archivarla ahí",
+	failed: "no se pudo archivar",
+	interrupted: "Pi se detuvo antes de archivarla",
+};
 const TOOLS_EN: Record<string, string> = {
 	schedule: "Have themselves woken in their session",
 	propose: "Propose automations to people",
@@ -143,7 +165,7 @@ export const messages = automationsPlugin.messages({
 		paused: "Paused",
 		pausedByAgent: "Paused by its agent",
 		pausedFailures: "Paused: its last 3 runs failed",
-		pausedLimit: "Paused: your automations started 50 new sessions in 24 hours",
+		pausedLimit: "Paused: your automations started 20 new sessions in 24 hours",
 		pausedLost: (why: string) => `Paused: ${LOST_EN[why as Lost]}`,
 		lastFailed: (why: string) => `Last run failed: ${WHY_EN[why as RunWhy]}`,
 		runs: (state: string) => STATE_EN[state as RunState],
@@ -180,6 +202,14 @@ export const messages = automationsPlugin.messages({
 		skipped: (count: number) =>
 			count === 1 ? "1 later run left out meanwhile" : `${formatNumber(count)} later runs left out meanwhile`,
 		openSession: "Open session",
+		restore: "Restore and open",
+		archived: "Its session is archived.",
+		left: (why: string) => `Its session was not archived: ${LEFT_EN[why as Left]}.`,
+		archive: "Archive finished sessions",
+		archiveHint:
+			"Only once a run is done and nothing in its session waits for you. The result stays here, and you can restore the session.",
+		archives: "Archived once its run is done",
+		keeps: "Kept when its run is done",
 		answerIt: "Answer it",
 		kept: "The last 100 runs are kept.",
 		ranAt: (at: number) => formatTime(at, AT),
@@ -210,7 +240,7 @@ export const messages = automationsPlugin.messages({
 				.map((at) => formatTime(Number(at), AT))
 				.join(" · ")}`,
 		whereNew: "A new session",
-		newHint: "Each run starts a new session there, which you find among your others.",
+		newHint: "Each run starts a new session there, which you find among your others while it isn't archived.",
 		whereSession: "A session I have",
 		place: "Project",
 		pickPlace: "Choose where",
@@ -294,7 +324,7 @@ export const messages = automationsPlugin.messages({
 		paused: "En pausa",
 		pausedByAgent: "En pausa por su agente",
 		pausedFailures: "En pausa: fallaron sus 3 últimas ejecuciones",
-		pausedLimit: "En pausa: tus automatizaciones iniciaron 50 sesiones en 24 horas",
+		pausedLimit: "En pausa: tus automatizaciones iniciaron 20 sesiones en 24 horas",
 		pausedLost: (why: string) => `En pausa: ${LOST_ES[why as Lost]}`,
 		lastFailed: (why: string) => `Falló la última vez: ${WHY_ES[why as RunWhy]}`,
 		runs: (state: string) => STATE_ES[state as RunState],
@@ -332,6 +362,14 @@ export const messages = automationsPlugin.messages({
 				? "1 ejecución posterior omitida mientras tanto"
 				: `${formatNumber(count)} ejecuciones posteriores omitidas mientras tanto`,
 		openSession: "Abrir sesión",
+		restore: "Restaurar y abrir",
+		archived: "Su sesión está archivada.",
+		left: (why: string) => `No se archivó su sesión: ${LEFT_ES[why as Left]}.`,
+		archive: "Archivar las sesiones terminadas",
+		archiveHint:
+			"Solo cuando la ejecución terminó y nada en su sesión espera por ti. El resultado se queda aquí, y puedes restaurar la sesión.",
+		archives: "Se archiva cuando termina su ejecución",
+		keeps: "Se queda cuando termina su ejecución",
 		answerIt: "Responder",
 		kept: "Se guardan las últimas 100 ejecuciones.",
 		ranAt: (at: number) => formatTime(at, AT),
@@ -362,7 +400,8 @@ export const messages = automationsPlugin.messages({
 				.map((at) => formatTime(Number(at), AT))
 				.join(" · ")}`,
 		whereNew: "Una sesión nueva",
-		newHint: "Cada ejecución inicia allí una sesión nueva, que encuentras entre las demás.",
+		newHint:
+			"Cada ejecución inicia allí una sesión nueva, que encuentras entre las demás mientras no esté archivada.",
 		whereSession: "Una que ya tengo",
 		place: "Proyecto",
 		pickPlace: "Elige dónde",

@@ -20,7 +20,7 @@ import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { ConversationChoice, ROOT_MAIN, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { Engine } from "./engine.ts";
 import { type AutomationId, type AutomationRow, Mine, type Owner, type RunRow } from "./own.ts";
-import { accessTo, placed } from "./rights.ts";
+import { accessTo, placed, readsArchived } from "./rights.ts";
 import { type AutomationRecord, AutomationStore, noAutomation, ownerOf, type RunRecord } from "./store.ts";
 import { checkWhen, nextTimes, type When } from "./when.ts";
 
@@ -52,7 +52,12 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			/** Run `run` as this person may read it: what its session said only with that session's Read. */
 			const shown = async (run: RunRecord, root: Root): Promise<RunRow> => {
-				const read = run.session !== "" && (await accessTo(me, run.session, root)).read;
+				const reads = run.session !== "" && (await accessTo(me, run.session, root)).read;
+				// Its own session, archived: made for this person, by a run of theirs.
+				const own = !reads && run.session !== "" && run.target.kind === "new" && run.person === person;
+				const home = run.home !== "" ? run.home : run.target.kind === "new" ? run.target.place : undefined;
+				const away = own && home !== undefined && (await readsArchived(me, run.session, home, root)) ? home : null;
+				const read = reads || away !== null;
 				return {
 					run: run.run,
 					state: run.state,
@@ -66,6 +71,9 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					answer: read ? run.answer : "",
 					model: run.model,
 					skipped: run.skipped,
+					tidy: run.tidy,
+					left: run.left,
+					away,
 				};
 			};
 			const rowOf = async (row: AutomationRecord, root: Root): Promise<AutomationRow> => {
@@ -77,6 +85,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					task: row.task,
 					when: row.when as When,
 					target: row.target,
+					archive: row.archive,
 					nextAt: row.nextAt,
 					paused: row.paused,
 					model: await modelOf(row, root).catch(() => null),
@@ -103,9 +112,9 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					asServer(ctx, async (root) => {
 						checkWhen(draft.when);
 						const target = await placed(me, draft.target, root);
-						const { name, task, when } = draft;
+						const { name, task, when, archive } = draft;
 						const row = await store.add(
-							{ owner: me, name, task, when, target, request: request ?? "", now: epochNow() },
+							{ owner: me, name, task, when, target, archive, request: request ?? "", now: epochNow() },
 							root,
 						);
 						return { automation: row.automation };

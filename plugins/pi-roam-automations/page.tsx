@@ -3,7 +3,7 @@
 
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, ButtonLink, EmptyState, Heading, IconButton, Text } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { RouteShape, ThingViewProps } from "@earendil-works/pi-roam/v1/web";
 import {
 	AddIcon,
@@ -17,6 +17,7 @@ import {
 	useLinks,
 	useMessages,
 	useTargetNames,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
 import styles from "./automations.module.css";
@@ -313,6 +314,9 @@ function One({
 				<dt>{t("where")}</dt>
 				<dd>
 					{where}
+					{row.target.kind === "new" ? (
+						<span className={styles.quiet}>{t(row.archive ? "archives" : "keeps")}</span>
+					) : null}
 					{row.owner.kind === "agent" ? <span className={styles.quiet}>{t("byAgent")}</span> : null}
 				</dd>
 				<dt>{t("model")}</dt>
@@ -358,6 +362,32 @@ function History({ automation }: { readonly automation: AutomationId }) {
 /** Later than this after its time, a run says so, in ms. */
 const LATE = 5 * 60_000;
 
+const NO_READ = [] as const;
+
+/** Brings archived session `session` back into `place`, as the person, and opens it: archived, nobody can read it. */
+function Restore({ place, session }: { readonly place: WorkspaceId; readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const hold = useWorkspace(place, NO_READ);
+	const move = hold.kind === "ready" ? hold.held.can.move : undefined;
+	const action = useAction(move);
+	if (move === undefined) return null;
+	// Cast: a session is a workspace, by the same id.
+	const workspace = session as string as WorkspaceId;
+	const restore = async () => {
+		const done = await action.run((ctx) => move.archiveWorkspace({ workspace, archived: false }, ctx));
+		if (done.kind === "done") links.open({ kind: "workspace", workspace });
+	};
+	return (
+		<span className={styles.restore}>
+			<Button density="compact" hierarchy="tertiary" onClick={() => void restore()} pending={action.pending}>
+				{t("restore")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</span>
+	);
+}
+
 function Run({ run }: { readonly run: RunRow }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -370,7 +400,9 @@ function Run({ run }: { readonly run: RunRow }) {
 					{t("runs", run.state)}
 				</span>
 				<span className={styles.quiet}>{[t("ranAt", run.at), how].filter(Boolean).join(" · ")}</span>
-				{run.session === null ? null : (
+				{run.session === null ? null : run.away !== null ? (
+					<Restore place={run.away} session={run.session} />
+				) : (
 					<ButtonLink
 						density="compact"
 						hierarchy={run.state === "waiting" ? "primary" : "tertiary"}
@@ -387,6 +419,11 @@ function Run({ run }: { readonly run: RunRow }) {
 					<Markdown breaks components={imageLinks} text={run.answer} />
 				</div>
 			)}
+			{run.away !== null || run.tidy === "left" ? (
+				<Text className={styles.quiet} data-automation-left={run.left}>
+					{run.away !== null ? t("archived") : t("left", run.left)}
+				</Text>
+			) : null}
 			{run.model === "" && run.skipped === 0 ? null : (
 				<Text className={styles.quiet}>
 					{[run.model, run.skipped === 0 ? "" : t("skipped", run.skipped)].filter(Boolean).join(" · ")}

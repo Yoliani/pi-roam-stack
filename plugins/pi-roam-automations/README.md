@@ -17,10 +17,23 @@ Tasks that run by themselves: once, every so often, or on a clock ("weekdays at 
 
 Runs missed while Pi was off or the computer slept come as one, as soon as it is back. Runs missed while it was paused are not made up for.
 
+## What becomes of the sessions
+
+A new session is archived once its run is done, so they don't pile up in your sidebar. The result stays in the history, and **Restore and open** beside it brings the session back. A restored one isn't archived again. Nothing is ever deleted.
+
+**Archive finished sessions** in the form switches this off for an automation. Only sessions the automation made itself are archived, never one you chose, and none whose run failed, was stopped or waits for you. A session also stays, and the history says why, when:
+
+- its answer ends by asking something (a question mark in the last two paragraphs), or a question or approval in it is still open;
+- anybody but its own agents wrote in it since the run began;
+- something still runs in it, such as a subagent, or is to wake it later, such as an automation its agent set;
+- you may not archive it where it stands now, Pi refused, or Pi stopped in the middle.
+
+While somebody has it open, it waits until they leave. It is tried once: what was left stays yours to archive.
+
 ## Agents
 
 - **For their own session** agents set automations with tools, without asking: they only wake the session they were set in. At most 10 per session. They stand under My automations of everyone who may write to that session, who can change or remove them.
-- **For anything more**, such as new sessions or waking another session, an agent proposes one. A card shows all of it, in the chat and the Inbox. Approve it, and it is yours, with your rights: the agent can't change it afterwards.
+- **For anything more**, such as new sessions or waking another session, an agent proposes one. A card shows all of it, in the chat and the Inbox, also whether its finished sessions are archived. Approve it, and it is yours, with your rights: the agent can't change it afterwards.
 
 The tools can be switched off one by one in a place's Settings, under Agent tools.
 
@@ -36,7 +49,7 @@ What the agent of a new session may do is what it could in any session you start
 
 - At least 15 minutes between two runs.
 - No second run while the last goes on or waits for an answer. The ones left out are counted in the history.
-- At most 50 new sessions in 24 hours for all your automations together; then the one that would start the next pauses.
+- At most 20 new sessions in 24 hours for all your automations together; then the one that would start the next pauses.
 - Three failed runs in a row pause it.
 - The model stands on the list, on its page, in the form and beside each run.
 
@@ -66,6 +79,9 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 
 - Whether a run waits for a person is known from Pi's questions and approvals. An agent that only asks in its answer counts as done.
 - A run that waits behind other work in its session can't be stopped: the session takes it next.
+- A question without a question mark ("Tell me which one you want") isn't recognised, and a command left running in a terminal isn't seen: such a session is archived. Restore it from the history.
+- What was said in an archived session can't be read until it is restored; the history keeps the first 2,000 characters of the answer.
+- A run counts as going on while its subagents work.
 - If somebody writes to the session before a run answered, the next answer counts as the run's.
 - A restored session or a role given back doesn't resume an automation by itself.
 - Webhooks and other events don't start runs yet. `When` (`when.ts`) has room for them as another kind.

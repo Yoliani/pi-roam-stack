@@ -127,7 +127,8 @@ try {
 	type Ctx = Parameters<Parameters<typeof link.root>[0]>[0];
 	type Held = Awaited<ReturnType<typeof heldOf>>;
 	const heldOf = (ctx: Ctx) => ctx.get(Mine, {});
-	const make = (draft: Draft) => mine(async (held, ctx) => (await held.make({ draft }, ctx)).automation);
+	const make = (draft: Omit<Draft, "archive">) =>
+		mine(async (held, ctx) => (await held.make({ draft: { ...draft, archive: true } }, ctx)).automation);
 	const run = async (automation: AutomationId, until: (state: string) => boolean) => {
 		await mine((held, ctx) => held.runNow({ automation }, ctx));
 		for (let turn = 0; turn < 200; turn++) {
@@ -249,6 +250,8 @@ try {
 	await shot("form");
 	await page.open(address("new"));
 	await there(`document.querySelector("[data-automation-preview]") !== null`);
+	await browser.evaluate(`document.querySelector("[data-automation-save]").scrollIntoView({ block: "end" })`);
+	await shot("form-switch");
 	await browser.click('[data-automation-way="session"]');
 	await browser.click('[data-automation-way="once"]');
 	await shot("form-session");

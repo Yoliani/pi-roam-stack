@@ -6,6 +6,9 @@
 //   sending   its task may have arrived: sent again under the same id, a conversation takes it once
 //   working   it is only looked at
 //
+// Then its session is archived, if it made one (`tidy`): due once, taken on once (`store.archiving`), and left as it is
+// wherever that isn't plainly right.
+//
 // How a run stands is read where it happens, never kept beside it: first from the session's row facts, which the server
 // has in memory, and only when these say that something ended from its transcript (`run-reader.ts`), so a session at rest
 // is not started again and again.
@@ -23,14 +26,24 @@ import {
 	reportError,
 	sessionOf,
 	str,
+	until,
 	untilAborted,
+	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { ROOT_MAIN, SessionControl, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ROOT_MAIN,
+	SessionControl,
+	SessionPresence,
+	type SessionSummary,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
 import { onWorker } from "./control.ts";
 import { messages } from "./messages.ts";
 import {
+	type Left,
 	type Lost,
 	NEW_SESSIONS_MAX,
 	type Paused,
@@ -41,7 +54,7 @@ import {
 	type Seen,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { lostAt } from "./rights.ts";
+import { archivesFrom, lostAt } from "./rights.ts";
 import { AutomationStore, ownerOf, type RunRecord } from "./store.ts";
 import { NEVER } from "./when.ts";
 
@@ -84,6 +97,13 @@ const REPLY_MAX = 20_000;
 
 /** How long until a waiting run is read again though its session's row shows no change, in ms. */
 const WAITING_LOOK = 30 * 60_000;
+
+/** How long a session rests before it is archived, and how long until another look while somebody has it open, in ms. */
+const SETTLE = 3_000;
+const READING = 15_000;
+
+/** The waits before each look at whether a session is at rest, in ms. */
+const RESTS = [0, 3_000, 10_000];
 
 type End = {
 	readonly state: "done" | "failed" | "stopped";
@@ -258,6 +278,8 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 							await store.going({ run: run.run, state: seen.state, answer, model }, context);
 						continue;
 					case "answered":
+						// Its subagents still work, and it goes on when they report.
+						if (run.target.kind === "new" && !seen.movedOn && facts.attention === "working") continue;
 						if (now.state === "waiting") {
 							repliedAt ??= Date.now();
 							// Read again, though the session's row stays as it is.
@@ -282,6 +304,88 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			}
 		};
 
+		const isArchived = async (run: RunRecord, context: Context): Promise<boolean> =>
+			asServer(async (root) => {
+				const things = await root.get(Things, {});
+				const [at] = await things.archivedOf({ workspaces: [run.session as unknown as WorkspaceId] }, root);
+				return at?.archived === true;
+			}, context);
+
+		/** Whether somebody has `run`'s session open. */
+		const isOpened = (run: RunRecord, context: Context): Promise<boolean> =>
+			asServer(async (root) => {
+				const here = await root.get(SessionPresence, { session: run.session });
+				return (await until(here.count, () => true, root)) > 0;
+			}, context);
+
+		/** Why `run`'s session is to be left; `""`: it is at rest. */
+		const unrest = async (run: RunRecord, context: Context): Promise<Left> => {
+			let found: Left = "";
+			// Its last run may only just be over: what works or is asked for the moment is looked at again.
+			for (const wait of RESTS) {
+				await pause(wait, context);
+				const facts = await factsOf(run, context);
+				// Archived or deleted by somebody meanwhile: nothing is left to do, or to say.
+				if (facts === undefined) return "";
+				found =
+					facts.attention === "none"
+						? (
+								await onWorker(
+									runtime.value.host,
+									RunReader,
+									{ session: run.session },
+									context,
+									(reader, root) => reader.unrest({ conversation: run.conversation, run: run.run }, root),
+								)
+							).left
+						: "busy";
+				if (found !== "busy") break;
+			}
+			if (found !== "") return found;
+			if (await store.wakes({ session: run.session }, context)) return "scheduled";
+			return (await isOpened(run, context)) ? "open" : "";
+		};
+
+		/** Archives the session a done run made, once, with its person's rights; leaves it where in doubt. */
+		const tidy = async (run: RunRecord, context: Context): Promise<void> => {
+			const tidied = (tidy: "" | "archived" | "left", left: Left = "", home = "" as WorkspaceId) =>
+				store.tidied({ run: run.run, tidy, left, home }, context);
+			if (run.tidy === "archiving") {
+				// Pi stopped in the middle: done or not, it isn't tried again. A person may have restored it since.
+				return void ((await isArchived(run, context))
+					? await tidied("archived")
+					: await tidied("left", "interrupted"));
+			}
+			if (run.tidy !== "due") return;
+			try {
+				// Not from under somebody who reads it.
+				for (let wait = SETTLE; ; wait = READING) {
+					await pause(wait, context);
+					if (!(await isOpened(run, context))) break;
+					if ((await store.run({ run: run.run }, context))?.tidy !== "due") return;
+				}
+				if (!(await store.archiving({ run: run.run }, context))) return;
+				const left = await unrest(run, context);
+				if (left !== "") return void (await tidied("left", left));
+				if ((await factsOf(run, context)) === undefined) return void (await tidied(""));
+				const owner = { kind: "person", person: run.person } as const;
+				const home = await asServer((root) => archivesFrom(owner, run.session, root), context);
+				if (home === undefined) return void (await tidied("left", "denied"));
+				await asServer(async (root) => {
+					const place = withTicks(await root.get(Workspace, { workspace: home }), "move");
+					if (place === undefined) throw new Error("automations: its place can't be reached");
+					const session = run.session as unknown as WorkspaceId;
+					await place.archiveWorkspace({ workspace: session, archived: true }, root);
+				}, context);
+				await tidied("archived", "", home);
+			} catch (error) {
+				if (context.abortSignal?.aborted === true) throw error;
+				reportError(`automations: the session of run ${run.run} was not archived`, error, context);
+				await store.archiving({ run: run.run }, context);
+				await tidied("left", "failed");
+			}
+		};
+
 		/** Carries run `id` to its end; `again`: after a restart. */
 		const carry = async (id: RunId, again: boolean, context: Context): Promise<void> => {
 			if (carried.has(id)) return;
@@ -290,13 +394,14 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 				let first = again;
 				for (;;) {
 					const run = await store.run({ run: id }, context);
-					if (run === null || !run.open) return;
+					if (run === null) return;
+					if (!run.open) return await tidy(run, context);
 					if (run.state === "claimed") await start(run, context);
 					else if (run.state === "making") {
 						if (first) await end(run, { state: "failed", why: "interrupted" }, context);
 						else throw new Error(`automations: run ${id} is being made twice`);
 					} else if (run.state === "sending") await send(run, context);
-					else return await follow(run, context);
+					else await follow(run, context);
 					first = false;
 				}
 			} catch (error) {
@@ -346,6 +451,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			life = ctx;
 			for (const { run } of await store.open({}, ctx)) carrySoon(run, true, ctx);
+			for (const run of await store.untidy({}, ctx)) carrySoon(run, true, ctx);
 			await look();
 			await untilAborted(ctx).finally(() => {
 				life = undefined;

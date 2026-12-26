@@ -4,6 +4,7 @@
 import {
 	arr,
 	type Brand,
+	bool,
 	EpochMs,
 	int,
 	lit,
@@ -41,7 +42,7 @@ export const PERSON_MAX = 100;
 export const SESSION_MAX = 10;
 
 /** The most new sessions a person's automations start in 24 hours. */
-export const NEW_SESSIONS_MAX = 50;
+export const NEW_SESSIONS_MAX = 20;
 
 /** So many failed runs in a row pause an automation. */
 export const FAILURES_MAX = 3;
@@ -68,7 +69,14 @@ export const Target = union([
 export type Target = Static<typeof Target>;
 
 /** What an automation is made from. */
-export const Draft = obj({ name: Name, task: Task, when: When, target: Target });
+export const Draft = obj({
+	name: Name,
+	task: Task,
+	when: When,
+	target: Target,
+	/** Whether the new sessions of its runs are archived once they are done; says nothing of a session it wakes. */
+	archive: bool(),
+});
 export type Draft = Static<typeof Draft>;
 
 /** Whom an automation acts for: the person who made it, or a session's agents, for that session alone. */
@@ -116,6 +124,21 @@ export const RunWhy = oneOf(
 );
 export type RunWhy = Static<typeof RunWhy>;
 
+/**
+ * What becomes of the session a done run made: `due`, to be archived; `archiving`, being looked at for that, once;
+ * `archived`; or `left` as it is, for the reason `Left` gives. `""`: it stays, nothing is to be done.
+ */
+export const Tidy = oneOf("", "due", "archiving", "archived", "left");
+export type Tidy = Static<typeof Tidy>;
+
+/**
+ * Why a session was left: `asks`, its answer or a request asks a person; `written`, somebody else wrote in it; `busy`,
+ * something still runs in it; `scheduled`, something is to wake it; `open`, somebody has it open; `denied`, its person
+ * may not archive there; `failed`, Pi refused; `interrupted`, Pi stopped in the middle of it.
+ */
+export const Left = oneOf("", "asks", "written", "busy", "scheduled", "open", "denied", "failed", "interrupted");
+export type Left = Static<typeof Left>;
+
 /** A run as its history shows it; `session` and `answer` only to a reader of that session. */
 export const RunRow = obj({
 	run: RunId,
@@ -134,6 +157,10 @@ export const RunRow = obj({
 	model: str(),
 	/** The runs that came due while it was under way, and were left out. */
 	skipped: int(),
+	tidy: Tidy,
+	left: Left,
+	/** The place its session is archived in, from where it can be restored; `null`: it isn't archived. */
+	away: union([WorkspaceId, nul()]),
 });
 export type RunRow = Static<typeof RunRow>;
 
@@ -145,6 +172,7 @@ export const AutomationRow = obj({
 	task: str(),
 	when: When,
 	target: Target,
+	archive: bool(),
 	/** `0`: none, a single run that is over. */
 	nextAt: EpochMs,
 	paused: Paused,
@@ -162,7 +190,7 @@ const One = obj({ automation: AutomationId });
  * that person.
  */
 export const Mine = automationsPlugin.remote("mine", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId }),
@@ -175,7 +203,14 @@ export const Mine = automationsPlugin.remote("mine", {
 		make: method(obj({ draft: Draft, request: opt(str<RequestId>({ min: 1, max: 200 })) }), One),
 		/** Changes the fields given. */
 		change: method(
-			obj({ automation: AutomationId, name: opt(Name), task: opt(Task), when: opt(When), target: opt(Target) }),
+			obj({
+				automation: AutomationId,
+				name: opt(Name),
+				task: opt(Task),
+				when: opt(When),
+				target: opt(Target),
+				archive: opt(bool()),
+			}),
 		),
 		pause: method(One),
 		resume: method(One),
@@ -231,17 +266,21 @@ export const Seen = obj({
 	reason: str(),
 	detail: str(),
 	model: str(),
+	/** Whether somebody else's message follows its answer. */
+	movedOn: bool(),
 });
 export type Seen = Static<typeof Seen>;
 
 /** Reads what became of a run, on its session's worker, for the server alone. */
 export const RunReader = automationsPlugin.remote("run-reader", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
 		look: method(obj({ conversation: ConversationKey, run: RunId, since: EpochMs }), Seen),
+		/** Why the session of run `run`, which is done, is not at rest; `""`: it is. */
+		unrest: method(obj({ conversation: ConversationKey, run: RunId }), obj({ left: Left })),
 	},
 });
 

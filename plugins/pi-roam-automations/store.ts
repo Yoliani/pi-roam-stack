@@ -10,6 +10,7 @@ import {
 	epochNow,
 	epochOf,
 	eq,
+	evolveTable,
 	type FacetHost,
 	gt,
 	int,
@@ -38,6 +39,7 @@ import { messages } from "./messages.ts";
 import {
 	type AutomationId,
 	FAILURES_MAX,
+	Left,
 	Owner,
 	Paused,
 	PERSON_MAX,
@@ -46,6 +48,7 @@ import {
 	RunState,
 	RunWhy,
 	SESSION_MAX,
+	Tidy,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { firstTime, NEVER, nextTime, StoredWhen, type When } from "./when.ts";
@@ -84,7 +87,7 @@ const AUTOMATION = {
 	madeAt: EpochMs,
 };
 
-const Automations = automationsPlugin.table("automations", {
+export const AutomationsV1 = automationsPlugin.table("automations", {
 	version: 1,
 	columns: {
 		...AUTOMATION,
@@ -99,8 +102,11 @@ const Automations = automationsPlugin.table("automations", {
 	},
 });
 
+/** Version 2: whether its finished sessions are archived; on for those made before. */
+const Automations = evolveTable(AutomationsV1, (t) => t.add("archive", bool({ default: true })));
+
 /** An automation as it is stored. */
-export const AutomationRecord = obj({ ...AUTOMATION, paused: Paused });
+export const AutomationRecord = obj({ ...AUTOMATION, archive: bool(), paused: Paused });
 export type AutomationRecord = Static<typeof AutomationRecord>;
 
 const RUN = {
@@ -132,7 +138,7 @@ const RUN = {
 	newAt: EpochMs,
 };
 
-const Runs = automationsPlugin.table("runs", {
+export const RunsV1 = automationsPlugin.table("runs", {
 	version: 1,
 	columns: { ...RUN, target: json(StoredTarget, { version: 1 }), conversation: str<ConversationKey>() },
 	key: ["run"],
@@ -144,8 +150,23 @@ const Runs = automationsPlugin.table("runs", {
 	},
 });
 
+/**
+ * Version 2: what becomes of its session (`Tidy`), why that was left, and the place it was archived in. Of the runs
+ * before it nothing is to be done.
+ */
+const Runs = evolveTable(RunsV1, (t) =>
+	t
+		.add("tidy", str({ default: "" }))
+		.add("left", str({ default: "" }))
+		.add("home", str({ default: "" }))
+		.index("by_tidy", ["tidy", "at", "run"]),
+);
+
 export const RunRecord = obj({
 	...RUN,
+	tidy: Tidy,
+	left: Left,
+	home: str<WorkspaceId>(),
 	conversation: str<ConversationKey>(),
 	state: RunState,
 	why: RunWhy,
@@ -164,10 +185,11 @@ const Changes = {
 	task: opt(str()),
 	when: opt(StoredWhen),
 	target: opt(StoredTarget),
+	archive: opt(bool()),
 };
 
 export const AutomationStore = automationsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Moves with every change. */
@@ -185,6 +207,7 @@ export const AutomationStore = automationsPlugin.local("store", {
 				task: str(),
 				when: StoredWhen,
 				target: StoredTarget,
+				archive: bool(),
 				request: str(),
 				now: EpochMs,
 			}),
@@ -223,6 +246,14 @@ export const AutomationStore = automationsPlugin.local("store", {
 				now: EpochMs,
 			}),
 		),
+		/** The runs whose session is still to be archived, or was being. */
+		untidy: method(obj({}), arr(Run)),
+		/** Takes on what is due of run `run`, once; `false`: nothing is, or its automation keeps its sessions now. */
+		archiving: method(obj({ run: Run }), bool()),
+		/** What became of it. */
+		tidied: method(obj({ run: Run, tidy: oneOf("", "archived", "left"), left: Left, home: str<WorkspaceId>() })),
+		/** Whether an automation is still to wake session `session`. */
+		wakes: method(obj({ session: SessionId }), bool()),
 		forgetSession: method(obj({ session: SessionId })),
 		forgetPersons: method(obj({ persons: arr(PersonId) })),
 	},
@@ -302,6 +333,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				answer: "",
 				model: "",
 				skipped: 0,
+				tidy: "",
+				left: "",
+				home: "",
 				person: row.person,
 				newAt: epochOf(0),
 			});
@@ -479,8 +513,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				write(async (tx) => {
 					const row = await tx.get(runs, { run });
 					if (row === undefined || !row.open) return null;
-					tx.update(runs, { run }, { ...end, open: false, endedAt: now });
 					const of = await tx.get(automations, { automation: row.automation });
+					// Only a session it made itself, and only one that came to its end.
+					const due =
+						end.state === "done" && row.target.kind === "new" && row.session !== "" && of?.archive === true;
+					tx.update(runs, { run }, { ...end, open: false, endedAt: now, tidy: due ? "due" : "" });
 					if (of === undefined) return null;
 					const failures = end.state === "failed" ? of.failures + 1 : end.state === "done" ? 0 : of.failures;
 					const why = pause !== "" ? pause : failures >= FAILURES_MAX ? "failures" : "";
@@ -488,6 +525,45 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const paused = of.paused === "" ? why : of.paused;
 					tx.update(automations, { automation: row.automation }, { failures, paused });
 					return null;
+				}, ctx),
+			// Index `by_tidy`.
+			untidy: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const found: RunId[] = [];
+					for (const tidy of ["due", "archiving"]) {
+						const of = query(Runs)
+							.where((row) => eq(row.tidy, tidy))
+							.orderBy((row) => row.at, "asc");
+						for (const { run } of (await tx.page(runs, of, WHOLE)).items) found.push(run);
+					}
+					return found;
+				}, ctx),
+			archiving: ({ run }, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(runs, { run });
+					if (row?.tidy !== "due") return false;
+					const of = await tx.get(automations, { automation: row.automation });
+					const goes = of?.archive === true;
+					tx.update(runs, { run }, { tidy: goes ? "archiving" : "" });
+					return goes;
+				}, ctx),
+			tidied: ({ run, ...now }, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(runs, { run });
+					if (row?.tidy === "archiving") tx.update(runs, { run }, now);
+					return null;
+				}, ctx),
+			wakes: ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					// Index `by_due`: all that are to run again.
+					const { items } = await tx.page(
+						automations,
+						query(Automations)
+							.where((row) => and(eq(row.paused, ""), gt(row.nextAt, epochOf(NEVER))))
+							.orderBy((row) => row.nextAt, "asc"),
+						10 * WHOLE,
+					);
+					return items.some(({ target }) => target.kind === "session" && target.session === session);
 				}, ctx),
 			forgetSession: ({ session }, ctx) =>
 				write(async (tx) => {

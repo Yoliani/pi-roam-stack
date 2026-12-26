@@ -4,6 +4,7 @@
 import {
 	agentTool,
 	arr,
+	bool,
 	described,
 	invalid,
 	type JsonValue,
@@ -87,11 +88,17 @@ export function automationTools() {
 							"`thinking` level. Left out: the place's own.",
 					),
 				),
+				archive: opt(
+					described(
+						bool(),
+						"With `place`: whether each new session is archived once its run is done and nothing in it waits. Left out: yes.",
+					),
+				),
 				why: described(str({ min: 1, max: 400 }), "Why, in a sentence, for the person."),
 			}),
 			structuredOutputSchema: SessionRequestReceipt,
 			scope: "main",
-			execute: async ({ name, task, when, place, session, location, model, why }, _api, context) => {
+			execute: async ({ name, task, when, place, session, location, model, archive, why }, _api, context) => {
 				if ((place === undefined) === (session === undefined))
 					throw invalid("args", "automations: give either `place` or `session`");
 				if (session !== undefined && (location !== undefined || model !== undefined))
@@ -102,7 +109,9 @@ export function automationTools() {
 						? ({ kind: "session", session } as const)
 						: ({ kind: "new", place: place!, location: location ?? null, model: model ?? null } as const);
 				// Cast: every field came through its schema, so all of it is JSON.
-				const input = { draft: { name, task, when, target } } as { draft: Draft } & JsonValue;
+				const input = { draft: { name, task, when, target, archive: archive ?? true } } as {
+					draft: Draft;
+				} & JsonValue;
 				return answered(await raiseAsAgents(Proposal, { input, why }, context));
 			},
 		}),

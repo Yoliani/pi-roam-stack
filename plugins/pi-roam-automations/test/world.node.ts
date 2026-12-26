@@ -10,7 +10,9 @@ import {
 	type RequestId,
 	type SessionId,
 	sessionOf,
+	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
@@ -69,11 +71,12 @@ export async function addRun(automation: AutomationId, session: SessionId, state
 export async function stored(person: PersonId) {
 	return caseServer().host.root(async (ctx) => {
 		const rows = await (await ctx.get(AutomationStore, {})).ofOwner({ owner: { kind: "person", person } }, ctx);
-		return rows.map(({ name, task, when, target, paused, request }) => ({
+		return rows.map(({ name, task, when, target, archive, paused, request }) => ({
 			name,
 			task,
 			when,
 			target,
+			archive,
 			paused,
 			request,
 		}));
@@ -82,4 +85,33 @@ export async function stored(person: PersonId) {
 
 export async function propose(session: SessionId, draft: Draft): Promise<RequestId> {
 	return agentAsks(caseServer().host, session, Proposal, { input: { draft }, why: "You asked." }, context);
+}
+
+/** A done run of `automation` whose session was archived (`"archived"`) or left as it asks something. */
+export async function addDone(
+	automation: AutomationId,
+	session: SessionId,
+	home: WorkspaceId,
+	tidy: "archived" | "left",
+): Promise<void> {
+	await caseServer().host.root(async (ctx) => {
+		const store = await ctx.get(AutomationStore, {});
+		const run = await store.claimNow({ automation, now: epochNow() }, ctx);
+		await store.sending({ run, session, conversation: "1" as never, now: epochNow() }, ctx);
+		const end = { why: "", detail: "", answer: "All sent.", model: "m", pause: "" } as const;
+		await store.end({ run, state: "done", ...end, now: epochNow() }, ctx);
+		await store.archiving({ run }, ctx);
+		if (tidy === "archived") {
+			const place = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!;
+			await place.archiveWorkspace({ workspace: session as string as WorkspaceId, archived: true }, ctx);
+		}
+		await store.tidied({ run, tidy, left: tidy === "left" ? "asks" : "", home }, ctx);
+	}, context);
+}
+
+export async function isArchived(session: SessionId): Promise<boolean | undefined> {
+	return caseServer().host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		return (await things.archivedOf({ workspaces: [session as string as WorkspaceId] }, ctx))[0]?.archived;
+	}, context);
 }

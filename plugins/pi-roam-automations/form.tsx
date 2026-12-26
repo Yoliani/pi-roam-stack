@@ -9,6 +9,7 @@ import {
 	ErrorLine,
 	PickRow,
 	RowList,
+	SwitchRow,
 	useAction,
 	useMessages,
 	useNames,
@@ -89,6 +90,7 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 	const [name, setName] = useState(row?.name ?? "");
 	const [task, setTask] = useState(row?.task ?? "");
 	const [typed, setTyped] = useState(() => typedOf(row?.when));
+	const [archive, setArchive] = useState(row?.archive ?? true);
 	const [target, setTarget] = useState<Target | Target["kind"]>(row?.target ?? "new");
 	// What is missing is said once the person tried.
 	const [tried, setTried] = useState(false);
@@ -109,7 +111,7 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 		setTried(true);
 		if (missing !== undefined || typeof when === "string" || typeof target === "string") return;
 		void action.run(async (ctx) => {
-			const words = { name: name.trim(), task: task.trim(), when };
+			const words = { name: name.trim(), task: task.trim(), when, archive };
 			if (row === undefined) return onSaved((await calls.make({ draft: { ...words, target } }, ctx)).automation);
 			// The target only when it changed: what its place had when it was set is judged again at each run.
 			const moved = target === row.target ? {} : { target };
@@ -143,7 +145,7 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 			{row?.owner.kind === "agent" ? (
 				<Text className={styles.quiet}>{t("byAgent")}</Text>
 			) : (
-				<WherePart onChange={setTarget} target={target} />
+				<WherePart archive={archive} onArchive={setArchive} onChange={setTarget} target={target} />
 			)}
 			<Text className={styles.quiet}>{t("rights")}</Text>
 			<ErrorLine text={tried && missing !== undefined ? t("missing", missing) : action.error} />
@@ -362,10 +364,13 @@ function WhenPart({
 	);
 }
 
+type Archiving = { readonly archive: boolean; readonly onArchive: (archive: boolean) => void };
+
 function WherePart({
 	target,
 	onChange,
-}: {
+	...archiving
+}: Archiving & {
 	readonly target: Target | Target["kind"];
 	readonly onChange: (target: Target | Target["kind"]) => void;
 }) {
@@ -383,6 +388,7 @@ function WherePart({
 		>
 			{kind === "new" ? (
 				<NewSession
+					{...archiving}
 					onChange={onChange}
 					target={typeof target === "string" || target.kind !== "new" ? undefined : target}
 				/>
@@ -401,7 +407,9 @@ type NewTarget = Extract<Target, { kind: "new" }>;
 function NewSession({
 	target,
 	onChange,
-}: {
+	archive,
+	onArchive,
+}: Archiving & {
 	readonly target: NewTarget | undefined;
 	readonly onChange: (target: NewTarget) => void;
 }) {
@@ -425,6 +433,13 @@ function NewSession({
 					value={target?.place ?? ""}
 				/>
 				{target === undefined ? null : <InPlace onChange={onChange} target={target} />}
+				<SwitchRow
+					checked={archive}
+					data={{ "data-automation-archive": "" }}
+					description={t("archiveHint")}
+					label={t("archive")}
+					onChange={onArchive}
+				/>
 			</RowList>
 			{places.kind === "failed" ? <ErrorLine text={places.error} /> : null}
 			<Text className={styles.quiet}>{t("newHint")}</Text>

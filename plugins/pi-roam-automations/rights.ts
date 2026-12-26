@@ -12,6 +12,7 @@ import {
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
@@ -66,6 +67,27 @@ export async function lostAt(owner: Owner, target: StoredTarget, root: Root): Pr
 	const machine = target.location.kind === "folder" ? target.location.location.machine : target.location.machine;
 	const use = await machineAnswer(things, target.place, machine, owner, root);
 	return machineAvailable(owner, use) ? "" : "machineAccess";
+}
+
+/** The place session `session` stands in now, if `owner` may archive it there; `undefined`: they may not. */
+export async function archivesFrom(owner: Owner, session: SessionId, root: Root): Promise<WorkspaceId | undefined> {
+	// Cast: a session is a workspace, by the same id.
+	const place = await root.get(Workspace, { workspace: session as unknown as WorkspaceId });
+	const { parent } = await until(place.info, () => true, root);
+	if (parent === null) return undefined;
+	const things = await root.get(Things, {});
+	const answer = await things.answerOf({ workspace: parent, thing: parent, callerKey: keyOf(owner) }, root);
+	return answer?.ticks.includes("move") === true ? parent : undefined;
+}
+
+/**
+ * Whether `owner` may still read what was said in session `session`, archived in `home`: nobody has a right in an
+ * archived session itself, so it is the right to its place that counts, for whom it was made.
+ */
+export async function readsArchived(owner: Owner, session: SessionId, home: WorkspaceId, root: Root): Promise<boolean> {
+	if ((await standing(session as unknown as WorkspaceId, root)) !== "Archived") return false;
+	const things = await root.get(Things, {});
+	return (await things.answerOf({ workspace: home, thing: home, callerKey: keyOf(owner) }, root)) !== null;
 }
 
 const LOST_WORDS: Record<Lost, MessageData> = {

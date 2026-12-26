@@ -370,3 +370,9 @@
 .why::first-letter {
 	text-transform: uppercase;
 }
+
+.restore {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+}

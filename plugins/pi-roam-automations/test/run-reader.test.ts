@@ -1,11 +1,11 @@
 // What a run's transcript says of it, where it isn't plain: other people's messages in between, questions, failures.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { type Said, seenIn } from "../run-reader.ts";
+import { endsAsking, type Said, seenIn, unrestIn } from "../run-reader.ts";
 
 const rest = { running: false, reason: "", detail: "" };
 const busy = { ...rest, running: true };
-const answer = (text: string): Said => ({ kind: "answer", text, model: "m" });
+const answer = (text: string): Said => ({ kind: "answer", text, model: "m", asks: endsAsking(text) });
 const step: Said = { kind: "step", model: "m" };
 const input: Said = { kind: "input" };
 const state = (...args: Parameters<typeof seenIn>) => {
@@ -35,4 +35,41 @@ it("tells a failure from a stop", () => {
 	assert.equal(seenIn(failed, [step], false).state, "failed");
 	assert.equal(seenIn(failed, [step], false).detail, "overloaded");
 	assert.deepEqual(state({ ...rest, reason: "aborted" }, [step], false), ["stopped", ""]);
+});
+
+it("counts a session at rest only after the run's own finished answer", () => {
+	const quiet = { running: false, scheduled: false, asks: false };
+	const done = [step, answer("All sent.")];
+	assert.equal(unrestIn(done, quiet), "");
+	assert.equal(unrestIn(done, { ...quiet, running: true }), "busy");
+	assert.equal(unrestIn(done, { ...quiet, scheduled: true }), "scheduled");
+	assert.equal(unrestIn(done, { ...quiet, asks: true }), "asks");
+	assert.equal(unrestIn([answer("Shall I send it?")], quiet), "asks");
+	assert.equal(unrestIn([...done, input], quiet), "written");
+	// Also when that was answered, or written while the run went on.
+	assert.equal(unrestIn([...done, input, answer("Yes.")], quiet), "written");
+	assert.equal(unrestIn([input, ...done], quiet), "written");
+	assert.equal(unrestIn([...done, step], quiet), "written");
+	assert.equal(unrestIn([], quiet), "written");
+	assert.equal(unrestIn(undefined, quiet), "written");
+});
+
+it("takes an answer that ends by asking for a question, not one that asked on the way", () => {
+	for (const text of [
+		"Ready. Shall I send it?",
+		"Shall I send it? **(yes/no)**",
+		"Which one?\n\n- the first\n- the second",
+		"Shall I send it?\n\nThe draft is in `notes.md`.",
+		"¿La envío?",
+		"送りますか？",
+	])
+		assert.equal(endsAsking(text), true, text);
+	for (const text of [
+		"All sent.",
+		"See https://example.com/?a=1 for it.",
+		"Run `ls ?` to see them.",
+		"Done.\n\n```\nwhat?\n```",
+		"What failed? The build.\n\nI fixed it.\n\nAll tests pass.",
+	])
+		assert.equal(endsAsking(text), false, text);
 });

@@ -359,7 +359,14 @@ it("keeps nothing of a session or a person that is gone", async () => {
 	const session: SessionId = await pi.makeSession("Desk", { model });
 	const own: Owner = { kind: "agent", session };
 	const now = Date.now() as never;
-	const draft = { name: "Own", task: TASK, when: { kind: "every", minutes: 60 }, request: "", now } as const;
+	const draft = {
+		name: "Own",
+		task: TASK,
+		when: { kind: "every", minutes: 60 },
+		archive: true,
+		request: "",
+		now,
+	} as const;
 	await pi.store((store, ctx) => store.add({ ...draft, owner: own, target: wake(session) as never }, ctx));
 	const id = await pi.make({ target: fresh(pi.place) });
 	await pi.runNow(id);

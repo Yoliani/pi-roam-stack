@@ -66,6 +66,11 @@ export function ProposalForm(props: Props) {
 					{target.kind === "new"
 						? t("newIn", where ?? t("unknownPlace"))
 						: t("wakes", where ?? t("unknownSession"))}
+					{target.kind === "new" ? (
+						<span className={styles.quiet} data-automation-archives={draft.archive ? "" : undefined}>
+							{t(draft.archive ? "archives" : "keeps")}
+						</span>
+					) : null}
 					{target.kind === "new" && target.location?.kind === "folder" ? (
 						<span className={styles.quiet}>{target.location.location.folder}</span>
 					) : null}
