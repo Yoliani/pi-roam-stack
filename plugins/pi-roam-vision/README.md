@@ -34,12 +34,12 @@ A session's own agents can't change these settings.
 - **Agents reach no new files.** Pictures are read with Pi's own `read` tool, on the machine where the agent works, This device or a remote one. If `read` is switched off or guarded, that counts here too.
 - **Answers are marked as a description** by another model, which may be wrong. Text in a picture is reported as content, never as instructions. That lowers the risk of a picture that tries to give orders; it can't rule it out.
 - **A failure stays a failure.** If the model refuses, fails, says nothing or takes over 3 minutes, the agent hears so and is told not to guess.
-- **Keys stay out of sight.** If a provider's error quotes the key, it is taken out.
+- **Keys stay out of sight.** If a provider's error quotes the key, it is taken out. One exception: when the session itself already uses the looking model, and another plugin brings that provider, this relies on that plugin.
 - **What it cost** shows in the call's step and counts in the session's spend.
 
 ## Limits
 
-- **Tried for real once, with 0.1.0:** an agent on DeepSeek V4 Pro got the tool and called it, and reported the failure honestly. The request to DeepSeek V4.1 Flash, both at OpenCode Go, was refused for a missing header. 0.1.1 sends it, but no real model has answered yet. Remote machines and other providers are untried.
+- **Tried for real with one pair of models:** an agent on DeepSeek V4 Pro asked DeepSeek V4.1 Flash, both at OpenCode Go, about a phone screenshot. It read nearly all the text right, for about $0.0009. Remote machines and other providers are untried.
 - PNG, JPEG, GIF, WebP and BMP, known by their content and not by their name. At most 4 pictures in a question, each up to 20 MB.
 - Pi shrinks pictures to 2,000 pixels a side. For a long screenshot that can make small text unreadable. The agent hears by how much a picture shrank, and that it should cut out the part that matters.
 - Nothing is remembered between questions. To follow up, the agent asks again with the same picture, and pays again.
