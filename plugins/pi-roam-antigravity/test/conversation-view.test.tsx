@@ -19,7 +19,7 @@ const IDLE: Conversation = {
 	error: "",
 	entries: [
 		{ kind: "user", text: "Hi" },
-		{ kind: "agent", text: "<b>Hello</b>" },
+		{ kind: "agent", text: "Hello **world** <img src=x onerror=alert(1)>" },
 	],
 	permissions: [],
 	settings: [
@@ -87,7 +87,7 @@ beforeEach(async () => {
 					},
 				})),
 			],
-			builtIns: ["things"],
+			builtIns: ["things", "preferences", "transcript"],
 			facets: [{ name: "antigravity", facet: antigravityWeb }],
 			address: `/w/${pi}/t/${thing}?view=${ConversationView}`,
 		},
@@ -97,8 +97,18 @@ beforeEach(async () => {
 });
 afterEach(() => page.close(context));
 
-it("sends with Enter, sets the model, and draws what Antigravity wrote as text", async () => {
-	await page.screen.findByText("<b>Hello</b>");
+it("sends with Enter, sets the model, and draws an answer as Markdown, its raw HTML as text", async () => {
+	const answer = await waitFor(() => {
+		const found = document.querySelector("[data-antigravity-answer]");
+		// The Markdown engine loads after the first paint.
+		assert.ok(found);
+		assert.ok(found.querySelector("strong"));
+		return found;
+	});
+	assert.equal(answer.querySelector("strong")?.textContent, "world");
+	assert.ok(answer.textContent?.includes("<img src=x onerror=alert(1)>"));
+	assert.equal(answer.querySelector("img"), null);
+	assert.ok(page.screen.getByRole("button", { name: "Copy answer" }));
 	await page.user.type(page.screen.getByLabelText("Message Antigravity"), "Go on{Enter}");
 	await waitFor(() => assert.deepEqual(calls, [["prompt", "Go on"]]));
 	await page.user.selectOptions(page.screen.getByLabelText("Model"), "carbon");

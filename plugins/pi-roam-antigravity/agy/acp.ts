@@ -30,6 +30,9 @@ export const NOT_FOUND = -32002;
 /** ACP's error code for an agent that isn't signed in. */
 export const AUTH_REQUIRED = -32000;
 
+/** `agy` gets a process group of its own: what it started must end with it. */
+const GROUP = process.platform !== "win32";
+
 /** How much of stderr an exit's reason quotes. */
 const STDERR_KEPT = 2_000;
 
@@ -51,7 +54,7 @@ export class AcpProcess {
 
 	constructor(cwd: string, handlers: AcpHandlers) {
 		this.#handlers = handlers;
-		this.#child = spawn(command(), ["acp"], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+		this.#child = spawn(command(), ["acp"], { cwd, detached: GROUP, stdio: ["pipe", "pipe", "pipe"] });
 		this.#child.on("error", (error: NodeJS.ErrnoException) =>
 			this.#end(
 				error.code === "ENOENT"
@@ -91,9 +94,19 @@ export class AcpProcess {
 		this.#rejectAll("The Antigravity CLI was closed.");
 		this.#child.stdin.end();
 		this.#child.kill("SIGTERM");
-		const kill = setTimeout(() => this.#child.kill("SIGKILL"), 5_000);
+		const kill = setTimeout(() => this.#killAll(), 5_000);
 		kill.unref();
 		this.#child.once("close", () => clearTimeout(kill));
+	}
+
+	#killAll(): void {
+		const { pid } = this.#child;
+		try {
+			if (GROUP && pid !== undefined) process.kill(-pid, "SIGKILL");
+			else this.#child.kill("SIGKILL");
+		} catch {
+			// It ended meanwhile.
+		}
 	}
 
 	#send(message: Json): void {
@@ -160,7 +173,7 @@ export class AcpProcess {
 export function initialize(agy: AcpProcess): Promise<Json> {
 	return agy.request("initialize", {
 		protocolVersion: 1,
-		clientInfo: { name: "pi-roam-antigravity", title: "Pi Roam", version: "0.2.0" },
+		clientInfo: { name: "pi-roam-antigravity", title: "Pi Roam", version: "0.3.0" },
 		clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
 	});
 }

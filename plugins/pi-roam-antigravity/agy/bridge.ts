@@ -35,6 +35,7 @@ export class ToolBridge {
 	/** The results Antigravity hasn't fetched yet, those of open calls included. */
 	readonly #results = new Map<string, Promise<BridgeResult>>();
 	#server: Server | undefined;
+	#closed = false;
 
 	/** `called` hears each call; its result comes through `settle`. */
 	constructor(called: (call: BridgeCall) => void, holdMs = HOLD_MS) {
@@ -59,6 +60,11 @@ export class ToolBridge {
 			server.once("error", reject);
 			server.listen(0, "127.0.0.1", resolve);
 		});
+		// Closed while it started: nobody else would end it.
+		if (this.#closed) {
+			server.close();
+			throw new Error("Pi stopped this turn.");
+		}
 		this.#server = server;
 		const { port } = server.address() as AddressInfo;
 		return {
@@ -75,6 +81,7 @@ export class ToolBridge {
 	}
 
 	close(): void {
+		this.#closed = true;
 		for (const settle of [...this.#open.values()]) settle(failed("Pi stopped this turn."));
 		this.#server?.close();
 		this.#server?.closeAllConnections();

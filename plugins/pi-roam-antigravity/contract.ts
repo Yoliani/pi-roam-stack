@@ -110,7 +110,7 @@ export const ConversationKind = antigravityPlugin.thing("conversation", {
 			atLeast: participant,
 		},
 	},
-	/** The folder it works in (a full path on This device) and the model it starts with (Antigravity's own when absent). */
+	/** The folder it works in (a full path on This device, `~` the home folder) and the model it starts with (Antigravity's own when absent). */
 	input: obj({ folder: str({ min: 1, max: FOLDER_MAX }), model: opt(str({ min: 1, max: 200 })) }),
 });
 

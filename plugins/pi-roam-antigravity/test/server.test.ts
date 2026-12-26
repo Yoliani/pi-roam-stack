@@ -1,6 +1,6 @@
 // The conversation kind on the server: who gets what, and that nobody drives `agy` without This device.
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
@@ -53,6 +53,15 @@ it("starts idle in its folder, and refuses a prompt where This device can't be u
 it("refuses a folder that is no full path", async () => {
 	const ann = await k.person("Ann");
 	await assert.rejects(made(ann, "somewhere"), /full path/);
+});
+
+it("takes a folder in the home folder as ~/…", async () => {
+	const ann = await k.person("Ann");
+	const thing = await made(ann, "~/project");
+	await k.holding(ann, k.pi, thing as never, async (ref, ctx) => {
+		await until(ref.conversation!, (now) => now.folder === `${homedir()}/project`, within("it", ctx));
+	});
+	await assert.rejects(made(ann, "~bob/project"), /full path/);
 });
 
 it("lets a Viewer read, not send or approve", async () => {

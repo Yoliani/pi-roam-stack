@@ -119,6 +119,26 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			}
 			if (text === "crash") return process.exit(3);
 			if (text === "hang") return say("on it");
+			// A question that leaves out what its call said before.
+			if (text === "ask edit") {
+				const diff = { type: "diff", path: "/work/a.ts", oldText: "one\ntwo", newText: "one\n2" };
+				const toolCall = { toolCallId: "e1", title: "Edit files", kind: "edit", status: "pending" };
+				update({ sessionUpdate: "tool_call", ...toolCall, content: [diff] });
+				return send({
+					id: "q1",
+					method: "session/request_permission",
+					params: {
+						sessionId: "s1",
+						toolCall: { ...toolCall, locations: [{ path: "/work/a.ts" }] },
+						options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+					},
+				});
+			}
+			if (text === "hang in a tool") {
+				say("on it");
+				const call = { toolCallId: "h1", title: "Sleep", kind: "execute", status: "in_progress" };
+				return update({ sessionUpdate: "tool_call", ...call });
+			}
 			if (text.startsWith("ask")) {
 				const rawInput = { CommandLine: text === "ask long" ? "x".repeat(70_000) : "rm -rf build" };
 				const toolCall = { toolCallId: "c1", title: "Run command", kind: "execute", status: "pending", rawInput };
