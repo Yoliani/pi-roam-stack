@@ -196,10 +196,10 @@ function openingLines([first, ...carried]: readonly Message[]) {
 	return [...(text ? [`Earlier context: ${SUMMARY.exec(text)?.[1] ?? text}`] : []), ...carriedLines(carried)];
 }
 
-/** Follows the context Pi has now, so a compaction or fresh context applies here too. */
-export async function voiceHistory(target: Conversation, ctx: Context) {
+/** Each message of the context Pi has now, so a compaction or fresh context applies here too. */
+export async function voiceMessages(target: Conversation, ctx: Context) {
 	const { head, entries, contributions } = await target.context(ctx);
-	const lines = entries.flatMap((entry, at) => {
+	return entries.flatMap((entry, at) => {
 		const messages = contributions[at] ?? [];
 		if (entry.id === head?.id) return openingLines(messages);
 		// Edits replace what Pi reads. The entry itself keeps the original.
@@ -207,7 +207,32 @@ export async function voiceHistory(target: Conversation, ctx: Context) {
 			? spokenLines(entry, messages)
 			: carriedLines(messages);
 	});
-	return lines.join("\n");
+}
+
+export async function voiceHistory(target: Conversation, ctx: Context) {
+	return (await voiceMessages(target, ctx)).join("\n");
+}
+
+const LATEST_CHARACTERS = 4000;
+const LATEST_MESSAGE_CHARACTERS = 1000;
+
+/** The latest of `messages`, which a call can start with at once. `whole`: they are all there is. */
+export function latestMessages(messages: readonly string[]) {
+	const latest: string[] = [];
+	let left = LATEST_CHARACTERS;
+	let whole = true;
+	for (const message of messages.toReversed()) {
+		const cut = message.length > LATEST_MESSAGE_CHARACTERS;
+		const text = cut ? `${message.slice(0, LATEST_MESSAGE_CHARACTERS)}…` : message;
+		if (text.length > left) {
+			whole = false;
+			break;
+		}
+		whole &&= !cut;
+		left -= text.length;
+		latest.unshift(text);
+	}
+	return { text: latest.join("\n"), whole };
 }
 
 /** Spoken requests Pi is working on, and the answers it gave them. */

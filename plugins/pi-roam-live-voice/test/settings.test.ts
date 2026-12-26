@@ -2,7 +2,17 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkValue, BACKGROUND_CONTEXT as context, idOf, ThingsList, until } from "@earendil-works/pi-roam/v1";
+import {
+	checkValue,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type FacetHost,
+	idOf,
+	type PiRoamPrincipal,
+	ThingsList,
+	until,
+} from "@earendil-works/pi-roam/v1";
+import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ids, type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { VoiceSettingsKind } from "../contract.ts";
 import { voicePlugin } from "../plugin.ts";
@@ -114,6 +124,47 @@ it("keeps what an editor saves, and refuses it to a viewer and a wrong value to 
 	const leo = await at.person("Leo");
 	await at.role(at.pi, thing, { kind: "person", person: leo.person }, "viewer");
 	await assert.rejects(at.holding(leo, at.pi, thing, async () => {}));
+});
+
+it("opens settings version 1 stored: its default reasoning becomes the lighter one, a chosen one stays", async () => {
+	const { context: now } = defaultVoiceSettings;
+	assert.equal(now.reasoning, "low");
+	const stored = (reasoning: VoiceSettings["context"]["reasoning"]) => ({
+		...defaultVoiceSettings,
+		provider: "grok" as const,
+		context: { ...now, reasoning },
+	});
+	for (const [before, after] of [
+		["high", "low"],
+		["medium", "medium"],
+	] as const) {
+		const old = voicePlugin.thingValue(VoiceSettingsKind, "config", {
+			version: 1,
+			schema,
+			// A value like this is not written: the default stands for it.
+			empty: { ...defaultVoiceSettings, context: { ...now, reasoning: "high" as const } },
+		});
+		const first = defineFacet((host: FacetHost<PiRoamPrincipal>) => {
+			thingServer(host, VoiceSettingsKind, {
+				values: [old],
+				making: async (made, ctx) => void (await old.start(made.thing, stored(before), ctx)),
+				implement: ({ thing, self }) => {
+					const config = old.at(self, thing);
+					return { settings: () => config.value, setSettings: async (value) => value };
+				},
+			});
+		});
+		k = await kindServer({ name: voicePlugin.name, root: ROOT, server: first }, VoiceSettingsKind, context);
+		const thing = await seeded(k);
+		const ann = await k.person("Ann");
+		await k.role(k.pi, thing, { kind: "person", person: ann.person }, "editor");
+		const read = () => k?.holding(ann, k.pi, thing, async (ref) => ref.settings?.value);
+		assert.deepEqual(await read(), stored(before));
+		await k.world.reload(voicePlugin.name, context, server);
+		assert.deepEqual(await read(), stored(after));
+		await k.close();
+		k = undefined;
+	}
 });
 
 it("starts settings made below from the ones in effect there", async () => {

@@ -71,6 +71,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.detail {
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
 .ended {
 	flex: 1;
 	min-inline-size: 0;

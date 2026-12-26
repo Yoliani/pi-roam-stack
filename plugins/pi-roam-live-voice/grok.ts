@@ -11,6 +11,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 	const closed = new AbortController();
 	let muted = false;
 	let busy = false;
+	let summary = "";
 	const pending: { text: string; speak: boolean }[] = [];
 	let playback = 0;
 	let connecting = false;
@@ -101,7 +102,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 					headers: { Authorization: `Bearer ${auth.token}` },
 				},
 				config,
-				ctx.context,
+				[ctx.context, summary].filter(Boolean).join("\n\n"),
 				signal,
 				ctx.tools.definitions.map((tool) => ({
 					type: "function" as const,
@@ -153,6 +154,10 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			else if (reasoning) update(`Your agent’s progress summary, not a completed result:\n${reasoning}`, true);
 		},
 		background: (text) => update(text, false),
+		summary(text) {
+			summary = text;
+			update(text, false);
+		},
 		outcome: (text) => update(text, true),
 		close,
 	};

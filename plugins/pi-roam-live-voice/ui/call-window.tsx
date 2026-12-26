@@ -104,16 +104,19 @@ function Controls({ call, children }: { call: Call; children: ReactNode }) {
 	const { session, ready, muted, silenced, paused, notice, stage, since, hangsUpAt, tasks, handle } = call;
 	const now = useNow(since !== undefined);
 	const hold = useWorkspace(session, info);
+	const connected = ready && stage === "connected";
+	const listening = connected && !muted && !paused;
 	const status = moving
 		? t("moving")
 		: hangsUpAt !== undefined
 			? t("hangingUp", Math.max(0, Math.ceil((hangsUpAt - now) / 1000)))
-			: stage !== "connected"
-				? t(stage)
-				: notice || (tasks ? t("working", tasks) : t(ready ? (muted ? "muted" : "live") : "connecting"));
+			: !connected
+				? t(stage === "reconnecting" ? stage : "connecting")
+				: t(paused ? "paused" : muted ? "muted" : "listening");
+	const detail = notice || (tasks ? t("working", tasks) : "");
 	return (
 		<>
-			<span className={styles.dot} data-state={!ready ? "connecting" : muted ? "muted" : "call"} />
+			<span className={styles.dot} data-state={listening ? "call" : connected ? "muted" : "connecting"} />
 			<div className={styles.about}>
 				<button
 					type="button"
@@ -126,6 +129,7 @@ function Controls({ call, children }: { call: Call; children: ReactNode }) {
 				<output className={styles.status} title={status}>
 					{status}
 				</output>
+				{detail && <output className={styles.detail}>{detail}</output>}
 			</div>
 			{since !== undefined && (
 				<span className={styles.elapsed} role="timer" aria-label={t("elapsed")} title={t("elapsed")}>

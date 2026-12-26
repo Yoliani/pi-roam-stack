@@ -65,6 +65,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			if (reasoning) call.background(`Your agent’s reasoning summary, background only:\n${reasoning}`);
 		},
 		background: (text) => call.background(text),
+		summary: (text) => call.summarize(text),
 		outcome: (text) => call.outcome(text),
 		close,
 	};

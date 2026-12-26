@@ -46,6 +46,7 @@ export class GeminiCall {
 		(text, speak, meaningful) => this.sendText(text, speak, meaningful),
 	);
 	private recoveringWithoutHandle = false;
+	private summary = "";
 	private readonly config: GeminiVoiceSection;
 	private readonly audio: Pick<RealtimeAudio, "play" | "clear" | "drain">;
 	protected readonly effects: ConversationEffects;
@@ -152,7 +153,11 @@ export class GeminiCall {
 			setup: (handle, recovering) => ({
 				model: `models/${GEMINI_LIVE_MODEL}`,
 				...geminiConversationConfig(this.config),
-				systemInstruction: this.callContext.setup(instructions, summary, Boolean(recovering && !handle)),
+				systemInstruction: this.callContext.setup(
+					instructions,
+					[summary, this.summary].filter(Boolean).join("\n\n"),
+					Boolean(recovering && !handle),
+				),
 				inputAudioTranscription,
 				outputAudioTranscription: {},
 				contextWindowCompression: { slidingWindow: {} },
@@ -207,6 +212,12 @@ export class GeminiCall {
 		// a response, including during output or a caller turn.
 		if (this.rotating || this.hangup.active) this.context(text, false);
 		else this.sendText(text, false, true);
+	}
+
+	/** Waits until nobody speaks, and starts no turn. A new connection starts with it. */
+	summarize(text: string): void {
+		this.summary = text;
+		this.context(text, false);
 	}
 
 	outcome(text: string): void {

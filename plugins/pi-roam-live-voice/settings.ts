@@ -153,6 +153,14 @@ export function alternateVoice(settings: VoiceSettings): VoiceSettings {
 	};
 }
 export const defaultVoiceSettings = createDefaultVoiceSettings();
+/** The stored settings' version. 1: summaries were made with high reasoning unless someone chose another. */
+export const SETTINGS_VERSION = 2;
+/** Every settings' default was stored with them, so `high` is a default nobody chose. Any other choice stays. */
+export function migrateVoiceSettings(old: VoiceSettings): VoiceSettings {
+	return old.context.reasoning === "high"
+		? { ...old, context: { ...old.context, reasoning: defaultVoiceSettings.context.reasoning } }
+		: old;
+}
 export function normalizeVoiceSettings(value: VoiceSettings): VoiceSettings {
 	const { gemini } = value;
 	let languageCode = "";

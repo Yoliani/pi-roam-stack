@@ -265,6 +265,79 @@ it("runs a Gemini call: setup, a task and its result", async () => {
 	await live.close();
 });
 
+const LATE = "Summary: we chose the blue cart.";
+
+it("gives an OpenAI voice a late summary silently, and holds GPT Live's until it started", async () => {
+	for (const [model, silent, loud] of [
+		["codex-live-1.1", "session.context.append", "delegation.context.append"],
+		["realtime-2.1", "conversation.item.create", "response.create"],
+	] as const) {
+		events = [];
+		const live = await openai(context(withModel(model), { offer: OFFER }));
+		// Past the greeting, which may still be asked for.
+		await new Promise((next) => setTimeout(next, 20));
+		events = [];
+		live.summary?.(LATE);
+		await new Promise((next) => setTimeout(next, 20));
+		const [append, ...more] = sent(silent);
+		assert.match(JSON.stringify(append), /blue cart/, model);
+		assert.deepEqual([more, sent(loud)], [[], []], model);
+		if (model === "codex-live-1.1") assert.equal(append.channel, "commentary");
+		await live.close();
+	}
+	events = [];
+	fake.answers({ status: 201, body: JSON.stringify({ transport: { sdp: "v=0\r\nlive" } }) });
+	const live = await openai(context(withModel("api-live-1.1"), { offer: OFFER }));
+	live.summary?.(LATE);
+	assert.equal(sent("session.thinking.append").length, 0);
+	tell(live, { type: "session.started" });
+	assert.match(JSON.stringify(sent("session.thinking.append")), /blue cart/);
+	assert.equal(sent("session.commentary.append").length, 0);
+	await live.close();
+});
+
+it("gives Grok a late summary between turns without asking it to speak, and again when it reconnects", async () => {
+	const starting = grok(context(GROK));
+	const first = await fake.opened();
+	first.send({ type: "session.updated" });
+	const live = await starting;
+	await first.until("response.create");
+	first.send({ type: "response.created", response: { id: "r1" } });
+	live.summary?.(LATE);
+	live.audio(Buffer.alloc(960));
+	await first.until("input_audio_buffer.append");
+	first.send({ type: "response.done", response: { id: "r1", status: "completed", output: [] } });
+	assert.match(JSON.stringify(await first.next()), /work_landed/, "only once the voice finished");
+	assert.match(JSON.stringify(await first.next()), /blue cart/);
+	live.audio(Buffer.alloc(960));
+	assert.equal((await first.next()).type, "input_audio_buffer.append", "no answer is asked for");
+	first.socket.terminate();
+	const second = await fake.opened();
+	await second.next();
+	second.send({ type: "session.updated" });
+	await second.next();
+	const again = JSON.stringify(await second.next());
+	assert.match(again, /fixing the shop[\s\S]*blue cart/);
+	await live.close();
+});
+
+it("gives Gemini a late summary once nobody speaks, as no turn of its own", async () => {
+	const starting = gemini(context(GEMINI));
+	const socket = await fake.opened();
+	await socket.next();
+	socket.send({ setupComplete: {} });
+	const live = await starting;
+	await socket.until("clientContent");
+	live.summary?.(LATE);
+	live.audio(Buffer.alloc(9600, 1));
+	assert.ok("realtimeInput" in (await socket.next()), "not into the greeting");
+	socket.send({ serverContent: { turnComplete: true } });
+	const { clientContent } = (await socket.until("clientContent")) as { clientContent: { turnComplete: boolean } };
+	assert.match(JSON.stringify(clientContent), /blue cart/);
+	assert.equal(clientContent.turnComplete, false);
+	await live.close();
+});
+
 it("never shows Gemini's address, which carries the key, when it refuses", async () => {
 	fake.refuses(403);
 	await assert.rejects(gemini(context(GEMINI)), (error: Error) => {

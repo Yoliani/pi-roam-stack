@@ -122,7 +122,7 @@ const output = union([
 	obj({ type: lit("drain"), id }),
 	obj({ type: lit("notice"), message: str() }),
 	/** What a call that is not connected yet does. */
-	obj({ type: lit("stage"), stage: oneOf("summarising", "connecting", "reconnecting", "connected") }),
+	obj({ type: lit("stage"), stage: oneOf("connecting", "reconnecting", "connected") }),
 	obj({ type: lit("paused"), paused: bool() }),
 	obj({ type: lit("preview"), text: str() }),
 	obj({ type: lit("final"), text: str() }),

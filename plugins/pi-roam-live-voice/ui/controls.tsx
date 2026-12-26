@@ -10,8 +10,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { VoiceChannel, VoiceControlsSettings, VoiceEvent } from "../contract.ts";
-import { startVoice } from "../media.ts";
+import type { VoiceChannel, VoiceControlsSettings } from "../contract.ts";
+import { type CallEvent, startVoice } from "../media.ts";
 import { messages } from "../messages.ts";
 import { type Failure, startCall } from "./call.tsx";
 import { commands, useDictationCommand } from "./commands.ts";
@@ -70,7 +70,7 @@ export function VoiceControls({ session, send, settings, error, insert, focus, o
 	function dictate() {
 		if (active.current) return;
 		setPhase("startingDictation");
-		function receive(event: VoiceEvent) {
+		function receive(event: CallEvent) {
 			if (!active.current) return;
 			switch (event.type) {
 				case "ready":
@@ -89,7 +89,7 @@ export function VoiceControls({ session, send, settings, error, insert, focus, o
 					end(event.text.trim() ? undefined : { message: t("empty") }, event.text);
 					break;
 				case "error":
-					end({ message: event.message, signIn: event.signIn }, event.partial);
+					end({ message: event.message, signIn: event.signIn, reload: event.reload }, event.partial);
 					break;
 				case "ended":
 					end();

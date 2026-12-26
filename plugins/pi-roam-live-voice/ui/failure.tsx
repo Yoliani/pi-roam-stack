@@ -17,11 +17,17 @@ export function FailureText({
 	/** The settings open. */
 	onLeave?: () => void;
 }) {
+	const { t } = useMessages(messages);
 	return (
 		<div className={styles.failure}>
 			<div className={styles.reason}>
-				<ErrorLine text={failure.message} />
+				<ErrorLine text={failure.reload ? t("outdatedPage") : failure.message} />
 			</div>
+			{failure.reload && (
+				<Button density="compact" hierarchy="secondary" onClick={() => window.location.reload()}>
+					{t("reload")}
+				</Button>
+			)}
 			{failure.signIn && <Connect session={session} onLeave={onLeave} />}
 		</div>
 	);

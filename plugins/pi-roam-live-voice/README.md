@@ -6,7 +6,7 @@ A port of Igor Warzocha's Live Voice for Pi Roam, from [howaboua-agent-stuff](ht
 
 ## Set it up
 
-Open Roam over HTTPS or on localhost, and allow the microphone when your browser asks. **Settings → Live Voice** has the provider, the voice, the voice's instructions and the rest. The voice calls itself Pi Roam Live Voice; its instructions are where to change that. A change counts from the next call or dictation, for everyone using those settings.
+Reload every open page once after installing: an older one may not run the plugin's audio code, which Grok, Gemini and all dictation need. Open Roam over HTTPS or on localhost, and allow the microphone when your browser asks. **Settings → Live Voice** has the provider, the voice, the voice's instructions and the rest. The voice calls itself Pi Roam Live Voice; its instructions are where to change that. A change counts from the next call or dictation, for everyone using those settings.
 
 | Provider | Calls | Dictation |
 | --- | --- | --- |
@@ -30,7 +30,8 @@ The session's agent must be allowed to use the provider. It must be one of Pi's 
 - **Start** with the waveform beside Send, or Ctrl+Alt+Space. The call stays with you as you move around Roam, in a small window with the chat's name, the call's time and its controls. Drag it anywhere; Chromium can also pop it out. Closing the window hangs up.
 - **Ask for work** and the voice hands it to Pi as your message in the chat where the call started. If Pi is busy, it gets it at its next step. Hanging up ends the sound, not the work.
 - **It hangs up by itself** after 10 minutes in which nobody spoke and Pi worked on nothing you asked for by voice. Half a minute before, the voice and the window say so: speak, or press **Stay on the call**. Set 1 to 240 minutes, or turn it off. A voice that keeps talking to an empty room gets twice that time at most. Noise the provider takes for speech counts as speech.
-- **Context:** before a call, a text model sums up the conversation for the voice, which costs a request. During it, the voice follows what you type, Pi's progress and its subagents. Set **Context summary model** to **Off** to send neither.
+- **Listening** in the window means that the voice hears you. Until then it says Connecting.
+- **Context:** a call starts at once with the latest messages, up to 4,000 characters. If there is more, a text model sums the conversation up meanwhile, which costs a request, and the voice gets it as background. After a minute, or if it fails, the call goes on without it and the window says so. During a call the voice also follows what you type, Pi's progress and its subagents. Set **Context summary model** to **Off** to send neither.
 - **Moving:** ask to be passed to another session or a subagent. Your page opens it and another voice greets you, only where you may write yourself. The call's time goes on.
 - **Ctrl+Alt+M** mutes. With Gemini's manual detection, unmute to speak and mute to send your turn.
 
@@ -48,7 +49,7 @@ Select the microphone, speak, press the check. Or hold Ctrl+Alt+D and let go; se
 
 - Sign-ins stay on the server. A credential goes only to its own service: a Codex login to `chatgpt.com` for calls and `api.openai.com` for dictation, an OpenAI key to `api.openai.com`, xAI's to `api.x.ai`, Google's to `generativelanguage.googleapis.com`. A provider with another address, or another plugin's provider, is refused. No redirect is followed.
 - With OpenAI, a call's sound goes straight between your browser and OpenAI (WebRTC). All other sound passes through this Pi.
-- The conversation's summary goes to the summary model, then to the voice provider.
+- The conversation's latest messages go to the voice provider as they are. All of it goes to the summary model, and the summary to the voice provider. Off sends none of this.
 
 ## Limits
 

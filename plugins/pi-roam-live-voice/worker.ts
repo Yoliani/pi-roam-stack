@@ -23,7 +23,7 @@ import { spokenPrompts, VoicePrompts } from "./ask-prompts.ts";
 import { authorizeVoice } from "./auth.ts";
 import { voiceChannel } from "./channel.ts";
 import { VoiceChannel, type VoiceEvent, VoiceSettingsKind } from "./contract.ts";
-import { callRecord, type SpokenTasks, taskDelivery } from "./conversation.ts";
+import { callRecord, latestMessages, type SpokenTasks, taskDelivery, voiceMessages } from "./conversation.ts";
 import { start as dictation } from "./dictation.ts";
 import { start as gemini } from "./gemini.ts";
 import { start as grok } from "./grok.ts";
@@ -32,7 +32,7 @@ import { voicePlugin } from "./plugin.ts";
 import { followVoiceProgress } from "./progress.ts";
 import { callInstructions } from "./prompt.ts";
 import { alternateVoice, type VoiceSettings } from "./settings.ts";
-import { summarizeVoiceContext } from "./summary.ts";
+import { summarizeVoiceContext, summaryFeed } from "./summary.ts";
 import { toolbox, type VoiceTool, VoiceTools, voiceToolProblem } from "./tools.ts";
 import { liveCalls, transferTool } from "./transfer.ts";
 
@@ -148,20 +148,29 @@ export default defineFacet((host, self) => {
 					transport.conceal(auth.token);
 					const tasks: SpokenTasks = { pending: 0, answered: new Set() };
 					let context = "";
+					let summaries: ReturnType<typeof summaryFeed> | undefined;
 					if (mode === "call" && settings.context.model !== "off") {
-						transport.emit({ type: "stage", stage: "summarising" });
-						const summarize = () =>
-							summarizeVoiceContext({
-								models,
-								providers,
-								code: code.value,
-								target,
-								settings,
-								ctx,
-								signal,
-							});
-						context = await summarize();
-						transport.emit({ type: "stage", stage: "connecting" });
+						// Nobody waits for the summary: the call starts with the latest messages.
+						const latest = latestMessages(await voiceMessages(target, ctx));
+						context = latest.text;
+						summaries = summaryFeed({
+							summarize: (signal) =>
+								summarizeVoiceContext({
+									models,
+									providers,
+									code: code.value,
+									target,
+									settings,
+									ctx: withAbortSignal(signal, BACKGROUND_CONTEXT),
+									signal,
+								}),
+							signal,
+							notice: (message) => transport.emit({ type: "notice", message }),
+						});
+						if (!latest.whole) {
+							context = `The latest messages. A summary of what came before follows during the call.\n${context}`;
+							void summaries.make("Summary of the conversation before this call, background only:");
+						}
 						const stop = await followVoiceProgress({
 							target,
 							open,
@@ -172,19 +181,7 @@ export default defineFacet((host, self) => {
 							forwardReasoningSummaries: settings.context.forwardReasoningSummaries,
 							contextReplaced() {
 								if (!settings.context.refreshAfterCompaction) return;
-								void summarize()
-									.then((summary) => {
-										if (summary)
-											active()?.background?.(
-												`Updated summary of the conversation, background only:\n${summary}`,
-											);
-									})
-									.catch(() =>
-										transport.emit({
-											type: "notice",
-											message: "Could not refresh voice context.",
-										}),
-									);
+								void summaries?.make("Updated summary of the conversation, background only:");
 							},
 						});
 						if (signal.aborted) stop();
@@ -264,6 +261,7 @@ export default defineFacet((host, self) => {
 							return deliver(...task);
 						},
 					});
+					if (!signal.aborted) summaries?.join(live);
 					if (mode === "call" && !signal.aborted) {
 						const listener = { ...live, announce: (text: string) => (active() ?? live).announce?.(text) };
 						prompts.join(listener);

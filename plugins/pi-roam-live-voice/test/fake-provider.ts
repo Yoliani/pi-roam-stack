@@ -23,12 +23,14 @@ export async function fakeProvider() {
 	const posted: Posted[] = [];
 	let answer: { status: number; body?: string; headers?: Record<string, string> } = { status: 201, body: "v=0\r\n" };
 	let refuse: number | undefined;
+	let held: Promise<void> | undefined;
 	const sockets: Socket[] = [];
 	const waiting: ((socket: Socket) => void)[] = [];
 	const server = createServer(async (request, response) => {
 		let body = "";
 		for await (const chunk of request) body += chunk;
 		posted.push({ host: request.headers.host ?? "", path: request.url ?? "", headers: request.headers, body });
+		await held;
 		response.writeHead(answer.status, answer.headers).end(answer.body);
 	});
 	const wss = new WebSocketServer({ noServer: true });
@@ -80,6 +82,14 @@ export async function fakeProvider() {
 		return socket as unknown as tls.TLSSocket;
 	});
 	return {
+		/** For another process, whose connections `fake-tls.mjs` brings here. */
+		port,
+		/** Answers no request until the function it gives is called. */
+		holds() {
+			const hold = Promise.withResolvers<void>();
+			held = hold.promise;
+			return hold.resolve;
+		},
 		/** The hosts connected to, in order. */
 		hosts,
 		posted,

@@ -38,6 +38,8 @@ export type VoiceSession = {
 	/** What Pi said, and a summary of its thinking, before using a tool. */
 	progress?: (text: string, reasoning: string) => void;
 	background?: (text: string) => void;
+	/** A summary of the conversation, newer than any before. Never spoken; a new connection gets it again. */
+	summary?: (text: string) => void;
 	outcome?: (text: string, delegationId?: string) => void;
 	busy?: (busy: boolean) => void;
 	finish?: () => Promise<{ text: string }>;

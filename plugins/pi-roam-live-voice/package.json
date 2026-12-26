@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-live-voice",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"private": true,
 	"description": "Talk to Pi or dictate into the message box with OpenAI, Grok or Gemini.",
 	"type": "module",
@@ -38,6 +38,6 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\" test/old-page.browser.ts"
 	}
 }

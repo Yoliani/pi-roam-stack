@@ -3,6 +3,7 @@
 - Submit spoken work with `whenBusy: "steer"`, and match each answer by its submission and delegation id, never by the latest reply. Ending a call cancels the wait, not the work.
 - `sign-in.ts` alone says which sign-in is needed. The settings only run Pi's own form and make Pi's own provider: never keep or read a credential there.
 - Credentials stay in the worker: only Pi's own provider kinds, only the addresses in `auth.ts`, no redirects. Every message to the page passes `conceal`.
+- Nothing may stand between a call and its connection: context that takes a model goes through `summaryFeed`, never awaited. Only `summary()` carries it on to a new connection.
 - Only `person` inputs are the caller's side. Everything else is named as who wrote it.
 - What counts as a call in use is decided in `idle.ts` alone. The voice's own words must never keep a call open for good.
 - Tests never reach a provider: `test/fake-provider.ts` takes every TLS connection.

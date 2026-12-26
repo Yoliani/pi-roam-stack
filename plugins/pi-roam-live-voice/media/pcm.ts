@@ -10,6 +10,32 @@ type WorkletMessage =
 // padding, so adjacent frames can be joined even when startup buffered speech.
 const FRAMES_PER_SECOND = 50;
 
+/**
+ * This page may not load the audio code. Its policy is the one Pi sent with the document and names each plugin's
+ * scripts, so a page opened before the plugin came keeps refusing them until it is loaded again.
+ */
+export class OutdatedPage extends Error {}
+
+async function loadWorklet(context: AudioContext) {
+	try {
+		await context.audioWorklet.addModule(audioWorkletPath);
+	} catch (error) {
+		if (await refusedByPolicy(error))
+			throw new OutdatedPage("This page was opened before Live Voice was installed. Reload it.");
+		throw error;
+	}
+}
+
+/** WebKit names the policy. Chromium says only that loading failed: then the code can be fetched, but not run. */
+async function refusedByPolicy(error: unknown) {
+	if (!(error instanceof DOMException)) return false;
+	if (error.name !== "AbortError") return error.name === "SecurityError";
+	return fetch(audioWorkletPath, { signal: AbortSignal.timeout(5000) }).then(
+		({ ok }) => ok,
+		() => false,
+	);
+}
+
 export class PcmAudio {
 	private readonly link: MediaLink;
 	private readonly context = new AudioContext({ latencyHint: "balanced" });
@@ -27,7 +53,7 @@ export class PcmAudio {
 	}
 
 	async connect(stream: MediaStream) {
-		await this.context.audioWorklet.addModule(audioWorkletPath);
+		await loadWorklet(this.context);
 		if (this.closed) return;
 		const node = new AudioWorkletNode(this.context, "edgardo-voice", { outputChannelCount: [1] });
 		this.node = node;

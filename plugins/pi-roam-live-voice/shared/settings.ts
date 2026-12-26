@@ -253,7 +253,7 @@ export interface GeminiVoiceSection {
 	turnCoverage: (typeof GEMINI_TURN_COVERAGE)[number];
 }
 
-const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
+const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "low";
 export const DEFAULT_VOICE_CONTEXT_SECTION: VoiceContextSection = {
 	model: "current",
 	reasoning: DEFAULT_VOICE_CONTEXT_REASONING,

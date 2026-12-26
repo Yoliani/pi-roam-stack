@@ -3,14 +3,22 @@ import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { VoiceSettingsKind } from "./contract.ts";
 import { audioWorkletPath, voicePlugin } from "./plugin.ts";
 import { promptText } from "./prompt.ts";
-import { defaultVoiceSettings, normalizeVoiceSettings, schema } from "./settings.ts";
+import {
+	defaultVoiceSettings,
+	migrateVoiceSettings,
+	normalizeVoiceSettings,
+	SETTINGS_VERSION,
+	schema,
+	type VoiceSettings,
+} from "./settings.ts";
 import { VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
 import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
-	version: 1,
+	version: SETTINGS_VERSION,
 	schema,
 	empty: defaultVoiceSettings,
+	migrate: (old) => migrateVoiceSettings(old as VoiceSettings),
 });
 export default defineFacet((host, self) => {
 	thingServer(host, VoiceSettingsKind, {

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.voice",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"title": "Pi Roam Live Voice",
 	"description": "Talk to Pi or dictate into the message box with OpenAI, Grok or Gemini. A forgotten call hangs up by itself.",
 	"icon": "forum",

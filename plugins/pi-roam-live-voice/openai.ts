@@ -214,6 +214,7 @@ function conversation(ctx: VoiceContext, initial: RealtimeInitialMessageItem[]):
 		audio() {},
 		data,
 		background: (text) => update(text, "commentary"),
+		summary: (text) => update(text, "commentary"),
 		announce: (text) => update(text, "speakable"),
 		progress(text, reasoning) {
 			if (text) update(text, "speakable");

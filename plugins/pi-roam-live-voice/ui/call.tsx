@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import type { VoiceChannel, VoiceControlsSettings, VoiceEvent, VoiceTransfer } from "../contract.ts";
-import { startVoice, type VoiceHandle } from "../media.ts";
+import { type CallEvent, startVoice, type VoiceHandle } from "../media.ts";
 import { messages } from "../messages.ts";
 import { commands } from "./commands.ts";
 
@@ -47,7 +47,12 @@ const MOVE_TIMEOUT_MS = 60_000;
 /** The call ended by itself, for no error. */
 export const IDLE_ENDED = Symbol("idle");
 /** Why a call or dictation failed. `signIn`: the settings offer what would mend it. */
-export type Failure = { message: string; signIn?: true | undefined };
+export type Failure = {
+	message: string;
+	signIn?: true | undefined;
+	/** Only loading the page again helps. */
+	reload?: true | undefined;
+};
 /** A call that failed, and the chat it was in. */
 type FailedCall = Failure & { session: SessionId };
 let state: Call | FailedCall | typeof IDLE_ENDED | undefined;
@@ -85,7 +90,7 @@ function stay(reason: string) {
 	goBack = failed.from.session;
 	setMove(undefined);
 	failed.joining?.close();
-	update({ notice: reason });
+	note(reason);
 	void failed.source.moved(failed.id, reason).catch(() => {});
 }
 function end(error?: Failure | typeof IDLE_ENDED) {
@@ -190,7 +195,15 @@ export function joinCall(send: Access<typeof VoiceChannel, "send">, action: Acti
 	);
 	setMove({ ...to, joining: handle });
 }
-function receive(handle: VoiceHandle, event: VoiceEvent) {
+/** How long a notice stands under the call's state. */
+const NOTICE_MS = 15_000;
+let noticeTimer: number | undefined;
+function note(notice: string) {
+	window.clearTimeout(noticeTimer);
+	update({ notice });
+	noticeTimer = window.setTimeout(() => update({ notice: "" }), NOTICE_MS);
+}
+function receive(handle: VoiceHandle, event: CallEvent) {
 	if (current()?.handle !== handle) return;
 	switch (event.type) {
 		case "transfer":
@@ -208,10 +221,10 @@ function receive(handle: VoiceHandle, event: VoiceEvent) {
 			update({ tasks: event.pending });
 			break;
 		case "ready":
-			update({ ready: true, notice: "", stage: "connected", since: current()?.since ?? Date.now() });
+			update({ ready: true, stage: "connected", since: current()?.since ?? Date.now() });
 			break;
 		case "notice":
-			update({ notice: event.message });
+			note(event.message);
 			break;
 		case "stage":
 			update({ stage: event.stage });
@@ -223,7 +236,7 @@ function receive(handle: VoiceHandle, event: VoiceEvent) {
 			update({ paused: event.paused });
 			break;
 		case "error":
-			end({ message: event.message, signIn: event.signIn });
+			end({ message: event.message, signIn: event.signIn, reload: event.reload });
 			break;
 		case "ended":
 			end(event.idle ? IDLE_ENDED : undefined);

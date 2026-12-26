@@ -26,6 +26,7 @@ import {
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ModelProviderRequests } from "@earendil-works/pi-roam/v1/worker/providers";
 import { voiceHistory } from "./conversation.ts";
+import type { VoiceSession } from "./provider.ts";
 import type { VoiceSettings } from "./settings.ts";
 import { VOICE_CONTEXT_SYSTEM_PROMPT } from "./shared/context-summary.ts";
 
@@ -230,4 +231,59 @@ export async function summarizeVoiceContext(request: SummaryRequest): Promise<st
 	const oldest = cache.keys().next();
 	if (cache.size > 32 && !oldest.done) cache.delete(oldest.value);
 	return summary;
+}
+
+/** How long a summary may take. The call goes on without it. */
+export const SUMMARY_LIMIT_MS = 60_000;
+
+/**
+ * Makes summaries while the call goes on, and gives the newest to its voice as background. A slow or failed one costs
+ * the call nothing but a notice.
+ */
+export function summaryFeed({
+	summarize,
+	signal,
+	notice,
+	limitMs = SUMMARY_LIMIT_MS,
+}: {
+	summarize: (signal: AbortSignal) => Promise<string>;
+	/** The call's. */
+	signal: AbortSignal;
+	notice: (message: string) => void;
+	limitMs?: number;
+}) {
+	let voice: VoiceSession | undefined;
+	let waiting: string | undefined;
+	let newest = 0;
+	return {
+		/** Starts a summary. `intro` tells the voice what it is. */
+		async make(intro: string) {
+			const own = ++newest;
+			const limit = new AbortController();
+			const timer = setTimeout(() => limit.abort(), limitMs);
+			const both = AbortSignal.any([signal, limit.signal]);
+			const stopped = Promise.withResolvers<never>();
+			both.addEventListener("abort", () => stopped.reject(both.reason), { once: true });
+			try {
+				const summary = await Promise.race([summarize(both), stopped.promise]);
+				if (!summary || own !== newest || signal.aborted) return;
+				const text = `${intro}\n${summary}`;
+				if (voice) voice.summary?.(text);
+				else waiting = text;
+			} catch {
+				if (own !== newest || signal.aborted) return;
+				notice(
+					`${limit.signal.aborted ? "The summary took too long." : "Could not summarise the conversation."} The call goes on without it.`,
+				);
+			} finally {
+				clearTimeout(timer);
+			}
+		},
+		/** The call's voice is there. */
+		join(session: VoiceSession) {
+			voice = session;
+			if (waiting !== undefined) session.summary?.(waiting);
+			waiting = undefined;
+		},
+	};
 }

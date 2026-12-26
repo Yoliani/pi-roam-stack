@@ -189,16 +189,26 @@ it("shows a call's chat, time and state, mutes it and hangs up", async () => {
 	await waitFor(() => assert.deepEqual(started, ["call"]));
 	await button("Shop chat");
 	assert.ok(page.screen.queryByRole("timer") === null, "no time before it is connected");
-	tell({ type: "stage", stage: "summarising" });
-	await page.screen.findByText("Summarising the conversation");
+	await page.screen.findByText("Connecting");
+	tell({ type: "notice", message: "No summary." });
+	await page.screen.findByText("No summary.");
+	await page.screen.findByText("Connecting");
 	assert.equal(tracks[0]?.enabled, false, "silent until connected");
 	tell({ type: "ready" });
-	await page.screen.findByText("On call");
+	await page.screen.findByText("Listening");
 	assert.match((await page.screen.findByRole("timer")).textContent ?? "", /^0:0\d$/);
 	assert.equal(tracks[0]?.enabled, true);
+	assert.ok(page.screen.queryByText("No summary."), "a notice stands beside the state, not in its place");
+	tell({ type: "stage", stage: "reconnecting" });
+	await page.screen.findByText("Reconnecting");
+	assert.ok(page.screen.queryByText("Listening") === null, "never live while it is not");
+	tell({ type: "stage", stage: "connected" });
+	await page.screen.findByText("Listening");
+	tell({ type: "notice", message: "" });
 	tell({ type: "tasks", pending: 2 });
 	await page.screen.findByText("Pi is working on 2 requests");
 	await press("Mute");
+	await page.screen.findByText("Mic muted");
 	assert.equal(tracks[0]?.enabled, false);
 	await waitFor(() => assert.ok(inputs.some((input) => input.type === "mute" && input.muted)));
 	await press("End call");
@@ -215,7 +225,7 @@ it("warns before it hangs up by itself, lets the caller stay, and says why it en
 	await press("Voice call");
 	await waitFor(() => assert.deepEqual(started, ["call"]));
 	tell({ type: "ready" });
-	await page.screen.findByText("On call");
+	await page.screen.findByText("Listening");
 	tell({ type: "idle", seconds: 30 });
 	await page.screen.findByText(/Nobody is speaking\. Hanging up in (30|29) s/);
 	await press("Stay on the call");
@@ -227,6 +237,37 @@ it("warns before it hangs up by itself, lets the caller stay, and says why it en
 	assert.equal(tracks[0]?.readyState, "ended");
 	await press("Dismiss");
 	await button("Voice call");
+});
+
+it("says that a page from before the plugin must be loaded again, and offers it", async () => {
+	const { page, show, press, gone } = await box();
+	const { started } = playCalls(page);
+	const tracks = microphone();
+	// The harness switches policies off (test/old-page.browser.ts has a real one): the engines' own words.
+	const { addModule } = Worklet.prototype;
+	const refuse = (message: string, name: string) => {
+		Worklet.prototype.addModule = () => Promise.reject(new DOMException(message, name));
+	};
+	try {
+		show();
+		refuse("Not allowed by CSP", "SecurityError");
+		await press("Voice call");
+		await page.screen.findByText(/opened before Live Voice was installed/);
+		await page.screen.findByRole("button", { name: "Reload the page" });
+		assert.equal(tracks[0]?.readyState, "ended");
+		await press("Dismiss");
+		await gone("Reload the page");
+		refuse("Unable to load a worklet's module.", "AbortError");
+		await press("Dictate");
+		await page.screen.findByRole("button", { name: "Reload the page" });
+		refuse("Out of memory", "OperationError");
+		await press("Dictate");
+		await page.screen.findByText("Out of memory");
+		await gone("Reload the page");
+		assert.deepEqual(started, [], "nothing was started");
+	} finally {
+		Worklet.prototype.addModule = addModule;
+	}
 });
 
 it("offers nothing while the settings may not be used", async () => {

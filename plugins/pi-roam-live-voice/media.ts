@@ -8,9 +8,12 @@ import type {
 	VoiceInput,
 	VoiceMode,
 } from "./contract.ts";
-import { PcmAudio } from "./media/pcm.ts";
+import { OutdatedPage, PcmAudio } from "./media/pcm.ts";
 import { RealtimePeer } from "./media/rtc.ts";
 
+type Failed = Extract<VoiceEvent, { type: "error" }>;
+/** What a page learns of its call. `reload`: only loading the page again helps. */
+export type CallEvent = Exclude<VoiceEvent, Failed> | (Failed & { reload?: true });
 type Channel = Access<typeof VoiceChannel, "send">;
 export interface VoiceHandle {
 	/** Lets the destination connect, once this page has left the previous call. */
@@ -37,7 +40,7 @@ export function startVoice(
 	action: Action,
 	settings: VoiceControlsSettings,
 	mode: VoiceMode,
-	onEvent: (event: VoiceEvent) => void,
+	onEvent: (event: CallEvent) => void,
 	arrival?: VoiceArrival,
 ): VoiceHandle {
 	const call = new BrowserCall(ref, onEvent, mode, arrival);
@@ -53,7 +56,7 @@ export function startVoice(
 
 class BrowserCall implements VoiceHandle, MediaLink {
 	private readonly ref: Channel;
-	private readonly onEvent: (event: VoiceEvent) => void;
+	private readonly onEvent: (event: CallEvent) => void;
 	private readonly mode: VoiceMode;
 	private readonly arrival: VoiceArrival | undefined;
 	private readonly lifetime = new AbortController();
@@ -74,7 +77,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 	private started = false;
 	private remoteEnded = false;
 
-	constructor(ref: Channel, onEvent: (event: VoiceEvent) => void, mode: VoiceMode, arrival: VoiceArrival | undefined) {
+	constructor(ref: Channel, onEvent: (event: CallEvent) => void, mode: VoiceMode, arrival: VoiceArrival | undefined) {
 		this.arrival = arrival;
 		this.ref = ref;
 		this.onEvent = onEvent;
@@ -97,10 +100,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 			else this.pcm = new PcmAudio(this);
 			await awaitWithContext(this.microphone(), ctx);
 			signal.throwIfAborted();
-			this.deadline = window.setTimeout(
-				() => this.fail(new Error("Voice did not connect in time.")),
-				this.mode === "call" ? 180_000 : 60_000,
-			);
+			this.deadline = window.setTimeout(() => this.fail(new Error("Voice did not connect in time.")), 60_000);
 			const offer = this.rtc && this.stream ? await awaitWithContext(this.rtc.offer(this.stream), ctx) : undefined;
 			await this.ref.output.on(({ value }) => this.receive(value), ctx);
 			signal.throwIfAborted();
@@ -115,6 +115,10 @@ class BrowserCall implements VoiceHandle, MediaLink {
 				ctx,
 			);
 			await this.done.promise;
+		} catch (error) {
+			// The action hands on an error's text alone.
+			if (error instanceof OutdatedPage) this.fail(error);
+			throw error;
 		} finally {
 			// A failed start may leave both hardware and a worker open. Release devices
 			// immediately, even if the stop request itself has to time out.
@@ -288,11 +292,12 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		this.end({
 			type: "error",
 			message: error instanceof Error ? error.message : String(error),
+			...(error instanceof OutdatedPage ? { reload: true } : {}),
 		});
 	close() {
 		this.end();
 	}
-	private end(event?: VoiceEvent) {
+	private end(event?: CallEvent) {
 		if (this.lifetime.signal.aborted) return;
 		this.lifetime.abort();
 		window.clearInterval(this.heartbeat);
