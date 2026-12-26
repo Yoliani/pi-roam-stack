@@ -70,6 +70,7 @@ function UsageSheet({ usage }: { readonly usage: Reading }) {
 							className={styles.refresh}
 							data-usage-refresh=""
 							disabled={usage.pending.size > 0}
+							focusableWhenDisabled
 							hierarchy="secondary"
 							onClick={() => usage.read(0)}
 						>
@@ -101,6 +102,8 @@ function Refresh({ usage }: { readonly usage: Reading }) {
 			aria-label={t("refresh")}
 			data-usage-refresh=""
 			disabled={usage.pending.size > 0}
+			// A press by key keeps its place while the read runs.
+			focusableWhenDisabled
 			hierarchy="tertiary"
 			onClick={() => usage.read(0)}
 			title={t("refresh")}
@@ -117,7 +120,7 @@ export function UsageSummary({
 	...button
 }: { readonly usage: Reading; readonly ref?: Ref<HTMLButtonElement> } & ButtonHTMLAttributes<HTMLButtonElement>) {
 	const { t } = useMessages(messages);
-	const first = tightest(usage.agents);
+	const first = tightest(usage.agents, usage.now);
 	const label =
 		first === undefined
 			? t("open")

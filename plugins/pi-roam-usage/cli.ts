@@ -2,7 +2,7 @@
 // editors speak, Antigravity with its `usage` command. No prompt is sent, so a read costs nothing of the limits, and no
 // credential is read here: each CLI uses its own sign-in.
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -31,7 +31,7 @@ export const READERS: Readonly<Record<AgentId, (options?: Options) => Promise<Li
 			ask("init", { subtype: "initialize" });
 			return (message, done, fail) => {
 				if (message.type !== "control_response") return;
-				const response = message.response as {
+				const response = (message.response ?? {}) as {
 					request_id?: string;
 					subtype?: string;
 					error?: string;
@@ -59,7 +59,8 @@ export const READERS: Readonly<Record<AgentId, (options?: Options) => Promise<Li
 				params: { clientInfo: { name: "pi_roam_usage", title: "Pi Roam usage", version: "0.1.0" } },
 			});
 			return (message, done, fail) => {
-				if (message.error !== undefined) {
+				// Not `=== undefined`: JSON-RPC lets an answer that went well carry `error: null`.
+				if (message.error != null) {
 					const said = String((message.error as { message?: string }).message ?? "");
 					if (/chatgpt authentication required/i.test(said)) fail(new UsageError("no-limits", said));
 					else if (/authentication|not logged in|log ?in|unauthorized|401/i.test(said))
@@ -121,7 +122,22 @@ function start(command: string, args: readonly string[], { env = process.env }: 
 		cwd: tmpdir(),
 		env: { ...env, PATH: [env.PATH ?? "", ...PLACES].join(delimiter), NO_COLOR: "1" },
 		stdio: ["pipe", "pipe", "pipe"],
+		// A group of its own, so `end` reaches what it started too.
+		detached: GROUPS,
 	});
+}
+
+const GROUPS = process.platform !== "win32";
+
+/** Kills a CLI with what it started: an npm install of one is a script that runs the program and waits for it. */
+function end(child: ChildProcess): void {
+	if (child.pid === undefined) return;
+	try {
+		if (GROUPS) process.kill(-child.pid, "SIGKILL");
+		else child.kill("SIGKILL");
+	} catch {
+		// It ended by itself meanwhile.
+	}
 }
 
 type Message = { readonly [key: string]: unknown };
@@ -146,7 +162,7 @@ function converse(
 			settled = true;
 			clearTimeout(timer);
 			child.stdin.end();
-			const leave = setTimeout(() => child.kill("SIGKILL"), LEAVE_MS);
+			const leave = setTimeout(() => end(child), LEAVE_MS);
 			child.once("close", () => clearTimeout(leave));
 			finish();
 		};
@@ -166,7 +182,12 @@ function converse(
 		createInterface({ input: child.stdout }).on("line", (line) => {
 			const message = parsed(line);
 			if (settled || typeof message !== "object" || message === null) return;
-			hear(message as Message, (answer) => settle(() => resolve(answer)), fail);
+			try {
+				hear(message as Message, (answer) => settle(() => resolve(answer)), fail);
+			} catch (error) {
+				// Thrown in a stream's listener it would be the server's own crash: these CLIs' messages may change.
+				fail(new UsageError("failed", `${command} answered in an unknown way: ${String(error)}`));
+			}
 		});
 	});
 }
@@ -182,7 +203,7 @@ function run(
 		let stdout = "";
 		let stderr = "";
 		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
+			end(child);
 			reject(new UsageError("failed", `${command} did not answer in time`));
 		}, options?.timeoutMs ?? TIMEOUT_MS);
 		child.on("error", (error) => {

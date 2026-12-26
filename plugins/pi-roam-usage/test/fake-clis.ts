@@ -7,7 +7,11 @@ const [, , name, ...args] = process.argv;
 const mode = process.env.FAKE_USAGE ?? "ok";
 const say = (value) => console.log(JSON.stringify(value));
 const at = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
-if (mode === "hang") setInterval(() => {}, 1000);
+if (mode === "hang") {
+	if (process.env.FAKE_PID) require("node:fs").writeFileSync(process.env.FAKE_PID, String(process.pid));
+	setInterval(() => {}, 1000);
+}
+else if (mode === "odd") say({ type: "control_response", id: 1, error: "?" });
 else if (name === "agy") {
 	if (mode === "signed-out") { console.error("Error: Please sign in first"); process.exit(1); }
 	if (mode === "old") { console.error('unexpected argument "usage"'); process.exit(1); }
@@ -31,7 +35,7 @@ else require("node:readline").createInterface({ input: process.stdin }).on("line
 				five_hour: { utilization: 91.5, resets_at: at(1.2) }, seven_day: { utilization: 78, resets_at: at(105) },
 				model_scoped: [{ display_name: "Fable", utilization: 0, resets_at: at(105) }] } }
 			: { rate_limits_available: false, rate_limits: null } });
-	} else if (message.method === "initialize") { console.log("not json"); say({ method: "configWarning", params: {} }); say({ id: 1, result: {} }); }
+	} else if (message.method === "initialize") { console.log("not json"); say({ method: "configWarning", params: {} }); say({ id: 1, result: {}, error: null }); }
 	else if (message.id === 2) say(mode === "signed-out"
 		? { id: 2, error: { code: -32600, message: "codex account authentication required to read rate limits" } }
 		: { id: 2, result: { rateLimits: { planType: "plus", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: Date.parse(at(3)) / 1000 },

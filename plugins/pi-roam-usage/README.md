@@ -2,8 +2,8 @@
 
 What is left of your coding agents' plan limits, on a button in Pi Roam's title bar.
 
-- **The button** shows the limit that runs out first, of every agent: its logo and the percent left. It turns yellow from 25% left and red from 10%.
-- **A press** shows every limit of Claude Code, Codex and Antigravity, what is left of it and when it resets.
+- **The button** shows the limit that runs out first, of every agent: its logo and the percent left. It turns yellow from 25% left and red from 10%. A limit that has reset since it was last read is left out.
+- **A press** shows every limit of Claude Code, Codex and Antigravity, what is left of it and when it resets; point at the reset for the day and time.
 
 Limits are read every five minutes while a page is seen, each minute while the panel is open, and on Refresh.
 
