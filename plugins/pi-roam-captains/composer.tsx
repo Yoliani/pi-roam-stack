@@ -18,6 +18,7 @@ import {
 import { Composer, SessionComposer, type SessionSide, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentProps, type ComponentType, createContext, use, useEffect } from "react";
 import styles from "./captains.module.css";
+import { TellCard } from "./crew-card.tsx";
 import { messages } from "./messages.ts";
 import type { CaptainNow } from "./on-page.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -85,6 +86,7 @@ function underNeeds(BuiltIn: ComponentType<SessionComposerProps>) {
 			<>
 				{captain?.session === props.session ? (
 					<>
+						<TellCard session={props.session} />
 						<Proposed captain={captain} />
 						<NeedsYou captain={captain} />
 					</>

@@ -5,7 +5,14 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { type RequestId, RequestInbox, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	type RequestId,
+	RequestInbox,
+	type SessionId,
+	sessionOf,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -29,6 +36,7 @@ import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	Composer,
 	SessionComposer,
+	SessionParts,
 	type SessionSide,
 	SessionSideProvider,
 } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -67,9 +75,16 @@ const CHAT = [
 	componentOf(SessionComposer, () => <p>The chat</p>),
 ];
 
+/** What the screen and its parts load with; the settings need more. The transcript would bring the real message box, so its list of views, which the crew's card joins (crew-card.test.tsx), is served for it. */
+const BUILT_INS = ["things", "coding", "preferences"];
+const TRANSCRIPT = {
+	name: "pi.transcript",
+	facet: defineFacet((host) => host.serve(SessionParts, { compose: () => [] })),
+};
+
 /** A page and a captain "Storefront" in its Team, with its chat, not drawn yet. */
 async function opened(as: ComponentPageOptions["as"] = "editor") {
-	const page = await componentPage({ as, builtIns: ["things", "coding"], components: CHAT });
+	const page = await componentPage({ as, builtIns: BUILT_INS, facets: [TRANSCRIPT], components: CHAT });
 	return { page, ...(await makeCaptain(page.team)) };
 }
 
@@ -140,7 +155,8 @@ for (const width of [360, 402, 430])
 	it(`keeps a captain's header to one low row on a phone of ${width} px, all of it behind one control`, async () => {
 		const page = await componentPage({
 			as: "editor",
-			builtIns: ["things", "coding"],
+			builtIns: BUILT_INS,
+			facets: [TRANSCRIPT],
 			components: CHAT,
 			viewport: { ...PHONE, width },
 			language: "es",
@@ -205,7 +221,8 @@ it("lists what lives in the captain's chat in its sheet on a phone, and opens it
 	const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
 	const page = await componentPage({
 		as: "editor",
-		builtIns: ["things", "coding"],
+		builtIns: BUILT_INS,
+		facets: [TRANSCRIPT],
 		viewport: PHONE,
 		components: [
 			componentOf(
@@ -241,7 +258,8 @@ for (const width of [1280, 1728])
 		const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
 		const page = await componentPage({
 			as: "editor",
-			builtIns: ["things", "coding"],
+			builtIns: BUILT_INS,
+			facets: [TRANSCRIPT],
 			viewport: { width, height: 900, phone: false },
 			components: [
 				componentOf(
@@ -330,7 +348,8 @@ it("gives an answer nearly the whole column on a phone, and moves nothing when i
 	let draw = () => {};
 	const page = await componentPage({
 		as: "editor",
-		builtIns: ["things", "coding"],
+		builtIns: BUILT_INS,
+		facets: [TRANSCRIPT],
 		viewport: PHONE,
 		components: [
 			componentOf(
@@ -406,7 +425,7 @@ it("offers a reader no new chat when the captain's is gone", async () => {
 const PICTURE = "data:image/png;base64,iVBORw0KGgo=";
 
 it("offers the faces as one group: arrows move, a press picks, and an own picture stays", async () => {
-	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const page = await componentPage({ builtIns: BUILT_INS, facets: [TRANSCRIPT] });
 	const picks: string[] = [];
 	function Picker() {
 		const [value, setValue] = useState(PICTURE);
@@ -480,7 +499,7 @@ const drag = (type: "dragenter" | "dragover" | "dragleave" | "drop", target: Ele
 
 /** A face picker in a dialog with a name field, a chat box outside it, and what was picked. */
 async function pickerBesideChat() {
-	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const page = await componentPage({ builtIns: BUILT_INS, facets: [TRANSCRIPT] });
 	const picks: string[] = [];
 	function Screen({ open, disabled }: { readonly open: boolean; readonly disabled: boolean }) {
 		const [value, setValue] = useState(DRAWN_FACES[0]!);
@@ -691,7 +710,7 @@ it("takes a face pasted in the New captain form", async () => {
 });
 
 it("shows every avatar of the library as an image the browser can draw, and opens at the set of the chosen one", async () => {
-	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const page = await componentPage({ builtIns: BUILT_INS, facets: [TRANSCRIPT] });
 	const every = PACKS.flatMap((pack) => avatarsIn(pack));
 	assert.equal(every.length, 163);
 	for (const { face } of every) {
@@ -998,7 +1017,7 @@ it("gives a captain access in its settings as the person, changes it and takes i
 });
 
 it("gives what was chosen in the form once the captain has its chat, or says it isn't given and finishes it", async () => {
-	const page = await componentPage({ as: "owner", builtIns: ["things", "coding"], components: CHAT });
+	const page = await componentPage({ as: "owner", builtIns: BUILT_INS, facets: [TRANSCRIPT], components: CHAT });
 	const access = { role: "editor" as const, places: [page.team] };
 	const first = await makeCaptain(page.team, { access });
 	show(page, first.captain);
@@ -1025,7 +1044,7 @@ it("gives what was chosen in the form once the captain has its chat, or says it 
 });
 
 it("doesn't carry what was chosen for one captain over to the next one shown", async () => {
-	const page = await componentPage({ as: "owner", builtIns: ["things", "coding"], components: CHAT });
+	const page = await componentPage({ as: "owner", builtIns: BUILT_INS, facets: [TRANSCRIPT], components: CHAT });
 	const access = { role: "editor" as const, places: [page.team] };
 	const first = await makeCaptain(page.team, { access });
 	const second = await makeCaptain(page.team);

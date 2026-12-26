@@ -1,8 +1,15 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.captains",
-	"version": "0.9.2",
+	"version": "0.10.0",
 	"title": "Captains",
 	"description": "Long-lived captains in the sidebar: each runs on the machine you pick, directs a crew of sessions, hears when they finish and keeps its plan. Built on Pi Durable, so reports and reminders survive a restart.",
-	"requires": ["pi.coding", "pi.environments", "pi.markdown-documents", "pi.sessions"]
+	"requires": [
+		"pi.coding",
+		"pi.environments",
+		"pi.markdown-documents",
+		"pi.preferences",
+		"pi.sessions",
+		"pi.transcript"
+	]
 }
