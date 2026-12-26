@@ -543,7 +543,7 @@ it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, an
 		const row = { captain, crew, session, person, role: "editor" as const, at: epochOf(5) };
 		await on(path, defineFacet(serveStore), async (host) => {
 			const store = await storeOf(host);
-			assert.deepEqual(await store.withAccess({ since: epochOf(0) }, context), []);
+			assert.deepEqual(await store.withAccess({}, context), []);
 			assert.deepEqual(await store.accessOf({ captain }, context), []);
 			assert.equal(await store.wished({ crew, person, now: epochOf(0) }, context), null);
 			assert.deepEqual(
@@ -556,9 +556,13 @@ it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, an
 		await on(path, defineFacet(serveStore), async (host) => {
 			const store = await storeOf(host);
 			assert.deepEqual(await store.accessOf({ captain }, context), [
-				{ ...row, place: ids.workspace("w8"), ended: "" },
-				{ ...row, place: ids.workspace("w9"), ended: "chat", at: epochOf(9) },
+				{ ...row, place: ids.workspace("w8"), ended: "", cleared: false },
+				{ ...row, place: ids.workspace("w9"), ended: "chat", at: epochOf(9), cleared: false },
 			]);
+			await store.dropAccess({ captain, place: ids.workspace("w8") }, context);
+			assert.deepEqual(await store.withAccess({}, context), [captain], "what ended is looked at until it is gone");
+			await store.clearAccess({ captain, place: ids.workspace("w9") }, context);
+			assert.deepEqual(await store.withAccess({}, context), []);
 			// What a person chose at the make isn't for another chat than the one it was chosen for.
 			const access = { role: "editor" as const, places: [ids.workspace("w8")] };
 			await store.wish({ crew, person, access, at: epochOf(10) }, context);

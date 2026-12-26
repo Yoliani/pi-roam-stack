@@ -115,7 +115,8 @@ const told = (words: string) =>
 		const text = await pi.transcript(chat);
 		return text.includes(words) && text;
 	});
-const gone = (place = pi.root) => eventually("the role gone", async () => (await roleAt(place)) === null, 10);
+const gone = (place = pi.root, session = chat) =>
+	eventually("the role gone", async () => (await roleAt(place, session)) === null, 10);
 const named = async (name: string, place: WorkspaceId[], role: Role) =>
 	person(pi.server(), { name, in: place, role }, context);
 
@@ -327,6 +328,49 @@ it("leaves no role behind with a chat that is moved out, replaced or removed, no
 	await gone();
 	const left = () => pi.asServer(async (ctx) => (await ctx.get(CaptainStore, {})).accessOf({ captain }, ctx));
 	await eventually("nothing stored", async () => (await left()).length === 0);
+});
+
+const archive = (parent: WorkspaceId, workspace: WorkspaceId, archived: boolean) =>
+	at(pi.owner, parent, (there, ctx) => there.archiveWorkspace({ workspace, archived }, ctx));
+it("brings no role back with a project that was archived as the access ended", async () => {
+	const { person: ben } = await named("Ben", [], "viewer");
+	const party = people(ben);
+	// Past the 15 s a browser may take to set a role, before and after the end: it stays known while its project is away.
+	for (const [why, seconds, stop] of [
+		["taken", 1, () => edit((crew, ctx) => crew.endAccess({}, ctx))],
+		["others:Ben", 21, () => share(pi.owner, captain, party, "viewer")],
+	] as const) {
+		await give("editor", [project]);
+		await archive(pi.root, project, true);
+		await new Promise((done) => setTimeout(done, seconds * 1_000));
+		await stop();
+		await eventually("its end", async () => (await access()).ended === why, 10);
+		await new Promise((done) => setTimeout(done, seconds * 1_000));
+		await archive(pi.root, project, false);
+		await gone(project);
+		await new Promise((done) => setTimeout(done, 500));
+		assert.equal(await roleAt(project), null, why);
+		await at(pi.owner, captain, (there, ctx) => there.unsetRole({ party }, ctx)).catch(() => undefined);
+	}
+});
+
+it("brings no role back with a chat that was archived as the access ended", async () => {
+	await give("editor", [pi.root]);
+	await archive(captain, chat, true);
+	await edit((crew, ctx) => crew.endAccess({}, ctx));
+	await new Promise((done) => setTimeout(done, 1_000));
+	await archive(captain, chat, false);
+	await gone();
+	assert.equal(await roleAt(pi.root), null);
+});
+
+it("leaves a role given under Share right after the access was taken back", async () => {
+	await give("editor", [project]);
+	await edit((crew, ctx) => crew.endAccess({}, ctx));
+	await share(pi.owner, project, agents(chat), "editor");
+	await new Promise((done) => setTimeout(done, 6_000));
+	assert.deepEqual(await roleAt(project), ["editor", "person"]);
+	assert.deepEqual((await access()).byHand, [{ place: project, role: "editor" }]);
 });
 
 it("keeps the access of a captain that is archived and restored", async () => {

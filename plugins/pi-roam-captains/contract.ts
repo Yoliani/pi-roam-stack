@@ -499,7 +499,7 @@ export type AccessNow = Static<typeof AccessNow>;
 export const CrewKind = CrewKindV6.evolve(
 	(e) =>
 		e
-			/** Whether it was given some here: then each of its tool calls asks first whether that still stands. */
+			/** Whether it was given some here, or some that ended may still be a role: then each tool call asks first. */
 			.addState("guarded", bool())
 			/** Why its access ended just now, `""` while it stands; one that may not stand is taken back first. */
 			.addMethod("standing", obj({}), obj({ why: str() }))

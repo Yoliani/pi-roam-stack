@@ -43,6 +43,8 @@ type Edit = Access<typeof CrewKind.contract, "edit">;
 type Chosen = { readonly kind: "editor" | "admin" | "places" | "none"; readonly places: readonly WorkspaceId[] };
 
 const NO_READ = [] as const;
+/** One array for every render: another each time would tell the form of a change without end. */
+const NO_PLACES: readonly WorkspaceId[] = [];
 const LIST = ["list"] as const;
 
 /** The places person who looks may give a role at: the whole Pi, `undefined` if not, and the others. */
@@ -67,7 +69,7 @@ function useGivable() {
 export function useAccessChoice(given?: Chosen) {
 	const { list, root, places } = useGivable();
 	const [picked, setPicked] = useState<Chosen | undefined>(given);
-	const chosen: Chosen = picked ?? { kind: root === undefined ? "none" : "editor", places: [] };
+	const chosen: Chosen = picked ?? { kind: root === undefined ? "none" : "editor", places: NO_PLACES };
 	const wish = useMemo((): AccessWish | null | undefined => {
 		// What can't be read can't be given: a captain is made all the same.
 		if (list.kind === "failed") return null;
@@ -124,13 +126,12 @@ export function AccessChoice({
 		});
 	return (
 		<div className={styles.access} data-captain-access={chosen.kind}>
+			<RowNote>{t("accessHint")}</RowNote>
 			<RowList>
 				<PickRow
-					description={t("accessHint")}
-					label={t("access")}
+					label={t("accessRow")}
 					onPick={(kind) => setPicked({ kind, places: chosen.places })}
 					options={options}
-					presentation="dropdown"
 					value={chosen.kind}
 				/>
 				{chosen.kind !== "places"

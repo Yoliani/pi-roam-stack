@@ -206,14 +206,6 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await shot("new-dark");
 	await browser.evaluate(`document.querySelector("[data-captain-access]").scrollIntoView()`);
 	await shot("new-access-dark");
-	await browser.size(PHONE);
-	await browser.colorScheme("light");
-	await wait(800);
-	await browser.evaluate(`document.querySelector("[data-captain-access]").scrollIntoView()`);
-	await shot("new-access-phone");
-	await browser.size({ ...DESKTOP, width: 1440 });
-	await browser.colorScheme("dark");
-	await wait(800);
 	await browser.click("[data-captain-location] button");
 	await shot("new-machine-dark");
 	await browser.escape();
@@ -373,6 +365,12 @@ ${parts}`,
 	await browser.click('[data-coding-action="edgardo.captains.settings"]');
 	await browser.wait(`document.querySelector("${settings}") !== null`);
 	await shot("settings-phone");
+	const inAccess = `document.querySelector('[data-captain-settings-part="access"]')`;
+	await browser.wait(`${inAccess}?.querySelector("button") != null`);
+	await browser.evaluate(`${inAccess}.querySelector("button").click()`);
+	await browser.wait(`document.querySelector("[data-captain-access]") !== null`);
+	await browser.evaluate(`${inAccess}.scrollIntoView()`);
+	await shot("access-phone");
 	if ((await browser.evaluate(`document.querySelector("${settings}") !== null`)) !== true)
 		throw new Error("the settings window went with the menu's sheet");
 } finally {

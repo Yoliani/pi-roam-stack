@@ -75,9 +75,9 @@ It is an ordinary role of the captain's chat, set by your browser as you, and st
 - Admins above the captain's place can't be shut out. The form names them.
 - If someone is let in later, or the place is opened again, the captain loses the access by itself, most often within a fraction of a second. The server also looks every five seconds and at its start. Before each of its tool calls the captain asks the server whether its access still stands, and does nothing if not. A command already running at that moment goes on.
 - A chat that is moved out, deleted or replaced loses it. The new chat has none until a person gives it. Removing the captain leaves no role behind.
-- An archived captain keeps it, and rests.
+- An archived captain keeps it, and rests. If access ends while one of its projects is archived, Pi keeps that role out of reach: the plugin takes it back when the project is restored, within five seconds and before the captain's next tool call.
 
-**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin never removes or changes such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on.
+**Its settings** show what it has, why the last access ended, and the buttons to give, change and take it back. A role someone gave the captain under Share is shown there too. The plugin never removes or changes such a role by itself, whoever has a role in the captain's place, and one that you change under Share counts as such from then on. One exception: for 15 seconds after an access ended by itself, the same role given again by the same person is taken for the old one, and removed.
 
 **What isn't a lock.** The captain is told to ask you before it deletes, archives or moves anything outside its place, and to give or change no role unless you ask for exactly that. Those are instructions to a model. It reads files, web pages, reports and other sessions' answers, and such text could mislead it into using its access. If that is too much, give it only the projects it needs. Your access isn't checked again later: if you stop being an Admin somewhere, take back what you gave there.
 

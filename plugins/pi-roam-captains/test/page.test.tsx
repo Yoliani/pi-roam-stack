@@ -28,7 +28,7 @@ import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-r
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { Composer, SessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { BudgetNotice } from "../budget.tsx";
 import { CaptainMake } from "../captain-make.tsx";
 import { CaptainScreen } from "../captain-screen.tsx";
@@ -391,6 +391,22 @@ it("lists the sessions in projects the captain follows, and stops following one"
 	assert.deepEqual(calls(page, "unfollow"), [{ session }]);
 });
 
+/** The form as Pi's own make sheet holds it: each state it tells draws it again. */
+function Form({
+	told,
+	...props
+}: Omit<ComponentProps<typeof CaptainMake>, "onState"> & { told: (state: MakeState<CaptainInput>) => void }) {
+	const [, setState] = useState<MakeState<CaptainInput>>();
+	const onState = useCallback(
+		(state: MakeState<CaptainInput>) => {
+			told(state);
+			setState(state);
+		},
+		[told],
+	);
+	return <CaptainMake {...props} onState={onState} />;
+}
+
 /** The New captain form in `workspace` for the person of `page`, and what it would make. */
 async function formAt(page: ComponentPage, workspace: WorkspaceId) {
 	await makeProvider(page.team);
@@ -400,26 +416,27 @@ async function formAt(page: ComponentPage, workspace: WorkspaceId) {
 		model: ids.model("faux-thinking"),
 		thinking: "low",
 	} as const;
+	const told = (state: MakeState<CaptainInput>) => void states.push(state);
 	page.render(
-		<CaptainMake
+		<Form
 			blocked={false}
-			onState={(state) => void states.push(state)}
+			told={told}
 			prefill={{ model, access: { role: "admin", places: [workspace] } }}
 			workspace={workspace}
 		/>,
 	);
-	await page.screen.findByRole("combobox", { name: /Access outside its place/ });
+	await page.screen.findByRole("button", { name: /^Access/ });
 	await page.loaded();
 	const now = () => {
 		const state = states.at(-1);
 		return state?.kind === "ready" ? (state.input.access ?? null) : state;
 	};
 	const pick = async (name: string) => {
-		await page.user.click(page.screen.getByRole("combobox", { name: /Access outside its place/ }));
-		await page.user.click(await page.screen.findByRole("option", { name }));
+		await page.user.click(page.screen.getByRole("button", { name: /^Access/ }));
+		await page.user.click(await page.screen.findByRole("menuitemradio", { name }));
 		await page.loaded();
 	};
-	return { now, pick, box: () => page.screen.getByRole("combobox", { name: /Access outside its place/ }) };
+	return { now, pick, box: () => page.screen.getByRole("button", { name: /^Access/ }) };
 }
 
 it("chooses Editor on the whole Pi for a new captain, says what each choice means, and offers the others", async () => {
@@ -457,11 +474,15 @@ for (const [as, words, offered] of [
 		page.screen.getByText(words);
 		assert.equal(now(), null, "nothing is chosen for them");
 		await page.user.click(box());
-		await page.screen.findByRole("option", { name: "Only its own place" });
+		await page.screen.findByRole("menuitemradio", { name: "Only its own place" });
 		assert.deepEqual(
-			page.screen.getAllByRole("option").map((each) => each.textContent),
+			page.screen.getAllByRole("menuitemradio").map((each) => each.textContent),
 			offered,
 		);
+		if (as !== "admin") return;
+		// Whoever stands above the captain can't be shut out: they are named before it is made.
+		await page.user.click(page.screen.getByRole("menuitemradio", { name: "Editor in projects you choose" }));
+		await page.screen.findByText(/Admins above it can't be shut out and could steer it too: \S/);
 	});
 
 it("gives a captain access in its settings as the person, changes it and takes it back", async () => {
@@ -478,8 +499,8 @@ it("gives a captain access in its settings as the person, changes it and takes i
 	const set = { party: { kind: "agent", session: chat } };
 	assert.deepEqual(calls(page, "setRole"), [{ ...set, role: "editor" }]);
 	await press("Change access…");
-	await page.user.click(part("access").getByRole("combobox"));
-	await page.user.click(await page.screen.findByRole("option", { name: "Admin on the whole Pi" }));
+	await page.user.click(part("access").getByRole("button", { name: /^Access/ }));
+	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Admin on the whole Pi" }));
 	await press("Give access");
 	await part("access").findByText("Admin");
 	assert.deepEqual(calls(page, "setRole").at(-1), { ...set, role: "admin" });

@@ -151,7 +151,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				files: () => self.derive([row], ([{ rows }]) => rows[0]?.files ?? null),
 				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
 				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
-				guarded: () => self.derive([access], ([{ rows }]) => rows.some(({ ended }) => ended === "")),
+				guarded: () => self.derive([access], ([{ rows }]) => rows.some(({ cleared }) => !cleared)),
 				goals: () => self.derive([goals], ([{ rows }]) => rows),
 				steps: () => self.derive([steps], ([{ rows }]) => rows),
 				spent: () =>

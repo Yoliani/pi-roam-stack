@@ -55,7 +55,7 @@ const EVERY = 5_000;
  * How long what was allowed may take to become a role, and what was ended is still taken back when it appears, in ms: the
  * person's browser sets the role itself, right after it was allowed.
  */
-export const SETTLING = 60_000;
+const SETTLING = 15_000;
 
 /** Whether person `person` is an Admin of `workspace` now: who may give roles there. */
 export async function isAdminAt(person: PersonId, workspace: WorkspaceId, root: Root): Promise<boolean> {
@@ -99,15 +99,37 @@ async function othersIn(captain: WorkspaceId, person: PersonId, chat: SessionId,
 	return [...found.values()];
 }
 
-/** Takes the role of session `session`'s agents at `workspace` back, if there is one and the place still stands. */
-async function unset(session: SessionId, workspace: WorkspaceId, root: Root): Promise<void> {
+/**
+ * Takes back the role `row` was stored for, if it is there; answers whether it is known to be gone. It isn't while its
+ * place is archived: Pi keeps the role there, out of reach, and a restore would bring it back.
+ */
+async function takeBack(row: AccessRow, root: Root): Promise<boolean> {
 	try {
-		const place = withTicks(await root.get(Workspace, { workspace }), "share");
-		await place?.unsetRole({ party: { kind: "agent", session } }, root);
+		const role = await roleOf(row.session, row.place, root);
+		// An archived session's role isn't listed, and comes back with it.
+		if (role === undefined) return !(await isArchived(row.session, root));
+		if (!isGiven(role, row)) return true;
+		const place = withTicks(await root.get(Workspace, { workspace: row.place }), "share");
+		await place?.unsetRole({ party: { kind: "agent", session: row.session } }, root);
+		return place !== undefined;
 	} catch (error) {
-		// The place or the session is archived or gone, and the role with it: a restore is looked at again.
-		if (!isChordError(error, "forbidden") && !isChordError(error, "gone")) throw error;
+		if (isAway(error)) return !(await isKept(row.place, root));
+		throw error;
 	}
+}
+
+/** Whether `workspace` is archived now. */
+async function isArchived(workspace: WorkspaceId, root: Root): Promise<boolean> {
+	const found = await (await root.get(Things, {})).archivedOf({ workspaces: [workspace] }, root);
+	return found.some(({ archived }) => archived);
+}
+
+/** Whether a call failed as its place is archived or gone. */
+const isAway = (error: unknown) => isChordError(error, "forbidden") || isChordError(error, "gone");
+
+/** Whether place `workspace` still exists, archived or not. */
+async function isKept(workspace: WorkspaceId, root: Root): Promise<boolean> {
+	return (await (await root.get(Things, {})).archivedOf({ workspaces: [workspace] }, root)).length > 0;
 }
 
 /** Whether `role` is the one `row` was stored for: given by that person, as it was given. */
@@ -123,9 +145,10 @@ export async function settle(captain: WorkspaceId, root: Root): Promise<string> 
 	const rows = await store.accessOf({ captain }, root);
 	const live = rows.filter(({ ended }) => ended === "");
 	for (const row of rows) {
-		if (row.ended === "" || epochNow() - row.at > SETTLING) continue;
-		// Set by a browser that was told yes just before it ended.
-		if (isGiven(await roleOf(row.session, row.place, root), row)) await unset(row.session, row.place, root);
+		if (row.ended === "" || row.cleared) continue;
+		const isGone = await takeBack(row, root);
+		// For a while longer: a browser that was told yes just before the end may set it yet.
+		if (isGone && epochNow() - row.at > SETTLING) await store.clearAccess({ captain, place: row.place }, root);
 	}
 	const [first] = live;
 	if (first === undefined) return "";
@@ -136,10 +159,15 @@ export async function settle(captain: WorkspaceId, root: Root): Promise<string> 
 		return why;
 	}
 	for (const row of live) {
-		const role = await roleOf(row.session, row.place, root).catch((error) => {
-			if (isChordError(error, "forbidden")) return undefined;
-			throw error;
-		});
+		let role: Shared | undefined;
+		try {
+			role = await roleOf(row.session, row.place, root);
+		} catch (error) {
+			if (!isAway(error)) throw error;
+			// Archived, it keeps the role, and this must know of it when it is restored.
+			if (!(await isKept(row.place, root))) await store.dropAccess({ captain, place: row.place }, root);
+			continue;
+		}
 		// Taken back or changed under Share meanwhile: that is someone's own act, and theirs from now on.
 		if (!isGiven(role, row) && (role !== undefined || epochNow() - row.at > SETTLING))
 			await store.dropAccess({ captain, place: row.place }, root);
@@ -175,11 +203,14 @@ async function end(captain: WorkspaceId, rows: readonly AccessRow[], why: string
 	for (const row of rows) {
 		// Stored first: stopped in between, the next look takes the role back.
 		await store.endAccess({ captain, place: row.place, why, at: epochNow() }, root);
-		if (isGiven(await roleOf(row.session, row.place, root), row)) await unset(row.session, row.place, root);
+		const isGone = await takeBack(row, root);
+		// A person's own word: a role they give under Share a moment later is meant.
+		if (isGone && (why === "taken" || why === "changed"))
+			await store.clearAccess({ captain, place: row.place }, root);
 	}
 }
 
-/** Takes back all that was given to captain `captain`, or what was at `at`, as its chat is no longer its own or a person wants it so. */
+/** Takes back what was given to captain `captain`, all of it or at `at`: a person wants it so, or it gets another chat. */
 export async function endAll(captain: WorkspaceId, why: string, root: Root, at?: WorkspaceId): Promise<void> {
 	const rows = await (await root.get(CaptainStore, {})).accessOf({ captain }, root);
 	await end(
@@ -217,6 +248,7 @@ async function kindOf(workspace: WorkspaceId, root: Root) {
 export async function allow(led: Led, wish: AccessWish, person: PersonId, root: Root): Promise<void> {
 	const { captain, crew, session } = led;
 	const places = [...new Set(wish.places)];
+	await settle(captain, root);
 	await checkPlaces(places, person, root);
 	if (!(await isAdminAt(person, captain, root)))
 		throw forbidden("captains: making the captain's place Private takes Admin there", {
@@ -382,7 +414,7 @@ export function serveAccess(host: FacetHost<PiRoamPrincipal>): void {
 			try {
 				while (context.abortSignal?.aborted !== true) {
 					again = false;
-					const captains = await store.withAccess({ since: (epochNow() - SETTLING) as never }, context);
+					const captains = await store.withAccess({}, context);
 					for (const [captain, stop] of watched) if (!captains.includes(captain)) stop();
 					if (captains.length === 0 && !again) return;
 					for (const captain of captains) watch(captain, context);

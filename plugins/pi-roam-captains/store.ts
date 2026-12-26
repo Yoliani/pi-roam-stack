@@ -124,6 +124,8 @@ export const AccessRow = obj({
 	role: str<AccessRole>(),
 	at: EpochMs,
 	ended: str(),
+	/** Whether, once it is over, the role is known to be gone; not while its place is archived, which would bring it back. */
+	cleared: bool(),
 });
 
 /** What a person allowed a captain at a place (see `AccessRow`). */
@@ -212,8 +214,8 @@ export const CaptainStore = captainsPlugin.local("store", {
 		unfollow: method(obj({ session: SessionId, crew: CrewId, told: bool(), person: opt(str<PersonId | "">()) })),
 		access: queries(AccessRow, { ofCrew: obj({ crew: CrewId }) }),
 		accessOf: method(obj({ captain: WorkspaceId }), arr(AccessRow)),
-		/** The captains with access, or with some that ended after `since`. */
-		withAccess: method(obj({ since: EpochMs }), arr(WorkspaceId)),
+		/** The captains with access, or with some that ended and isn't known to be gone. */
+		withAccess: method(obj({}), arr(WorkspaceId)),
 		/** Stores what a person allows, one role at each place; what ended there before is forgotten. */
 		allowAccess: method(
 			obj({
@@ -227,6 +229,8 @@ export const CaptainStore = captainsPlugin.local("store", {
 			}),
 		),
 		endAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId, why: str(), at: EpochMs })),
+		/** Remembers that the role of what ended at `place` is gone. */
+		clearAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
 		dropAccess: method(obj({ captain: WorkspaceId, place: WorkspaceId })),
 		/** Keeps what person `person` chose as they made a captain; `wished` gives it to them once, for an hour. */
 		wish: method(obj({ crew: CrewId, person: str<PersonId>(), access: AccessWish, at: EpochMs })),
@@ -331,6 +335,7 @@ const Access = captainsPlugin.table("access", {
 		role: str<AccessRole>(),
 		at: int<EpochMs>(),
 		ended: str(),
+		cleared: bool(),
 	},
 	key: ["captain", "place"],
 });
@@ -663,21 +668,24 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						),
 					ctx,
 				),
-			withAccess: ({ since }, ctx) =>
+			withAccess: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const rows = await all(tx.rows(access, query(Access)));
-					return [
-						...new Set(rows.filter(({ ended, at }) => ended === "" || at > since).map((row) => row.captain)),
-					];
+					return [...new Set(rows.filter(({ cleared }) => !cleared).map((row) => row.captain))];
 				}, ctx),
 			allowAccess: ({ places, ...given }, ctx) =>
 				self.tx(async (tx) => {
-					for (const place of places) tx.put(access, { ...given, place, ended: "" });
+					for (const place of places) tx.put(access, { ...given, place, ended: "", cleared: false });
 					return null;
 				}, ctx),
 			endAccess: ({ captain, place, why, at }, ctx) =>
 				self.tx(async (tx) => {
 					tx.update(access, { captain, place }, { ended: why, at });
+					return null;
+				}, ctx),
+			clearAccess: ({ captain, place }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(access, { captain, place }, { cleared: true });
 					return null;
 				}, ctx),
 			dropAccess: ({ captain, place }, ctx) =>
