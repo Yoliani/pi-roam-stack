@@ -117,7 +117,7 @@ export function ConversationScreen({
 						{entries.map((entry, index) => (
 							// biome-ignore lint/suspicious/noArrayIndexKey: lines are added at the end and never reordered.
 							<div className={styles.row} key={index}>
-								<Line entry={entry} />
+								<Line entry={entry} live={status !== "idle"} />
 							</div>
 						))}
 						{permissions.map((permission) => (
@@ -127,6 +127,10 @@ export function ConversationScreen({
 						))}
 					</div>
 				</TranscriptColumn>
+			</div>
+			{/* Always there: a region that comes with its words is often not read out. */}
+			<div aria-live="polite" className={styles.announced}>
+				{status === "waiting" ? t("waiting") : ""}
 			</div>
 			<TranscriptDock>
 				{error !== "" && (
@@ -150,7 +154,7 @@ function MachineName({ machine, workspace }: { readonly machine: string; readonl
 	return row === undefined ? null : `${row.name}: `;
 }
 
-function Line({ entry }: { readonly entry: Entry }) {
+function Line({ entry, live }: { readonly entry: Entry; readonly live: boolean }) {
 	switch (entry.kind) {
 		case "user":
 			return <UserLine text={entry.text} />;
@@ -161,7 +165,7 @@ function Line({ entry }: { readonly entry: Entry }) {
 		case "thought":
 			return <Thought text={entry.text} />;
 		case "tool":
-			return <Tool entry={entry} />;
+			return <Tool entry={entry} live={live} />;
 	}
 }
 
@@ -220,11 +224,11 @@ function Thought({ text }: { readonly text: string }) {
 }
 
 /** A tool call as the transcript's step row: its kind's icon, its title, and what it was asked and answered on opening. */
-function Tool({ entry }: { readonly entry: ToolEntry }) {
+function Tool({ entry, live }: { readonly entry: ToolEntry; readonly live: boolean }) {
 	const { t } = useMessages(messages);
 	const state = toolState(entry.status);
-	const running = state === "pending" || state === "running";
-	const failed = state === "error" || state === "cancelled";
+	const running = live && (state === "pending" || state === "running");
+	const failed = state === "error";
 	const Icon = TOOL_ICONS[entry.tool ?? "other"];
 	const detail = [entry.input ?? "", entry.output].filter((text) => text !== "");
 	return (
@@ -240,6 +244,7 @@ function Tool({ entry }: { readonly entry: ToolEntry }) {
 									{t("toolFailed")}
 								</span>
 							) : null}
+							{state === "cancelled" ? <span className={styles.extra}>{t("toolStopped")}</span> : null}
 						</Ticker.Item>
 					</Ticker.Viewport>
 					<Ticker.End aria-hidden>
@@ -267,11 +272,7 @@ function Tool({ entry }: { readonly entry: ToolEntry }) {
 function StatusLine({ status, title }: { readonly status: string; readonly title: string }) {
 	const { t } = useMessages(messages);
 	if (status !== "working")
-		return (
-			<Text aria-live="polite" className={styles.secondary}>
-				{status === "starting" ? t("starting", title) : t("waiting")}
-			</Text>
-		);
+		return <Text className={styles.secondary}>{status === "starting" ? t("starting", title) : t("waiting")}</Text>;
 	return (
 		<Ticker.Root active live={false}>
 			<Ticker.Line className={styles.line}>

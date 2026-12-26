@@ -85,7 +85,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 					id,
 					error: { code: -32603, message: "Internal error", data: { message: "model not allowed" } },
 				});
-			if (text.startsWith("ask")) {
+			if (text === "ask" || text === "ask long") {
 				const rawInput = { command: text === "ask long" ? "x".repeat(70_000) : "rm -rf build" };
 				const toolCall = { toolCallId: "c1", title: "Run command", kind: "execute", status: "pending", rawInput };
 				update({ sessionUpdate: "tool_call", ...toolCall });
@@ -101,6 +101,26 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 						],
 					},
 				});
+			}
+			// As Codex asks for a file change: the change came with the call, the question names only its files.
+			if (text === "ask edit") {
+				const diff = { type: "diff", path: "/work/a.ts", oldText: "one\ntwo", newText: "one\n2" };
+				const toolCall = { toolCallId: "e1", title: "Edit files", kind: "edit", status: "pending" };
+				update({ sessionUpdate: "tool_call", ...toolCall, content: [diff] });
+				return send({
+					id: "q1",
+					method: "session/request_permission",
+					params: {
+						sessionId: "s1",
+						toolCall: { ...toolCall, locations: [{ path: "/work/a.ts" }] },
+						options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+					},
+				});
+			}
+			if (text === "hang in a tool") {
+				say("on it");
+				const call = { toolCallId: "h1", title: "Sleep", kind: "execute", status: "in_progress" };
+				return update({ sessionUpdate: "tool_call", ...call });
 			}
 			if (text === "tool") {
 				update({

@@ -129,7 +129,7 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes a harness conversation in your session, or in a place (${WORKSPACE_FROM}): \`harness\` one of ` +
-			`${HARNESS_IDS.join(", ")}, working in \`folder\` (a full path) on \`machine\` (a machine's id; This device when left out). \`model\`: the harness's own ` +
+			`${HARNESS_IDS.join(", ")}, working in \`folder\` (a full path, or ~/…) on \`machine\` (a machine's id; This device when left out). \`model\`: the harness's own ` +
 			"model id (Claude Code: opus, sonnet; Codex: gpt-…; OpenCode: provider/model); when left out, the plugin's " +
 			"default for that harness (OpenCode: opencode-go/deepseek-v4.1-flash) or the harness's own. " +
 			`Answers \`{ conversation }\`. ${MAKER_NOTE}`,

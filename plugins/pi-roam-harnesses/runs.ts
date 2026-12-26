@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { openProcess, type RemoteExecutionEnv, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineKeep, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
-import { type Launch, launchHere, withLoginPath } from "./acp/launch.ts";
+import { inHome, type Launch, launchHere, withLoginPath } from "./acp/launch.ts";
 import { ConversationRun, type Saved } from "./acp/run.ts";
 import { Conversation, ConversationId } from "./contract.ts";
 import { harnessesPlugin } from "./plugin.ts";
@@ -61,7 +61,7 @@ const launchOn =
 		if (host.platform !== "posix") throw new Error("harnesses run on macOS and Linux machines only");
 		const { connection } = host.env as Partial<RemoteExecutionEnv>;
 		if (connection === undefined) throw new Error("the machine starts no programs for Pi");
-		const folder = cwd === "~" ? host.home : cwd;
+		const folder = inHome(cwd, host.home);
 		const program = await openProcess(connection, {
 			cwd: folder,
 			argv: withLoginPath(argv),

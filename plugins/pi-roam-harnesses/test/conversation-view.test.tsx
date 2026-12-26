@@ -145,6 +145,29 @@ it("reads its settings as text without Approve", async () => {
 	assert.ok(page.screen.getByLabelText("Message OpenCode"));
 });
 
+it("says to a screen reader that it waits, from a region that was there before", async () => {
+	conversation.set({ ...IDLE, status: "working" });
+	const region = await waitFor(() => {
+		const found = document.querySelector("[data-harness-status=working] [aria-live=polite]");
+		assert.ok(found);
+		return found;
+	});
+	conversation.set(ASKING);
+	await waitFor(() => assert.equal(region.textContent, "Waiting for your answer"));
+	assert.ok(region.isConnected);
+});
+
+it("shows a call cut with its turn as stopped, not failed", async () => {
+	conversation.set({
+		...IDLE,
+		entries: [{ kind: "tool", call: "c3", title: "Sleep", status: "cancelled", output: "" }],
+	});
+	await page.screen.findByText("Sleep");
+	const row = document.querySelector("[data-harness-call=c3]");
+	assert.match(row?.textContent ?? "", /Stopped/);
+	assert.doesNotMatch(row?.textContent ?? "", /Failed/);
+});
+
 it("shows a question whole and answers it; without Approve there is no answer to give", async () => {
 	conversation.set(ASKING);
 	await page.screen.findByText("rm -rf build");

@@ -27,7 +27,7 @@ or stores any harness's credentials.
 
 ## Use it
 
-- **You:** make a "Harness conversation", pick the harness, name its folder (a full path), and write to it. Model,
+- **You:** make a "Harness conversation", pick the harness, name its folder (a full path or `~/…`), and write to it. Model,
   effort and mode appear below the field once the harness first started; they are the ones your account offers.
 - **Default models:** OpenCode starts on `opencode-go/deepseek-v4.1-flash` (`model` in `harnesses.ts`); the others on
   their own default. A model the harness doesn't offer is left as it is, with a notice.
@@ -51,7 +51,10 @@ or stores any harness's credentials.
   and signed in there. The `PI_HARNESS_…_COMMAND` variables are read where Pi runs and apply to every machine.
 - Conversations take text prompts only. The harness reads files in the folder itself.
 - A harness process ends after five idle minutes, and when the plugin reloads or Pi stops; a turn running then is cut.
-  The next message resumes the session (`session/resume`, or `session/load` for a harness that only loads).
+  What it said until about two seconds before is kept, and the conversation says that it was cut. The next message
+  resumes the session (`session/resume`, or `session/load` for a harness that only loads).
+- A question shows what the harness says of the call. Where it gives no input and no change (Codex leaves out very large
+  diffs), the question names the files and says that there is no more.
 - The last 1,000 lines of a conversation are kept here. Deleting one here leaves the harness's own history in place.
 - This plugin leaves the Claude Code and Antigravity model providers (`edgardo.claudecode`, `edgardo.antigravity`)
   alone: they put those models in Pi's own picker, with Pi's tools.
