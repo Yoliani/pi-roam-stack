@@ -1,7 +1,14 @@
 // A session's commands for its own agents. Whatever uses the machine is checked against the agents' right to work there
 // at that call; stopping one of their commands never is.
 
-import { type Caller, type Ctx, type FacetHost, forbidden, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import {
+	type Caller,
+	type Ctx,
+	type FacetHost,
+	forbidden,
+	invalid,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -9,7 +16,8 @@ import { admitOwnWorker, checkUse } from "./access.ts";
 import { EngineNow, engineOf } from "./engine.ts";
 import { lastLines, READ_CHARACTERS } from "./output.ts";
 import { type AgentCommand, AgentShell, type CommandId } from "./own.ts";
-import { type CommandRecord, CommandStore } from "./store.ts";
+import { canSend } from "./shell-lines.ts";
+import { type CommandRecord, CommandStore, isShell } from "./store.ts";
 
 export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
@@ -43,7 +51,8 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 					return { commands: started.map(agentRow) };
 				},
 				list: async (_args, ctx) => ({
-					commands: (await store.ofSession({ session }, ctx)).map(agentRow),
+					commands: (await store.ofSession({ session }, ctx)).filter((row) => !isShell(row.id)).map(agentRow),
+					shells: engineOf(now.value).shellsOf(session),
 				}),
 				read: async ({ id, lines, conversation }, ctx) => {
 					await usable(id, ctx);
@@ -63,6 +72,34 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 				restart: async ({ id }, ctx) => {
 					await usable(id, ctx);
 					return agentRow(await engineOf(now.value).restart(session, id));
+				},
+				open: async ({ location, name, host, conversation }, ctx) => {
+					await checkUse(things, session, location.machine as MachineId, agents, ctx);
+					ctx.abortSignal?.throwIfAborted();
+					return engineOf(now.value).open({ session, location, name, host: host ?? "", conversation });
+				},
+				send: async ({ name, command, ms }, ctx) => {
+					if (!canSend(command)) throw invalid("args", "shell: a command holds no NUL, RS or US character");
+					const engine = engineOf(now.value);
+					await checkUse(things, session, engine.rowOfShell(session, name).machine, agents, ctx);
+					ctx.abortSignal?.throwIfAborted();
+					return engine.send(session, name, command, ms, ctx);
+				},
+				look: async ({ name, n, ms, leaves, conversation }, ctx) => {
+					const engine = engineOf(now.value);
+					const { machine } = engine.rowOfShell(session, name);
+					await checkUse(things, session, machine, agents, ctx);
+					if (leaves) await engine.leave(session, name, n, conversation);
+					return engine.look(session, name, n, ms, ctx);
+				},
+				interrupt: async ({ name, n }) => {
+					engineOf(now.value).interrupt(session, name, n);
+					return null;
+				},
+				close: async ({ name }) => {
+					const engine = engineOf(now.value);
+					await engine.stop(session, engine.rowOfShell(session, name).id, "agent");
+					return null;
 				},
 			};
 		},

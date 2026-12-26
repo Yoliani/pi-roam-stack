@@ -3,12 +3,14 @@
 // output stopped. Once a command ended, the end of its output is stored and its terminal closed, which also ends what it
 // left behind. With its session archived or removed, it is stopped.
 
+import { randomBytes } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
 	contribute,
 	epochNow,
+	epochOf,
 	type FacetHost,
 	idOf,
 	invalid,
@@ -42,10 +44,19 @@ import {
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { onWorker } from "./control.ts";
 import { messages } from "./messages.ts";
-import { Output } from "./output.ts";
-import { type CommandId, ToldEntry, type Why } from "./own.ts";
+import { lastLines, Output, READ_CHARACTERS } from "./output.ts";
+import { type AgentNamed, type CommandId, LINES_MAX, type Sent, ToldEntry, type Why } from "./own.ts";
 import { shellPlugin } from "./plugin.ts";
-import { type CommandRecord, CommandStore, hasEnded, noCommand } from "./store.ts";
+import { driver, Listener, lineFor, quoted, type Said } from "./shell-lines.ts";
+import {
+	type CommandRecord,
+	CommandStore,
+	hasEnded,
+	isCommand,
+	isShell,
+	noCommand,
+	type ShellRecord,
+} from "./store.ts";
 import { toldText } from "./told.ts";
 
 /** The engine while it lives; `undefined` as the plugin reloads. */
@@ -92,6 +103,24 @@ type Live = {
 	retry?: ReturnType<typeof setTimeout> | undefined;
 	delay: number;
 	readonly waiters: Set<() => void>;
+	readonly shell?: LiveShell | undefined;
+};
+
+/** What a named shell's own words told of it so far. */
+type LiveShell = {
+	readonly record: ShellRecord;
+	readonly listener: Listener;
+	/** `unknown` until it said something: then it is ready, or runs a command. */
+	state: "unknown" | "ready" | "busy";
+	folder: string;
+	/** The number of its newest command, and that command. */
+	n: number;
+	now?: { readonly n: number; readonly command: string; readonly out: Output; readonly at: number } | undefined;
+	last?: { readonly n: number; readonly sent: Sent } | undefined;
+	/** The number of the command its sender waits for no more. */
+	left: number;
+	/** What is stored of those that ended, one after another. */
+	storing: Promise<void>;
 };
 
 /** How long a command has to end by itself once it was interrupted, and then to be gone, in ms. */
@@ -122,6 +151,29 @@ const PLAIN_ENV = {
 const RUN =
 	'stty -echo -onlcr 2>/dev/null; if command -v bash >/dev/null 2>&1; then exec bash -c "$1"; fi; exec sh -c "$1"';
 
+/** The same for a named shell, which takes bash's own way of speaking. */
+const RUN_SHELL =
+	'if command -v bash >/dev/null 2>&1; then exec bash -c "$1"; fi; echo "There is no bash here" >&2; exit 127';
+
+/**
+ * ssh with the settings of whoever Pi runs as on that machine: it asks for nothing (`BatchMode`), so a password or an
+ * unknown host ends it. With a terminal there too: what it runs ends with the connection, and an interrupt reaches it.
+ */
+const ssh = (host: string, program: string) => [
+	"ssh",
+	"-tt",
+	"-e",
+	"none",
+	"-o",
+	"BatchMode=yes",
+	"--",
+	host,
+	`exec bash -c ${quoted(program)}`,
+];
+
+/** How long a shell has to say that it is ready, in ms. */
+const OPENS_WITHIN = 20_000;
+
 const keyOf = (session: string, id: string) => `${session} ${id}`;
 
 type Tag = { readonly session: string; readonly id: string; readonly start: number };
@@ -141,6 +193,15 @@ export type Start = {
 	readonly commands: readonly string[];
 	readonly conversation: ConversationKey;
 	readonly tells: boolean;
+};
+
+export type Opening = {
+	readonly session: SessionId;
+	readonly location: LocationInput;
+	readonly name: string;
+	/** `""`: a shell on the machine itself. */
+	readonly host: string;
+	readonly conversation: ConversationKey;
 };
 
 export class Engine {
@@ -175,8 +236,10 @@ export class Engine {
 		this.#ctx = ctx;
 		this.#scope = `${shellPlugin.id("kept")}:${await this.#things.pi({}, ctx)}`;
 		for (const row of await this.#store.held({}, ctx)) {
-			if (row.running) this.#background("reaching a command again", this.#attach(this.#hold(row)));
-			else this.#background("closing an ended command", this.#let(row));
+			if (row.running) {
+				const shell = isShell(row.id) ? await this.#store.shell({ session: row.session, id: row.id }, ctx) : null;
+				this.#background("reaching a command again", this.#attach(this.#hold(row, shell ?? undefined)));
+			} else this.#background("closing an ended command", this.#let(row));
 		}
 		for (const session of new Set((await this.#store.due({}, ctx)).map((row) => row.session)))
 			this.#tellSoon(session);
@@ -214,6 +277,20 @@ export class Engine {
 	/** Starts `commands` side by side; one that can't start is answered as ended, and if none can, that is refused. */
 	async start({ session, location, commands, conversation, tells }: Start): Promise<CommandRecord[]> {
 		const ctx = this.#own();
+		const { terminals, where } = await this.#placed(session, location, ctx);
+		const rows = await this.#store.add(
+			{ session, commands: [...commands], ...where, conversation, tells, now: epochNow() },
+			ctx,
+		);
+		const failed: unknown[] = [];
+		for (const row of rows) await this.#launch(row, terminals).catch((error) => failed.push(error));
+		this.#changed(session);
+		if (failed.length === rows.length) throw failed[0];
+		return Promise.all(rows.map((row) => this.get(session, row.id)));
+	}
+
+	/** Where `location` is, on a machine that keeps terminals. */
+	async #placed(session: SessionId, location: LocationInput, ctx: Ctx) {
 		const machineKind = await this.#kindOf(session, location.machine, ctx);
 		const host = await this.#reach(location.machine, machineKind, ctx);
 		if (host.terminals === undefined || host.platform === "windows") throw noKeeping();
@@ -223,15 +300,7 @@ export class Engine {
 				message: messages.message("noFolder", location.folder),
 			});
 		const where = { machine: location.machine as MachineId, machineKind, folder: folder.value };
-		const rows = await this.#store.add(
-			{ session, commands: [...commands], ...where, conversation, tells, now: epochNow() },
-			ctx,
-		);
-		const failed: unknown[] = [];
-		for (const row of rows) await this.#launch(row, host.terminals).catch((error) => failed.push(error));
-		this.#changed(session);
-		if (failed.length === rows.length) throw failed[0];
-		return Promise.all(rows.map((row) => this.get(session, row.id)));
+		return { terminals: host.terminals, where };
 	}
 
 	async get(session: SessionId, id: CommandId): Promise<CommandRecord> {
@@ -264,6 +333,7 @@ export class Engine {
 	write(session: SessionId, id: CommandId, text: string, end: boolean): void {
 		const live = this.#live.get(keyOf(session, id));
 		if (live === undefined) throw hasEnded(id);
+		if (live.shell !== undefined) throw invalid("args", `shell: ${id} is a shell: use send`);
 		if (live.remote === undefined) throw unreachable();
 		// Ctrl+D ends the input where a line begins, and only sends an unfinished one: there it takes a second.
 		const last = !end ? "" : text === "" || text.endsWith("\n") ? "\x04" : "\x04\x04";
@@ -279,6 +349,7 @@ export class Engine {
 
 	/** Starts command `id` again under its name, in its folder; one that runs is stopped first. */
 	async restart(session: SessionId, id: CommandId): Promise<CommandRecord> {
+		if (!isCommand(id)) throw invalid("args", `shell: ${id} is of a shell and can't be started again by itself`);
 		const ctx = this.#own();
 		await this.stop(session, id, "agent");
 		const before = await this.get(session, id);
@@ -300,15 +371,20 @@ export class Engine {
 	}
 
 	/** Runs `row`'s program in a new terminal of its machine. */
-	async #launch(row: CommandRecord, terminals: KeptTerminals): Promise<void> {
-		const live = this.#hold(row);
+	async #launch(row: CommandRecord, terminals: KeptTerminals, shell?: ShellRecord): Promise<Live> {
+		const live = this.#hold(row, shell);
 		const { session, id, start } = row;
 		let remote: RemoteTerminal;
 		try {
 			const tag: Tag = { session, id, start };
 			remote = await terminals.open({
 				cwd: row.folder,
-				argv: ["/bin/sh", "-c", RUN, "pi-shell", row.command],
+				argv:
+					shell === undefined
+						? ["/bin/sh", "-c", RUN, "pi-shell", row.command]
+						: shell.host === ""
+							? ["/bin/sh", "-c", RUN_SHELL, "pi-shell", driver(shell.token)]
+							: ssh(shell.host, driver(shell.token)),
 				env: PLAIN_ENV,
 				...SIZE,
 				keep: { scope: this.#scope, tag },
@@ -324,6 +400,7 @@ export class Engine {
 		// Followed before it is stored: whatever fails now, the program is seen and can be stopped.
 		this.#follow(live, remote);
 		await this.#store.setKept({ session, id, start, kept: live.row.kept }, this.#own());
+		return live;
 	}
 
 	/** Attaches to the terminal `live` runs in, from where its output stopped here. */
@@ -385,7 +462,157 @@ export class Engine {
 
 	#printedMore(live: Live, bytes: Uint8Array, offset: number): void {
 		if (live.isOver || this.#isEnded) return;
-		if (live.out.push(bytes, offset) !== "") this.#changedSoon(live.row.session);
+		const text = live.out.decode(bytes, offset);
+		if (text === "") return;
+		if (live.shell === undefined) live.out.add(text);
+		else for (const said of live.shell.listener.take(text)) this.#hear(live, live.shell, said);
+		this.#changedSoon(live.row.session);
+	}
+
+	/** Takes in what shell `live` says: its commands' output, and where each begins and ends. */
+	#hear(live: Live, shell: LiveShell, said: Said): void {
+		switch (said.kind) {
+			case "text":
+				live.out.add(said.text);
+				shell.now?.out.add(said.text);
+				return;
+			case "ready":
+				shell.state = "ready";
+				shell.folder = said.folder;
+				break;
+			case "begin":
+				shell.state = "busy";
+				shell.n = said.n;
+				// One that this engine didn't send began at a time nobody noted.
+				shell.now ??= { n: said.n, command: said.command, out: new Output(), at: Date.now() };
+				live.out.add(`$ ${said.command}\n`);
+				break;
+			case "end": {
+				const { now } = shell;
+				shell.state = "ready";
+				shell.n = Math.max(shell.n, said.n);
+				shell.folder = said.folder;
+				shell.now = undefined;
+				if (!live.out.text.endsWith("\n")) live.out.add("\n");
+				if (now !== undefined && now.n === said.n) this.#sentEnded(live, shell, now, said.exit);
+				break;
+			}
+		}
+		this.#wake(live);
+		this.#changed(live.row.session);
+	}
+
+	/** Command `now` of a shell ended with `exit`; `""`: with its shell. */
+	#sentEnded(live: Live, shell: LiveShell, now: NonNullable<LiveShell["now"]>, exit: string): void {
+		const { session, id } = live.row;
+		shell.last = { n: now.n, sent: sentOf(now, exit === "" ? "closed" : "done", exit, shell.folder) };
+		if (shell.left !== now.n) return;
+		const ended = {
+			session,
+			id,
+			n: now.n,
+			command: now.command,
+			startedAt: epochOf(now.at),
+			exit,
+			printed: now.out.last(),
+			now: epochNow(),
+		};
+		shell.storing = shell.storing.then(async () => {
+			if (await this.#store.leftEnded(ended, this.#own())) this.#tellSoon(session);
+			this.#changed(session);
+		});
+		this.#background("recording the end of a sent command", shell.storing);
+	}
+
+	/** Opens a named shell and waits until it is ready. */
+	async open(opening: Opening): Promise<AgentNamed> {
+		const ctx = this.#own();
+		const { session, location, name, host, conversation } = opening;
+		const { terminals, where } = await this.#placed(session, location, ctx);
+		const token = randomBytes(12).toString("hex");
+		const { row, shell } = await this.#store.addShell(
+			{ session, name, host, token, ...where, conversation, now: epochNow() },
+			ctx,
+		);
+		const live = await this.#launch(row, terminals, shell);
+		this.#changed(session);
+		const end = Date.now() + OPENS_WITHIN;
+		while (live.shell!.state === "unknown" && !live.isOver && Date.now() < end)
+			await this.#over(live, end - Date.now());
+		if (live.shell!.state !== "unknown" && !live.isOver) return namedOf(live.shell!);
+		const why = lastLines(live.out.text, 20, 2_000).text;
+		await this.#stop(live, "agent");
+		await this.remove(session, row.id);
+		throw invalid("args", `shell: ${name} did not open${why === "" ? "" : `:\n${why}`}`);
+	}
+
+	#named(session: SessionId, name: string): Live & { readonly shell: LiveShell } {
+		for (const live of this.#live.values())
+			if (live.row.session === session && live.shell?.record.name === name && !live.isOver)
+				return live as Live & { readonly shell: LiveShell };
+		throw invalid("args", `shell: no shell named ${name} is open in this session: open it first`);
+	}
+
+	/** The row of open shell `name`. */
+	rowOfShell(session: SessionId, name: string): CommandRecord {
+		return this.#named(session, name).row;
+	}
+
+	/** Has shell `name` run `command`, and waits for its end for at most `ms`. */
+	async send(session: SessionId, name: string, command: string, ms: number, context: Context): Promise<Sent> {
+		const live = this.#named(session, name);
+		const { shell } = live;
+		if (live.remote === undefined) throw unreachable();
+		if (shell.now !== undefined || shell.state !== "ready")
+			throw invalid(
+				"args",
+				`shell: ${name} still runs${shell.now === undefined ? " something" : `: ${shell.now.command.slice(0, 200)}`}. ` +
+					"You are told when it ends; or close the shell.",
+			);
+		const n = shell.n + 1;
+		shell.n = n;
+		shell.now = { n, command, out: new Output(), at: Date.now() };
+		live.remote.write(lineFor(n, command));
+		return this.look(session, name, n, ms, context);
+	}
+
+	/** How command `n` of shell `name` stands, once it ended or `ms` are over. */
+	async look(session: SessionId, name: string, n: number, ms: number, context: Context): Promise<Sent> {
+		const live = this.#named(session, name);
+		const { shell } = live;
+		const end = Date.now() + ms;
+		while (shell.now?.n === n && !live.isOver && Date.now() < end && !this.#isEnded) {
+			await this.#over(live, end - Date.now(), context.abortSignal);
+			context.abortSignal?.throwIfAborted();
+		}
+		if (shell.now?.n === n) return sentOf(shell.now, "running", "", shell.folder);
+		if (shell.last?.n === n) return shell.last.sent;
+		throw invalid("args", `shell: ${name} no longer knows how its command ${n} ended; list and read show its output`);
+	}
+
+	/** Its sender waits for command `n` no more: conversation `by` is told once it ends. */
+	async leave(session: SessionId, name: string, n: number, by: ConversationKey): Promise<void> {
+		const live = this.#named(session, name);
+		if (live.shell.now?.n !== n) return;
+		live.shell.left = n;
+		await this.#store.leave({ session, id: live.row.id, n, by }, this.#own());
+	}
+
+	interrupt(session: SessionId, name: string, n: number): void {
+		const live = this.#named(session, name);
+		if (live.shell.now?.n === n) live.remote?.write("\x03");
+	}
+
+	shellsOf(session: SessionId): AgentNamed[] {
+		return [...this.#live.values()].flatMap((live) =>
+			live.row.session === session && live.shell !== undefined && !live.isOver ? [namedOf(live.shell)] : [],
+		);
+	}
+
+	/** The named shell command `id` is, while it is open. */
+	shellAt(session: SessionId, id: CommandId): AgentNamed | undefined {
+		const shell = this.#live.get(keyOf(session, id))?.shell;
+		return shell === undefined ? undefined : namedOf(shell);
 	}
 
 	/** Records the end of `live`, once, and closes its terminal. */
@@ -394,6 +621,11 @@ export class Engine {
 		live.isOver = true;
 		clearTimeout(live.retry);
 		const { session, id, start } = live.row;
+		if (live.shell?.now !== undefined) {
+			this.#sentEnded(live, live.shell, live.shell.now, "");
+			live.shell.now = undefined;
+		}
+		await live.shell?.storing.catch(() => undefined);
 		const end = { session, id, start, why: live.stoppedBy ?? why, exit, printed: live.out.last(), now: epochNow() };
 		const row = await this.#store.end(end, this.#own());
 		if (this.#live.get(keyOf(session, id)) === live) this.#live.delete(keyOf(session, id));
@@ -466,8 +698,17 @@ export class Engine {
 		for (const waiter of [...live.waiters]) waiter();
 	}
 
-	#hold(row: CommandRecord): Live {
-		const live: Live = { row, out: new Output(), isOver: false, delay: RETRY_FIRST, waiters: new Set() };
+	#hold(row: CommandRecord, record?: ShellRecord): Live {
+		const shell: LiveShell | undefined = record && {
+			record,
+			listener: new Listener(record.token),
+			state: "unknown",
+			folder: row.folder,
+			n: 0,
+			left: record.left,
+			storing: Promise.resolve(),
+		};
+		const live: Live = { row, out: new Output(), isOver: false, delay: RETRY_FIRST, waiters: new Set(), shell };
 		this.#live.set(keyOf(row.session, row.id), live);
 		this.#followOn(row.session);
 		return live;
@@ -610,7 +851,11 @@ export class Engine {
 
 	/** Which of `sessions` have something running or still to be told. */
 	async among(sessions: readonly SessionId[], ctx: Ctx): Promise<SessionId[]> {
-		const busy = new Set<string>([...this.#live.values()].map((live) => live.row.session));
+		const busy = new Set<string>(
+			[...this.#live.values()]
+				.filter(({ shell }) => shell === undefined || shell.state !== "ready" || shell.now !== undefined)
+				.map((live) => live.row.session),
+		);
 		for (const { session } of await this.#store.due({}, ctx)) busy.add(session);
 		return sessions.filter((session) => busy.has(session));
 	}
@@ -681,6 +926,31 @@ export class Engine {
 			if (!this.#isEnded) reportError(`shell: ${what}`, error, BACKGROUND_CONTEXT);
 		});
 	}
+}
+
+const namedOf = ({ record, folder, now, state }: LiveShell): AgentNamed => ({
+	name: record.name,
+	host: record.host,
+	folder,
+	busy: now?.command ?? (state === "ready" ? "" : "(unknown)"),
+});
+
+function sentOf(
+	{ n, out, at }: NonNullable<LiveShell["now"]>,
+	state: Sent["state"],
+	exit: string,
+	folder: string,
+): Sent {
+	const { text, isCut } = lastLines(out.text, LINES_MAX, READ_CHARACTERS);
+	return {
+		n,
+		state,
+		exitCode: exit === "" ? null : Number(exit),
+		output: text,
+		isCut: isCut || out.isCut,
+		folder,
+		seconds: Math.round((Date.now() - at) / 1_000),
+	};
 }
 
 const unreachable = (error?: unknown) =>

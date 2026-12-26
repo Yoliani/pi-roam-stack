@@ -135,6 +135,13 @@ export async function testPi(more: readonly string[] = []) {
 				const author = { kind: "person", person: owner.person, name: "Ana" } as const;
 				await (await ctx.get(SessionControl, { session })).send({ text, author, requestId: text }, ctx);
 			}),
+		/** A person's Stop. */
+		stopAgent: (session: SessionId) =>
+			asServer(async (ctx) => void (await (await ctx.get(SessionControl, { session })).stop({}, ctx))),
+		shells: (session: SessionId) =>
+			pi.asPerson(owner, session, async (own, ctx) =>
+				(await own.list({}, ctx)).commands.flatMap(({ shell }) => (shell === null ? [] : [shell])),
+			),
 		/** The messages of session `session`'s main conversation, oldest first. */
 		entries: (session: SessionId): Promise<EntryRecord[]> =>
 			as(owner, async (ctx) => {

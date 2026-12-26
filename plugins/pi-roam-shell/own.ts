@@ -12,6 +12,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	SessionId,
 	type Static,
@@ -23,7 +24,10 @@ import { MachineAccess, MachineId } from "@earendil-works/pi-roam/v1/environment
 import { ConversationKey, LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { shellPlugin } from "./plugin.ts";
 
-/** A command's name in its session, `cmd_1` and so on: never used twice there. */
+/**
+ * A command's name in its session, never used twice there: `cmd_1`, one in the background; `sh_2`, a named shell;
+ * `sent_3`, one sent to a shell that went on after its sender stopped waiting.
+ */
 export type CommandId = Brand<string, "edgardo.shell.command">;
 export const CommandId = str<CommandId>({ min: 1, max: 40 });
 
@@ -33,6 +37,9 @@ export const CommandLine = str({ min: 1, max: COMMAND_MAX });
 /** The most of its agents' commands that run in a session at once, and in the whole Pi. */
 export const RUNNING_MAX = 8;
 export const RUNNING_MAX_ALL = 64;
+
+/** The most named shells open in a session at once. */
+export const SHELLS_MAX = 4;
 
 /** The ended ones a session keeps. */
 export const ENDED_KEPT = 20;
@@ -69,7 +76,36 @@ const Lines = int({ min: 1, max: LINES_MAX });
 /** How long one call to the server waits, in ms: the tool asks again until its own time is over. */
 export const LEG_MAX = 25_000;
 
-/** A session's commands, for its own agents. */
+export const ShellName = str({ min: 1, max: 32, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$" });
+/** A destination as ssh takes it; never one of its options. */
+export const HostName = str({ min: 1, max: 255, pattern: "^[^-\\s][^\\s]*$" });
+
+/** A named shell as an agent reads it; `host`: where ssh took it, `""`: this machine. */
+export const AgentNamed = obj({
+	name: str(),
+	host: str(),
+	folder: str(),
+	/** The command it runs now; `""`: none, it takes the next. */
+	busy: str(),
+});
+export type AgentNamed = Static<typeof AgentNamed>;
+
+/** How a command sent to a shell stands. `closed`: the shell ended before it did. */
+export const Sent = obj({
+	n: int(),
+	state: oneOf("done", "running", "closed"),
+	exitCode: union([int(), nul()]),
+	output: str(),
+	isCut: bool(),
+	folder: str(),
+	seconds: int(),
+});
+export type Sent = Static<typeof Sent>;
+
+const Named = { name: ShellName };
+const Ms = int({ min: 0, max: LEG_MAX });
+
+/** A session's commands and named shells, for its own agents. */
 export const AgentShell = shellPlugin.remote("agent", {
 	version: 1,
 	params: { session: SessionId },
@@ -86,7 +122,7 @@ export const AgentShell = shellPlugin.remote("agent", {
 			}),
 			obj({ commands: arr(AgentCommand) }),
 		),
-		list: method(obj({}), obj({ commands: arr(AgentCommand) })),
+		list: method(obj({}), obj({ commands: arr(AgentCommand), shells: arr(AgentNamed) })),
 		read: method(obj({ conversation: ConversationKey, id: CommandId, lines: Lines }), AgentRead),
 		/** As `read`, once it ended or `ms` are over. */
 		wait: method(
@@ -96,8 +132,22 @@ export const AgentShell = shellPlugin.remote("agent", {
 		write: method(obj({ id: CommandId, text: str({ max: COMMAND_MAX }), end: bool() })),
 		stop: method(One, AgentCommand),
 		restart: method(One, AgentCommand),
+		open: method(
+			obj({ ...Named, location: LocationInput, host: opt(HostName), conversation: ConversationKey }),
+			AgentNamed,
+		),
+		/** Runs `command` in the shell and waits for it, for at most `ms`. */
+		send: method(obj({ ...Named, command: CommandLine, ms: Ms }), Sent),
+		/** Waits on for its command `n`; `leaves`: then no longer, and `conversation` is told once it ends. */
+		look: method(obj({ ...Named, n: int(), ms: Ms, leaves: bool(), conversation: ConversationKey }), Sent),
+		/** Interrupts its command `n`, whose sender was stopped. */
+		interrupt: method(obj({ ...Named, n: int() })),
+		close: method(obj(Named)),
 	},
 });
+
+/** The named shell a row is of; `busy`: the command it runs, `""`: none. */
+export const RowShell = obj({ name: str(), host: str(), busy: str() });
 
 /** A command as people see it; `access`: what they may do on its machine. */
 export const CommandRow = obj({
@@ -109,6 +159,7 @@ export const CommandRow = obj({
 	endedAt: EpochMs,
 	/** Whether the machine can't be asked at the moment. */
 	isAway: bool(),
+	shell: union([RowShell, nul()]),
 	access: MachineAccess,
 });
 export type CommandRow = Static<typeof CommandRow>;
@@ -156,7 +207,7 @@ export const Running = shellPlugin.local("running", {
 	version: 1,
 	params: {},
 	members: {
-		/** Those of `sessions` in which something runs, or ended and is still to be told. */
+		/** Those of `sessions` in which a command runs, or ended and is still to be told of; not for a shell at rest. */
 		among: method(obj({ sessions: arr(SessionId) }), arr(SessionId)),
 	},
 });

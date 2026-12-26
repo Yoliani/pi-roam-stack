@@ -11,7 +11,7 @@ let pi: TestPi;
 before(async () => {
 	pi = await testPi();
 });
-after(() => pi.close());
+after(() => pi?.close());
 
 const pidIn = (name: string) =>
 	eventually(name, async () => Number(await readFile(join(pi.folder, name), "utf8").catch(() => "")) || undefined);

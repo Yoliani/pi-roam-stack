@@ -47,6 +47,9 @@ export default defineFacet((host, self) => {
 			write: labelOf("write"),
 			stop: labelOf("stop"),
 			restart: labelOf("restart"),
+			open: labelOf("open"),
+			send: labelOf("send"),
+			close: labelOf("close"),
 		},
 	});
 });

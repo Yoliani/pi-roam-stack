@@ -10,7 +10,7 @@ const spanEn = (seconds: number) =>
 			? `${formatNumber(Math.floor(seconds / 60))} min`
 			: `${formatNumber(Math.floor(seconds / 3_600))} h ${formatNumber(Math.floor((seconds % 3_600) / 60))} min`;
 
-type Tool = "start" | "list" | "read" | "wait" | "write" | "stop" | "restart";
+type Tool = "start" | "list" | "read" | "wait" | "write" | "stop" | "restart" | "open" | "send" | "close";
 const TOOLS_EN: Record<Tool, string> = {
 	start: "Start commands in the background",
 	list: "List them",
@@ -19,6 +19,9 @@ const TOOLS_EN: Record<Tool, string> = {
 	write: "Send text to one",
 	stop: "Stop them",
 	restart: "Start one again",
+	open: "Open a shell that keeps its folder, also over SSH",
+	send: "Run commands in it, one at a time",
+	close: "Close it",
 };
 const TOOLS_ES: Record<Tool, string> = {
 	start: "Iniciar comandos en segundo plano",
@@ -28,12 +31,20 @@ const TOOLS_ES: Record<Tool, string> = {
 	write: "Enviar texto a uno",
 	stop: "Detenerlos",
 	restart: "Volver a iniciar uno",
+	open: "Abrir una shell que conserva su carpeta, también por SSH",
+	send: "Ejecutar comandos en ella, uno a uno",
+	close: "Cerrarla",
 };
 
 export const messages = shellPlugin.messages({
 	en: {
 		title: "Commands",
 		running: (count: number) => (count === 1 ? "1 command running" : `${formatNumber(count)} commands running`),
+		shellRests: "Shell open, nothing runs in it",
+		shellRuns: (command: string) => `Shell, runs ${command}`,
+		close: "Close",
+		closeNamed: (name: string) => `Close shell ${name}`,
+		tooManyShells: (most: number) => `${formatNumber(most)} shells may be open. Close one first.`,
 		openList: "Show commands",
 		empty: "Nothing runs in the background.",
 		emptyNote: "Commands the agent starts in the background show here, with what they print.",
@@ -82,6 +93,11 @@ export const messages = shellPlugin.messages({
 	es: {
 		title: "Comandos",
 		running: (count) => (count === 1 ? "1 comando en marcha" : `${formatNumber(count)} comandos en marcha`),
+		shellRests: "Shell abierta, no hay nada en marcha",
+		shellRuns: (command) => `Shell, ejecuta ${command}`,
+		close: "Cerrar",
+		closeNamed: (name) => `Cerrar la shell ${name}`,
+		tooManyShells: (most) => `Puede haber ${formatNumber(most)} shells abiertas. Cierra una primero.`,
 		openList: "Ver los comandos",
 		empty: "No hay nada en segundo plano.",
 		emptyNote: "Aquí aparecen los comandos que el agente inicia en segundo plano y lo que escriben.",

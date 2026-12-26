@@ -15,7 +15,7 @@ import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useRef } from "react";
 import { messages } from "./messages.ts";
-import { type Calls, inLine, standing, useCommands, useNow, useOutput } from "./on-page.ts";
+import { type Calls, inLine, isAtWork, standing, useCommands, useNow, useOutput } from "./on-page.ts";
 import { CommandId, type CommandRow } from "./own.ts";
 import styles from "./shell.module.css";
 
@@ -105,10 +105,8 @@ function Row({ row, calls, now, onOpen }: RowProps & { readonly onOpen: () => vo
 				<State now={now} row={row} />
 			</button>
 			{row.access !== "use" ? null : row.running ? (
-				<Act label={t("stopNamed", line)} act={(ctx) => calls.stop({ id: row.id }, ctx)}>
-					{t("stop")}
-				</Act>
-			) : (
+				<StopIt calls={calls} row={row} />
+			) : !isOwn(row) ? null : (
 				<Act label={t("againNamed", line)} act={(ctx) => calls.restart({ id: row.id }, ctx)}>
 					{t("again")}
 				</Act>
@@ -117,12 +115,29 @@ function Row({ row, calls, now, onOpen }: RowProps & { readonly onOpen: () => vo
 	);
 }
 
+/** Whether it is a command of its own, which can be started again: not a shell, nor what ran in one. */
+const isOwn = ({ id }: CommandRow) => id.startsWith("cmd_");
+
+function StopIt({ row, calls }: { readonly row: CommandRow; readonly calls: Calls }) {
+	const { t } = useMessages(messages);
+	const isShell = row.shell !== null;
+	const line = inLine(row.command);
+	return (
+		<Act
+			label={isShell ? t("closeNamed", line) : t("stopNamed", line)}
+			act={(ctx) => calls.stop({ id: row.id }, ctx)}
+		>
+			{isShell ? t("close") : t("stop")}
+		</Act>
+	);
+}
+
 function State({ row, now }: { readonly row: CommandRow; readonly now: number }) {
 	const { t } = useMessages(messages);
 	const { words, isBad } = standing(row, now, t);
 	return (
 		<span className={styles.state} data-semantic={isBad ? "negative" : undefined} data-shell-state="">
-			{row.running ? <WorkingMark className={styles.mark} working={!row.isAway} /> : null}
+			{row.running ? <WorkingMark className={styles.mark} working={isAtWork(row) && !row.isAway} /> : null}
 			<span>{words}</span>
 			{row.running ? null : (
 				<span className={styles.ago}>
@@ -191,18 +206,20 @@ function Command({
 					<div className={styles.acts}>
 						{row.running ? (
 							<>
-								<Act label={t("stopNamed", line)} act={(ctx) => calls.stop({ id }, ctx)}>
-									{t("stop")}
-								</Act>
-								<Act label={t("restartNamed", line)} act={(ctx) => calls.restart({ id }, ctx)}>
-									{t("restart")}
-								</Act>
+								<StopIt calls={calls} row={row} />
+								{isOwn(row) ? (
+									<Act label={t("restartNamed", line)} act={(ctx) => calls.restart({ id }, ctx)}>
+										{t("restart")}
+									</Act>
+								) : null}
 							</>
 						) : (
 							<>
-								<Act label={t("againNamed", line)} act={(ctx) => calls.restart({ id }, ctx)}>
-									{t("again")}
-								</Act>
+								{isOwn(row) ? (
+									<Act label={t("againNamed", line)} act={(ctx) => calls.restart({ id }, ctx)}>
+										{t("again")}
+									</Act>
+								) : null}
 								<Act after={onRemoved} label={t("removeNamed", line)} act={(ctx) => calls.remove({ id }, ctx)}>
 									{t("remove")}
 								</Act>

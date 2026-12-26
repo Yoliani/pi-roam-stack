@@ -4,10 +4,13 @@ Your agents run commands in the background: builds, test suites, dev servers, wa
 
 For a program that somebody types into, Pi has its own terminals. This plugin doesn't replace them.
 
+Also named shells: a bash that keeps its folder and variables from one command to the next, on the session's machine or on another over SSH. The agent gets each command's output and exit code.
+
 ## What you see
 
 - **A line above the message box** while something runs. Press it to open the tab **Commands**.
 - **The tab** lists what runs, then what ended and how. Open a command to see the end of its output as it comes. **Stop** asks it to end, as Ctrl+C does, and kills it with all it started 2 seconds later. **Restart**, **Run again** and **Remove** do what they say.
+- **A named shell** stands in the list with what it runs, or as open with nothing running. **Close** ends it. A shell at rest shows no line above the message box.
 - **A machine's Settings** list every command that runs there in the background, whichever session started it.
 
 What you may do follows your role on the machine, as with Pi's terminals: with See you watch, with Use you stop and start.
@@ -22,6 +25,8 @@ What you may do follows your role on the machine, as with Pi's terminals: with S
 | The session is archived or deleted | Are stopped. The tab says so while something runs |
 | The machine restarts | End. The list says that nobody knows how |
 
+Named shells do the same. An SSH shell also ends when its connection drops.
+
 What a command leaves running as it ends is ended with it.
 
 ## What an agent is told
@@ -32,15 +37,19 @@ Commands that end together come in one message. A session gets at most 5 such me
 
 ## Agents
 
-The tools are `edgardo__shell__tools__start`, `list`, `read`, `wait`, `write`, `stop` and `restart`. Switch each off under **Shell** in a place's Settings.
+The tools are `edgardo__shell__tools__start`, `list`, `read`, `wait`, `write`, `stop` and `restart`, and for named shells `open`, `send` and `close`. Switch each off under **Shell** in a place's Settings.
 
 They reach no further than the agent's own `bash`:
 
 - Each call checks that the agents may work on that machine, and that the agent has `bash` at that moment.
 - A command runs as `bash` runs it: in the folder the conversation works in, with the same rights.
-- A plugin that asks you before each `bash` command doesn't see these. If you use one, switch `start`, `write` and `restart` off.
+- A plugin that asks you before each `bash` command doesn't see these. If you use one, switch `start`, `write`, `restart`, `open` and `send` off.
 
-At most 8 run at once in a session, and 64 in the whole Pi.
+At most 8 run at once in a session and 64 in the whole Pi, and 4 named shells may be open in a session.
+
+A command in a named shell has nothing to read, so prompts, editors and `sudo` with a password don't work there. One that goes on longer than the agent waits keeps the shell busy, and the agent is told when it ends. When you stop the agent, the command it waits for in a shell is interrupted.
+
+**SSH** uses `~/.ssh` of the account Pi runs as on that machine: its keys, its aliases, its known hosts. It never asks for a password, and Pi stores none. An unknown host key or a missing key makes `open` fail with ssh's own words. Your agents' `bash` can reach the same hosts.
 
 ## What is stored
 
@@ -65,6 +74,7 @@ Both go when you remove the command, when 20 newer ones of that session ended, o
 | --- | --- |
 | `engine.ts` | Runs the commands in kept terminals, follows them, stops them, tells of their end |
 | `store.ts` | What is kept of each, and how often a session may be told |
+| `shell-lines.ts` | How a named shell is spoken to, and what it says itself |
 | `output.ts`, `told.ts` | Output as text, and the message about ended commands |
 | `agents.ts`, `people.ts`, `access.ts` | What agents, people and other plugins may ask of the server |
 | `tools.ts`, `worker.ts` | The agents' tools |

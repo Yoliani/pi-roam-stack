@@ -17,9 +17,9 @@ export default defineFacet((host, self) => {
 	});
 	// A registry is read from an object's `self`.
 	contribute(host, shellPlugin.id("agent"), (own) => {
-		const { session } = own.registry(WorkerRuntime).value;
+		const { session, host: root } = own.registry(WorkerRuntime).value;
 		const harness = own.registry(SessionHarness);
-		const tools = shellTools(session, async (conversation, context) =>
+		const tools = shellTools(session, root, async (conversation, context) =>
 			harness.value?.location(conversationKey(conversation), context),
 		);
 		switchedTools(own, ShellTools, tools);

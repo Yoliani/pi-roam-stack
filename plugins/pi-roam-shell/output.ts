@@ -17,8 +17,8 @@ export class Output {
 	#next = 0;
 	#isCut = false;
 
-	/** Takes `bytes` printed from `offset` on; what is there already (a machine that repeats) is left out. */
-	push(bytes: Uint8Array, offset: number): string {
+	/** The text of `bytes` printed from `offset` on; what came before (a machine that repeats) is left out. */
+	decode(bytes: Uint8Array, offset: number): string {
 		if (offset + bytes.length <= this.#next) return "";
 		if (offset > this.#next) {
 			// The machine no longer has what was between.
@@ -27,9 +27,7 @@ export class Output {
 		}
 		const fresh = bytes.subarray(Math.max(0, this.#next - offset));
 		this.#next = offset + bytes.length;
-		const text = this.#decoder.decode(fresh, { stream: true });
-		this.add(text);
-		return text;
+		return this.#decoder.decode(fresh, { stream: true });
 	}
 
 	add(text: string): void {

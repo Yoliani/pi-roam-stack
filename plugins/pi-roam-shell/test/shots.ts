@@ -21,6 +21,8 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { SessionCommands } from "../own.ts";
+import { CommandStore } from "../store.ts";
 import { pluginCopy, script, TOOLS } from "./pi.ts";
 
 const folder = resolve(process.argv[2] ?? "/tmp/pi-roam-shell");
@@ -64,7 +66,8 @@ try {
 	const by = { kind: "person", person: page.as.person } as const;
 	const root = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	const start = script(
-		`return await ${TOOLS}start({ commands: [
+		`await ${TOOLS}open({ name: "staging" });
+		return await ${TOOLS}start({ commands: [
 			"for i in 1 2 3 4 5 6 7 8 9; do echo \\"  ✓ cart keeps item $i\\"; sleep 0.1; done; echo; echo 'Watching for changes'; sleep 600",
 			"echo 'ready on http://localhost:4000'; sleep 600",
 			"echo 'src/cart.ts(12,5): error TS2322: Type string is not assignable to type number.'; exit 2" ] })`,
@@ -109,7 +112,7 @@ try {
 	await there(`document.body.innerText.includes("I'll fix that next")`);
 	await shot("line");
 	await browser.click("[data-shell-bar] button");
-	await there(`document.querySelectorAll("[data-shell-command]").length === 3`);
+	await there(`document.querySelectorAll("[data-shell-command]").length === 4`);
 	await shot("list");
 	await browser.colorScheme("dark");
 	await shot("list-dark");
@@ -123,7 +126,7 @@ try {
 	await there(`document.querySelector("[data-shell-bar]") !== null`);
 	await shot("line-phone");
 	await browser.click("[data-shell-bar] button");
-	await there(`document.querySelectorAll("[data-shell-command]").length === 3`);
+	await there(`document.querySelectorAll("[data-shell-command]").length === 4`);
 	await shot("list-phone");
 	await browser.click("[data-shell-command] button");
 	await there(`document.querySelector("[data-shell-output]") !== null`);
@@ -137,6 +140,12 @@ try {
 	await there(`document.querySelector("[data-shell-machine]") !== null`);
 	await shot("machine");
 } finally {
+	// Commands outlive their Pi: those of the pictures are ended here.
+	const held = await page.server.host.root(async (ctx) => (await ctx.get(CommandStore, {})).held({}, ctx), context);
+	for (const { session, id } of held) {
+		const link = await page.server.client(page.as, context);
+		await link.root(async (ctx) => (await ctx.get(SessionCommands, { session })).stop({ id }, ctx), context);
+	}
 	await page.close(context);
 	await rm("/tmp/webshop", { recursive: true, force: true });
 }

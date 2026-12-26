@@ -48,6 +48,18 @@ export async function start(session: SessionId, commands: string[]): Promise<Com
 	}, context);
 }
 
+/** Opens a named shell as the session's agents do, and has it run `command`. */
+export async function openShell(session: SessionId, name: string, command: string): Promise<void> {
+	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "shell-page-work-"))));
+	const location = { machine: await thisDevice(), folder };
+	const client = await caseServer().client({ kind: "worker", session }, context);
+	await client.root(async (ctx) => {
+		const own = await ctx.get(AgentShell, { session });
+		await own.open({ name, location, conversation: "900001" as never }, ctx);
+		await own.send({ name, command, ms: 0 }, ctx);
+	}, context);
+}
+
 export async function stored(session: SessionId) {
 	return caseServer().host.root(async (ctx) => {
 		const rows = await (await ctx.get(CommandStore, {})).ofSession({ session }, ctx);

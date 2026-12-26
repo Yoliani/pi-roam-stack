@@ -10,7 +10,7 @@ import { useSessionSide, WorkingMark } from "@earendil-works/pi-roam/v1/web/tran
 import type { ComponentType } from "react";
 import { CommandsPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { inLine, useCommands } from "./on-page.ts";
+import { inLine, isAtWork, useCommands } from "./on-page.ts";
 import { shellPlugin } from "./plugin.ts";
 import styles from "./shell.module.css";
 
@@ -50,7 +50,7 @@ export function CommandsBar({ session }: BarProps) {
 	const now = useCommands(session);
 	const side = useSessionSide();
 	if (now.kind !== "ready" || side === undefined) return null;
-	const running = now.value.filter((row) => row.running);
+	const running = now.value.filter(isAtWork);
 	const [first] = running;
 	if (first === undefined) return null;
 	const count = t("running", running.length);

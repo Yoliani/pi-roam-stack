@@ -75,6 +75,11 @@ export type Say = Translator<typeof messages.namespace, MessagesOf<typeof messag
 
 /** How a command stands, in words; `isBad`: it ended as nobody wanted. */
 export function standing(row: CommandRow, now: number, t: Say): { readonly words: string; readonly isBad: boolean } {
+	if (row.running && row.shell !== null && !row.isAway)
+		return {
+			words: row.shell.busy === "" ? t("shellRests") : t("shellRuns", inLine(row.shell.busy).slice(0, 120)),
+			isBad: false,
+		};
 	if (row.running)
 		return row.isAway
 			? { words: t("away"), isBad: true }
@@ -98,3 +103,6 @@ export function standing(row: CommandRow, now: number, t: Say): { readonly words
 
 /** A command in a line. */
 export const inLine = (command: string) => command.replace(/\s+/g, " ").trim();
+
+/** Whether a command runs: a named shell at rest is only open. */
+export const isAtWork = (row: CommandRow) => row.running && row.shell?.busy !== "";

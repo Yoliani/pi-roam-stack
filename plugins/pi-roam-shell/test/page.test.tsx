@@ -12,7 +12,7 @@ import { CommandsBar } from "../bar.tsx";
 import { MachinePart } from "../machine-part.tsx";
 import type { CommandId } from "../own.ts";
 import { Pane } from "../pane.tsx";
-import { makeSession, start, stored, thisDevice } from "./world.node.ts";
+import { makeSession, openShell, start, stored, thisDevice } from "./world.node.ts";
 
 type Route = ComponentProps<typeof Pane>["route"];
 
@@ -86,6 +86,23 @@ it("lists those that run first, says how the others ended, and works with the ke
 	assert.equal(count("[data-shell-command]"), 4);
 	for (const name of ["Stop sleep 61", "Stop sleep 62"]) await press(page, name);
 	await waitFor(() => assert.equal(count("[data-shell-bar]"), 0), { timeout: 8_000 });
+});
+
+it("shows a named shell with what it runs, and at rest without a line above the message box", async () => {
+	const page = await componentPage({ as: "editor", language: "es" });
+	const session = await makeSession(page.team, page.person, "Shop");
+	page.render(<Area session={session} />);
+	await openShell(session, "work", "echo hola; sleep 2; echo listo");
+	await page.screen.findByText("Shell, ejecuta echo hola; sleep 2; echo listo", undefined, { timeout: 5_000 });
+	await waitFor(() => assert.equal(count("[data-shell-bar]"), 1));
+	await page.screen.findByText("Shell abierta, no hay nada en marcha", undefined, { timeout: 8_000 });
+	await waitFor(() => assert.equal(count("[data-shell-bar]"), 0));
+	await page.user.click(document.querySelector("[data-shell-command] button")!);
+	await waitFor(() => assert.equal(text("[data-shell-output]"), "$ echo hola; sleep 2; echo listo\nhola\nlisto"));
+	assert.ok(page.screen.queryByRole("button", { name: /^Reiniciar/ }) === null);
+	await press(page, "Cerrar la shell work");
+	await page.screen.findByText("Lo detuvo una persona", undefined, { timeout: 8_000 });
+	assert.ok(page.screen.queryByRole("button", { name: /de nuevo$/ }) === null);
 });
 
 it("lets a viewer watch and not stop", async () => {

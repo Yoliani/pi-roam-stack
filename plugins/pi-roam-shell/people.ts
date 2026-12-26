@@ -148,6 +148,8 @@ export function servePeople(host: FacetHost<PiRoamPrincipal>): void {
 
 function rowOf(row: CommandRecord, access: Access, engine: Engine | undefined): CommandRow {
 	const { session, id, command, folder, running, why, exit, machine, startedAt, endedAt } = row;
+	const named = engine?.shellAt(session, id);
+	const shell = named === undefined ? null : { name: named.name, host: named.host, busy: named.busy };
 	const isAway = engine?.isAway(session, id) ?? false;
 	return {
 		session,
@@ -161,6 +163,7 @@ function rowOf(row: CommandRecord, access: Access, engine: Engine | undefined): 
 		startedAt,
 		endedAt,
 		isAway,
+		shell,
 		access,
 	};
 }

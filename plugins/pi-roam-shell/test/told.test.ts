@@ -11,7 +11,7 @@ let pi: TestPi;
 before(async () => {
 	pi = await testPi();
 });
-after(() => pi.close());
+after(() => pi?.close());
 
 const START = (commands: string[], more = "") =>
 	script(`return await ${TOOLS}start({ commands: ${JSON.stringify(commands)}${more} })`);

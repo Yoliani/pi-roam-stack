@@ -28,7 +28,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
-import { type CommandId, ENDED_KEPT, RUNNING_MAX, RUNNING_MAX_ALL, Why } from "./own.ts";
+import { type CommandId, ENDED_KEPT, RUNNING_MAX, RUNNING_MAX_ALL, SHELLS_MAX, Why } from "./own.ts";
 import { shellPlugin } from "./plugin.ts";
 
 const Id = str<CommandId>();
@@ -78,6 +78,33 @@ const Outputs = shellPlugin.table("outputs", {
 	columns: { session: SessionId, id: Id, text: str(), isCut: bool() },
 	key: ["session", "id"],
 });
+
+/** What a named shell is, beside its row among the commands. */
+const Shells = shellPlugin.table("shells", {
+	version: 1,
+	columns: {
+		session: SessionId,
+		id: Id,
+		name: str(),
+		host: str(),
+		/** The word it marks what it says itself with. */
+		token: str(),
+		/** The number of the command its sender waits for no more, and whom to tell of its end; `0`: none. */
+		left: int(),
+		leftBy: str<ConversationKey>(),
+	},
+	key: ["session", "id"],
+});
+export const ShellRecord = obj({
+	session: SessionId,
+	id: Id,
+	name: str(),
+	host: str(),
+	token: str(),
+	left: int(),
+	leftBy: str<ConversationKey>(),
+});
+export type ShellRecord = Static<typeof ShellRecord>;
 
 const Times = arr(EpochMs);
 /** Of each session: the number of its next command, and when its agents were told of ended ones in the last day. */
@@ -129,6 +156,36 @@ export const CommandStore = shellPlugin.local("store", {
 			}),
 			arr(CommandRecord),
 		),
+		shell: method(Key, union([ShellRecord, nul()])),
+		addShell: method(
+			obj({
+				session: SessionId,
+				name: str(),
+				host: str(),
+				token: str(),
+				machine: str<MachineId>(),
+				machineKind: str<KindName>(),
+				folder: str(),
+				conversation: str<ConversationKey>(),
+				now: EpochMs,
+			}),
+			obj({ row: CommandRecord, shell: ShellRecord }),
+		),
+		leave: method(obj({ session: SessionId, id: Id, n: int(), by: str<ConversationKey>() })),
+		/** Command `n` of a shell ended after its sender left: it stands among the commands, to be told of. */
+		leftEnded: method(
+			obj({
+				session: SessionId,
+				id: Id,
+				n: int(),
+				command: str(),
+				startedAt: EpochMs,
+				exit: str(),
+				printed: Printed,
+				now: EpochMs,
+			}),
+			bool(),
+		),
 		/** Has an ended one run again. */
 		again: method(obj({ session: SessionId, id: Id, now: EpochMs }), CommandRecord),
 		setKept: method(obj({ session: SessionId, id: Id, start: int(), kept: str() })),
@@ -161,6 +218,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const commands = self.table(Commands);
 		const outputs = self.table(Outputs);
 		const sessions = self.table(Sessions);
+		const shells = self.table(Shells);
 		// Index `by_session`: the newest first.
 		const ofSession = async (tx: Tx, session: SessionId): Promise<CommandRecord[]> =>
 			(
@@ -197,9 +255,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const drop = (tx: Tx, { session, id }: Pick<CommandRecord, "session" | "id">) => {
 			tx.delete(commands, { session, id });
 			tx.delete(outputs, { session, id });
+			tx.delete(shells, { session, id });
 		};
 		const checkRoom = (all: readonly CommandRecord[], session: SessionId, more: number) => {
-			const here = all.filter((row) => row.session === session).length;
+			const here = all.filter((row) => row.session === session && !isShell(row.id)).length;
 			if (here + more > RUNNING_MAX) throw tooMany(RUNNING_MAX, here);
 			if (all.length + more > RUNNING_MAX_ALL) throw tooMany(RUNNING_MAX_ALL, all.length);
 		};
@@ -248,6 +307,73 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// One still to be told of stays until it was.
 					for (const row of old.slice(ENDED_KEPT)) if (row.told !== "due" && !row.held) drop(tx, row);
 					return made;
+				}, ctx),
+			shell: ({ session, id }, ctx) => self.tx(async (tx) => (await tx.get(shells, { session, id })) ?? null, ctx),
+			addShell: ({ session, name, host: to, token, now, ...where }, ctx) =>
+				self.tx(async (tx) => {
+					const all = await running(tx);
+					const open = all.filter((row) => row.session === session && isShell(row.id));
+					if (open.length >= SHELLS_MAX) throw tooManyShells();
+					if (all.length >= RUNNING_MAX_ALL) throw tooMany(RUNNING_MAX_ALL, all.length);
+					for (const { id } of open)
+						if ((await tx.get(shells, { session, id }))?.name === name)
+							throw invalid("args", `shell: a shell named ${name} is open already: use it, or close it first`);
+					const known = await tx.get(sessions, { session });
+					const next = known?.next ?? 1;
+					const id = `sh_${next}` as CommandId;
+					tx.put(sessions, { session, next: next + 1, toldAt: known?.toldAt ?? [] });
+					const row: CommandRecord = {
+						session,
+						id,
+						command: to === "" ? name : `${name} (ssh ${to})`,
+						...where,
+						running: true,
+						start: 1,
+						kept: "",
+						held: true,
+						startedAt: now,
+						endedAt: NEVER,
+						exit: "",
+						why: "",
+						told: "off",
+					};
+					const shell = { session, id, name, host: to, token, left: 0, leftBy: where.conversation };
+					tx.put(commands, row);
+					tx.put(shells, shell);
+					return { row, shell };
+				}, ctx),
+			leave: ({ session, id, n, by }, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(shells, { session, id })) !== undefined)
+						tx.update(shells, { session, id }, { left: n, leftBy: by });
+					return null;
+				}, ctx),
+			leftEnded: ({ session, id, n, command, startedAt, exit, printed, now }, ctx) =>
+				self.tx(async (tx) => {
+					const shell = await tx.get(shells, { session, id });
+					const row = await tx.get(commands, { session, id });
+					if (shell === undefined || row === undefined || n === 0 || shell.left !== n) return false;
+					const known = await tx.get(sessions, { session });
+					const next = known?.next ?? 1;
+					const sent = `sent_${next}` as CommandId;
+					tx.put(sessions, { session, next: next + 1, toldAt: known?.toldAt ?? [] });
+					tx.update(shells, { session, id }, { left: 0 });
+					tx.put(commands, {
+						...row,
+						id: sent,
+						command: `${shell.name}: ${command}`,
+						conversation: shell.leftBy,
+						running: false,
+						held: false,
+						kept: "",
+						startedAt,
+						endedAt: now,
+						exit,
+						why: exit === "" ? "lost" : "",
+						told: "due",
+					});
+					tx.put(outputs, { session, id: sent, ...printed });
+					return true;
 				}, ctx),
 			again: ({ session, id, now }, ctx) =>
 				self.tx(async (tx) => {
@@ -350,6 +476,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
+export const isShell = (id: string): boolean => id.startsWith("sh_");
+/** Whether it is a command of its own, which can be started again. */
+export const isCommand = (id: string): boolean => id.startsWith("cmd_");
+
 export const noCommand = (id: string) =>
 	invalid("args", `shell: there is no ${id} in this session; list shows what there is`, {
 		message: messages.message("noCommand"),
@@ -360,6 +490,11 @@ export const hasEnded = (id: string) =>
 
 const runsStill = (id: string) =>
 	invalid("args", `shell: ${id} still runs: stop it first`, { message: messages.message("runsStill") });
+
+const tooManyShells = () =>
+	invalid("args", `shell: ${SHELLS_MAX} shells are open in this session: close one first`, {
+		message: messages.message("tooManyShells", SHELLS_MAX),
+	});
 
 const tooMany = (most: number, now: number) =>
 	invalid("args", `shell: at most ${most} may run at once here, and ${now} do: stop one first`, {
