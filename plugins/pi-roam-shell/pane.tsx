@@ -30,8 +30,9 @@ export const commandRoute: RouteShape<CommandId | ""> = {
 export function Pane({ session, route }: SidePartProps<CommandId | "">) {
 	const { t } = useMessages(messages);
 	const read = useCommands(session);
-	const rows = read.kind === "ready" ? read.value : [];
-	const isRunning = rows.some((row) => row.running);
+	const rows = read.kind === "ready" ? read.value.commands : [];
+	const waiting = read.kind === "ready" ? read.value.waiting : [];
+	const isRunning = waiting.length > 0 || rows.some((row) => row.running);
 	const now = useNow(isRunning);
 	if (read.kind === "failed") return <ErrorLine text={read.error} />;
 	if (read.kind === "loading") return <div aria-busy="true" className={styles.pane} data-shell-pane="loading" />;
@@ -61,7 +62,7 @@ export function Pane({ session, route }: SidePartProps<CommandId | "">) {
 				)}
 			</div>
 		);
-	if (rows.length === 0)
+	if (rows.length === 0 && waiting.length === 0)
 		return (
 			<div className={styles.pane} data-shell-pane="empty">
 				<EmptyState.Root>
@@ -85,6 +86,19 @@ export function Pane({ session, route }: SidePartProps<CommandId | "">) {
 				</Text>
 			) : null}
 			<ul aria-label={t("title")} className={styles.rows}>
+				{waiting.map(({ call, command, startedAt }) => (
+					<li className={styles.row} data-shell-call={call} key={call}>
+						<span className={styles.waits}>
+							<span className={styles.line}>{inLine(command)}</span>
+							<span className={styles.quiet}>
+								{t("waitsFor")} · {t("runsFor", Math.max(0, Math.floor((now - startedAt) / 1_000)))}
+							</span>
+						</span>
+						<Act label={t("moveNamed", inLine(command))} act={(ctx) => read.calls.move({ call }, ctx)}>
+							{t("move")}
+						</Act>
+					</li>
+				))}
 				{rows.map((row) => (
 					<Row calls={read.calls} key={row.id} now={now} onOpen={() => route.go(row.id)} row={row} />
 				))}
@@ -116,7 +130,7 @@ function Row({ row, calls, now, onOpen }: RowProps & { readonly onOpen: () => vo
 }
 
 /** Whether it is a command of its own, which can be started again: not a shell, nor what ran in one. */
-const isOwn = ({ id }: CommandRow) => id.startsWith("cmd_");
+const isOwn = ({ id }: CommandRow) => id.startsWith("cmd_") || id.startsWith("bash_");
 
 function StopIt({ row, calls }: { readonly row: CommandRow; readonly calls: Calls }) {
 	const { t } = useMessages(messages);
@@ -229,7 +243,12 @@ function Command({
 				) : (
 					<Text className={styles.quiet}>{t("watchOnly")}</Text>
 				)}
-				{row.running ? <Text className={styles.quiet}>{t("archiveNote")}</Text> : null}
+				{row.running ? (
+					<Text className={styles.quiet}>
+						{row.id.startsWith("bash_") ? `${t("moveNote")} ` : ""}
+						{t("archiveNote")}
+					</Text>
+				) : null}
 			</header>
 			<Printed isRunning={row.running} id={id} session={session} />
 		</>

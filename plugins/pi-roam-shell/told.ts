@@ -17,9 +17,11 @@ export function toldText(ended: readonly (CommandRecord & { readonly output: str
 		const how =
 			row.why === "person"
 				? "a person stopped it"
-				: row.why === "lost"
-					? "nobody knows how: its machine or its terminal went away"
-					: `exit code ${row.exit === "" ? "unknown" : row.exit}`;
+				: row.why === "restarted"
+					? "stopped as Pi restarted"
+					: row.why === "lost"
+						? "nobody knows how: its machine or its terminal went away"
+						: `exit code ${row.exit === "" ? "unknown" : row.exit}`;
 		const seconds = Math.max(0, Math.round((row.endedAt - row.startedAt) / 1_000));
 		const line = row.command.replace(/\s+/g, " ").slice(0, COMMAND_SHOWN);
 		const head = `<command id="${row.id}" ended="${how}" seconds="${seconds}">\n<line>${escaped(line)}</line>`;

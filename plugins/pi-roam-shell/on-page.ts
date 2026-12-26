@@ -53,8 +53,12 @@ function useRead<T>(
 	}, [hold, held, now, key]);
 }
 
-export const useCommands = (session: SessionId): Read<readonly CommandRow[]> =>
-	useRead(session, session, async (calls, ctx) => (await calls.list({}, ctx)).commands);
+/** A `bash` call the agent waits for. */
+export type WaitingCall = { readonly call: string; readonly command: string; readonly startedAt: number };
+export type SessionNow = { readonly commands: readonly CommandRow[]; readonly waiting: readonly WaitingCall[] };
+
+export const useCommands = (session: SessionId): Read<SessionNow> =>
+	useRead(session, session, (calls, ctx) => calls.list({}, ctx));
 
 export const useOutput = (session: SessionId, id: CommandId) =>
 	useRead(session, `${session} ${id}`, (calls, ctx) => calls.output({ id }, ctx));
@@ -91,6 +95,8 @@ export function standing(row: CommandRow, now: number, t: Say): { readonly words
 			return { words: t("whyAgent"), isBad: false };
 		case "archived":
 			return { words: t("whyArchived"), isBad: false };
+		case "restarted":
+			return { words: t("whyRestarted"), isBad: true };
 		case "lost":
 			return { words: t("whyLost"), isBad: true };
 		case "notStarted":

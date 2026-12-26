@@ -12,7 +12,7 @@ import { CommandsBar } from "../bar.tsx";
 import { MachinePart } from "../machine-part.tsx";
 import type { CommandId } from "../own.ts";
 import { Pane } from "../pane.tsx";
-import { makeSession, openShell, start, stored, thisDevice } from "./world.node.ts";
+import { waitFor as agentWaitsFor, makeSession, openShell, start, stored, thisDevice } from "./world.node.ts";
 
 type Route = ComponentProps<typeof Pane>["route"];
 
@@ -116,6 +116,30 @@ it("lets a viewer watch and not stop", async () => {
 	assert.ok(page.screen.queryByRole("button", { name: /^Stop/ }) === null);
 	await waitFor(() => assert.equal(count("[data-shell-bar]"), 0), { timeout: 10_000 });
 	assert.deepEqual((await stored(session))[0], { id, running: false, why: "", exit: "0", times: 1 });
+});
+
+it("offers to move what the agent waits for, by a button and by Ctrl+B, and says when it is too late", async () => {
+	const page = await componentPage({ as: "editor" });
+	const session = await makeSession(page.team, page.person, "Shop");
+	page.render(<Area session={session} />);
+	await page.screen.findByText("Nothing runs in the background.");
+	await agentWaitsFor(session, ["npm test", "sleep 90"]);
+	await waitFor(() => assert.equal(count("[data-shell-call]"), 2));
+	assert.match(text("[data-shell-call]"), /npm testThe agent waits for this command · Running for 1 min/);
+	const inBar = () => document.querySelector<HTMLElement>("[data-shell-waiting] button")!;
+	await waitFor(() => assert.equal(inBar().getAttribute("aria-label"), "Move npm test to the background"));
+	// No worker runs it here, so it is over already for all the server knows.
+	const over = () => page.screen.queryAllByText(/over already/).length;
+	await page.user.click(inBar());
+	await waitFor(() => assert.equal(over(), 1), { timeout: 20_000 });
+	assert.deepEqual(await stored(session), [], "nothing is left of the try");
+	await agentWaitsFor(session, []);
+	await waitFor(() => assert.equal(count("[data-shell-waiting]"), 0));
+	await agentWaitsFor(session, ["make"]);
+	await waitFor(() => assert.equal(count("[data-shell-waiting]"), 1));
+	assert.equal(over(), 0);
+	await page.user.keyboard("{Control>}b{/Control}");
+	await waitFor(() => assert.equal(over(), 1), { timeout: 20_000 });
 });
 
 it("lists on a machine what runs there, whichever session started it, and stops it", async () => {

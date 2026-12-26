@@ -2,13 +2,13 @@
 // shows, and the agents' tools in Settings.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, TerminalIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, command, TerminalIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { MachineSettingsParts } from "@earendil-works/pi-roam/v1/web/environments";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { bar } from "./bar.tsx";
 import { ShellTools, SWITCHES } from "./contract.ts";
-import { CommandsPane } from "./contract.web.ts";
+import { CommandsPane, MoveCommand } from "./contract.web.ts";
 import { MachinePart } from "./machine-part.tsx";
 import { messages } from "./messages.ts";
 import { type ToldCommand, ToldEntry } from "./own.ts";
@@ -21,6 +21,7 @@ const labelOf = (tool: (typeof SWITCHES)[number]) => ({ label: messages.message(
 export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	bar(host);
+	command(self, MoveCommand);
 	self.contribute(SessionParts, [
 		sidePart({
 			token: CommandsPane,
@@ -50,6 +51,7 @@ export default defineFacet((host, self) => {
 			open: labelOf("open"),
 			send: labelOf("send"),
 			close: labelOf("close"),
+			move: labelOf("move"),
 		},
 	});
 });
@@ -63,11 +65,13 @@ function Told({ commands }: { readonly commands: readonly ToldCommand[] }) {
 				const words =
 					why === "person"
 						? t("whyPerson")
-						: exit === ""
-							? t("whyLost")
-							: exit === "0"
-								? t("done")
-								: t("exit", Number(exit));
+						: why === "restarted"
+							? t("whyRestarted")
+							: exit === ""
+								? t("whyLost")
+								: exit === "0"
+									? t("done")
+									: t("exit", Number(exit));
 				return (
 					<li key={id}>
 						<span className={styles.line}>{command.replace(/\s+/g, " ")}</span>

@@ -156,6 +156,21 @@ export const CommandStore = shellPlugin.local("store", {
 			}),
 			arr(CommandRecord),
 		),
+		/** A `bash` call that goes on in the background from now. */
+		addMoved: method(
+			obj({
+				session: SessionId,
+				command: str(),
+				machine: str<MachineId>(),
+				machineKind: str<KindName>(),
+				folder: str(),
+				conversation: str<ConversationKey>(),
+				startedAt: EpochMs,
+			}),
+			CommandRecord,
+		),
+		/** Takes back one that didn't go on. */
+		unmove: method(Key),
 		shell: method(Key, union([ShellRecord, nul()])),
 		addShell: method(
 			obj({
@@ -308,6 +323,33 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const row of old.slice(ENDED_KEPT)) if (row.told !== "due" && !row.held) drop(tx, row);
 					return made;
 				}, ctx),
+			addMoved: ({ session, ...of }, ctx) =>
+				self.tx(async (tx) => {
+					// Not counted: it runs already.
+					const known = await tx.get(sessions, { session });
+					const next = known?.next ?? 1;
+					tx.put(sessions, { session, next: next + 1, toldAt: known?.toldAt ?? [] });
+					const row: CommandRecord = {
+						session,
+						id: `bash_${next}` as CommandId,
+						...of,
+						running: true,
+						start: 1,
+						kept: "",
+						held: true,
+						endedAt: NEVER,
+						exit: "",
+						why: "",
+						told: "wanted",
+					};
+					tx.put(commands, row);
+					return row;
+				}, ctx),
+			unmove: ({ session, id }, ctx) =>
+				self.tx(async (tx) => {
+					drop(tx, { session, id });
+					return null;
+				}, ctx),
 			shell: ({ session, id }, ctx) => self.tx(async (tx) => (await tx.get(shells, { session, id })) ?? null, ctx),
 			addShell: ({ session, name, host: to, token, now, ...where }, ctx) =>
 				self.tx(async (tx) => {
@@ -416,12 +458,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row === undefined) return null;
 					if (!row.running || row.start !== start) return recordOf(row);
 					// What its own agent stopped, it knows of.
-					const told =
-						row.told === "wanted"
-							? why === "" || why === "person" || why === "lost"
-								? "due"
-								: "done"
-							: row.told;
+					const toldOf = ["agent", "archived", "notStarted"].includes(why) ? "done" : "due";
+					const told = row.told === "wanted" ? toldOf : row.told;
 					const next = { ...recordOf(row), running: false, endedAt: now, why, exit, told: told as "due" };
 					tx.put(commands, next);
 					tx.put(outputs, { session, id, ...printed });
@@ -477,7 +515,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 export const isShell = (id: string): boolean => id.startsWith("sh_");
-/** Whether it is a command of its own, which can be started again. */
+/** Whether it was a call of Pi's `bash`: its session's worker runs it, not a terminal. */
+export const isMoved = (id: string): boolean => id.startsWith("bash_");
+/** Whether it runs in a terminal of its own, and can be started again there. */
 export const isCommand = (id: string): boolean => id.startsWith("cmd_");
 
 export const noCommand = (id: string) =>

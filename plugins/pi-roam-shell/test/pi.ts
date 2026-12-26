@@ -39,6 +39,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { ShellTools } from "../contract.ts";
 import { AgentShell, type CommandId, SessionCommands } from "../own.ts";
 import { CommandStore } from "../store.ts";
 
@@ -55,10 +56,17 @@ export async function pluginCopy(): Promise<string> {
 
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 
-export async function testPi(more: readonly string[] = []) {
+/** `isPlain`: without this plugin, for what Pi does by itself. */
+export async function testPi({
+	more = [],
+	isPlain = false,
+}: {
+	readonly more?: readonly string[];
+	readonly isPlain?: boolean;
+} = {}) {
 	const plugin = await pluginCopy();
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "shell-work-"))));
-	const plugins = [plugin, ...more, TEST_MODEL_PROVIDER];
+	const plugins = [...(isPlain ? [] : [plugin]), ...more, TEST_MODEL_PROVIDER];
 	let server: TestServer = await testServer({ plugins }, context);
 	const owner: PagePerson = await machineOwner(server, context);
 	const by = { kind: "person", person: owner.person } as const;
@@ -119,6 +127,39 @@ export async function testPi(more: readonly string[] = []) {
 				const at = withTicks(await ctx.get(Workspace, { workspace: place }), "move")!;
 				await at.removeWorkspace({ workspace: session as unknown as WorkspaceId }, ctx);
 			}),
+		/** Switches `move` for the whole Pi, as its Settings do. */
+		switchMove: (on: boolean) =>
+			as(owner, async (ctx) => {
+				const thing = await asServer(
+					async (own) => (await own.get(OneThing, { kind: ShellTools.name })).thing.value as never,
+				);
+				const tools = await ctx.get(ShellTools.contract, { workspace: root, thing });
+				await withTicks(tools, "edit")!.switchTool({ tool: "move", on }, ctx);
+			}),
+		/** What runs of `bash` in `session` that a person can move. */
+		waiting: (session: SessionId) =>
+			pi.asPerson(owner, session, async (own, ctx) => (await own.list({}, ctx)).waiting),
+		/** Moves the `bash` command of `session` once it can be. */
+		move: async (session: SessionId) => {
+			const { call } = await eventually("a command to move", async () => (await pi.waiting(session))[0]);
+			return pi.asPerson(owner, session, async (own, ctx) => (await own.move({ call }, ctx)).id);
+		},
+		/** The results of its tool calls, without what differs from run to run. */
+		results: async (session: SessionId) =>
+			(await pi.entries(session)).flatMap((entry) =>
+				((entry.model ?? []) as unknown as Record<string, unknown>[])
+					.filter(({ role }) => role === "toolResult")
+					.map(({ content, isError, toolName }) => ({
+						toolName,
+						isError,
+						content: JSON.parse(
+							JSON.stringify(content)
+								.replaceAll(folder, "<folder>")
+								.replace(/\/[^"\s]*pi-output[^"\s]*/g, "<file>")
+								.replace(/Wall time [\d.]+/g, "Wall time"),
+						) as unknown,
+					})),
+			),
 		/** Gives session `session` coding tools of its own, without bash. */
 		withoutBash: (session: SessionId) =>
 			asServer(async (ctx) => {
@@ -195,7 +236,7 @@ export async function testPi(more: readonly string[] = []) {
 			return server.apply(context);
 		},
 		close: async () => {
-			for (const row of await pi.store((store, ctx) => store.held({}, ctx)))
+			for (const row of isPlain ? [] : await pi.store((store, ctx) => store.held({}, ctx)))
 				if (row.running) await pi.stopHard(row.session, row.id);
 			await server.close(context);
 			await rm(join(plugin, ".."), { recursive: true, force: true });

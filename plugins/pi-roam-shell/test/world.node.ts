@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
+	epochOf,
 	type PersonId,
 	type PluginName,
 	type SessionId,
@@ -57,6 +58,22 @@ export async function openShell(session: SessionId, name: string, command: strin
 		const own = await ctx.get(AgentShell, { session });
 		await own.open({ name, location, conversation: "900001" as never }, ctx);
 		await own.send({ name, command, ms: 0 }, ctx);
+	}, context);
+}
+
+/** Tells the server, as the session's worker does, that its agent waits for `commands`. */
+export async function waitFor(session: SessionId, commands: string[]): Promise<void> {
+	const location = { machine: await thisDevice(), folder: ids.folder(await realpath(tmpdir())) };
+	const client = await caseServer().client({ kind: "worker", session }, context);
+	await client.root(async (ctx) => {
+		const calls = commands.map((command, index) => ({
+			call: `call-${index}`,
+			command,
+			startedAt: epochOf(Date.now() - 65_000),
+			conversation: "1" as never,
+			location,
+		}));
+		await (await ctx.get(AgentShell, { session })).report({ calls, moved: [] }, ctx);
 	}, context);
 }
 

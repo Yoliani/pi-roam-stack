@@ -70,6 +70,21 @@ it("tells after a restart of what ended while Pi was off", async () => {
 	assert.match(said, /done alone/);
 });
 
+it("tells of one a person stopped, and the session's own agent where the one that started it is gone", async () => {
+	const session = await pi.makeSession("Person", { model: await pi.model("Person", ["On.", "Heard."]) });
+	await pi.say(session, "Go");
+	await eventually("its answer", async () => (await pi.transcript(session)).includes("On."));
+	// Started for a conversation this session doesn't have, as that of a subagent that is over.
+	const [id] = await pi.start(session, ["sleep 60"], true);
+	await pi.asPerson(pi.owner, session, (own, ctx) => own.stop({ id: id! }, ctx));
+	const said = await eventually("the message", async () => {
+		const text = await pi.transcript(session);
+		return text.includes("Heard.") && text;
+	});
+	assert.match(said, /ended=\\"a person stopped it\\"/);
+	assert.equal(count(said, ENDED), 1);
+});
+
 it("holds messages back once there were too many, and tells of all in the next", async () => {
 	const model = await pi.model("Often", [START(["true"]), "Started.", START(["true"]), "Again."]);
 	const session = await pi.makeSession("Often", { model });

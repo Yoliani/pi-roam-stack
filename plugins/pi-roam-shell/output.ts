@@ -36,6 +36,11 @@ export class Output {
 		if (this.#text.length > KEPT_RUNNING * 1.5) this.#cutTo(KEPT_RUNNING);
 	}
 
+	/** Says that something before is not here. */
+	cutBefore(): void {
+		this.#isCut = true;
+	}
+
 	#cutTo(most: number): void {
 		if (this.#text.length <= most) return;
 		this.#text = tail(this.#text, most);

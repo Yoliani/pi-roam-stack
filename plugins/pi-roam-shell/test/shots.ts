@@ -13,6 +13,7 @@ import {
 	SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	callAnswer,
 	DESKTOP,
 	ids,
 	openPage,
@@ -91,7 +92,7 @@ try {
 	await rm("/tmp/webshop", { recursive: true, force: true });
 	await mkdir("/tmp/webshop");
 	const work = ids.folder(await realpath("/tmp/webshop"));
-	const session = await server.host.root(async (ctx) => {
+	const { session, home } = await server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const project = await makeWorkspace(
 			things,
@@ -100,7 +101,8 @@ try {
 			ctx,
 		);
 		const made = { workspace: project.workspace, name: "Keep the cart", input: { model }, by };
-		return sessionOf((await makeWorkspace(things, SessionWorkspace, made, ctx)).workspace);
+		const { workspace } = await makeWorkspace(things, SessionWorkspace, made, ctx);
+		return { session: sessionOf(workspace), home: project.workspace };
 	}, context);
 	await server.host.root(async (ctx) => {
 		const said = { text: "Start the tests, the shop and a type check.", author: { ...by, name: "Ana" } };
@@ -132,6 +134,39 @@ try {
 	await there(`document.querySelector("[data-shell-output]") !== null`);
 	await shot("one-phone");
 	await browser.size({ ...DESKTOP, width: 1280 });
+	const waits = await testModelProvider(
+		server,
+		{
+			workspace: root,
+			by: page.as,
+			name: "Waits",
+			script: [
+				callAnswer("bash", { command: "echo 'Building the shop'; sleep 45; echo 'Built in 45 s'" }),
+				"The build goes on in the background. Meanwhile I'll write the release notes.",
+			],
+		},
+		context,
+	);
+	const long = await server.host.root(async (ctx) => {
+		const made = { workspace: home, name: "Release", input: { model: { ...model, provider: waits } }, by };
+		return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
+	}, context);
+	await server.host.root(async (ctx) => {
+		const said = { text: "Build the shop and write the release notes.", author: { ...by, name: "Ana" } };
+		await (await ctx.get(SessionControl, { session: long })).send({ ...said, requestId: "go" }, ctx);
+	}, context);
+	await page.open(`/at/w/${long}?app=${CodingApp}`);
+	await there(`document.querySelector("[data-shell-waiting] button") !== null`);
+	await shot("move");
+	await browser.size(PHONE);
+	await shot("move-phone");
+	await browser.size({ ...DESKTOP, width: 1280 });
+	await browser.click("[data-shell-waiting] button");
+	await there(
+		`document.body.innerText.includes("write the release notes.\\n") || document.body.innerText.includes("Meanwhile I'll")`,
+	);
+	await there(`document.querySelector("[data-shell-bar]") !== null`);
+	await shot("moved");
 	const device = await server.host.root(
 		async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
 		context,

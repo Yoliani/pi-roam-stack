@@ -14,6 +14,7 @@ import {
 	oneOf,
 	opt,
 	Server,
+	Session,
 	SessionId,
 	type Static,
 	str,
@@ -26,7 +27,7 @@ import { shellPlugin } from "./plugin.ts";
 
 /**
  * A command's name in its session, never used twice there: `cmd_1`, one in the background; `sh_2`, a named shell;
- * `sent_3`, one sent to a shell that went on after its sender stopped waiting.
+ * `sent_3`, one sent to a shell that went on after its sender stopped waiting; `bash_4`, a call of Pi's `bash` that was moved.
  */
 export type CommandId = Brand<string, "edgardo.shell.command">;
 export const CommandId = str<CommandId>({ min: 1, max: 40 });
@@ -45,10 +46,10 @@ export const SHELLS_MAX = 4;
 export const ENDED_KEPT = 20;
 
 /**
- * Why it ended: `""`, by itself; `person` and `agent`, stopped by one; `archived`, with its session; `lost`, nobody
- * knows how, as after the machine restarted; `notStarted`, it never ran.
+ * Why it ended: `""`, by itself; `person` and `agent`, stopped by one; `archived`, with its session; `restarted`, a
+ * moved `bash` call, as Pi ended; `lost`, nobody knows how, as after the machine restarted; `notStarted`, it never ran.
  */
-export const Why = oneOf("", "person", "agent", "archived", "lost", "notStarted");
+export const Why = oneOf("", "person", "agent", "archived", "restarted", "lost", "notStarted");
 export type Why = Static<typeof Why>;
 
 const COMMAND = {
@@ -105,6 +106,31 @@ export type Sent = Static<typeof Sent>;
 const Named = { name: ShellName };
 const Ms = int({ min: 0, max: LEG_MAX });
 
+/** A `bash` call that an agent waits for, by its worker's name for it. */
+export const CallId = str({ min: 1, max: 200 });
+const Waiting = { call: CallId, command: str(), startedAt: EpochMs };
+export const RunningCall = obj({ ...Waiting, conversation: ConversationKey, location: LocationInput });
+export type RunningCall = Static<typeof RunningCall>;
+
+/** What a worker tells of the calls it runs: those that take a while, all of them each time; and the moved ones. */
+export const Report = obj({
+	calls: arr(RunningCall),
+	moved: arr(
+		obj({
+			id: CommandId,
+			/** Where in all it printed `text` begins; `isWhole`: it is all that is kept, not what follows the last. */
+			at: int(),
+			text: str(),
+			isWhole: bool(),
+			ending: union([obj({ exit: str(), note: str() }), nul()]),
+		}),
+	),
+});
+export type Report = Static<typeof Report>;
+/** `again`: their output is wanted whole; `gone`: nobody knows of them any more, so they are to be ended. */
+export const Reply = obj({ again: arr(CommandId), gone: arr(CommandId) });
+export type Reply = Static<typeof Reply>;
+
 /** A session's commands and named shells, for its own agents. */
 export const AgentShell = shellPlugin.remote("agent", {
 	version: 1,
@@ -143,11 +169,26 @@ export const AgentShell = shellPlugin.remote("agent", {
 		/** Interrupts its command `n`, whose sender was stopped. */
 		interrupt: method(obj({ ...Named, n: int() })),
 		close: method(obj(Named)),
+		/** What this session's worker runs of Pi's `bash`. */
+		report: method(Report, Reply),
 	},
 });
 
 /** The named shell a row is of; `busy`: the command it runs, `""`: none. */
 export const RowShell = obj({ name: str(), host: str(), busy: str() });
+
+/** A session's moved `bash` calls, on its worker, which runs them: for the server alone. */
+export const BashCalls = shellPlugin.remote("bash", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		/** Has call `call` go on as `id`; `false`: it was over. */
+		move: method(obj({ call: CallId, id: CommandId }), bool()),
+		stop: method(One),
+	},
+});
 
 /** A command as people see it; `access`: what they may do on its machine. */
 export const CommandRow = obj({
@@ -176,7 +217,9 @@ export const SessionCommands = shellPlugin.remote("commands", {
 	state: { revision: int() },
 	methods: {
 		/** Those that run first, then the newest first. */
-		list: method(obj({}), obj({ commands: arr(CommandRow) })),
+		list: method(obj({}), obj({ commands: arr(CommandRow), waiting: arr(obj(Waiting)) })),
+		/** Moves a `bash` call the agent waits for to the background. */
+		move: method(obj({ call: CallId }), One),
 		output: method(One, obj({ text: str(), isCut: bool() })),
 		stop: method(One),
 		restart: method(One),

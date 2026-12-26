@@ -96,6 +96,7 @@ export function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 					engineOf(now.value).interrupt(session, name, n);
 					return null;
 				},
+				report: (told) => engineOf(now.value).report(session, told),
 				close: async ({ name }) => {
 					const engine = engineOf(now.value);
 					await engine.stop(session, engine.rowOfShell(session, name).id, "agent");

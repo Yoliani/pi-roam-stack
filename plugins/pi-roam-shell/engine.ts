@@ -45,7 +45,18 @@ import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { onWorker } from "./control.ts";
 import { messages } from "./messages.ts";
 import { lastLines, Output, READ_CHARACTERS } from "./output.ts";
-import { type AgentNamed, type CommandId, LINES_MAX, type Sent, ToldEntry, type Why } from "./own.ts";
+import {
+	type AgentNamed,
+	BashCalls,
+	type CommandId,
+	LINES_MAX,
+	type Reply,
+	type Report,
+	type RunningCall,
+	type Sent,
+	ToldEntry,
+	type Why,
+} from "./own.ts";
 import { shellPlugin } from "./plugin.ts";
 import { driver, Listener, lineFor, quoted, type Said } from "./shell-lines.ts";
 import {
@@ -53,6 +64,7 @@ import {
 	CommandStore,
 	hasEnded,
 	isCommand,
+	isMoved,
 	isShell,
 	noCommand,
 	type ShellRecord,
@@ -95,7 +107,7 @@ export function engineOf(now: Engine | undefined): Engine {
 /** A command that runs. */
 type Live = {
 	row: CommandRecord;
-	readonly out: Output;
+	out: Output;
 	remote?: RemoteTerminal | undefined;
 	/** Who had it stopped, once somebody did. */
 	stoppedBy?: Why | undefined;
@@ -104,6 +116,8 @@ type Live = {
 	delay: number;
 	readonly waiters: Set<() => void>;
 	readonly shell?: LiveShell | undefined;
+	/** Of a moved `bash` call: when its worker last told of it, and how much it printed as far as that is here. */
+	readonly moved?: { heardAt: number; printed: number } | undefined;
 };
 
 /** What a named shell's own words told of it so far. */
@@ -128,6 +142,11 @@ const GRACE = 2_000;
 const GONE = 5_000;
 const RETRY_FIRST = 1_000;
 const RETRY_MAX = 30_000;
+/** How long a worker may say nothing of a moved command until that counts as lost with it, in ms. */
+const SILENCE = 60_000;
+const LOOK_EVERY = 10_000;
+/** How long the worker of an archived session is asked to end one: the end of the worker does too. */
+const ARCHIVED_WAIT = 3_000;
 /** Commands that end together are told of together. */
 const TELL_AFTER = 1_500;
 const TELL_AGAIN = 60_000;
@@ -174,6 +193,16 @@ const ssh = (host: string, program: string) => [
 /** How long a shell has to say that it is ready, in ms. */
 const OPENS_WITHIN = 20_000;
 
+const BEGUN = Symbol.for("edgardo.shell.begun");
+/** Whether server `host` never had an engine before: this Pi started, and didn't only load the plugin anew. */
+function isFirstOn(host: object): boolean {
+	const shared = globalThis as { [BEGUN]?: WeakSet<object> };
+	shared[BEGUN] ??= new WeakSet();
+	const isFirst = !shared[BEGUN].has(host);
+	shared[BEGUN].add(host);
+	return isFirst;
+}
+
 const keyOf = (session: string, id: string) => `${session} ${id}`;
 
 type Tag = { readonly session: string; readonly id: string; readonly start: number };
@@ -215,6 +244,9 @@ export class Engine {
 	readonly #watchers = new Map<string, Set<() => void>>();
 	readonly #pauses = new Map<SessionId, { timer: ReturnType<typeof setTimeout>; isDue: boolean }>();
 	readonly #tellers = new Map<SessionId, { timer: ReturnType<typeof setTimeout> | undefined; tries: number }>();
+	/** The `bash` calls each session's agents wait for, and when that was told. */
+	readonly #calls = new Map<SessionId, { readonly calls: readonly RunningCall[]; at: number }>();
+	#looking: ReturnType<typeof setInterval> | undefined;
 	#scope = "";
 	#ctx: Ctx | undefined;
 	#isEnded = false;
@@ -235,12 +267,18 @@ export class Engine {
 	async begin(ctx: Ctx): Promise<void> {
 		this.#ctx = ctx;
 		this.#scope = `${shellPlugin.id("kept")}:${await this.#things.pi({}, ctx)}`;
+		const isFirst = isFirstOn(this.#runtime.value.host);
 		for (const row of await this.#store.held({}, ctx)) {
-			if (row.running) {
+			if (row.running && isMoved(row.id)) {
+				const live = this.#hold(row);
+				// Workers end with the Pi that started them; after a mere reload of the plugin its worker tells of it soon.
+				if (isFirst) this.#background("ending a moved command", this.#finish(live, "restarted", ""));
+			} else if (row.running) {
 				const shell = isShell(row.id) ? await this.#store.shell({ session: row.session, id: row.id }, ctx) : null;
 				this.#background("reaching a command again", this.#attach(this.#hold(row, shell ?? undefined)));
 			} else this.#background("closing an ended command", this.#let(row));
 		}
+		this.#looking = setInterval(() => this.#lookForSilent(), LOOK_EVERY);
 		for (const session of new Set((await this.#store.due({}, ctx)).map((row) => row.session)))
 			this.#tellSoon(session);
 	}
@@ -248,6 +286,7 @@ export class Engine {
 	/** Lets go of everything; the commands run on. */
 	end(): void {
 		this.#isEnded = true;
+		clearInterval(this.#looking);
 		for (const live of this.#live.values()) {
 			clearTimeout(live.retry);
 			live.remote?.detach();
@@ -266,6 +305,97 @@ export class Engine {
 			own.delete(changed);
 			if (own.size === 0 && this.#watchers.get(session) === own) this.#watchers.delete(session);
 		};
+	}
+
+	/** The `bash` calls that agents of `session` wait for. */
+	callsOf(session: SessionId): readonly RunningCall[] {
+		return this.#calls.get(session)?.calls ?? [];
+	}
+
+	/** Takes in what the worker of `session` tells of its `bash` calls. */
+	async report(session: SessionId, { calls, moved }: Report): Promise<Reply> {
+		const now = Date.now();
+		const before = this.#calls.get(session)?.calls ?? [];
+		if (calls.length === 0) this.#calls.delete(session);
+		else this.#calls.set(session, { calls, at: now });
+		if (before.length !== calls.length || before.some(({ call }, index) => call !== calls[index]?.call))
+			this.#changed(session);
+		const reply = { again: [] as CommandId[], gone: [] as CommandId[] };
+		for (const { id, at, text, isWhole, ending } of moved) {
+			const live = this.#live.get(keyOf(session, id));
+			if (live?.moved === undefined) {
+				if (ending === null) reply.gone.push(id);
+				continue;
+			}
+			live.moved.heardAt = now;
+			if (isWhole) {
+				live.out = new Output();
+				if (at > 0) live.out.cutBefore();
+			} else if (at !== live.moved.printed) {
+				reply.again.push(id);
+				continue;
+			}
+			live.out.add(text);
+			live.moved.printed = at + text.length;
+			if (text !== "") this.#changedSoon(session);
+			if (ending === null) continue;
+			if (ending.note !== "")
+				live.out.add(`${live.out.text === "" || live.out.text.endsWith("\n") ? "" : "\n"}${ending.note}\n`);
+			await this.#finish(live, ending.exit === "" && ending.note === "" ? "lost" : "", ending.exit);
+		}
+		return reply;
+	}
+
+	/** Has the call `call` that an agent waits for go on in the background. */
+	async move(session: SessionId, call: string): Promise<CommandRecord> {
+		const ctx = this.#own();
+		const found = this.callsOf(session).find((each) => each.call === call);
+		if (found === undefined) throw callOver();
+		const { command, conversation, startedAt } = found;
+		const machine = found.location.machine as MachineId;
+		const machineKind = await this.#kindOf(session, machine, ctx);
+		const row = await this.#store.addMoved(
+			{ session, command, machine, machineKind, folder: found.location.folder, conversation, startedAt },
+			ctx,
+		);
+		const live = this.#hold(row);
+		let isMoved = false;
+		try {
+			isMoved = await this.#onCalls(session, (calls, root) => calls.move({ call, id: row.id as CommandId }, root));
+		} catch (error) {
+			// Whether it goes on isn't known: its worker's next word says, or its silence.
+			reportError("shell: moving a command", error, BACKGROUND_CONTEXT);
+			throw unreachable(error);
+		}
+		if (!isMoved) {
+			live.isOver = true;
+			this.#live.delete(keyOf(session, row.id));
+			this.#followOn(session);
+			await this.#store.unmove({ session, id: row.id }, ctx);
+			throw callOver();
+		}
+		this.#changed(session);
+		return row;
+	}
+
+	#onCalls<T>(
+		session: SessionId,
+		act: (calls: Reference<typeof BashCalls>, root: Ctx<PiRoamPrincipal>) => Promise<T>,
+	): Promise<T> {
+		return onWorker(this.#runtime.value.host, BashCalls, { session }, this.#own(), act);
+	}
+
+	/** Ends what a worker went silent about: with a worker that is gone, so is what it ran. */
+	#lookForSilent(): void {
+		const since = Date.now() - SILENCE;
+		for (const [session, { at }] of this.#calls)
+			if (at < since) {
+				this.#calls.delete(session);
+				this.#changed(session);
+			}
+		for (const live of [...this.#live.values()])
+			if (live.moved !== undefined && live.moved.heardAt < since)
+				this.#background("ending a moved command", this.#finish(live, "lost", ""));
 	}
 
 	/** Whether command `id` runs on a machine that can't be asked now. */
@@ -334,6 +464,8 @@ export class Engine {
 		const live = this.#live.get(keyOf(session, id));
 		if (live === undefined) throw hasEnded(id);
 		if (live.shell !== undefined) throw invalid("args", `shell: ${id} is a shell: use send`);
+		if (live.moved !== undefined)
+			throw invalid("args", `shell: ${id} was started by bash, which gives a command nothing to read`);
 		if (live.remote === undefined) throw unreachable();
 		// Ctrl+D ends the input where a line begins, and only sends an unfinished one: there it takes a second.
 		const last = !end ? "" : text === "" || text.endsWith("\n") ? "\x04" : "\x04\x04";
@@ -349,6 +481,13 @@ export class Engine {
 
 	/** Starts command `id` again under its name, in its folder; one that runs is stopped first. */
 	async restart(session: SessionId, id: CommandId): Promise<CommandRecord> {
+		if (isMoved(id)) {
+			// It ran in the worker; again, it runs as any other in the background, under a name of its own.
+			await this.stop(session, id, "agent");
+			const { command, conversation, machine, folder } = await this.get(session, id);
+			const location = { machine, folder: folder as LocationInput["folder"] };
+			return (await this.start({ session, location, commands: [command], conversation, tells: true }))[0]!;
+		}
 		if (!isCommand(id)) throw invalid("args", `shell: ${id} is of a shell and can't be started again by itself`);
 		const ctx = this.#own();
 		await this.stop(session, id, "agent");
@@ -640,6 +779,7 @@ export class Engine {
 	async #let(row: CommandRecord): Promise<void> {
 		const ctx = this.#own();
 		const { session, id, start } = row;
+		if (isMoved(id)) return void (await this.#store.let({ session, id, start }, ctx));
 		try {
 			const { terminals } = await this.#reach(row.machine, row.machineKind, ctx);
 			const kept =
@@ -660,6 +800,7 @@ export class Engine {
 
 	async #stop(live: Live, by: Why): Promise<void> {
 		live.stoppedBy ??= by;
+		if (live.moved !== undefined) return this.#stopMoved(live, by);
 		live.remote?.write("\x03");
 		if (live.remote !== undefined) await this.#over(live, GRACE);
 		if (live.isOver) return;
@@ -675,6 +816,25 @@ export class Engine {
 			}
 		}
 		await this.#over(live, GONE);
+		await this.#finish(live, by, "");
+	}
+
+	async #stopMoved(live: Live, by: Why): Promise<void> {
+		const { session, id } = live.row;
+		const asked = this.#onCalls(session, (calls, root) => calls.stop({ id: id as CommandId }, root));
+		if (by === "archived") {
+			// Its worker ends with the session, and what it ran with that.
+			asked.catch(() => undefined);
+			await this.#over(live, ARCHIVED_WAIT);
+		} else {
+			try {
+				await asked;
+			} catch (error) {
+				live.stoppedBy = undefined;
+				throw unreachable(error);
+			}
+			await this.#over(live, GONE);
+		}
 		await this.#finish(live, by, "");
 	}
 
@@ -708,7 +868,16 @@ export class Engine {
 			left: record.left,
 			storing: Promise.resolve(),
 		};
-		const live: Live = { row, out: new Output(), isOver: false, delay: RETRY_FIRST, waiters: new Set(), shell };
+		const moved = isMoved(row.id) ? { heardAt: Date.now(), printed: 0 } : undefined;
+		const live: Live = {
+			row,
+			out: new Output(),
+			isOver: false,
+			delay: RETRY_FIRST,
+			waiters: new Set(),
+			shell,
+			moved,
+		};
 		this.#live.set(keyOf(row.session, row.id), live);
 		this.#followOn(row.session);
 		return live;
@@ -957,6 +1126,9 @@ const unreachable = (error?: unknown) =>
 	invalid("args", `shell: the machine can't be reached${error instanceof Error ? `: ${error.message}` : ""}`, {
 		message: messages.message("unreachable"),
 	});
+
+const callOver = () =>
+	invalid("args", "shell: this command is over already", { message: messages.message("callOver") });
 
 const noKeeping = () =>
 	invalid(

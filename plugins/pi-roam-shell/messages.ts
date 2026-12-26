@@ -10,7 +10,7 @@ const spanEn = (seconds: number) =>
 			? `${formatNumber(Math.floor(seconds / 60))} min`
 			: `${formatNumber(Math.floor(seconds / 3_600))} h ${formatNumber(Math.floor((seconds % 3_600) / 60))} min`;
 
-type Tool = "start" | "list" | "read" | "wait" | "write" | "stop" | "restart" | "open" | "send" | "close";
+type Tool = "start" | "list" | "read" | "wait" | "write" | "stop" | "restart" | "open" | "send" | "close" | "move";
 const TOOLS_EN: Record<Tool, string> = {
 	start: "Start commands in the background",
 	list: "List them",
@@ -22,6 +22,7 @@ const TOOLS_EN: Record<Tool, string> = {
 	open: "Open a shell that keeps its folder, also over SSH",
 	send: "Run commands in it, one at a time",
 	close: "Close it",
+	move: "You can move a running bash command to the background",
 };
 const TOOLS_ES: Record<Tool, string> = {
 	start: "Iniciar comandos en segundo plano",
@@ -34,6 +35,7 @@ const TOOLS_ES: Record<Tool, string> = {
 	open: "Abrir una shell que conserva su carpeta, también por SSH",
 	send: "Ejecutar comandos en ella, uno a uno",
 	close: "Cerrarla",
+	move: "Puedes pasar a segundo plano un comando de bash en marcha",
 };
 
 export const messages = shellPlugin.messages({
@@ -45,6 +47,11 @@ export const messages = shellPlugin.messages({
 		close: "Close",
 		closeNamed: (name: string) => `Close shell ${name}`,
 		tooManyShells: (most: number) => `${formatNumber(most)} shells may be open. Close one first.`,
+		waitsFor: "The agent waits for this command",
+		move: "Move to background",
+		moveNamed: (command: string) => `Move ${command} to the background`,
+		moveNote: "The agent goes on and is told when it ends. If Pi restarts, it is stopped.",
+		callOver: "This command is over already.",
 		openList: "Show commands",
 		empty: "Nothing runs in the background.",
 		emptyNote: "Commands the agent starts in the background show here, with what they print.",
@@ -56,6 +63,7 @@ export const messages = shellPlugin.messages({
 		whyPerson: "Stopped by a person",
 		whyAgent: "Stopped by the agent",
 		whyArchived: "Stopped when the session was archived",
+		whyRestarted: "Stopped when Pi restarted",
 		whyLost: "Ended, exit code unknown",
 		whyNotStarted: "Could not start",
 		stop: "Stop",
@@ -98,6 +106,11 @@ export const messages = shellPlugin.messages({
 		close: "Cerrar",
 		closeNamed: (name) => `Cerrar la shell ${name}`,
 		tooManyShells: (most) => `Puede haber ${formatNumber(most)} shells abiertas. Cierra una primero.`,
+		waitsFor: "El agente espera a este comando",
+		move: "Pasar a segundo plano",
+		moveNamed: (command) => `Pasar ${command} a segundo plano`,
+		moveNote: "El agente sigue y recibe un aviso cuando termine. Si Pi se reinicia, se detiene.",
+		callOver: "Este comando ya terminó.",
 		openList: "Ver los comandos",
 		empty: "No hay nada en segundo plano.",
 		emptyNote: "Aquí aparecen los comandos que el agente inicia en segundo plano y lo que escriben.",
@@ -109,6 +122,7 @@ export const messages = shellPlugin.messages({
 		whyPerson: "Lo detuvo una persona",
 		whyAgent: "Lo detuvo el agente",
 		whyArchived: "Se detuvo al archivar la sesión",
+		whyRestarted: "Se detuvo al reiniciarse Pi",
 		whyLost: "Terminó, código de salida desconocido",
 		whyNotStarted: "No se pudo iniciar",
 		stop: "Detener",

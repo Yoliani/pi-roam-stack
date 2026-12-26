@@ -87,9 +87,21 @@ export function servePeople(host: FacetHost<PiRoamPrincipal>): void {
 						if (!access.has(machine)) access.set(machine, await accessTo(machine, ctx));
 					const seen = rows.filter(({ machine }) => access.get(machine) !== "none");
 					const commands = seen.map((row) => rowOf(row, access.get(row.machine)!, now.value));
+					const waiting = [];
+					for (const { call, command, startedAt, location } of now.value?.callsOf(session) ?? [])
+						if ((await accessTo(location.machine as MachineId, ctx)) === "use")
+							waiting.push({ call, command, startedAt });
 					return {
 						commands: [...commands.filter((row) => row.running), ...commands.filter((row) => !row.running)],
+						waiting,
 					};
+				},
+				move: async ({ call }, ctx) => {
+					const engine = engineOf(now.value);
+					const at = engine.callsOf(session).find((each) => each.call === call)?.location.machine;
+					if (at !== undefined) await checkUse(things, session, at as MachineId, caller, ctx);
+					ctx.abortSignal?.throwIfAborted();
+					return { id: (await engine.move(session, call)).id };
 				},
 				output: async ({ id }, ctx) => {
 					const engine = engineOf(now.value);
