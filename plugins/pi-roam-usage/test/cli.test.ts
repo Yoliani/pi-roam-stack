@@ -1,6 +1,6 @@
 // The conversation with each CLI, against stand-ins, and what is kept of the answers.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -42,6 +42,32 @@ describe("asking a CLI", () => {
 		assert.equal(await problem("claude", "old"), "outdated");
 		assert.equal(await problem("antigravity", "old"), "outdated");
 		assert.equal(await problem("codex", "crash"), "failed");
+	});
+
+	it("takes an answer of an unknown shape as a failed read", async () => {
+		for (const agent of AGENTS) assert.equal(await problem(agent, "odd", 1000), "failed", agent);
+	});
+
+	it("ends what a CLI started too, once it gave up on it", async () => {
+		// An npm install of a CLI is a script that starts the program and waits for it.
+		const wrapped = await mkdtemp(join(folder, "wrapped-"));
+		const pid = join(wrapped, "pid");
+		await writeFile(join(wrapped, "agy"), `#!/bin/sh\n"${join(folder, "agy")}" "$@"\nexit $?\n`);
+		await chmod(join(wrapped, "agy"), 0o755);
+		const env = { PATH: `${wrapped}:/bin:/usr/bin`, FAKE_USAGE: "hang", FAKE_PID: pid };
+		await assert.rejects(READERS.antigravity({ env, timeoutMs: 1500 }));
+		const program = Number(await readFile(pid, "utf8"));
+		const runs = () => {
+			try {
+				return process.kill(program, 0);
+			} catch {
+				return false;
+			}
+		};
+		for (let tries = 0; runs() && tries < 20; tries++) await new Promise((done) => setTimeout(done, 50));
+		const left = runs();
+		if (left) process.kill(program, "SIGKILL");
+		assert.ok(!left, "the program ended with its script");
 	});
 
 	it("gives up on one that hangs", async () => {

@@ -1,6 +1,7 @@
 // Each CLI's answer, in the shape it had when this was written (Claude Code 2.1.358, Codex 0.179.0, agy 1.6.3).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { leftOf, tightest } from "../limits.ts";
 import { antigravityLimits, claudeLimits, codexLimits } from "../parse.ts";
 
 const RESET = "2026-12-29T06:00:00+00:00";
@@ -95,8 +96,26 @@ describe("Antigravity", () => {
 		});
 	});
 
+	it("says what is left as the CLI does", () => {
+		for (let left = 0; left <= 100; left++) {
+			const groups = [{ name: "Gemini", buckets: [{ id: "a", window: "5h", remaining_fraction: left / 100 }] }];
+			const answer = antigravityLimits({ status: "SUCCESS", command: { data: { groups } } });
+			assert.equal(leftOf(answer!.windows[0]!), left);
+		}
+	});
+
 	it("is no answer without a success", () => {
 		assert.equal(antigravityLimits({ status: "ERROR" }), undefined);
 		assert.equal(antigravityLimits(undefined), undefined);
 	});
+});
+
+it("names the limit that runs out first, not one that started over since it was read", () => {
+	const usage = (agent: "claude" | "codex", used: number, resetsAt?: number) => ({
+		agent,
+		windows: [{ id: "session", kind: "session" as const, used, ...(resetsAt === undefined ? {} : { resetsAt }) }],
+	});
+	const usages = [usage("claude", 95, 1000), usage("codex", 40)];
+	assert.equal(tightest(usages, 999)?.usage.agent, "claude");
+	assert.equal(tightest(usages, 1000)?.usage.agent, "codex");
 });

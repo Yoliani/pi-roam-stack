@@ -26,7 +26,8 @@ function limit(
 	return {
 		id,
 		kind,
-		used: Math.min(100, Math.max(0, used)),
+		// Without the last digits a fraction's arithmetic adds: 1 - 0.71 is a little over 0.29, which would round up.
+		used: Math.min(100, Math.max(0, Math.round(used * 1e6) / 1e6)),
 		...(scope === undefined ? {} : { scope }),
 		// The Unix epoch, or less: no time at all.
 		...(resetsAt === undefined || !(resetsAt > 0) ? {} : { resetsAt: Math.round(resetsAt) }),

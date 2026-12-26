@@ -5,12 +5,17 @@ import type { AgentUsage, LimitWindow } from "./contract.ts";
 /** Whole percent left. Rounded up from what is used, so a limit touched never shows as whole. */
 export const leftOf = ({ used }: LimitWindow): number => 100 - Math.ceil(used);
 
-/** The limit with the least left, of every agent: the one to run out first. */
+/**
+ * The limit with the least left at `now`, of every agent: the one to run out first. One past its reset is left out: it
+ * started over since it was read (the reads after failed), so what is known of it is no longer so.
+ */
 export function tightest(
 	usages: readonly AgentUsage[],
+	now: number,
 ): { readonly usage: AgentUsage; readonly window: LimitWindow } | undefined {
 	return usages
 		.flatMap((usage) => usage.windows.map((window) => ({ usage, window })))
+		.filter(({ window }) => window.resetsAt === undefined || window.resetsAt > now)
 		.reduce<{ usage: AgentUsage; window: LimitWindow } | undefined>(
 			(least, each) => (least === undefined || each.window.used > least.window.used ? each : least),
 			undefined,

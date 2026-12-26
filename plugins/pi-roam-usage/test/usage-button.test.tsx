@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { type AgentId, type AgentUsage, Usage } from "../contract.ts";
 import { UsageSummary } from "../usage-button.tsx";
 import { UsagePanel } from "../usage-panel.tsx";
 import { useUsage } from "../use-usage.ts";
+import web from "../web.tsx";
 
 let page: PageStandIns;
 let asked: { agent: AgentId; maxAge: number }[];
@@ -40,7 +41,7 @@ function Page() {
 	);
 }
 
-async function show(answers: Record<AgentId, AgentUsage>, owner = true) {
+async function show(answers: Record<AgentId, AgentUsage>, owner = true, more: Partial<PageStandInsOptions> = {}) {
 	asked = [];
 	page = await pageStandIns(
 		{
@@ -60,6 +61,7 @@ async function show(answers: Record<AgentId, AgentUsage>, owner = true) {
 						),
 				},
 			],
+			...more,
 		},
 		context,
 	);
@@ -90,4 +92,12 @@ it("shows nothing to a reader who is not the owner", async () => {
 	await show(FULL, false);
 	await page.screen.findByText("nothing");
 	assert.deepEqual(asked, []);
+});
+
+it("speaks Spanish, and says the day and time a limit starts over", async () => {
+	await show(FULL, true, { facets: [{ name: "edgardo.usage", facet: web }], builtIns: ["chrome", "things"] });
+	page.behavior.setLanguage("es");
+	await page.screen.findByRole("button", { name: "Límites de uso: Claude Code, Sesión, queda el 8%" });
+	const reset = document.querySelector('[data-usage-limit="session"] [title]');
+	assert.match(reset?.getAttribute("title") ?? "", /\d:\d\d/);
 });

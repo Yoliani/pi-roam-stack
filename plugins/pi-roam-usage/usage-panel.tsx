@@ -40,6 +40,16 @@ function timeText(t: T, ms: number): string {
 	return days > 0 ? t("days", days, hours) : hours > 0 ? t("hours", hours, minutes) : t("minutes", minutes);
 }
 
+/** The day and the time, as the browser writes them. */
+const momentText = (at: number): string =>
+	new Date(at).toLocaleString([], {
+		weekday: "short",
+		day: "numeric",
+		month: "short",
+		hour: "numeric",
+		minute: "2-digit",
+	});
+
 export function UsagePanel({ usage: { agents, now } }: { readonly usage: Reading }) {
 	const t = useT();
 	// An agent the machine doesn't have says nothing.
@@ -92,7 +102,10 @@ function Limit({ window, now }: { readonly window: LimitWindow; readonly now: nu
 			<Meter.Track className={styles.track}>
 				<Meter.Indicator />
 			</Meter.Track>
-			<span className={styles.reset}>
+			<span
+				className={styles.reset}
+				title={resetsAt === undefined || window.used === 0 ? undefined : momentText(resetsAt)}
+			>
 				{/* A limit not touched has nothing to get back. */}
 				{resetsAt === undefined || window.used === 0
 					? null
