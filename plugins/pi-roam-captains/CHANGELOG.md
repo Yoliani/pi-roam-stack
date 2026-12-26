@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.0]
+
+- Faces: the 163 avatars of the Winkfold library, in eight sets, beside the drawn animals and your own picture.
+
 ## [0.7.0]
 
 - Goals: a captain proposes a number to move or an outcome, the parts to count, how each step is checked, the crew size and a budget. You approve, change or decline it on its screen, then see its progress and history there, and pause, resume or end it. Only a person can.

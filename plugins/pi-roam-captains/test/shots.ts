@@ -140,6 +140,10 @@ return await tools.pi__things__workspace__ask({ question: "Merge the orders migr
 	await shot("limit-changed-dark");
 	await browser.click("[data-captain-face]");
 	await shot("face-dark");
+	for (const set of ["profiles", "doodles", "bauhaus"]) {
+		await browser.click(`[data-captain-face-set="${set}"]`);
+		await shot(`face-${set}-dark`);
+	}
 	// A picture as a person's upload gives it: a tall one, cut to its middle.
 	await browser.evaluate(`(async () => {
 		const canvas = Object.assign(document.createElement("canvas"), { width: 300, height: 500 });

@@ -13,7 +13,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { callAnswer, within } from "@earendil-works/pi-roam/v1/testing";
-import { CrewKind, CrewKindV4, type GoalTerms } from "../contract.ts";
+import { CrewKind, CrewKindV4, CrewKindV5, type GoalTerms } from "../contract.ts";
 import { eventually, onCrew, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
@@ -350,4 +350,13 @@ it("goes on serving a session still on version 4", async () => {
 		const old = withTicks(await ctx.get(CrewKindV4.contract, at), "work")!;
 		assert.equal((await old.list({}, ctx)).limit, 4);
 	});
+});
+
+it("goes on serving a page still on version 5, with the faces it knows", async () => {
+	await onCrew(pi, pi.owner, captain, async (_crew, ctx, at) => {
+		const old = withTicks(await ctx.get(CrewKindV5.contract, at), "edit")!;
+		await old.setFace({ face: "drawn:7" }, ctx);
+		await old.setLimit({ limit: 6 }, ctx);
+	});
+	assert.equal((await pi.summaryOf(captain))?.face, "drawn:7");
 });

@@ -218,6 +218,12 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+/* On a phone the sets take a second line. */
+.sets {
+	flex-wrap: wrap;
+	max-inline-size: 100%;
+}
+
 .choices {
 	display: flex;
 	flex-wrap: wrap;

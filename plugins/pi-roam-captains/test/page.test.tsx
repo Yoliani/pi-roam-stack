@@ -24,7 +24,7 @@ import { CaptainMake } from "../captain-make.tsx";
 import { CaptainScreen } from "../captain-screen.tsx";
 import { type CaptainInput, CrewKind, type GoalTerms } from "../contract.ts";
 import { FacePicker } from "../face-picker.tsx";
-import { DRAWN_FACES } from "../faces.ts";
+import { avatarsIn, DRAWN_FACES, faceUrl, PACKS } from "../faces.ts";
 import {
 	approve,
 	askAll,
@@ -162,6 +162,9 @@ it("offers the faces as one group: arrows move, a press picks, and an own pictur
 	const group = await page.screen.findByRole("radiogroup", { name: "Face" });
 	const radio = (name: string) => within(group).getByRole("radio", { name });
 	assert.equal(radio("Your picture").getAttribute("aria-checked"), "true");
+	// The sets are one stop, the faces the next.
+	await page.user.tab();
+	assert.equal(document.activeElement?.textContent, "Animals");
 	await page.user.tab();
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Your picture");
 	await page.user.keyboard("{ArrowRight}{ArrowRight}");
@@ -179,6 +182,30 @@ it("offers the faces as one group: arrows move, a press picks, and an own pictur
 		.getAllByRole("radio")
 		.map((each) => each.getAttribute("aria-label"));
 	assert.equal(new Set(names).size, 13);
+	// Another set takes the drawn ones' place; the own picture stays, and looking around picks nothing.
+	await page.user.click(page.screen.getByRole("button", { name: "Blots" }));
+	within(group).getByRole("radio", { name: "Your picture" });
+	assert.equal(within(group).getAllByRole("radio").length, 21);
+	assert.equal(radio("Your picture").getAttribute("aria-checked"), "true");
+	assert.equal(picks.length, 2);
+	await page.user.click(radio("Mlem"));
+	assert.equal(picks.at(-1), "winkfold:blots/mlem");
+	assert.equal(radio("Mlem").getAttribute("aria-checked"), "true");
+});
+
+it("shows every avatar of the library as an image the browser can draw, and opens at the set of the chosen one", async () => {
+	const page = await componentPage({ builtIns: ["things", "coding"] });
+	const every = PACKS.flatMap((pack) => avatarsIn(pack));
+	assert.equal(every.length, 163);
+	for (const { face } of every) {
+		const image = new Image();
+		image.src = faceUrl(face, "");
+		await image.decode();
+	}
+	page.render(<FacePicker disabled={false} onPick={() => {}} value="winkfold:pixels/crown" />);
+	const chosen = await page.screen.findByRole("radio", { name: "Crown" });
+	assert.equal(chosen.getAttribute("aria-checked"), "true");
+	assert.equal(page.screen.getByRole("button", { name: "Pixels" }).getAttribute("aria-pressed"), "true");
 });
 
 it("counts what waits past the Inbox's first page, and says so when it can't be read", async () => {

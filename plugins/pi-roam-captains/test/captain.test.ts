@@ -69,8 +69,16 @@ it("keeps the face a person picks, and takes nothing that is no picture", async 
 		const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the crew", ctx))).rows;
 		const crew = await ctx.get(CrewKind.contract, { workspace: captain, thing: idOf(CrewKind, row!)! });
 		const edit = withTicks(crew, "edit")!;
+		await edit.setFace({ face: "winkfold:doodles/side-eye" }, ctx);
+		assert.equal((await pi.summaryOf(captain))?.face, "winkfold:doodles/side-eye");
 		await edit.setFace({ face: picture }, ctx);
-		await assert.rejects(edit.setFace({ face: "https://example.com/track.png" }, ctx));
+		for (const face of [
+			"https://example.com/track.png",
+			"winkfold:doodles/../side-eye",
+			"data:image/svg+xml,<svg/>",
+			"winkfold:doodles",
+		])
+			await assert.rejects(edit.setFace({ face }, ctx));
 	}, context);
 	await pi.restart();
 	assert.equal((await pi.summaryOf(captain))?.face, picture);

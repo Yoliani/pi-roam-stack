@@ -118,6 +118,9 @@ const FACES_ES = [
 	"Pingüino sobre rosa",
 ];
 
+/** A pack of the Winkfold library by its own name, the same in every language. */
+const packName = (pack: string) => pack.charAt(0).toUpperCase() + pack.slice(1);
+
 export const messages = captainsPlugin.messages({
 	en: {
 		captain: "Captain",
@@ -134,6 +137,9 @@ export const messages = captainsPlugin.messages({
 		drawnFace: (index: number) => FACES_EN[index] ?? "",
 		ownPicture: "Your picture",
 		upload: "Upload a picture…",
+		faceSets: "Sets of faces",
+		animals: "Animals",
+		pack: packName,
 		notAPicture: "That file is not a picture this browser can read.",
 		moreDocuments: "More documents",
 		showCrew: (name: string) => `Show ${name}'s crew`,
@@ -235,6 +241,9 @@ export const messages = captainsPlugin.messages({
 		drawnFace: (index: number) => FACES_ES[index] ?? "",
 		ownPicture: "Tu imagen",
 		upload: "Subir una imagen…",
+		faceSets: "Grupos de caras",
+		animals: "Animales",
+		pack: packName,
 		notAPicture: "Ese archivo no es una imagen que este navegador pueda leer.",
 		moreDocuments: "Más documentos",
 		showCrew: (name: string) => `Mostrar la tripulación de ${name}`,

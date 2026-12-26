@@ -3,7 +3,7 @@
 A captain is a long-lived agent that gets work done through a crew of sessions, after [Capy's](https://docs.capy.ai/captains). It has a section of its own in the coding app's sidebar.
 
 - **Make one** with the **+** beside Captains, or "New captain" under New. Say what it is for, pick the machine and folder it runs on, and its model. It starts right away; with no purpose given, it waits for your message.
-- **Its face** is one of twelve drawn animals or your own picture: choose it in the form, or press the face at the top of its screen. While the faces are open, your own picture stays on offer beside the drawn ones; once they are closed after another pick, upload it again. A picture is cut to its middle square and made small (128 px) in your browser before it is kept.
+- **Its face** is one of twelve drawn animals, one of the 163 avatars of [Winkfold](https://winkfold.dev/library) in eight sets, or your own picture: choose it in the form, or press the face at the top of its screen. While the faces are open, your own picture stays on offer beside the others; once they are closed after another pick, upload it again. A picture is cut to its middle square and made small (128 px) in your browser before it is kept.
 - **Its row** opens its chat. Under its name: a question it or its crew waits on you for, else the session at work, else what it is for. How many of its crew work stands at its end while its chat rests. The arrow folds its crew open. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
 - **Needs you**: above the message box stands what the captain or a session of its crew waits on you for. Press it to answer them all in one place.
 - **Its crew** is every other session in its place. The captain starts them, each with a brief of its own. A session you make there, or move there with **Move…**, joins; one moved out leaves.
@@ -46,6 +46,10 @@ Each crew session's worker reads the session's own ledger, which has every model
 - **It doesn't count the captain's own chat.**
 - **It can't count, or stop, work on a model without a price in Pi.** The Claude Code and Antigravity plugins' models are such: they cost 0 here. The form says so before you approve, when the crew's default model has no price or some of the crew's work had none, and says so too when it can't read that price. While a goal with a budget is at work, its budget stands at the top of the captain's screen, with a warning once some of its work had no price. The captain's prompt says it as well. For such a crew, use the crew limit and a pause.
 - **It doesn't count other coding agents** that a session hands work to, such as Codex in a harness conversation.
+
+## Avatars
+
+The avatars are the still ones of [Winkfold](https://github.com/AdityaKodez/winkfold), by Aditya (adityakodez), under the MIT License. They come with the plugin, in `winkfold-art.ts` with their licence, so nothing is loaded from elsewhere. A captain stores only an avatar's id, such as `winkfold:doodles/side-eye`; if this version has no avatar of that id, it shows the drawn face its own id picks. To take in a newer release: `node scripts/winkfold.ts <checkout of Winkfold>`.
 
 ## Machines
 
@@ -93,5 +97,5 @@ contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
 worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)
-web.tsx          faces.ts, face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx
+web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx
 ```

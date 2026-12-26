@@ -49,13 +49,19 @@ const Name = str({ min: 1, max: 200 });
 /** A captain's own chat; `null` for the moment between its make and its chat's. */
 const Chat = union([SessionId, nul()]);
 
+const PICTURE = "data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+";
+
+/** A captain's face before the library's avatars. */
+const FaceV1 = str({ max: 60_000, pattern: `^(|drawn:[0-9]{1,2}|${PICTURE})$` });
+
 /**
- * A captain's face: a drawn one by its number (`drawn:3`), a picture as a small `data:` image the page made of an
- * upload, or `""` for the drawn one its id picks.
+ * A captain's face: a drawn one by its number (`drawn:3`), an avatar of the Winkfold library by its pack and name there
+ * (`winkfold:doodles/side-eye`), a picture as a small `data:` image the page made of an upload, or `""` for the drawn
+ * one its id picks.
  */
 export const Face = str({
 	max: 60_000,
-	pattern: "^(|drawn:[0-9]{1,2}|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+)$",
+	pattern: `^(|drawn:[0-9]{1,2}|winkfold:[a-z]{1,20}/[a-z0-9-]{1,40}|${PICTURE})$`,
 });
 
 /** What lists show of a captain: its own chat, which its row opens, its line, its face and the goal it proposes, or `""`. */
@@ -280,12 +286,12 @@ export const CrewKindV1 = captainsPlugin.thing("crew", {
 export const CrewKindV2 = CrewKindV1.evolve(
 	(e) =>
 		e
-			.addMethod("setFace", obj({ face: Face }), nul())
+			.addMethod("setFace", obj({ face: FaceV1 }), nul())
 			.addTick("edit", { label: messages.message("tickEdit"), gives: ["read", "setFace"] }),
 	{
 		for: { edit: "people" },
 		atLeast: { edit: editor },
-		input: obj({ name: Name, purpose: Purpose, face: opt(Face) }),
+		input: obj({ name: Name, purpose: Purpose, face: opt(FaceV1) }),
 	},
 );
 
@@ -332,7 +338,7 @@ const SEEN = { goal: int(), revision: int() };
  * Version 5: goals and what the crew spent. The captain proposes a goal and records its progress; people at Editor
  * approve, change, decline, pause, resume and end it.
  */
-export const CrewKind = CrewKindV4.evolve((e) =>
+export const CrewKindV5 = CrewKindV4.evolve((e) =>
 	e
 		/** The newest goals, the newest first. */
 		.addState("goals", arr(Goal))
@@ -358,6 +364,11 @@ export const CrewKind = CrewKindV4.evolve((e) =>
 			gives: ["read", "setFace", "setLimit", "newChat", "agree", "settle"],
 		}),
 );
+
+/** Version 6: faces of the Winkfold library. */
+export const CrewKind = CrewKindV5.evolve((e) => e.args("setFace", obj({ face: Face })), {
+	input: obj({ name: Name, purpose: Purpose, face: opt(Face) }),
+});
 
 /** A crew thing's id (see `CrewKind`). */
 export type CrewId = IdOf<typeof CrewKind>;

@@ -47,7 +47,13 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 	const renewing = new Map<CrewId, Promise<void>>();
 	thingServer(host, CrewKind, {
 		// Sessions still on an older version's code while an update is applied go on directing and reporting.
-		accepts: { 1: BEFORE_ROLES, 2: BEFORE_ROLES, 3: {}, 4: {} },
+		accepts: {
+			1: BEFORE_ROLES,
+			2: { methods: { ...BEFORE_ROLES.methods, ...BEFORE_LIBRARY.methods } },
+			3: BEFORE_LIBRARY,
+			4: BEFORE_LIBRARY,
+			5: BEFORE_LIBRARY,
+		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
 			const runtime = self.registry(ServerRuntime);
@@ -255,6 +261,9 @@ const BEFORE_ROLES = {
 		},
 	},
 };
+
+/** What holders built before the library's faces send: every face they know still is one. */
+const BEFORE_LIBRARY = { methods: { setFace: { args: <T>(args: T): T => args } } };
 
 /** Refuses terms that contradict themselves. */
 function checkTerms(terms: GoalTerms): void {
