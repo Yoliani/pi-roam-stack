@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.genui",
+	"version": "0.1.0",
+	"title": "Generative UI",
+	"description": "Agents answer with parts you can use: tables to sort, forms, choices, charts and a panel beside the chat.",
+	"icon": "view_agenda",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}
