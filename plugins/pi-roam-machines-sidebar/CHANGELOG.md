@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Folding All places hides Archive again: in Pi Roam 1.12 it stayed below the machines.
+
 ## [0.3.0]
 
 - Pictures and files of another machine's Pi larger than about 64 KB open; they broke off before.

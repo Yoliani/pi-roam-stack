@@ -293,11 +293,11 @@
 	}
 }
 
-/* The usual tree goes only while the machines show and the person left "All places" folded. If the machines can't
- * load, or a later version renames a section, the tree simply stays. */
+/* The usual tree and its Archive go only while the machines show and the person left "All places" folded. If the
+ * machines can't load, or a later version renames a section, they simply stay. */
 [data-coding-section="edgardo.machines.machines"]:has([data-machines-ready])
 	~ [data-coding-section="edgardo.machines.places"]:has([data-machines-places="folded"])
-	~ [data-coding-section="pi.coding.places"] {
+	~ :is([data-coding-section="pi.coding.places"], [data-coding-section="pi.coding.archive-section"]) {
 	display: none;
 }
 

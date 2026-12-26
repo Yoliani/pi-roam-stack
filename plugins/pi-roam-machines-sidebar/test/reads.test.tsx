@@ -1,126 +1,76 @@
-// What the page reads once for all its rows: another machine's Pi, and the person's Inbox.
+// What the page reads once for all its rows: another machine's Pi, and the person's Inbox. On a real server with a
+// second machine and an agent's question of the test's own (`other-machine/`): Pi has neither without a network or a
+// model.
+// roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
-import { afterEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, RequestInbox } from "@earendil-works/pi-roam/v1";
-import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
+import { it } from "node:test";
+import { RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { AskedHold, useQuestion } from "../asked.tsx";
+import { useQuestion } from "../asked.tsx";
 import { type RemoteAnswer, RemoteSessions } from "../remote.ts";
 import { readAgain, useRemoteList } from "../remote-list.ts";
+import { look } from "./look.ts";
+import { ask } from "./world.node.ts";
+import { otherMachine, SIDEBAR, session, thisDevice } from "./world.ts";
 
-const pi = ids.workspace("pi");
-const vps = ids.thing("vps", ThisDevice);
-const s1 = ids.workspace("s1");
+const text = () => document.querySelector("#root")?.textContent ?? "";
+const calls = (page: ComponentPage, method: string) => page.calls.log.filter((call) => call.method === method).length;
 
-let page: PageStandIns;
-afterEach(() => page.close(context));
-
-async function show(stand: StandIn, node: React.ReactNode) {
-	page = await pageStandIns(
-		{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, serve: [stand] },
-		context,
-	);
-	page.render(node);
-}
-const text = () => document.body.textContent ?? "";
-const soon = () => new Promise((done) => setTimeout(done, 50));
-
-function List() {
-	const { answer, error } = useRemoteList(pi, vps);
+function List({ root, machine }: { readonly root: WorkspaceId; readonly machine: MachineId }) {
+	const { answer, error } = useRemoteList(root, machine);
 	return <p>{answer?.sessions.map(({ name }) => name).join() ?? error ?? "reading"}</p>;
 }
 
 it("reads a machine's Pi once for everything that shows it, and anew after something was made there", async () => {
-	const out: ((name: string) => void)[] = [];
-	const answer = (name: string): RemoteAnswer => ({ sessions: [{ id: "s", name }], projects: [] });
-	await show(
-		{
-			serve: (host) =>
-				host.serve(
-					RemoteSessions,
-					() => ({ list: () => new Promise((done) => out.push((name) => done(answer(name)))) }) as never,
-					{ admit: () => constant(allow({})) },
-				),
-		},
+	const has = (name: string): RemoteAnswer => ({ sessions: [{ id: "s", name }], projects: [] });
+	const page = await componentPage({ as: "owner", builtIns: SIDEBAR, facets: [look] });
+	const { machine, change } = await otherMachine(page, "vps", has("old"));
+	const first = page.calls.holdAnswer(RemoteSessions, "list");
+	page.render(
 		<>
-			<List />
-			<List />
+			<List machine={machine} root={page.pi} />
+			<List machine={machine} root={page.pi} />
 		</>,
 	);
-	await waitFor(() => assert.ok(out.length > 0));
+	await first.made;
+	await first.answered;
 	window.dispatchEvent(new Event("focus"));
-	await soon();
-	assert.equal(out.length, 1);
 	// Made while the first read is still out: that one may not have it.
-	const made = readAgain(vps);
-	await waitFor(() => assert.equal(out.length, 2));
-	out[1]?.("new");
-	await made;
+	await change(has("new"));
+	assert.equal(calls(page, "list"), 1);
+	await readAgain(machine);
 	await waitFor(() => assert.equal(text(), "newnew"));
-	out[0]?.("old");
-	await soon();
+	first.release();
+	await page.loaded();
 	assert.equal(text(), "newnew");
+	assert.equal(calls(page, "list"), 2, "neither the second list nor the focus read it once more");
 });
 
 it("reads the Inbox once more after a refusal, then keeps no question that may be answered", async () => {
-	const revision = standInValue<string>("0");
-	let refusals = 0;
-	let question = "Apply it now?";
-	const Asked = () => <p>{String(useQuestion(s1)?.words ?? "nothing")}</p>;
-	await show(
-		{
-			serve: (host) =>
-				host.serve(
-					RequestInbox,
-					(_params, _who, _admitted, self) =>
-						({
-							revision: revision.watch(self),
-							count: async () => 1,
-							page: async () => ({ rows: [] }),
-							actionablePage: async () => {
-								if (refusals-- > 0) throw new Error("the inbox is away");
-								return { rows: [row(question)] };
-							},
-						}) as never,
-					{ admit: () => constant(allow({})) },
-				),
-		},
-		<>
-			<AskedHold />
-			<Asked />
-		</>,
-	);
+	const page = await componentPage({ as: "owner", builtIns: SIDEBAR, facets: [look] });
+	const asking = await session(page, page.pi, "Asks", await thisDevice(page));
+	const Asked = () => <p>{String(useQuestion(asking)?.words ?? "nothing")}</p>;
+	page.render(<Asked />);
+	await page.loaded();
+	assert.equal(text(), "nothing");
+	await ask(asking, "Apply it now?");
 	await waitFor(() => assert.equal(text(), "Apply it now?"));
-	refusals = 1;
-	question = "And the other region?";
-	revision.set("1");
+	await page.loaded();
+	const refuse = () => page.calls.refuse(RequestInbox, "actionablePage", new Error("the inbox is away"));
+	let read = calls(page, "actionablePage");
+	refuse();
+	await ask(asking, "And the other region?");
 	await waitFor(() => assert.equal(text(), "And the other region?"));
-	refusals = 9;
-	revision.set("2");
+	await page.loaded();
+	assert.equal(calls(page, "actionablePage"), read + 2);
+	read += 2;
+	refuse();
+	refuse();
+	await ask(asking, "And the last one?");
 	await waitFor(() => assert.equal(text(), "nothing"));
-});
-
-const row = (question: string) => ({
-	request: "request-1",
-	type: "pi.things.question",
-	workspace: s1,
-	place: "Infra",
-	asker: "Agent",
-	why: "To go on",
-	input: { question },
-	description: question,
-	rule: { kind: "first" },
-	atLeast: "participant",
-	raisedAt: 1,
-	expiresAt: 9_000_000_000_000,
-	eligible: 1,
-	answered: 0,
-	canAnswer: true,
-	canWithdraw: false,
-	outcome: null,
-	available: true,
-	conversation: { session: s1, key: "1" },
-	youAnswered: false,
+	await page.loaded();
+	assert.equal(calls(page, "actionablePage"), read + 2);
+	assert.equal(text(), "nothing");
 });

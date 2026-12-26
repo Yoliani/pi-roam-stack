@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.test-machine",
+	"version": "1.0.0",
+	"title": "Test machine",
+	"description": "Another machine whose Pi answers what a test says, and a question an agent asks: for this plugin's page tests.",
+	"requires": ["pi.environments"]
+}
