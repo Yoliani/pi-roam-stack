@@ -32,7 +32,7 @@ import {
 	type RailRow,
 } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useLayoutEffect, useState } from "react";
 import { openArchive, openForMachine } from "./archive-sheet.tsx";
 import { Keep } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -63,15 +63,20 @@ function DoneSection() {
 	if (page === undefined || me?.kind !== "person" || read.kind !== "ready") return null;
 	const { rows, count } = read.value;
 	const all = links.href(page, { kind: "piece", piece: [] });
+	const only = page.kind === "thing" ? <OnlyHere thing={page.thing} /> : null;
 	if (count === 0)
 		return (
-			<a className={styles.rail} data-tidy-rail="empty" href={all}>
-				<ArchiveIcon />
-				<span className={styles.railName}>{t("title")}</span>
-			</a>
+			<>
+				{only}
+				<a className={styles.rail} data-tidy-rail="empty" href={all}>
+					<ArchiveIcon />
+					<span className={styles.railName}>{t("title")}</span>
+				</a>
+			</>
 		);
 	return (
 		<div data-tidy-rail={open ? "open" : "folded"}>
+			{only}
 			<Button
 				aria-expanded={open}
 				className={styles.rail}
@@ -95,6 +100,23 @@ function DoneSection() {
 			) : null}
 		</div>
 	);
+}
+
+/**
+ * Pi's tree lists every thing that has a page, so this plugin's would stand in the sidebar twice. Its row there goes while
+ * this section shows; should Pi name its rows otherwise, it is simply back.
+ */
+function OnlyHere({ thing }: { readonly thing: string }) {
+	useLayoutEffect(() => {
+		// The page's policy lets no plugin write a style element.
+		const sheet = new CSSStyleSheet();
+		sheet.insertRule(`[data-coding-places] [data-coding-item="${CSS.escape(thing)}"] { display: none; }`);
+		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+		return () => {
+			document.adoptedStyleSheets = document.adoptedStyleSheets.filter((each) => each !== sheet);
+		};
+	}, [thing]);
+	return null;
 }
 
 /** An archived session: Pi can't show one, so a press restores it and opens it. */

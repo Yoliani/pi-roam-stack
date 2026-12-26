@@ -112,7 +112,7 @@ function Body({ scope, close }: { readonly scope: Scope; readonly close: () => v
 						</Button>
 					) : null}
 					<Button hierarchy="primary" onClick={close}>
-						{t("close")}
+						{t(mine.over ? "close" : "hide")}
 					</Button>
 				</div>
 			</div>

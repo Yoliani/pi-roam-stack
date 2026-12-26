@@ -228,7 +228,7 @@ function Preview({ terms, onSeen }: { readonly terms: RuleTerms; readonly onSeen
 			{unsure.length === 0 ? null : <Text className={styles.warn}>{t("trouble", "unsure")}</Text>}
 			{goes.length === 0 ? null : <ul className={`${styles.items} ${styles.short}`}>{items(goes)}</ul>}
 			{left.length === 0 ? null : (
-				<Folded count={left.length} title={t("stays")}>
+				<Folded count={left.length} title={t("wouldStay")}>
 					{items(left)}
 				</Folded>
 			)}
@@ -310,7 +310,7 @@ function Batch({ rows, calls }: { readonly rows: readonly Done[]; readonly calls
 						{row.restoredAt === 0 ? (
 							<Button
 								density="compact"
-								hierarchy="secondary"
+								hierarchy="tertiary"
 								onClick={() => void restore([row])}
 								pending={action.pending}
 							>

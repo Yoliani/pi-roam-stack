@@ -144,6 +144,9 @@ it("one with a program running in a terminal, and one whose agent used one and c
 	// Remembered: the list says it from now on.
 	assert.deepEqual(await pi.why(closed), ["terminal"]);
 	await staysUnder([running, closed]);
+	// A kept terminal outlives its Pi: its session's archive ends it.
+	await pi.setArchived(running, true);
+	await new Promise((done) => setTimeout(done, 1_500));
 });
 
 it("one a stored sleep, an automation or a schedule of badlogic's Automation is to wake", async () => {

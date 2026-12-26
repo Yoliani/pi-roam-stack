@@ -82,7 +82,7 @@ export const messages = tidyPlugin.messages({
 		restDays: daysEn,
 		finished: "Finished",
 		look: "Look first",
-		stays: "Stay",
+		stays: "These stay",
 		lookNote: "Tick one to archive it all the same.",
 		staysNote: "Can't be archived from here.",
 		chooseAll: "Choose all",
@@ -104,11 +104,12 @@ export const messages = tidyPlugin.messages({
 		undone: (count: number) => `${sessionsEn(count)} restored`,
 		refused: (count: number) => (count === 1 ? "1 could not be restored" : `${n(count)} could not be restored`),
 		close: "Done",
+		hide: "Close",
 		cancel: "Cancel",
 		again: "Look again",
 
 		// The rule.
-		ruleTitle: "Archive by themselves",
+		ruleTitle: "Automatic archiving",
 		ruleOff: "Off. Sessions you finished stay in the sidebar until you archive them.",
 		ruleOn: (days: number) => `On: after ${daysEn(days)} without anything new`,
 		ruleWhat:
@@ -123,7 +124,7 @@ export const messages = tidyPlugin.messages({
 		preview: "See what it would archive now",
 		wouldGo: (count: number) =>
 			count === 0 ? "Nothing would be archived now" : `${sessionsEn(count)} would be archived now`,
-		wouldStay: (count: number) => (count === 1 ? "1 as old stays" : `${n(count)} as old stay`),
+		wouldStay: "Just as old, but these stay",
 		turnOn: "Turn on",
 		save: "Save",
 		change: "Change",
@@ -202,10 +203,11 @@ export const messages = tidyPlugin.messages({
 		undone: (count: number) => (count === 1 ? "1 sesión restaurada" : `${n(count)} sesiones restauradas`),
 		refused: (count: number) => (count === 1 ? "1 no se pudo restaurar" : `${n(count)} no se pudieron restaurar`),
 		close: "Listo",
+		hide: "Cerrar",
 		cancel: "Cancelar",
 		again: "Mirar otra vez",
 
-		ruleTitle: "Archivar solas",
+		ruleTitle: "Archivado automático",
 		ruleOff: "Desactivado. Las sesiones terminadas siguen en la barra lateral hasta que las archives.",
 		ruleOn: (days: number) => `Activado: tras ${daysEs(days)} sin novedades`,
 		ruleWhat:
@@ -220,8 +222,7 @@ export const messages = tidyPlugin.messages({
 		preview: "Ver qué archivaría ahora",
 		wouldGo: (count: number) =>
 			count === 0 ? "Ahora no se archivaría nada" : `Ahora se archivarían ${sessionsEs(count)}`,
-		wouldStay: (count: number) =>
-			count === 1 ? "1 igual de antigua se queda" : `${n(count)} igual de antiguas se quedan`,
+		wouldStay: "Igual de antiguas, pero se quedan",
 		turnOn: "Activar",
 		save: "Guardar",
 		change: "Cambiar",

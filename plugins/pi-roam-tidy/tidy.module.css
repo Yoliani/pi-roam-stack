@@ -160,6 +160,10 @@
 	list-style: none;
 }
 
+.items > li {
+	flex: none;
+}
+
 .items > li + li {
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
@@ -234,15 +238,18 @@ label.item {
 /* The window's buttons stay in reach under a long list. */
 .foot {
 	position: sticky;
-	inset-block-end: 0;
+	inset-block-end: -0.25rem;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-medium);
+	/* The sheet's own gutter: the line runs across it, and no row shows below. */
+	margin-inline: calc(-1 * var(--sheet-gutter, 0px));
+	padding-block: var(--semantic-dimension-space-padding-medium) 0.25rem;
+	padding-inline: var(--sheet-gutter, 0px);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-surface);
+	background: var(--semantic-color-background-canvas);
 }
 
 .outcomeWords {
@@ -350,6 +357,12 @@ a.railItem:focus-visible {
 	.item > a,
 	.outcome > button,
 	.head > button {
+		min-block-size: 2.75rem;
+	}
+
+	.rest button,
+	.field button,
+	.days {
 		min-block-size: 2.75rem;
 	}
 

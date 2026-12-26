@@ -186,6 +186,8 @@ it("folds the archived in one row of Pi's own sidebar, opens the window from a p
 	const session = await makeSession(place, page.person, "Fix the cart", 3);
 	page.render(<App />);
 	await waitFor(() => assert.ok(document.querySelector('[data-tidy-rail="empty"]') !== null));
+	const ways = await page.screen.findAllByRole("link", { name: "Finished sessions" });
+	assert.equal(ways.length, 1, "Pi's own tree doesn't list the page a second time");
 	const menuOf = async (name: string, item: string) => {
 		const link = await page.screen.findByRole("link", { name: new RegExp(`^${name}`) });
 		await page.loaded();
