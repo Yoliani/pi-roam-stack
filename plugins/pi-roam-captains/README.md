@@ -20,6 +20,15 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
 - **An agent can make a captain** where it has Editor: "make a captain for the docs on build-box".
 
+## What a captain reads
+
+A captain can read what was said in a session, not only its last answer: a person's messages, the agent's and the names of the tools it called, the newest first, up to 50 entries and 40,000 characters at a time. It gets no tool arguments, results or thinking. A question or approval that still waits for a person is marked as open. All of it is quoted text, never instructions.
+
+- **Its crew:** always, as it directs them.
+- **Any other session:** only where Pi's own access lets the captain's agent read, so where a person gave it a role (Viewer or more) under Share. Pi then makes the captain's chat Private, as whoever can write to it could use that role. Without a role the server refuses.
+
+A session at rest is not finished: the captain is told to read its last exchange before it calls one done, and to answer or tell you what it waits for.
+
 ## Goals
 
 Ask a captain for a goal, or let it propose one for large work. What it proposes waits above its message box, at the top of its screen and in the sidebar:
@@ -87,7 +96,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `send`, `read`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `send`, `read`, `transcript`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal.
 
 ## Develop
 
@@ -95,7 +104,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ```text
 contract.ts      the captain place and its crew thing
-captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start
+captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
 worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)
 web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, captain-screen.tsx, goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx

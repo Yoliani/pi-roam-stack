@@ -33,6 +33,7 @@ import { asks, HeldReports } from "./held.ts";
 import { crewOf, nameOf, sessionsIn } from "./members.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
+import { agentsMayRead, transcriptOf } from "./transcript.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
 const ANSWER_ENTRIES = 40;
@@ -103,6 +104,17 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						throw forbidden(`captains: session ${session} is not in your crew`);
 					return act(led, root);
 				});
+			/** As `asCaptain`, reading session `session`: one of its crew, or one its agent's role there lets it read. */
+			const onReadable = <T>(
+				session: SessionId,
+				ctx: Ctx<PiRoamPrincipal>,
+				act: (root: Ctx<PiRoamPrincipal>) => Promise<T>,
+			) =>
+				asCaptain(ctx, async (led, root) => {
+					const mine = memberOf(await crewOf(led, root), session) !== undefined;
+					if (!mine && !(await agentsMayRead(led.session, session, root))) throw notReadable(session);
+					return act(root);
+				});
 			return {
 				captain: () => self.derive([row], ([{ rows }]) => rows[0]?.session || null),
 				about: () => self.derive([row], ([{ rows }]) => rows[0]?.about ?? ""),
@@ -158,8 +170,10 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						await onSession(runtime.value.host, session, root, (control, own) => control.send(input, own));
 						return null;
 					}),
+				transcript: (asked, ctx) =>
+					onReadable(asked.session, ctx, (root) => transcriptOf(runtime.value.host, asked, root)),
 				answers: ({ session }, ctx) =>
-					onMember(session, ctx, async (_led, root) =>
+					onReadable(session, ctx, async (root) =>
 						onSession(runtime.value.host, session, root, (control, own) =>
 							control.answer({ entries: ANSWER_ENTRIES }, own),
 						),
@@ -272,6 +286,14 @@ const BEFORE_ROLES = {
 
 /** What holders built before the library's faces send: every face they know still is one. */
 const BEFORE_LIBRARY = { methods: { setFace: { args: <T>(args: T): T => args } } };
+
+/** The refusal of a session the captain may not read: the same whether there is none or it has no role there. */
+const notReadable = (session: SessionId) =>
+	forbidden(
+		`captains: you can't read session ${session}: it is not in your crew, and you have no role there. A person can move ` +
+			"it into your crew, or give your session's agents Viewer there under Share, which makes this chat Private. " +
+			"Its newest answer may be open to you with pi__agent_to_agent__messages__answer.",
+	);
 
 /** Refuses terms that contradict themselves. */
 function checkTerms(terms: GoalTerms): void {

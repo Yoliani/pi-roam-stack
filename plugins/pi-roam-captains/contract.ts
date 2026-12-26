@@ -242,6 +242,34 @@ export const Outcome = oneOf("answered", "failed", "stopped");
 /** How a crew session's run ended (see `Outcome`). */
 export type Outcome = Static<typeof Outcome>;
 
+/** The most entries of a transcript in one page. */
+export const TRANSCRIPT_MAX = 50;
+
+/**
+ * An entry of a transcript, quoted: who spoke (`agent`: the session's own; `session`: another session's, or a subagent),
+ * by name where one is known, and the words, with the names of the tools it called. `note`: what Pi put there.
+ */
+export const Said = obj({
+	entry: int(),
+	at: union([EpochMs, nul()]),
+	from: oneOf("person", "agent", "session", "plugin", "note"),
+	name: opt(str()),
+	text: str(),
+});
+
+/** An entry of a transcript (see `Said`). */
+export type Said = Static<typeof Said>;
+
+/** A page of a transcript, the newest entry first; `next`: pass it as `before` for the page before this one. */
+export const Transcript = obj({
+	state: oneOf("working", "idle", "failed", "stopped"),
+	entries: arr(Said),
+	next: union([int(), nul()]),
+});
+
+/** A page of a transcript (see `Transcript`). */
+export type Transcript = Static<typeof Transcript>;
+
 /** The tool call a request comes from: the same call seen again places nothing twice. */
 const Call = str({ min: 1, max: 100 });
 
@@ -368,12 +396,22 @@ export const CrewKindV5 = CrewKindV4.evolve((e) =>
 		}),
 );
 
-/** Version 6: faces of the Winkfold library, and the captain's line, which people at Editor change too. */
+/**
+ * Version 6: faces of the Winkfold library; the captain's line, which people at Editor change too; and what was said in
+ * another session, for the captain's own agent.
+ */
 export const CrewKind = CrewKindV5.evolve(
 	(e) =>
 		e
 			.args("setFace", obj({ face: Face }))
 			.addMethod("setAbout", obj({ about: About }), nul())
+			/** A page of a session's transcript: one of the crew, or one the captain's agent may read by its role there. */
+			.addMethod(
+				"transcript",
+				obj({ session: SessionId, before: opt(int({ min: 1 })), limit: opt(int({ min: 1, max: TRANSCRIPT_MAX })) }),
+				Transcript,
+			)
+			.changeTick("work", { gives: [...WORK, "transcript"] })
 			.changeTick("edit", {
 				label: messages.message("tickEdit"),
 				gives: ["read", "setFace", "setAbout", "setLimit", "newChat", "agree", "settle"],

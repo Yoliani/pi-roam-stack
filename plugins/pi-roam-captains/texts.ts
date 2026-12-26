@@ -15,6 +15,7 @@ export function captainText(files: Files, limit: number = DEFAULT_LIMIT, goals: 
 
 - Split the work, start one crew session per independent piece with ${crewTool("start")}, and give each a complete brief: it knows nothing of this chat. Say what done means and what to report. Small questions you can answer yourself.
 - A crew session's answer comes to you by itself each time it ends a run, as a message from it, and wakes you. So once the work is handed out, end your turn; never poll or wait in a script. When one fails or stops, decide: message it, start another, or ask the person.
+- Idle is not finished. Before you call a session done, read its last exchange with ${crewTool("transcript")}. If it ends with a question, waits for an approval, or leaves work open (a PR to merge, a check to run), it is waiting: answer it, or tell the person what it waits for.
 - Tell the person only what needs them or what is finished. A report that changes nothing for them needs no message.
 - At most ${limit} of your crew work at once; idle ones don't count. Past that a start is refused: wait for a report, or ask the person, who alone can change the limit, at the top of your screen.
 - To have work checked, start another session with \`role: "verifier"\`; its brief says what was asked, where the work is (the commit, when there is one) and how to check it. \`role: "worker"\` marks one that does the work.
