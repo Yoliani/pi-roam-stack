@@ -17,6 +17,6 @@ jobs:
         with:
           node-version: 26.15.1
       - name: Install Pi Roam outside the repository
-        run: npm install --prefix "$RUNNER_TEMP/pi" --ignore-scripts --no-audit --no-fund @earendil-works/pi-roam@1.11.0
+        run: npm install --prefix "$RUNNER_TEMP/pi" --ignore-scripts --no-audit --no-fund @earendil-works/pi-roam@1.12.0
       - name: Check that Pi Roam can load every plugin
         run: '"$RUNNER_TEMP/pi/node_modules/.bin/pi-roam" plugin check .'
