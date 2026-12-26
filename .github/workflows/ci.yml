@@ -20,3 +20,11 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/pi" --ignore-scripts --no-audit --no-fund @earendil-works/pi-roam@1.12.0
       - name: Check that Pi Roam can load every plugin
         run: '"$RUNNER_TEMP/pi/node_modules/.bin/pi-roam" plugin check .'
+      - name: Install Biome outside the repository
+        run: npm install --prefix "$RUNNER_TEMP/biome" --ignore-scripts --no-audit --no-fund @biomejs/biome@2.3.5
+      - name: Check that every plugin has the test guard
+        run: node tools/test-guard/sync.ts --check
+      - name: Refuse elements in comparing assertions
+        run: '"$RUNNER_TEMP/biome/node_modules/.bin/biome" lint --config-path=tools/test-guard plugins/*/test'
+      - name: Test the test guard
+        run: BIOME="$RUNNER_TEMP/biome/node_modules/.bin/biome" node --test tools/test-guard/test/*.test.ts

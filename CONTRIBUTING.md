@@ -30,8 +30,14 @@ In the plugin you changed:
 
 Page tests need Chrome or Chromium. If none is found, though Playwright has one, name its binary in `CHROMIUM_BIN`.
 
-CI only checks that Pi Roam can load every plugin, so say in the pull request what you ran and what you left untested.
+`npm test` and `npm run test:page` run under a memory guard, `test/memory-guard.ts`. It ends the run, with every process it started, once together they hold more than 6 GB; the largest normal run takes about 4.6 GB. `TEST_MEMORY_LIMIT_GB=8 npm test` sets another limit, and `TEST_MEMORY_PEAK=1` prints the peak. For a single test, go through npm too, so the guard stays: `NODE_OPTIONS='--test-name-pattern="part of its name"' npm run test:page`.
+
+Never compare an element in an assertion: when `assert.equal(element, null)` fails, Node prints the element and through React the whole page, gigabytes a second. Write `assert.ok(element === null)`, or compare its text or a count. `npm run check` refuses the plain cases. It can't see an element that comes from a variable, a helper or a list.
+
+Both files are the same in every plugin. Change them in `tools/test-guard/`, run `node tools/test-guard/sync.ts` to copy them, and `node --test tools/test-guard/test/*.test.ts` to test them.
+
+CI checks that Pi Roam can load every plugin, that each has the memory guard, and that no test compares an element. It doesn't run the plugins' tests, so say in the pull request what you ran and what you left untested.
 
 ## Add a plugin
 
-Put it in `plugins/`, with a `plugin.json`, `package.json`, `README.md` and `CHANGELOG.md`, and add its row to the table in the [README](README.md).
+Put it in `plugins/`, with a `plugin.json`, `package.json`, `README.md` and `CHANGELOG.md`, and add its row to the table in the [README](README.md). Once git knows its files, `node tools/test-guard/sync.ts` gives it the memory guard.

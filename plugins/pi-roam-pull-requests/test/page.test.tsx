@@ -93,7 +93,7 @@ it("turns the watch of a pull request on and off, and offers none once it is mer
 	await page.loaded();
 	await github([{ ...CART, state: "MERGED" }]);
 	look();
-	await waitFor(() => assert.equal(page.screen.queryByRole("switch"), null));
+	await waitFor(() => assert.ok(page.screen.queryByRole("switch") === null));
 	await page.loaded();
 });
 
