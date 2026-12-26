@@ -1,0 +1,422 @@
+// The texts people read, in English and Spanish.
+
+import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
+import type { Lost, RunState, RunWhy } from "./own.ts";
+import { automationsPlugin } from "./plugin.ts";
+
+/** Weekday `day` (0: Monday) as the reader's language shortens it. */
+const dayName = (day: number) => formatTime(Date.UTC(2024, 0, 1 + day), { weekday: "short", timeZone: "UTC" });
+const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const WORKDAYS = "mon,tue,wed,thu,fri";
+/** A wall clock's day and time as the reader's language writes them, whatever its zone. */
+const wallClock = (day: string, time: string) =>
+	formatTime(Date.parse(`${day}T${time}:00Z`), { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const dayNames = (days: string) =>
+	days
+		.split(",")
+		.map((day) => dayName(WEEK.indexOf(day)))
+		.join(", ");
+/** `zone` after a time, where it isn't the reader's own: "Europe/Madrid" as "Madrid". */
+const inZone = (zone: string) => (zone === "" ? "" : ` (${zone.split("/").at(-1)!.replaceAll("_", " ")})`);
+
+const unitEn = (count: number, one: string) => (count === 1 ? one : `${formatNumber(count)} ${one}s`);
+const everyEn = (minutes: number) =>
+	`Every ${minutes % 1440 === 0 ? unitEn(minutes / 1440, "day") : minutes % 60 === 0 ? unitEn(minutes / 60, "hour") : unitEn(minutes, "minute")}`;
+const everyEs = (minutes: number) => {
+	const [count, one, many] =
+		minutes % 1440 === 0
+			? [minutes / 1440, "día", "días"]
+			: minutes % 60 === 0
+				? [minutes / 60, "hora", "horas"]
+				: [minutes, "minuto", "minutos"];
+	return count === 1 ? `Cada ${one}` : `Cada ${formatNumber(Number(count))} ${many}`;
+};
+
+const LOST_EN: Record<Lost, string> = {
+	sessionGone: "its session was deleted",
+	sessionArchived: "its session is archived",
+	sessionAccess: "you may no longer write to its session",
+	placeGone: "the place for its sessions was deleted",
+	placeArchived: "the place for its sessions is archived",
+	placeAccess: "you may not start sessions in that place",
+	machineAccess: "you may not use that machine there",
+};
+const LOST_ES: Record<Lost, string> = {
+	sessionGone: "se eliminó su sesión",
+	sessionArchived: "su sesión está archivada",
+	sessionAccess: "ya no puedes escribir en su sesión",
+	placeGone: "se eliminó el lugar de sus sesiones",
+	placeArchived: "el lugar de sus sesiones está archivado",
+	placeAccess: "no puedes iniciar sesiones en ese lugar",
+	machineAccess: "no puedes usar esa máquina allí",
+};
+const WHY_EN: Record<RunWhy, string> = {
+	"": "",
+	...LOST_EN,
+	limit: "too many new sessions in 24 hours",
+	interrupted: "Pi stopped while its session was being made, so it was not tried again",
+	notMade: "its session could not be made",
+	notReached: "its session could not be reached",
+	noAnswer: "nothing came of it",
+	model: "the model failed",
+	noModel: "no model is chosen, or it isn't available",
+};
+const WHY_ES: Record<RunWhy, string> = {
+	"": "",
+	...LOST_ES,
+	limit: "demasiadas sesiones nuevas en 24 horas",
+	interrupted: "Pi se detuvo mientras creaba su sesión, así que no se volvió a intentar",
+	notMade: "no se pudo crear su sesión",
+	notReached: "no se pudo llegar a su sesión",
+	noAnswer: "no salió nada de ella",
+	model: "falló el modelo",
+	noModel: "no hay ningún modelo elegido, o no está disponible",
+};
+const STATE_EN: Record<RunState, string> = {
+	claimed: "Starting",
+	making: "Starting",
+	sending: "Starting",
+	working: "Working",
+	waiting: "Waits for an answer",
+	done: "Done",
+	failed: "Failed",
+	stopped: "Stopped",
+};
+const STATE_ES: Record<RunState, string> = {
+	claimed: "Empezando",
+	making: "Empezando",
+	sending: "Empezando",
+	working: "Trabajando",
+	waiting: "Espera una respuesta",
+	done: "Terminada",
+	failed: "Falló",
+	stopped: "Detenida",
+};
+const TOOLS_EN: Record<string, string> = {
+	schedule: "Have themselves woken in their session",
+	propose: "Propose automations to people",
+	list: "List their own",
+	change: "Change their own",
+	pause: "Pause their own",
+	resume: "Resume their own",
+	remove: "Remove their own",
+};
+const TOOLS_ES: Record<string, string> = {
+	schedule: "Hacer que se les despierte en su sesión",
+	propose: "Proponer automatizaciones a las personas",
+	list: "Listar las suyas",
+	change: "Cambiar las suyas",
+	pause: "Pausar las suyas",
+	resume: "Reanudar las suyas",
+	remove: "Quitar las suyas",
+};
+
+export const messages = automationsPlugin.messages({
+	en: {
+		title: "My automations",
+		pageKind: "Automations",
+		tickOpen: "Open",
+		intro: "Tasks that run by themselves, with your rights, also when you aren't here.",
+		add: "New automation",
+		none: "No automations yet",
+		noneHint: "For example: every weekday at nine, look at the open pull requests and tell me what waits for me.",
+		all: (count: number) => `All ${formatNumber(count)}`,
+		show: "Show automations",
+		hide: "Hide automations",
+		needYou: (count: number) => (count === 1 ? "1 needs a look" : `${formatNumber(count)} need a look`),
+		back: "My automations",
+		notThere: "This automation isn't there any more, or isn't yours.",
+
+		// When it runs.
+		once: (day: string, time: string, zone: string) => `Once, ${wallClock(day, time)}${inZone(zone)}`,
+		every: everyEn,
+		clock: (time: string, days: string, zone: string) =>
+			`${days === WEEK.join() ? "Every day" : days === WORKDAYS ? "Weekdays" : dayNames(days)} at ${time}${inZone(zone)}`,
+		next: (at: number) => `Next: ${formatTime(at, AT)}`,
+		over: "It ran once and is over",
+		inMinutes: (count: number) => `in ${formatNumber(count)} min`,
+		inHours: (count: number) => `in ${formatNumber(count)} h`,
+		inDays: (count: number) => `in ${formatNumber(count)} d`,
+		now: "now",
+
+		// How it stands.
+		paused: "Paused",
+		pausedByAgent: "Paused by its agent",
+		pausedFailures: "Paused: its last 3 runs failed",
+		pausedLimit: "Paused: your automations started 50 new sessions in 24 hours",
+		pausedLost: (why: string) => `Paused: ${LOST_EN[why as Lost]}`,
+		lastFailed: (why: string) => `Last run failed: ${WHY_EN[why as RunWhy]}`,
+		runs: (state: string) => STATE_EN[state as RunState],
+		waitsForYou: "Its last run waits for an answer",
+
+		// One automation.
+		runNow: "Run now",
+		pause: "Pause",
+		resume: "Resume",
+		edit: "Edit",
+		remove: "Remove",
+		removeTitle: (name: string) => `Remove “${name}”?`,
+		removeText: "It runs no more, and its history goes. Its sessions stay.",
+		stop: "Stop this run",
+		task: "Task",
+		when: "When",
+		where: "Where",
+		model: "Model",
+		placeDefault: "The place's default",
+		sessionModel: "The session's own",
+		noModel: "None chosen: its runs would fail",
+		newIn: (place: string) => `A new session in ${place}`,
+		wakes: (session: string) => `Wakes ${session}`,
+		unknownPlace: "a place you can't see",
+		unknownSession: "a session you can't see",
+		byAgent: "Set by the agent of that session, for that session alone",
+		history: "History",
+		noRuns: "It hasn't run yet.",
+		byHand: "by hand",
+		late: "late: Pi was off or asleep",
+		runWhy: (why: string) => WHY_EN[why as RunWhy],
+		skipped: (count: number) =>
+			count === 1 ? "1 later run left out meanwhile" : `${formatNumber(count)} later runs left out meanwhile`,
+		openSession: "Open session",
+		answerIt: "Answer it",
+		kept: "The last 100 runs are kept.",
+		ranAt: (at: number) => formatTime(at, AT),
+
+		// The form.
+		newTitle: "New automation",
+		editTitle: "Edit automation",
+		name: "Name",
+		nameHint: "Also the name of each new session.",
+		taskHint: "Say all it needs: a new session knows nothing else, and nobody may be there to ask.",
+		whenOnce: "Once",
+		whenEvery: "Every so often",
+		whenClock: "On a clock",
+		day: "Day",
+		time: "Time",
+		days: "Days",
+		weekday: (day: number) => dayName(day),
+		zone: "Time zone",
+		count: "Every",
+		unit: "Unit",
+		minutes: "minutes",
+		hours: "hours",
+		daysUnit: "days",
+		everyHint: "At least 15 minutes. The first run comes that long after you save.",
+		preview: (times: string) =>
+			`Next: ${times
+				.split(",")
+				.map((at) => formatTime(Number(at), AT))
+				.join(" · ")}`,
+		whereNew: "A new session",
+		newHint: "Each run starts a new session there, which you find among your others.",
+		whereSession: "A session I have",
+		place: "Project",
+		pickPlace: "Choose where",
+		worksIn: "Works in",
+		session: "Session",
+		pickSession: "Choose a session",
+		sessionHint: "Each run waits until the session's agent is free, and uses the session's own model and folder.",
+		moreSessions: "Show more sessions",
+		rights:
+			"Each run costs what its model costs. A run is left out while the last one goes on, and after 3 failures in a row it pauses.",
+		save: "Save",
+		create: "Create",
+		cancel: "Cancel",
+		missing: (what: string) =>
+			({
+				name: "Give it a name.",
+				task: "Say what to do.",
+				day: "Choose a day.",
+				time: "Choose a time.",
+				days: "Choose at least one day.",
+				count: "Give a whole number: at least 15 minutes, at most 90 days.",
+				place: "Choose where its sessions go.",
+				session: "Choose the session to wake.",
+			})[what] ?? what,
+
+		// An agent's proposal.
+		proposalTitle: "Approve an automation",
+		proposalNote:
+			"Approved, it is yours: it runs with your rights, and you change or remove it under My automations.",
+		approve: "Approve",
+		decline: "Decline",
+		approved: "Open it",
+		cantApprove: "Someone else decides about this.",
+
+		// Refusals.
+		noAutomation: "This automation isn't there any more, or isn't yours.",
+		underWay: "Its last run is still going on.",
+		queued: "This run waits behind other work in its session. It can't be taken back.",
+		tooMany: (max: number) => `You have ${formatNumber(max)} automations, the most there may be. Remove one first.`,
+		noZone: (zone: string) => `“${zone}” is no time zone. Write one like Europe/Madrid.`,
+		noDay: "That day isn't in the calendar.",
+		timePassed: "That time has passed. Choose a later one.",
+		tooFarAhead: "Choose a time within the next year.",
+		ownSessionOnly: "An automation its agent set only wakes that session.",
+		lost: (why: string) => `It can't run there: ${LOST_EN[why as Lost]}.`,
+
+		// The agents' tools.
+		toolsTitle: "Automations",
+		toolsNote:
+			"Agents can have themselves woken in their own session. Anything more, such as new sessions, they propose, and a person approves it.",
+		toolsHidden: "Disabled here: agents here and below set and propose no automations.",
+		tool: (name: string) => TOOLS_EN[name] ?? name,
+	},
+	es: {
+		title: "Mis automatizaciones",
+		pageKind: "Automatizaciones",
+		tickOpen: "Abrir",
+		intro: "Tareas que se ejecutan solas, con tus permisos, también cuando no estás.",
+		add: "Nueva automatización",
+		none: "Aún no hay automatizaciones",
+		noneHint:
+			"Por ejemplo: cada día laborable a las nueve, mira los pull requests abiertos y dime qué espera por mí.",
+		all: (count: number) => `Las ${formatNumber(count)}`,
+		show: "Mostrar automatizaciones",
+		hide: "Ocultar automatizaciones",
+		needYou: (count: number) => (count === 1 ? "1 necesita atención" : `${formatNumber(count)} necesitan atención`),
+		back: "Mis automatizaciones",
+		notThere: "Esta automatización ya no está, o no es tuya.",
+
+		once: (day: string, time: string, zone: string) => `Una vez, ${wallClock(day, time)}${inZone(zone)}`,
+		every: everyEs,
+		clock: (time: string, days: string, zone: string) =>
+			`${days === WEEK.join() ? "Todos los días" : days === WORKDAYS ? "De lunes a viernes" : dayNames(days)} a las ${time}${inZone(zone)}`,
+		next: (at: number) => `Próxima: ${formatTime(at, AT)}`,
+		over: "Se ejecutó una vez y terminó",
+		inMinutes: (count: number) => `en ${formatNumber(count)} min`,
+		inHours: (count: number) => `en ${formatNumber(count)} h`,
+		inDays: (count: number) => `en ${formatNumber(count)} d`,
+		now: "ahora",
+
+		paused: "En pausa",
+		pausedByAgent: "En pausa por su agente",
+		pausedFailures: "En pausa: fallaron sus 3 últimas ejecuciones",
+		pausedLimit: "En pausa: tus automatizaciones iniciaron 50 sesiones en 24 horas",
+		pausedLost: (why: string) => `En pausa: ${LOST_ES[why as Lost]}`,
+		lastFailed: (why: string) => `Falló la última vez: ${WHY_ES[why as RunWhy]}`,
+		runs: (state: string) => STATE_ES[state as RunState],
+		waitsForYou: "Su última ejecución espera una respuesta",
+
+		runNow: "Ejecutar ahora",
+		pause: "Pausar",
+		resume: "Reanudar",
+		edit: "Editar",
+		remove: "Quitar",
+		removeTitle: (name: string) => `¿Quitar «${name}»?`,
+		removeText: "No se ejecuta más y su historial desaparece. Sus sesiones se quedan.",
+		stop: "Detener esta ejecución",
+		task: "Tarea",
+		when: "Cuándo",
+		where: "Dónde",
+		model: "Modelo",
+		placeDefault: "El del lugar",
+		sessionModel: "El de la sesión",
+		noModel: "Ninguno elegido: sus ejecuciones fallarían",
+		newIn: (place: string) => `Una sesión nueva en ${place}`,
+		wakes: (session: string) => `Despierta ${session}`,
+		unknownPlace: "un lugar que no puedes ver",
+		unknownSession: "una sesión que no puedes ver",
+		byAgent: "La puso el agente de esa sesión, solo para esa sesión",
+		history: "Historial",
+		noRuns: "Aún no se ha ejecutado.",
+		byHand: "a mano",
+		late: "tarde: Pi estaba apagado o en reposo",
+		runWhy: (why: string) => WHY_ES[why as RunWhy],
+		skipped: (count: number) =>
+			count === 1
+				? "1 ejecución posterior omitida mientras tanto"
+				: `${formatNumber(count)} ejecuciones posteriores omitidas mientras tanto`,
+		openSession: "Abrir sesión",
+		answerIt: "Responder",
+		kept: "Se guardan las últimas 100 ejecuciones.",
+		ranAt: (at: number) => formatTime(at, AT),
+
+		newTitle: "Nueva automatización",
+		editTitle: "Editar automatización",
+		name: "Nombre",
+		nameHint: "También es el nombre de cada sesión nueva.",
+		taskHint:
+			"Di todo lo que necesita: una sesión nueva no sabe nada más, y puede que no haya nadie a quien preguntar.",
+		whenOnce: "Una vez",
+		whenEvery: "Cada cierto tiempo",
+		whenClock: "A una hora",
+		day: "Día",
+		time: "Hora",
+		days: "Días",
+		weekday: (day: number) => dayName(day),
+		zone: "Zona horaria",
+		count: "Cada",
+		unit: "Unidad",
+		minutes: "minutos",
+		hours: "horas",
+		daysUnit: "días",
+		everyHint: "Al menos 15 minutos. La primera ejecución llega ese tiempo después de guardar.",
+		preview: (times: string) =>
+			`Próximas: ${times
+				.split(",")
+				.map((at) => formatTime(Number(at), AT))
+				.join(" · ")}`,
+		whereNew: "Una sesión nueva",
+		newHint: "Cada ejecución inicia allí una sesión nueva, que encuentras entre las demás.",
+		whereSession: "Una que ya tengo",
+		place: "Proyecto",
+		pickPlace: "Elige dónde",
+		worksIn: "Trabaja en",
+		session: "Sesión",
+		pickSession: "Elige una sesión",
+		sessionHint:
+			"Cada ejecución espera a que el agente de la sesión esté libre, y usa el modelo y la carpeta de la sesión.",
+		moreSessions: "Mostrar más sesiones",
+		rights:
+			"Cada ejecución cuesta lo que cueste su modelo. Se omite mientras la anterior sigue en marcha, y tras 3 fallos seguidos se pausa.",
+		save: "Guardar",
+		create: "Crear",
+		cancel: "Cancelar",
+		missing: (what: string) =>
+			({
+				name: "Ponle un nombre.",
+				task: "Di qué hay que hacer.",
+				day: "Elige un día.",
+				time: "Elige una hora.",
+				days: "Elige al menos un día.",
+				count: "Escribe un número entero: al menos 15 minutos, como máximo 90 días.",
+				place: "Elige dónde van sus sesiones.",
+				session: "Elige la sesión que despierta.",
+			})[what] ?? what,
+
+		proposalTitle: "Aprobar una automatización",
+		proposalNote:
+			"Si la apruebas, es tuya: se ejecuta con tus permisos, y la cambias o la quitas en Mis automatizaciones.",
+		approve: "Aprobar",
+		decline: "Rechazar",
+		approved: "Abrirla",
+		cantApprove: "Esto lo decide otra persona.",
+
+		noAutomation: "Esta automatización ya no está, o no es tuya.",
+		underWay: "Su última ejecución sigue en marcha.",
+		queued: "Esta ejecución espera detrás de otro trabajo en su sesión. No se puede retirar.",
+		tooMany: (max: number) => `Tienes ${formatNumber(max)} automatizaciones, el máximo. Quita una primero.`,
+		noZone: (zone: string) => `«${zone}» no es una zona horaria. Escribe una como Europe/Madrid.`,
+		noDay: "Ese día no está en el calendario.",
+		timePassed: "Esa hora ya pasó. Elige una posterior.",
+		tooFarAhead: "Elige una hora dentro del próximo año.",
+		ownSessionOnly: "Una automatización que puso su agente solo despierta esa sesión.",
+		lost: (why: string) => `No puede ejecutarse ahí: ${LOST_ES[why as Lost]}.`,
+
+		toolsTitle: "Automatizaciones",
+		toolsNote:
+			"Los agentes pueden hacer que se les despierte en su propia sesión. Lo que vaya más allá, como sesiones nuevas, lo proponen y una persona lo aprueba.",
+		toolsHidden: "Desactivado aquí: los agentes de aquí hacia abajo no ponen ni proponen automatizaciones.",
+		tool: (name: string) => TOOLS_ES[name] ?? name,
+	},
+});
+
+/** A moment, in the reader's own zone. */
+const AT: Intl.DateTimeFormatOptions = {
+	weekday: "short",
+	day: "numeric",
+	month: "short",
+	hour: "2-digit",
+	minute: "2-digit",
+};

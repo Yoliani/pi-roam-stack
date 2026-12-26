@@ -1,0 +1,392 @@
+// What makes automations run, for as long as the server does: it claims what is due (`store.claimDue`), and carries each
+// run to its end. Every step is stored before the next, so after a restart each run goes on from where it was:
+//
+//   claimed   nothing done yet: it goes on
+//   making    its session was being made. Whether it was is not known, so it isn't made again: the run failed
+//   sending   its task may have arrived: sent again under the same id, a conversation takes it once
+//   working   it is only looked at
+//
+// How a run stands is read where it happens, never kept beside it: first from the session's row facts, which the server
+// has in memory, and only when these say that something ended from its transcript (`run-reader.ts`), so a session at rest
+// is not started again and again.
+
+import {
+	type Context,
+	type Ctx,
+	contribute,
+	epochNow,
+	type FacetHost,
+	invalid,
+	method,
+	obj,
+	type PiRoamPrincipal,
+	reportError,
+	sessionOf,
+	str,
+	untilAborted,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { ROOT_MAIN, SessionControl, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { onWorker } from "./control.ts";
+import { messages } from "./messages.ts";
+import {
+	type Lost,
+	NEW_SESSIONS_MAX,
+	type Paused,
+	RunEntry,
+	type RunId,
+	RunReader,
+	type RunWhy,
+	type Seen,
+} from "./own.ts";
+import { automationsPlugin } from "./plugin.ts";
+import { lostAt } from "./rights.ts";
+import { AutomationStore, ownerOf, type RunRecord } from "./store.ts";
+import { NEVER } from "./when.ts";
+
+export const Engine = automationsPlugin.local("engine", {
+	version: 1,
+	params: {},
+	members: {
+		/** Looks for what is due now. */
+		look: method(obj({})),
+		/** Carries run `run`, just claimed. */
+		carry: method(obj({ run: str<RunId>() })),
+		/** Ends run `run`, and stops what its session does for it. */
+		stop: method(obj({ run: str<RunId>() })),
+	},
+});
+
+/**
+ * The longest a timer waits before the clock is looked at again, in ms: a timer stands still while the computer sleeps,
+ * so one set for the morning would come that much late.
+ */
+const TIMER_MAX = 30_000;
+
+/** The wait while a single run is due but its last run still goes on, in ms. */
+const BUSY = 5_000;
+
+/** The waits before each look at what was lost, in ms: a plugin or a machine just loading is no lost access. */
+const LOOKS = [0, 1_000, 4_000];
+
+/** The waits between two looks at a run, in ms; the last one from then on. */
+const PACE = [500, 1_000, 1_000, 2_000, 2_000, 3_000];
+
+/** How long a run whose session shows nothing of it may stay so, in ms. */
+const QUIET_MAX = 60_000;
+
+/** How long until a waiting run is read again though its session's row shows no change, in ms. */
+const WAITING_LOOK = 30 * 60_000;
+
+type End = {
+	readonly state: "done" | "failed" | "stopped";
+	readonly why?: RunWhy;
+	readonly detail?: string;
+	readonly answer?: string;
+	readonly model?: string;
+	readonly pause?: Paused;
+};
+
+export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(Engine, (_params, self) => {
+		const store = self.get(AutomationStore, {});
+		const runtime = self.registry(ServerRuntime);
+		const carried = new Set<RunId>();
+		let life: Context | undefined;
+		const timer = self.open(
+			async () => ({ handle: undefined as ReturnType<typeof setTimeout> | undefined }),
+			(slot) => clearTimeout(slot.handle),
+		);
+
+		const asServer = <T>(act: (root: Ctx<PiRoamPrincipal>) => Promise<T>, context: Context) =>
+			runtime.value.host.root(act, context);
+
+		const end = ({ run }: RunRecord, { state, ...more }: End, context: Context) =>
+			store.end(
+				{ run, state, why: "", detail: "", answer: "", model: "", pause: "", ...more, now: epochNow() },
+				context,
+			);
+
+		/** What keeps `run` from its target, looked at more than once before it counts. */
+		const lost = async (run: RunRecord, context: Context): Promise<"" | Lost> => {
+			const of = await store.get({ automation: run.automation }, context);
+			if (of === null) return "";
+			let found: "" | Lost = "";
+			for (const wait of LOOKS) {
+				await pause(wait, context);
+				found = await asServer((root) => lostAt(ownerOf(of), run.target, root), context);
+				if (found === "") return "";
+			}
+			return found;
+		};
+
+		/** From the claim to a session with a conversation to send to. */
+		const start = async (run: RunRecord, context: Context): Promise<void> => {
+			const why = await lost(run, context);
+			if (why !== "") return void (await end(run, { state: "failed", why, pause: why }, context));
+			const { target } = run;
+			if (target.kind === "session") {
+				const { session } = target;
+				// The main conversation of now: sent again after a restart, it goes to the same one.
+				const conversation = await asServer(async (root) => {
+					const [facts] = await (await root.get(Things, {})).factsOf(
+						{ rows: [session as unknown as WorkspaceId] },
+						root,
+					);
+					return (facts?.summary as SessionSummary | null | undefined)?.main ?? ROOT_MAIN;
+				}, context);
+				await store.sending({ run: run.run, session, conversation, now: epochNow() }, context);
+				return;
+			}
+			if (!(await store.making({ run: run.run, now: epochNow(), max: NEW_SESSIONS_MAX }, context)))
+				return void (await end(run, { state: "failed", why: "limit", pause: "limit" }, context));
+			let made: WorkspaceId;
+			try {
+				made = await asServer(async (root) => {
+					const { place, location, model } = target;
+					const input = { ...(location === null ? {} : { location }), ...(model === null ? {} : { model }) };
+					// As the person: its machine and model are checked for them once more in the make's own commit.
+					const by = { kind: "person", person: run.person } as const;
+					const things = await root.get(Things, {});
+					return (
+						await makeWorkspace(things, SessionWorkspace, { workspace: place, name: run.name, input, by }, root)
+					).workspace;
+				}, context);
+			} catch (error) {
+				// The server closes: whether it was made is not known, and the next start says so.
+				if (context.abortSignal?.aborted === true) throw error;
+				return void (await end(run, { state: "failed", why: "notMade", detail: wordsOf(error) }, context));
+			}
+			await store.sending(
+				{ run: run.run, session: sessionOf(made), conversation: ROOT_MAIN, now: epochNow() },
+				context,
+			);
+		};
+
+		const send = async (run: RunRecord, context: Context): Promise<void> => {
+			// A session it made is its own: only a session woken may have been closed to it meanwhile.
+			const why = run.target.kind === "session" ? await lost(run, context) : "";
+			if (why !== "") return void (await end(run, { state: "failed", why, pause: why }, context));
+			try {
+				await onWorker(runtime.value.host, SessionControl, { session: run.session }, context, (control, root) =>
+					control.send(
+						{
+							conversation: run.conversation,
+							text: taskText(run),
+							author: { kind: "plugin", plugin: automationsPlugin.name, name: run.name },
+							entry: { kind: RunEntry.kind, data: { run: run.run, task: run.task } },
+							requestId: run.run,
+							whenBusy: "followUp",
+						},
+						root,
+					),
+				);
+			} catch (error) {
+				if (context.abortSignal?.aborted === true) throw error;
+				return void (await end(run, { state: "failed", why: "notReached", detail: wordsOf(error) }, context));
+			}
+			await store.going({ run: run.run, state: "working", answer: "", model: "" }, context);
+			// Stopped while its task was on the way: it isn't to begin.
+			const now = await store.run({ run: run.run }, context);
+			if (now?.open === false) await halt(run, context);
+		};
+
+		const lookAt = (run: RunRecord, context: Context): Promise<Seen> =>
+			onWorker(runtime.value.host, RunReader, { session: run.session }, context, (reader, root) =>
+				reader.look({ conversation: run.conversation, run: run.run, since: run.sentAt }, root),
+			);
+
+		/** Stops what `run`'s session does, unless that is somebody else's work. */
+		const halt = async (run: RunRecord, context: Context): Promise<void> => {
+			const { state } = await lookAt(run, context);
+			if (state !== "working" && state !== "waiting") return;
+			await onWorker(runtime.value.host, SessionControl, { session: run.session }, context, (control, root) =>
+				control.stop({ conversation: run.conversation }, root),
+			);
+		};
+
+		/** What session `run.session`'s row says: `undefined`: it is archived or gone. */
+		const factsOf = (run: RunRecord, context: Context) =>
+			asServer(
+				async (root) =>
+					(await (await root.get(Things, {})).factsOf({ rows: [run.session as unknown as WorkspaceId] }, root))[0],
+				context,
+			);
+
+		/** Looks at `run` until it ended. */
+		const follow = async (run: RunRecord, context: Context): Promise<void> => {
+			let quietSince: number | undefined;
+			let shown = "";
+			let readAt = 0;
+			for (let turn = 0; ; turn++) {
+				await pause(PACE[Math.min(turn, PACE.length - 1)]!, context);
+				const now = await store.run({ run: run.run }, context);
+				if (now === null || !now.open) return;
+				const facts = await factsOf(run, context);
+				if (facts === undefined) return void (await end(run, { state: "stopped", why: "sessionGone" }, context));
+				const row = JSON.stringify([facts.attention, facts.touchedAt, facts.summary]);
+				if (now.state === "waiting" && row === shown && Date.now() - readAt < WAITING_LOOK) continue;
+				let seen: Seen;
+				try {
+					seen = await lookAt(run, context);
+				} catch (error) {
+					if (context.abortSignal?.aborted === true) throw error;
+					// Its worker can't be asked now: the run may well go on.
+					quietSince ??= Date.now();
+					if (Date.now() - quietSince < QUIET_MAX) continue;
+					return void (await end(run, { state: "failed", why: "notReached", detail: wordsOf(error) }, context));
+				}
+				shown = row;
+				readAt = Date.now();
+				const { answer, model } = seen;
+				if (seen.state !== "absent" && seen.state !== "quiet") quietSince = undefined;
+				switch (seen.state) {
+					case "queued":
+						continue;
+					case "working":
+					case "waiting":
+						if (now.state !== seen.state || now.answer !== answer || now.model !== model)
+							await store.going({ run: run.run, state: seen.state, answer, model }, context);
+						continue;
+					case "answered":
+						return void (await end(run, { state: "done", answer, model }, context));
+					case "stopped":
+						return void (await end(run, { state: "stopped", answer, model }, context));
+					case "failed": {
+						const why = seen.reason === "no_model" ? "noModel" : "model";
+						const detail = seen.detail === "" ? seen.reason : seen.detail;
+						return void (await end(run, { state: "failed", why, detail, answer, model }, context));
+					}
+					case "absent":
+					case "quiet":
+						// Just placed, it may not have begun.
+						quietSince ??= Date.now();
+						if (Date.now() - quietSince > QUIET_MAX)
+							return void (await end(run, { state: "failed", why: "noAnswer", answer, model }, context));
+				}
+			}
+		};
+
+		/** Carries run `id` to its end; `again`: after a restart. */
+		const carry = async (id: RunId, again: boolean, context: Context): Promise<void> => {
+			if (carried.has(id)) return;
+			carried.add(id);
+			try {
+				let first = again;
+				for (;;) {
+					const run = await store.run({ run: id }, context);
+					if (run === null || !run.open) return;
+					if (run.state === "claimed") await start(run, context);
+					else if (run.state === "making") {
+						if (first) await end(run, { state: "failed", why: "interrupted" }, context);
+						else throw new Error(`automations: run ${id} is being made twice`);
+					} else if (run.state === "sending") await send(run, context);
+					else return await follow(run, context);
+					first = false;
+				}
+			} catch (error) {
+				if (context.abortSignal?.aborted === true) return;
+				reportError(`automations: run ${id} could not be carried on`, error, context);
+				const run = await store.run({ run: id }, context);
+				if (run !== null) await end(run, { state: "failed", why: "notReached", detail: wordsOf(error) }, context);
+			} finally {
+				carried.delete(id);
+			}
+		};
+		const carrySoon = (run: RunId, again: boolean, context: Context) =>
+			void carry(run, again, context).catch((error) => {
+				if (context.abortSignal?.aborted !== true) reportError(`automations: run ${run}`, error, context);
+			});
+
+		const arm = (soonest = 0) => {
+			clearTimeout(timer.value.handle);
+			const next = store.nextDue.value;
+			if (life === undefined || next === NEVER) return;
+			const wait = Math.min(Math.max(next - Date.now(), soonest), TIMER_MAX);
+			timer.value.handle = setTimeout(() => void look(), wait);
+		};
+		let looking = Promise.resolve();
+		const look = (): Promise<void> => {
+			looking = looking.then(async () => {
+				const context = life;
+				if (context === undefined) return;
+				try {
+					const now = epochNow();
+					const next = store.nextDue.value;
+					if (next === NEVER || next > now) return arm();
+					const { runs, waits } = await store.claimDue({ now }, context);
+					for (const run of runs) carrySoon(run, false, context);
+					arm(waits ? BUSY : 0);
+				} catch (error) {
+					if (context.abortSignal?.aborted === true) return;
+					reportError("automations: what is due could not be started", error, context);
+					arm(BUSY);
+				}
+			});
+			return looking;
+		};
+
+		// An automation made, moved or paused moves the timer.
+		self.on(store.nextDue, () => arm());
+		self.onLive(async (ctx) => {
+			life = ctx;
+			for (const { run } of await store.open({}, ctx)) carrySoon(run, true, ctx);
+			await look();
+			await untilAborted(ctx).finally(() => {
+				life = undefined;
+			});
+		});
+		return {
+			look: async () => {
+				await look();
+				return null;
+			},
+			carry: async ({ run }) => {
+				if (life !== undefined) carrySoon(run, false, life);
+				return null;
+			},
+			stop: async ({ run }, ctx) => {
+				const row = await store.run({ run }, ctx);
+				if (row === null || !row.open) return null;
+				if (row.state === "working" && (await lookAt(row, ctx)).state === "queued")
+					// Its session's agent does somebody else's work first, and what waits there can't be taken back.
+					throw invalid("args", "automations: this run waits behind other work in its session", {
+						message: messages.message("queued"),
+					});
+				// Ended first: then nothing more is begun for it, whatever comes of the stop.
+				await end(row, { state: "stopped" }, ctx);
+				if (row.state === "working" || row.state === "waiting") await halt(row, ctx);
+				return null;
+			},
+		};
+	});
+	contribute(host, automationsPlugin.id("engine-kept"), (self) => void self.get(Engine, {}));
+}
+
+/** What a run's agent reads (English: prompts are never translated). */
+export function taskText({ name, task, cause, dueAt, at }: RunRecord): string {
+	const late = at - dueAt > 5 * 60_000 ? `, due at ${new Date(dueAt).toISOString()} but started late` : "";
+	const why = cause === "hand" ? "started by hand" : `started by its schedule${late}`;
+	return (
+		`This is a run of the automation ${JSON.stringify(name)}, ${why} at ${new Date(at).toISOString()}. Nobody may be ` +
+		"watching: do the task as far as you can alone, and ask a person only what you can't decide. Your final answer is " +
+		`the run's result.\n\n${task}`
+	);
+}
+
+const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
+
+/** Waits `ms`; rejects when `context` ends. */
+async function pause(ms: number, context: Context): Promise<void> {
+	context.abortSignal?.throwIfAborted();
+	if (ms === 0) return;
+	let handle: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([
+		new Promise((done) => {
+			handle = setTimeout(done, ms);
+		}),
+		untilAborted(context),
+	]).finally(() => clearTimeout(handle));
+	context.abortSignal?.throwIfAborted();
+}

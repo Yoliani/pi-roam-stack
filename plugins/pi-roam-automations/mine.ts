@@ -1,0 +1,182 @@
+// A person's automations, each call checked as that person: theirs, and those the agents of a session they may write to
+// set for themselves, which they may change as they may write to that session.
+
+import {
+	type Admission,
+	allow,
+	type Ctx,
+	constant,
+	deny,
+	epochNow,
+	epochOf,
+	type FacetHost,
+	type PiRoamPrincipal,
+	type Reference,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
+import { ConversationChoice, ROOT_MAIN, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
+import { Engine } from "./engine.ts";
+import { type AutomationId, type AutomationRow, Mine, type Owner, type RunRow } from "./own.ts";
+import { accessTo, placed } from "./rights.ts";
+import { type AutomationRecord, AutomationStore, noAutomation, ownerOf, type RunRecord } from "./store.ts";
+import { checkWhen, nextTimes, type When } from "./when.ts";
+
+type Root = Ctx<PiRoamPrincipal>;
+
+const NOT_PERSON: Admission<never> = deny("automations: people only");
+
+/** How many of a draft's next runs are shown. */
+const SHOWN = 3;
+
+export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(
+		Mine,
+		(_params, _principal, { person }, self) => {
+			const store = self.get(AutomationStore, {});
+			const engine = self.get(Engine, {});
+			const runtime = self.registry(ServerRuntime);
+			const me: Owner = { kind: "person", person };
+			const asServer = <T>(ctx: Ctx<PiRoamPrincipal>, act: (root: Root) => Promise<T>) =>
+				runtime.value.host.root(act, ctx);
+
+			/** Whether this person may see and change `row`. */
+			const isMine = async (row: AutomationRecord, root: Root) =>
+				row.person === person || (row.person === "" && (await accessTo(me, row.session, root)).send);
+			const mine = async (automation: AutomationId, root: Root): Promise<AutomationRecord> => {
+				const row = await store.get({ automation }, root);
+				if (row === null || !(await isMine(row, root))) throw noAutomation(automation);
+				return row;
+			};
+			/** Run `run` as this person may read it: what its session said only with that session's Read. */
+			const shown = async (run: RunRecord, root: Root): Promise<RunRow> => {
+				const read = run.session !== "" && (await accessTo(me, run.session, root)).read;
+				return {
+					run: run.run,
+					state: run.state,
+					why: run.why,
+					detail: run.detail,
+					cause: run.cause,
+					dueAt: run.dueAt,
+					at: run.at,
+					endedAt: run.endedAt,
+					session: read ? run.session : null,
+					answer: read ? run.answer : "",
+					model: run.model,
+					skipped: run.skipped,
+				};
+			};
+			const rowOf = async (row: AutomationRecord, root: Root): Promise<AutomationRow> => {
+				const last = await store.newest({ automation: row.automation }, root);
+				return {
+					automation: row.automation,
+					owner: ownerOf(row),
+					name: row.name,
+					task: row.task,
+					when: row.when as When,
+					target: row.target,
+					nextAt: row.nextAt,
+					paused: row.paused,
+					model: await modelOf(row, root).catch(() => null),
+					last: last === null ? null : await shown(last, root),
+				};
+			};
+
+			return {
+				revision: store.revision,
+				list: (_args, ctx) =>
+					asServer(ctx, async (root) => {
+						const own = await store.ofOwner({ owner: me }, root);
+						const agents: AutomationRecord[] = [];
+						for (const row of await store.ofAgents({}, root)) if (await isMine(row, root)) agents.push(row);
+						return { automations: await Promise.all([...own, ...agents].map((row) => rowOf(row, root))) };
+					}),
+				runs: ({ automation }, ctx) =>
+					asServer(ctx, async (root) => {
+						await mine(automation, root);
+						const runs = await store.runsOf({ automation }, root);
+						return { runs: await Promise.all(runs.map((run) => shown(run, root))) };
+					}),
+				make: ({ draft, request }, ctx) =>
+					asServer(ctx, async (root) => {
+						checkWhen(draft.when);
+						const target = await placed(me, draft.target, root);
+						const { name, task, when } = draft;
+						const row = await store.add(
+							{ owner: me, name, task, when, target, request: request ?? "", now: epochNow() },
+							root,
+						);
+						return { automation: row.automation };
+					}),
+				change: ({ automation, when, target, ...words }, ctx) =>
+					asServer(ctx, async (root) => {
+						const row = await mine(automation, root);
+						if (when !== undefined) checkWhen(when);
+						// Judged for the one it acts for: a session's own stays with that session.
+						const at = target === undefined ? {} : { target: await placed(ownerOf(row), target, root) };
+						await store.change(
+							{ automation, now: epochNow(), ...words, ...(when === undefined ? {} : { when }), ...at },
+							root,
+						);
+						return null;
+					}),
+				pause: ({ automation }, ctx) =>
+					asServer(ctx, async (root) => {
+						await mine(automation, root);
+						await store.pause({ automation, why: "person" }, root);
+						return null;
+					}),
+				resume: ({ automation }, ctx) =>
+					asServer(ctx, async (root) => {
+						const row = await mine(automation, root);
+						// Refused here with why, not paused again at its next run.
+						await placed(ownerOf(row), row.target, root);
+						await store.resume({ automation, now: epochNow() }, root);
+						return null;
+					}),
+				runNow: ({ automation }, ctx) =>
+					asServer(ctx, async (root) => {
+						await mine(automation, root);
+						const run = await store.claimNow({ automation, now: epochNow() }, root);
+						await engine.carry({ run }, root);
+						return { run };
+					}),
+				stop: ({ automation }, ctx) =>
+					asServer(ctx, async (root) => {
+						await mine(automation, root);
+						const run = await store.newest({ automation }, root);
+						if (run?.open === true) await engine.stop({ run: run.run }, root);
+						return null;
+					}),
+				remove: ({ automation }, ctx) =>
+					asServer(ctx, async (root) => {
+						await mine(automation, root);
+						// What its session does goes on: it is that session's by now.
+						await store.remove({ automation }, root);
+						return null;
+					}),
+				preview: async ({ when }) => {
+					checkWhen(when);
+					return { times: nextTimes(when, epochNow(), SHOWN).map(epochOf) };
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
+		},
+	);
+}
+
+/** The model `row`'s next run would use: its own, its place's default, or its session's. */
+async function modelOf({ target }: AutomationRecord, root: Root): Promise<ModelChoice | null> {
+	if (target.kind === "new") return target.model ?? (await nearestDefaults(target.place, root)).model;
+	const things: Reference<typeof Things> = await root.get(Things, {});
+	// Cast: a session is a workspace, by the same id.
+	const [facts] = await things.factsOf({ rows: [target.session as unknown as WorkspaceId] }, root);
+	if (facts === undefined) return null;
+	const conversation = (facts.summary as SessionSummary | null)?.main ?? ROOT_MAIN;
+	return (await root.get(ConversationChoice, { session: target.session, conversation })).model.value;
+}

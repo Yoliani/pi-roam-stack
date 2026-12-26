@@ -1,0 +1,515 @@
+// The form of an automation, new or changed: what it does, when, and where. The server checks it as the person and says
+// when it would run next, so the page keeps no calendar of its own.
+
+import { Button, Field, Heading, Input, SegmentedControl, Text, TextArea } from "@earendil-works/elanor-react";
+import { PI_WORKSPACE, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { type LocationChoiceOrNull, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	PickRow,
+	RowList,
+	useAction,
+	useMessages,
+	useNames,
+	useRolePlaces,
+	useSelection,
+	useTargetNames,
+	ValueRow,
+} from "@earendil-works/pi-roam/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import styles from "./automations.module.css";
+import { messages } from "./messages.ts";
+import { type Calls, ownZone } from "./on-page.ts";
+import { type AutomationId, type AutomationRow, NAME_MAX, type Target } from "./own.ts";
+import { AllSessions } from "./selections.ts";
+import type { When } from "./when.ts";
+
+type Day = Extract<When, { kind: "clock" }>["days"][number];
+const DAYS: readonly Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const UNITS = { minutes: 1, hours: 60, daysUnit: 1440 } as const;
+type Unit = keyof typeof UNITS;
+
+/** What is typed of when it runs: each way keeps its own while another shows. */
+type Typed = {
+	readonly kind: When["kind"];
+	readonly day: string;
+	readonly time: string;
+	readonly days: readonly Day[];
+	readonly zone: string;
+	readonly count: string;
+	readonly unit: Unit;
+};
+
+function typedOf(when: When | undefined): Typed {
+	const first: Typed = {
+		kind: "clock",
+		day: "",
+		time: "09:00",
+		days: DAYS.slice(0, 5),
+		zone: ownZone(),
+		count: "1",
+		unit: "hours",
+	};
+	if (when === undefined) return first;
+	if (when.kind !== "every") return { ...first, ...when };
+	const { minutes } = when;
+	const unit: Unit = minutes % UNITS.daysUnit === 0 ? "daysUnit" : minutes % UNITS.hours === 0 ? "hours" : "minutes";
+	return { ...first, kind: "every", count: String(minutes / UNITS[unit]), unit };
+}
+
+/** `typed` as when it runs, or what is missing. */
+function whenOf({ kind, day, time, days, zone, count, unit }: Typed): When | "day" | "time" | "days" | "count" {
+	if (kind === "every") {
+		const minutes = /^\d{1,6}$/.test(count.trim()) ? Number(count) * UNITS[unit] : 0;
+		return minutes < 15 || minutes > 90 * UNITS.daysUnit ? "count" : { kind, minutes };
+	}
+	if (!/^\d\d:\d\d$/.test(time)) return "time";
+	if (kind === "once") return day === "" ? "day" : { kind, day, time, zone: zone.trim() };
+	return days.length === 0 ? "days" : { kind, time, days: [...days], zone: zone.trim() };
+}
+
+type FormProps = {
+	readonly calls: Calls;
+	/** The place the page is seen from. */
+	readonly workspace: WorkspaceId;
+	/** The one changed; left out: a new one. */
+	readonly row?: AutomationRow;
+	readonly onCancel: () => void;
+	readonly onSaved: (automation: AutomationId) => void;
+};
+
+export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
+	const { t } = useMessages(messages);
+	const action = useAction(calls);
+	const [name, setName] = useState(row?.name ?? "");
+	const [task, setTask] = useState(row?.task ?? "");
+	const [typed, setTyped] = useState(() => typedOf(row?.when));
+	const [target, setTarget] = useState<Target | Target["kind"]>(row?.target ?? "new");
+	// What is missing is said once the person tried.
+	const [tried, setTried] = useState(false);
+	const when = whenOf(typed);
+	const missing =
+		name.trim() === ""
+			? "name"
+			: task.trim() === ""
+				? "task"
+				: typeof when === "string"
+					? when
+					: typeof target === "string"
+						? target === "new"
+							? "place"
+							: "session"
+						: undefined;
+	const save = () => {
+		setTried(true);
+		if (missing !== undefined || typeof when === "string" || typeof target === "string") return;
+		void action.run(async (ctx) => {
+			const words = { name: name.trim(), task: task.trim(), when };
+			if (row === undefined) return onSaved((await calls.make({ draft: { ...words, target } }, ctx)).automation);
+			// The target only when it changed: what its place had when it was set is judged again at each run.
+			const moved = target === row.target ? {} : { target };
+			await calls.change({ automation: row.automation, ...words, ...moved }, ctx);
+			onSaved(row.automation);
+		});
+	};
+	return (
+		<form
+			className={styles.form}
+			data-automation-form=""
+			onSubmit={(event) => {
+				event.preventDefault();
+				save();
+			}}
+		>
+			<Heading level={1} size={4}>
+				{t(row === undefined ? "newTitle" : "editTitle")}
+			</Heading>
+			<Field.Root className={styles.field}>
+				<Field.Label>{t("name")}</Field.Label>
+				<Input maxLength={NAME_MAX} onValueChange={(value: string) => setName(value)} value={name} />
+				<Field.Description>{t("nameHint")}</Field.Description>
+			</Field.Root>
+			<Field.Root className={styles.field}>
+				<Field.Label>{t("task")}</Field.Label>
+				<TextArea onValueChange={(value: string) => setTask(value)} rows={6} value={task} />
+				<Field.Description>{t("taskHint")}</Field.Description>
+			</Field.Root>
+			<WhenPart calls={calls} onChange={setTyped} typed={typed} when={typeof when === "string" ? undefined : when} />
+			{row?.owner.kind === "agent" ? (
+				<Text className={styles.quiet}>{t("byAgent")}</Text>
+			) : (
+				<WherePart onChange={setTarget} target={target} />
+			)}
+			<Text className={styles.quiet}>{t("rights")}</Text>
+			<ErrorLine text={tried && missing !== undefined ? t("missing", missing) : action.error} />
+			<div className={styles.acts}>
+				<Button data-automation-save="" hierarchy="primary" pending={action.pending} type="submit">
+					{t(row === undefined ? "create" : "save")}
+				</Button>
+				<Button hierarchy="tertiary" onClick={onCancel}>
+					{t("cancel")}
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+/** A choice among a few ways, under its name. */
+function Ways<K extends string>({
+	label,
+	ways,
+	value,
+	onPick,
+	children,
+}: {
+	readonly label: string;
+	readonly ways: readonly (readonly [K, string])[];
+	readonly value: K;
+	readonly onPick: (way: K) => void;
+	readonly children: ReactNode;
+}) {
+	const id = useId();
+	return (
+		<section aria-labelledby={id} className={styles.part}>
+			<Heading id={id} level={2} size={6}>
+				{label}
+			</Heading>
+			<SegmentedControl.Root
+				aria-labelledby={id}
+				className={styles.ways}
+				// A press on the one chosen would clear it: one always is.
+				onValueChange={([next]) => next !== undefined && onPick(next as K)}
+				value={[value]}
+			>
+				{ways.map(([way, words]) => (
+					<SegmentedControl.Item data-automation-way={way} key={way} value={way}>
+						{words}
+					</SegmentedControl.Item>
+				))}
+			</SegmentedControl.Root>
+			{children}
+		</section>
+	);
+}
+
+/** The browser's own field for a day or a time, in Elanor's look. */
+function Clocked({
+	label,
+	type,
+	value,
+	onChange,
+}: {
+	readonly label: string;
+	readonly type: "date" | "time";
+	readonly value: string;
+	readonly onChange: (value: string) => void;
+}) {
+	return (
+		<Field.Root className={styles.clocked}>
+			<Field.Label>{label}</Field.Label>
+			<Input
+				onValueChange={(next: string) => onChange(next)}
+				render={(props) => <input {...props} type={type} />}
+				value={value}
+			/>
+		</Field.Root>
+	);
+}
+
+/** How long typing rests before the server is asked for the next runs, in ms. */
+const REST = 250;
+
+function WhenPart({
+	typed,
+	when,
+	calls,
+	onChange,
+}: {
+	readonly typed: Typed;
+	readonly when: When | undefined;
+	readonly calls: Calls;
+	readonly onChange: (typed: Typed) => void;
+}) {
+	const { t } = useMessages(messages);
+	const zones = useId();
+	const zoneNames = useMemo(() => Intl.supportedValuesOf("timeZone"), []);
+	const { overlap } = useAction(calls);
+	const [next, setNext] = useState<{ readonly times: string; readonly error?: string }>();
+	const asked = when === undefined ? undefined : JSON.stringify(when);
+	useEffect(() => {
+		if (asked === undefined) return setNext(undefined);
+		let current = true;
+		const timer = setTimeout(() => {
+			void overlap((ctx) => calls.preview({ when: JSON.parse(asked) as When }, ctx)).then((reply) => {
+				if (!current) return;
+				if (reply.kind === "done") setNext({ times: reply.value.times.join() });
+				else if (reply.kind === "failed") setNext({ times: "", error: reply.error });
+			});
+		}, REST);
+		return () => {
+			current = false;
+			clearTimeout(timer);
+		};
+	}, [asked, calls, overlap]);
+	const set = (more: Partial<Typed>) => onChange({ ...typed, ...more });
+	const time = (
+		<Clocked
+			label={t("time")}
+			onChange={(value) => set({ time: value.slice(0, 5) })}
+			type="time"
+			value={typed.time}
+		/>
+	);
+	const zone = (
+		<Field.Root className={styles.short}>
+			<Field.Label>{t("zone")}</Field.Label>
+			<Input
+				autoComplete="off"
+				list={zones}
+				onValueChange={(value: string) => set({ zone: value })}
+				spellCheck={false}
+				value={typed.zone}
+			/>
+			<datalist id={zones}>
+				{zoneNames.map((name) => (
+					<option key={name} value={name} />
+				))}
+			</datalist>
+		</Field.Root>
+	);
+	return (
+		<Ways
+			label={t("when")}
+			onPick={(kind) => set({ kind })}
+			value={typed.kind}
+			ways={[
+				["clock", t("whenClock")],
+				["every", t("whenEvery")],
+				["once", t("whenOnce")],
+			]}
+		>
+			{typed.kind === "clock" ? (
+				<>
+					<fieldset aria-label={t("days")} className={styles.days}>
+						{DAYS.map((day, index) => {
+							const on = typed.days.includes(day);
+							const days = on ? typed.days.filter((each) => each !== day) : [...typed.days, day];
+							return (
+								<button
+									aria-pressed={on}
+									className={styles.day}
+									data-automation-day={day}
+									key={day}
+									onClick={() => set({ days: DAYS.filter((each) => days.includes(each)) })}
+									type="button"
+								>
+									{t("weekday", index)}
+								</button>
+							);
+						})}
+					</fieldset>
+					<div className={styles.fields}>
+						{time}
+						{zone}
+					</div>
+				</>
+			) : typed.kind === "once" ? (
+				<div className={styles.fields}>
+					<Clocked label={t("day")} onChange={(day) => set({ day })} type="date" value={typed.day} />
+					{time}
+					{zone}
+				</div>
+			) : (
+				<>
+					<div className={styles.fields}>
+						<Field.Root className={styles.short}>
+							<Field.Label>{t("count")}</Field.Label>
+							<Input
+								inputMode="numeric"
+								onValueChange={(value: string) => set({ count: value })}
+								value={typed.count}
+							/>
+						</Field.Root>
+						<SegmentedControl.Root
+							aria-label={t("unit")}
+							className={styles.units}
+							onValueChange={([unit]) => unit !== undefined && set({ unit: unit as Unit })}
+							value={[typed.unit]}
+						>
+							{(Object.keys(UNITS) as Unit[]).map((unit) => (
+								<SegmentedControl.Item key={unit} value={unit}>
+									{t(unit)}
+								</SegmentedControl.Item>
+							))}
+						</SegmentedControl.Root>
+					</div>
+					<Text className={styles.quiet}>{t("everyHint")}</Text>
+				</>
+			)}
+			{next?.error !== undefined ? (
+				<ErrorLine text={next.error} />
+			) : next === undefined || next.times === "" ? null : (
+				<output className={styles.preview} data-automation-preview="">
+					{t("preview", next.times)}
+				</output>
+			)}
+		</Ways>
+	);
+}
+
+function WherePart({
+	target,
+	onChange,
+}: {
+	readonly target: Target | Target["kind"];
+	readonly onChange: (target: Target | Target["kind"]) => void;
+}) {
+	const { t } = useMessages(messages);
+	const kind = typeof target === "string" ? target : target.kind;
+	return (
+		<Ways
+			label={t("where")}
+			onPick={(next) => next !== kind && onChange(next)}
+			value={kind}
+			ways={[
+				["new", t("whereNew")],
+				["session", t("whereSession")],
+			]}
+		>
+			{kind === "new" ? (
+				<NewSession
+					onChange={onChange}
+					target={typeof target === "string" || target.kind !== "new" ? undefined : target}
+				/>
+			) : (
+				<OwnSession
+					onPick={(session) => onChange({ kind: "session", session })}
+					session={typeof target === "string" || target.kind !== "session" ? undefined : target.session}
+				/>
+			)}
+		</Ways>
+	);
+}
+
+type NewTarget = Extract<Target, { kind: "new" }>;
+
+function NewSession({
+	target,
+	onChange,
+}: {
+	readonly target: NewTarget | undefined;
+	readonly onChange: (target: NewTarget) => void;
+}) {
+	const { t } = useMessages(messages);
+	const names = useNames();
+	const places = useRolePlaces(PI_WORKSPACE, { containers: true, makes: SessionWorkspace });
+	const rows = places.kind === "ready" ? places.rows : [];
+	return (
+		<>
+			<RowList>
+				<PickRow
+					data={{ "data-automation-place": "" }}
+					label={t("place")}
+					// Another place has its own folder and models.
+					onPick={(place) => onChange({ kind: "new", place: place as WorkspaceId, location: null, model: null })}
+					options={rows.map(({ workspace, kind, name }) => ({
+						value: workspace as string,
+						label: names.place(kind, name),
+					}))}
+					placeholder={t("pickPlace")}
+					value={target?.place ?? ""}
+				/>
+				{target === undefined ? null : <InPlace onChange={onChange} target={target} />}
+			</RowList>
+			{places.kind === "failed" ? <ErrorLine text={places.error} /> : null}
+			<Text className={styles.quiet}>{t("newHint")}</Text>
+		</>
+	);
+}
+
+/** The machine, folder and model of the new sessions: what is chosen, else the place's own. */
+function InPlace({ target, onChange }: { readonly target: NewTarget; readonly onChange: (target: NewTarget) => void }) {
+	const { t } = useMessages(messages);
+	const { place, location, model } = target;
+	const nearest = useNearestDefaults(place);
+	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
+	const models = useSessionModels(place, "new");
+	if (nearest.kind === "failed") return <ErrorLine text={nearest.error} />;
+	if (nearest.kind !== "ready") return null;
+	return (
+		<>
+			<ValueRow
+				control={
+					<LocationPicker
+						look="row"
+						onChange={(next) => onChange({ ...target, location: next })}
+						takes="choice"
+						// Cast: one an agent named may still be as typed (`~/web`); the server places it as it is saved.
+						value={(location as LocationChoiceOrNull) ?? defaults?.location ?? null}
+						workspace={place}
+					/>
+				}
+				label={t("worksIn")}
+			/>
+			<ModelPicker
+				models={models.kind === "ready" ? models.rows : undefined}
+				onChange={(next: ModelChoice) => onChange({ ...target, model: next })}
+				value={model ?? defaults?.model ?? null}
+				variant="rows"
+			/>
+		</>
+	);
+}
+
+function OwnSession({
+	session,
+	onPick,
+}: {
+	readonly session: SessionId | undefined;
+	readonly onPick: (session: SessionId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const sessions = useSelection(AllSessions, { workspace: PI_WORKSPACE });
+	const more = useAction();
+	const rows = sessions.kind === "ready" ? sessions.rows : [];
+	// The one chosen may be past the sessions listed.
+	const chosen = session as string | undefined as WorkspaceId | undefined;
+	const names = useTargetNames({
+		workspaces: [...rows.map(({ parent }) => parent), ...(chosen === undefined ? [] : [chosen])],
+	});
+	const options = rows.map(({ row, name, parent }) => {
+		const at = names.workspaces.get(parent)?.name;
+		return { value: row as string, label: at === undefined ? name : `${name} · ${at}` };
+	});
+	if (chosen !== undefined && !options.some(({ value }) => value === chosen))
+		options.unshift({ value: chosen, label: names.workspaces.get(chosen)?.name ?? t("unknownSession") });
+	return (
+		<>
+			<RowList>
+				<PickRow
+					data={{ "data-automation-session": "" }}
+					label={t("session")}
+					onPick={(next) => onPick(next as SessionId)}
+					options={options}
+					placeholder={t("pickSession")}
+					value={chosen ?? ""}
+				/>
+			</RowList>
+			{sessions.kind === "ready" && sessions.moreAfter ? (
+				<Button
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => void more.run((ctx) => sessions.more(ctx))}
+					pending={more.pending}
+				>
+					{t("moreSessions")}
+				</Button>
+			) : null}
+			{sessions.kind === "failed" ? <ErrorLine text={sessions.error} /> : null}
+			<Text className={styles.quiet}>{t("sessionHint")}</Text>
+		</>
+	);
+}

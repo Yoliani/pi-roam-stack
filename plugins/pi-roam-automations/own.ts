@@ -1,0 +1,249 @@
+// What the plugin's own facets share: an automation and its runs as they cross the wire, and the two server objects that
+// give them: a person's (`Mine`) and a session's agents' (`AgentAutomations`).
+
+import {
+	arr,
+	type Brand,
+	EpochMs,
+	int,
+	lit,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	PersonId,
+	type RequestId,
+	Server,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
+import { automationsPlugin } from "./plugin.ts";
+import { When } from "./when.ts";
+
+export type AutomationId = Brand<string, "edgardo.automations.automation">;
+export const AutomationId = str<AutomationId>({ min: 1, max: 64 });
+
+export type RunId = Brand<string, "edgardo.automations.run">;
+export const RunId = str<RunId>({ min: 1, max: 64 });
+
+export const NAME_MAX = 100;
+export const TASK_MAX = 20_000;
+
+/** The most automations a person has, and the most a session's agents set for themselves. */
+export const PERSON_MAX = 100;
+export const SESSION_MAX = 10;
+
+/** The most new sessions a person's automations start in 24 hours. */
+export const NEW_SESSIONS_MAX = 50;
+
+/** So many failed runs in a row pause an automation. */
+export const FAILURES_MAX = 3;
+
+/** The runs kept of each automation. */
+export const RUNS_KEPT = 100;
+
+export const Name = str({ min: 1, max: NAME_MAX });
+export const Task = str({ min: 1, max: TASK_MAX });
+
+/**
+ * Where a run goes: into session `session`, or into a new session in place `place`. A `null` location or model is the
+ * place's own, as its Session defaults say at each run.
+ */
+export const Target = union([
+	obj({ kind: lit("session"), session: SessionId }),
+	obj({
+		kind: lit("new"),
+		place: WorkspaceId,
+		location: union([LocationChoiceInput, nul()]),
+		model: union([ModelChoice, nul()]),
+	}),
+]);
+export type Target = Static<typeof Target>;
+
+/** What an automation is made from. */
+export const Draft = obj({ name: Name, task: Task, when: When, target: Target });
+export type Draft = Static<typeof Draft>;
+
+/** Whom an automation acts for: the person who made it, or a session's agents, for that session alone. */
+export const Owner = union([
+	obj({ kind: lit("person"), person: PersonId }),
+	obj({ kind: lit("agent"), session: SessionId }),
+]);
+export type Owner = Static<typeof Owner>;
+
+/**
+ * Why it doesn't run: `person`, someone paused it; `agent`, the session's agent paused its own; `failures`, too many runs in a row failed; `limit`, too many new
+ * sessions in a day; the others, what the one it acts for can't reach any more.
+ */
+export const LOST = [
+	"sessionGone",
+	"sessionArchived",
+	"sessionAccess",
+	"placeGone",
+	"placeArchived",
+	"placeAccess",
+	"machineAccess",
+] as const;
+export type Lost = (typeof LOST)[number];
+export const Paused = oneOf("", "person", "agent", "failures", "limit", ...LOST);
+export type Paused = Static<typeof Paused>;
+
+/**
+ * How far a run is. `claimed`, `making` (its session), `sending` (its task) and `working` are under way; `waiting`: it
+ * asked a person something; the others are its end.
+ */
+export const RunState = oneOf("claimed", "making", "sending", "working", "waiting", "done", "failed", "stopped");
+export type RunState = Static<typeof RunState>;
+
+/** Why a run ended as it did: `""` where its state says it all; the English `detail` goes with some. */
+export const RunWhy = oneOf(
+	"",
+	...LOST,
+	"limit",
+	"interrupted",
+	"notMade",
+	"notReached",
+	"noAnswer",
+	"model",
+	"noModel",
+);
+export type RunWhy = Static<typeof RunWhy>;
+
+/** A run as its history shows it; `session` and `answer` only to a reader of that session. */
+export const RunRow = obj({
+	run: RunId,
+	state: RunState,
+	why: RunWhy,
+	detail: str(),
+	/** `time`: its time came; `hand`: someone asked for it. */
+	cause: oneOf("time", "hand"),
+	/** When it was due; `at`: when it started. */
+	dueAt: EpochMs,
+	at: EpochMs,
+	endedAt: EpochMs,
+	session: union([SessionId, nul()]),
+	answer: str(),
+	/** The model that answered; `""` until one did. */
+	model: str(),
+	/** The runs that came due while it was under way, and were left out. */
+	skipped: int(),
+});
+export type RunRow = Static<typeof RunRow>;
+
+/** An automation as its reader sees it. */
+export const AutomationRow = obj({
+	automation: AutomationId,
+	owner: Owner,
+	name: str(),
+	task: str(),
+	when: When,
+	target: Target,
+	/** `0`: none, a single run that is over. */
+	nextAt: EpochMs,
+	paused: Paused,
+	/** The model its next run uses, as far as it is known: `null`, none is chosen there. */
+	model: union([ModelChoice, nul()]),
+	last: union([RunRow, nul()]),
+});
+export type AutomationRow = Static<typeof AutomationRow>;
+
+const One = obj({ automation: AutomationId });
+
+/**
+ * The automations of the person who holds it: theirs, and those the agents of a session they may write to set for
+ * themselves. `revision` moves with every change of any; `list` and `runs` are read again then. Each call is checked as
+ * that person.
+ */
+export const Mine = automationsPlugin.remote("mine", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: { revision: int() },
+	methods: {
+		list: method(obj({}), obj({ automations: arr(AutomationRow) })),
+		/** Its newest runs first. */
+		runs: method(One, obj({ runs: arr(RunRow) })),
+		/** Makes one; with `request`, the one an agent proposed in that request, once however often it is asked. */
+		make: method(obj({ draft: Draft, request: opt(str<RequestId>({ min: 1, max: 200 })) }), One),
+		/** Changes the fields given. */
+		change: method(
+			obj({ automation: AutomationId, name: opt(Name), task: opt(Task), when: opt(When), target: opt(Target) }),
+		),
+		pause: method(One),
+		resume: method(One),
+		/** Starts a run now, its next time kept; refused while one is under way. */
+		runNow: method(One, obj({ run: RunId })),
+		/** Stops the run under way, and what its session does for it. */
+		stop: method(One),
+		remove: method(One),
+		/** The next runs a draft would have. */
+		preview: method(obj({ when: When }), obj({ times: arr(EpochMs) })),
+	},
+});
+
+/** An automation as an agent reads it. */
+export const AgentRow = obj({
+	automation: AutomationId,
+	name: str(),
+	task: str(),
+	when: str(),
+	next: union([str(), nul()]),
+	paused: Paused,
+	lastRun: union([obj({ state: RunState, at: str(), why: str() }), nul()]),
+});
+export type AgentRow = Static<typeof AgentRow>;
+
+/** The automations a session's agents set for that session, for its own worker. */
+export const AgentAutomations = automationsPlugin.remote("agents", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ session: SessionId }),
+	state: {},
+	methods: {
+		schedule: method(obj({ name: Name, task: Task, when: When }), AgentRow),
+		list: method(obj({}), obj({ automations: arr(AgentRow) })),
+		change: method(obj({ automation: AutomationId, name: opt(Name), task: opt(Task), when: opt(When) }), AgentRow),
+		pause: method(One, AgentRow),
+		resume: method(One, AgentRow),
+		remove: method(One),
+		/** Checks a draft before a person is asked about it. */
+		check: method(obj({ when: When })),
+	},
+});
+
+/** What became of a run, as its session's transcript says. */
+export const Seen = obj({
+	/**
+	 * `absent`: its task isn't there and nothing runs; `queued`: it waits behind other work there; `quiet`: it is there,
+	 * and nothing came of it.
+	 */
+	state: oneOf("absent", "queued", "quiet", "working", "waiting", "answered", "failed", "stopped"),
+	answer: str(),
+	reason: str(),
+	detail: str(),
+	model: str(),
+});
+export type Seen = Static<typeof Seen>;
+
+/** Reads what became of a run, on its session's worker, for the server alone. */
+export const RunReader = automationsPlugin.remote("run-reader", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		look: method(obj({ conversation: ConversationKey, run: RunId, since: EpochMs }), Seen),
+	},
+});
+
+/** A run's task in its session's transcript. */
+export const RunEntry = automationsPlugin.entry<{ readonly run: string; readonly task: string }>("run");
