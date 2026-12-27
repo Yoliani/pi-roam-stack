@@ -95,7 +95,7 @@ const firstFacet = defineFacet((host) => {
 });
 
 /** What no version before 0.7.0 stored. */
-const NO_SPENT = { spent: 0, unpriced: false };
+const NO_SPENT = { spent: 0, unpriced: false, decisions: "" };
 
 const FILES = {
 	rules: ids.thing("d1", DocumentKind),
@@ -439,6 +439,7 @@ it("opens the store 0.7.0 wrote with its captains, faces, crews, goals and repor
 					crewLimit: 9,
 					spent: 1_250_000,
 					unpriced: true,
+					decisions: "",
 				});
 				assert.deepEqual(
 					captains.map((row) => [row?.name, row?.face, row?.session, row?.crewLimit]),

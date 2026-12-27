@@ -49,6 +49,9 @@ export const About = str({ max: ABOUT_MAX });
 /** A message to a session, or a report of one. */
 export const Message = str({ min: 1, max: 100_000 });
 
+/** A decision, or its reason, in a sentence or two. */
+export const Decision = str({ min: 1, max: 600 });
+
 /** What a captain says in a chat it was tagged in. */
 export const Reply = str({ min: 1, max: 20_000 });
 
@@ -536,13 +539,37 @@ export const CrewKindV7 = CrewKindV6.evolve(
 );
 
 /** Version 8: the captain's answers in chats it was tagged in. */
-export const CrewKind = CrewKindV7.evolve((e) =>
+export const CrewKindV8 = CrewKindV7.evolve((e) =>
 	e
 		/** Answers a tag in its chat, once per call; with `more`, another answer follows and the tag stays open. */
 		.addMethod("reply", obj({ chat: SessionId, tag: int({ min: 1 }), text: Reply, more: bool(), call: Call }), nul())
 		/** The captain's run ended: the chats that wait for its answer hear so. */
 		.addMethod("tagsLeft", obj({}), nul())
 		.changeTick("work", { gives: [...WORK, "transcript", "standing", "track", "reply", "tagsLeft"] }),
+);
+
+/** Version 9: the captain's Decisions. */
+export const CrewKind = CrewKindV8.evolve((e) =>
+	e
+		/** The document they are in; `null` until it is made. */
+		.addState("decisions", union([DocumentId, nul()]))
+		/**
+		 * Adds what a person decided: in the captain's own chat, or in the one `chat` names, with `tag` for one it was
+		 * tagged in.
+		 */
+		.addMethod(
+			"decide",
+			obj({ what: Decision, why: opt(Decision), chat: opt(SessionId), tag: opt(int({ min: 1 })) }),
+			nul(),
+		)
+		/** Some of them as they stand there, by words or the newest, and how many there are. */
+		.addMethod("lookUp", obj({ about: str({ max: 500 }) }), obj({ decisions: arr(str()), total: int() }))
+		.changeTick("read", {
+			gives: ["captain", "about", "files", "limit", "role", "goals", "steps", "spent", "guarded", "decisions"],
+		})
+		.changeTick("work", {
+			gives: [...WORK, "transcript", "standing", "track", "reply", "tagsLeft", "decide", "lookUp"],
+		}),
 );
 
 /** A crew thing's id (see `CrewKind`). */

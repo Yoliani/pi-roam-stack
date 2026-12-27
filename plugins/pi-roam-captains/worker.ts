@@ -125,7 +125,7 @@ const readOf = (crew: Crew) => withTicks(crew.ref, "read");
 function captainSection(crew: Crew): PromptSection {
 	return withRules("captain", crew, "rules", (files) => {
 		const read = readOf(crew);
-		return captainText(files, read?.limit.value, read?.goals.value);
+		return captainText(files, read?.limit.value, read?.goals.value, read?.decisions.value ?? undefined);
 	});
 }
 

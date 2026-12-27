@@ -30,14 +30,16 @@ import {
 	type Role,
 } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { decide, lookUp } from "./decisions.ts";
 import { FollowedSessions, follow, followedBy, follows, track } from "./follow.ts";
 import { wrongIn } from "./goals.ts";
 import { HeldReports, tell } from "./held.ts";
 import { crewOf, nameOf, statesOf } from "./members.ts";
 import { messages } from "./messages.ts";
+import { CAPTAINS } from "./plugin.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
-import { leftOpen, readsByTag, replyTo } from "./tagging.ts";
+import { leftOpen, readsByTag, replyTo, wasTagged } from "./tagging.ts";
 import { agentsMayRead, transcriptOf } from "./transcript.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
@@ -61,6 +63,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			5: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
 			6: {},
 			7: {},
+			8: {},
 		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
@@ -149,6 +152,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				captain: () => self.derive([row], ([{ rows }]) => rows[0]?.session || null),
 				about: () => self.derive([row], ([{ rows }]) => rows[0]?.about ?? ""),
 				files: () => self.derive([row], ([{ rows }]) => rows[0]?.files ?? null),
+				decisions: () => self.derive([row], ([{ rows }]) => rows[0]?.decisions || null),
 				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
 				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
 				guarded: () => self.derive([access], ([{ rows }]) => rows.length > 0),
@@ -285,6 +289,18 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						await (await root.get(FollowedSessions, {})).look({}, root);
 						return null;
 					}),
+				decide: ({ what, why = "", chat, tag }, ctx) => {
+					const at = (session: SessionId, captain: Led, root: Ctx<PiRoamPrincipal>) =>
+						decide(runtime.value, captain.captain, { what, why, chat: session, by: CAPTAINS }, root);
+					return asCaptain(ctx, async (led, root) => {
+						// A chat's name goes in too: only of one it was let in on.
+						if (chat !== undefined && chat !== led.session && !(await wasTagged(led, chat, tag, root)))
+							await onReadable(chat, ctx, (root) => at(chat, led, root));
+						else await at(chat ?? led.session, led, root);
+						return null;
+					});
+				},
+				lookUp: ({ about }, ctx) => asCaptain(ctx, (led, root) => lookUp(led.captain, about, CAPTAINS, root)),
 				reply: (said, ctx) =>
 					asCaptain(ctx, async (led, root) => {
 						await replyTo(runtime.value.host, led, said, root);

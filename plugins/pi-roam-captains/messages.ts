@@ -233,7 +233,8 @@ export const messages = captainsPlugin.messages({
 		crewDefaultsNote: "What new sessions of its crew start with, unless the captain says otherwise.",
 		crewLimitHint: "How many may work at once",
 		howItWorks: "How it works",
-		howItWorksNote: "Its rules, those of its crew, and its own plan. Write there how you want it to work.",
+		howItWorksNote:
+			"Its rules, those of its crew, its own plan, and what you decided. Write there how you want it to work.",
 		goalChanged: "This goal changed meanwhile. Look at it again.",
 		face: "Face",
 		changeFace: "Change its face",
@@ -449,7 +450,8 @@ export const messages = captainsPlugin.messages({
 		crewDefaultsNote: "Con qué empiezan las sesiones nuevas de su tripulación, si el capitán no dice otra cosa.",
 		crewLimitHint: "Cuántas pueden trabajar a la vez",
 		howItWorks: "Cómo trabaja",
-		howItWorksNote: "Sus reglas, las de su tripulación y su propio plan. Escribe ahí cómo quieres que trabaje.",
+		howItWorksNote:
+			"Sus reglas, las de su tripulación, su propio plan y lo que decidiste. Escribe ahí cómo quieres que trabaje.",
 		goalChanged: "Este objetivo cambió mientras tanto. Míralo de nuevo.",
 		face: "Cara",
 		changeFace: "Cambiar su cara",

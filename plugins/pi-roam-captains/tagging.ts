@@ -103,6 +103,13 @@ export async function readsByTag(led: Led, chat: SessionId, root: Root): Promise
 	return false;
 }
 
+/** Whether captain `led` got tag `tag` of `chat`, answered or not. */
+export async function wasTagged(led: Led, chat: SessionId, tag: number | undefined, root: Root): Promise<boolean> {
+	if (tag === undefined) return false;
+	const row = await (await root.get(CaptainStore, {})).tag({ chat, tag, captain: led.captain }, root);
+	return row !== null && (row.state !== "closed" || row.posts > 0);
+}
+
 const isAway = async ({ captain, session }: Led, root: Root) =>
 	(await isArchived(captain, root)) ||
 	(await isArchived(session, root)) ||

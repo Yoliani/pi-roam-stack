@@ -143,7 +143,7 @@ it("shows a captain's chat, and its documents in their order with the others beh
 	await page.loaded();
 	assert.deepEqual(
 		page.screen.getAllByRole("link").map((link) => link.textContent),
-		["Plan", "Rules", "Crew rules"],
+		["Plan", "Decisions", "Rules", "Crew rules"],
 	);
 	await press(page, "More documents");
 	assert.equal((await page.screen.findByRole("menuitem")).textContent, "A note");
@@ -207,7 +207,7 @@ for (const width of [360, 402, 430])
 		await sheet.findByText(ABOUT);
 		assert.deepEqual(
 			sheet.getAllByRole("link").map((link) => link.textContent),
-			["Plan", "Rules", "Crew rules"],
+			["Plan", "Decisions", "Rules", "Crew rules"],
 		);
 		await page.loaded();
 		for (const row of [sheet.getByRole("button", { name: /Límite de tripulación/ }), ...sheet.getAllByRole("link")])
@@ -307,7 +307,7 @@ for (const width of [1280, 1728])
 		assert.ok(Math.max(...middles) - Math.min(...middles) <= 2, `one row: ${middles}`);
 		assert.deepEqual(
 			page.screen.getAllByRole("link").map((link) => link.textContent),
-			["Plan", "Rules", "Crew rules"],
+			["Plan", "Decisions", "Rules", "Crew rules"],
 		);
 		page.screen.getByRole("combobox");
 		page.screen.getByRole("button", { name: "Goal to approve" });
@@ -834,7 +834,7 @@ it("opens a captain's settings from its row's menu, saves each change as it is m
 		part("documents")
 			.getAllByRole("link")
 			.map((link) => link.textContent),
-		["Rules", "Crew rules", "Plan"],
+		["Rules", "Crew rules", "Plan", "Decisions"],
 	);
 	history.back();
 	await waitFor(() => assert.ok(page.screen.queryByRole("dialog") === null));

@@ -30,6 +30,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
 	type AccessRole,
 	AccessWish,
@@ -63,6 +64,8 @@ export const CaptainRow = obj({
 	/** What its crew spent, in millionths of a dollar, and whether some of it used a model without a price. */
 	spent: int(),
 	unpriced: bool(),
+	/** Its Decisions; `""` until they are made. */
+	decisions: str<DocumentId | "">(),
 });
 
 /** A captain as stored (see `CaptainRow`). */
@@ -212,7 +215,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 7,
+	version: 8,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -220,6 +223,9 @@ export const CaptainStore = captainsPlugin.local("store", {
 		of: method(obj({ captain: WorkspaceId }), union([CaptainRow, nul()])),
 		add: method(obj({ captain: WorkspaceId, crew: CrewId, name: str(), purpose: str(), face: str() })),
 		setMade: method(obj({ captain: WorkspaceId, session: SessionId, files: Files })),
+		setDecisions: method(obj({ captain: WorkspaceId, decisions: DocumentId })),
+		/** The captains made whole that have no Decisions yet. */
+		withoutDecisions: method(obj({}), arr(WorkspaceId)),
 		setGreeted: method(obj({ captain: WorkspaceId })),
 		setFace: method(obj({ crew: CrewId, face: str() })),
 		setLimit: method(obj({ crew: CrewId, limit: int() })),
@@ -343,9 +349,12 @@ export const CaptainsV2 = evolveTable(CaptainsV1, (t) => t.add("face", str({ def
 export const CaptainsV3 = evolveTable(CaptainsV2, (t) => t.add("crewLimit", int({ default: DEFAULT_LIMIT })));
 
 /** Version 4: what the crew spent. */
-const Captains = evolveTable(CaptainsV3, (t) =>
+const CaptainsV4 = evolveTable(CaptainsV3, (t) =>
 	t.add("spent", int({ default: 0 })).add("unpriced", bool({ default: false })),
 );
+
+/** Version 5: its Decisions. */
+const Captains = evolveTable(CaptainsV4, (t) => t.add("decisions", str<DocumentId | "">({ default: "" })));
 
 export const Started = captainsPlugin.table("started", {
 	version: 1,
@@ -628,6 +637,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						crewLimit: DEFAULT_LIMIT,
 						spent: 0,
 						unpriced: false,
+						decisions: "",
 					});
 					return null;
 				}, ctx),
@@ -638,6 +648,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row !== undefined && row.session !== "") tx.delete(wishes, { crew: row.crew });
 					tx.update(captains, { captain }, { session, files });
 					return null;
+				}, ctx),
+			setDecisions: ({ captain, decisions }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(captains, { captain }, { decisions });
+					return null;
+				}, ctx),
+			withoutDecisions: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(tx.rows(captains, query(Captains)));
+					return rows.filter((row) => row.files !== null && row.decisions === "").map(({ captain }) => captain);
 				}, ctx),
 			setGreeted: ({ captain }, ctx) =>
 				self.tx(async (tx) => {

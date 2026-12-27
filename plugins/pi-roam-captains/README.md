@@ -22,7 +22,7 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Reports come by themselves.** Each time a crew session ends a run, its answer goes to the captain as a message and wakes it. Those that come close together come as one message: a report waits until none came for 2 seconds, at most 10. A run that failed or was stopped, and an answer that ends with a question mark, go at once, with what came before them.
 - **Reminders** wake the captain later, every so many minutes, or on a clock: "every weekday at nine, look at the open PRs". One on a clock keeps its local hour when the clocks change. Say your time zone if this Pi runs in another: the captain sets it with the reminder. Times missed while this Pi was off come as one.
 - **Its chat** can be archived like any session: its screen then says so and restores it. Until then the captain rests, and its crew's reports are kept for it. If the chat was deleted or moved out of its place, its screen starts a new one (it takes Editor): the crew, documents, face and limit stay; the old conversation and its reminders don't come along, but the new one gets the reports that came since, so the captain starts on them right away.
-- **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
+- **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Decisions* (see [Decisions](#decisions)), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
 - **An agent can make a captain** where it has Editor: "make a captain for the docs on build-box".
 
 ## Tag a captain in another chat
@@ -47,6 +47,17 @@ What others said there is marked as data. Only the words of people who may tag i
 **When no answer comes,** the chat says why: the person may not tag it, the captain or its chat is archived, or its run ended without an answer. A tag that came while it was archived isn't kept for later. A paused goal holds new sessions back, not an answer.
 
 The way a tag travels and what the chat's own agent is told follow [Bots](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/bots) by Igor Warzocha (MIT License). The code is this plugin's own.
+
+## Decisions
+
+When you decide something that will matter again, the captain writes it in its **Decisions**: one line each, the newest first, with the reason if you gave one, the day and a link to the chat. Before it asks you what you may have decided, it looks there. Edit or delete lines as you like; what you type meanwhile is kept.
+
+- **It stays small to read.** The captain's prompt names the page, never what is in it. A look answers the lines that share words with what it asks about, at most 15 lines or 6,000 characters, however long the page is. It finds words, not meanings.
+- **Only what a person decided** goes there. That is an instruction to the captain; nothing checks it.
+- **A decision that changed** is a new line that says what it was before. Of two, the later one holds.
+- **The link** starts with this Pi's public address. Without one it starts with the address of the machine Pi runs on, so it opens only there.
+- **Deleted, it stays deleted**: the captain then keeps no decisions.
+- A captain that is archived while this version starts gets the page with its first decision after it is restored, or at the next start.
 
 ## Sessions you ask for
 
@@ -188,7 +199,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `reply`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `reply`, `decide`, `decisions`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
 
 ## Develop
 
@@ -197,6 +208,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
+decisions.ts     the Decisions page: how a line gets in and is found
 tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects

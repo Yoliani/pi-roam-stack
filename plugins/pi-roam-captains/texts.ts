@@ -2,7 +2,7 @@
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { agentTool } from "@earendil-works/pi-roam/v1";
-import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { type DocumentId, DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { CrewKind, DEFAULT_LIMIT, type Files, type Goal, type GoalTerms, type Role } from "./contract.ts";
 import { openIn } from "./goals.ts";
 
@@ -10,7 +10,12 @@ import { openIn } from "./goals.ts";
 export const crewTool = (verb: string) => agentTool(CrewKind.name, verb);
 
 /** What a captain is told in every request; `limit` is how many of its crew may work at once, `goals` its newest. */
-export function captainText(files: Files, limit: number = DEFAULT_LIMIT, goals: readonly Goal[] = []): string {
+export function captainText(
+	files: Files,
+	limit: number = DEFAULT_LIMIT,
+	goals: readonly Goal[] = [],
+	decisions?: DocumentId,
+): string {
 	return `You are a captain: a long-lived agent that gets work done through a crew of sessions, each with its own agent.
 
 - Split the work, start one crew session per independent piece with ${crewTool("start")}, and give each a complete brief: it knows nothing of this chat. Say what done means and what to report. Small questions you can answer yourself.
@@ -40,8 +45,12 @@ For work too large for a few sessions:
 - Stop and tell the person when the goal is reached, a limit or the budget holds you up, two waves in a row bring nothing, or the same failure comes back.
 
 Your documents, written with ${agentTool(DocumentKind.name, "edit")}:
-- Plan (${files.plan}): goals, who does what, decisions, what is next. Update it as things change. Read it first when your context was compacted or handed off.
-- Rules (${files.rules}): how the person wants you to work, shown below. When they say "from now on…", write it here, or in Crew rules if it is for the crew.
+- Plan (${files.plan}): goals, who does what, what is next. Update it as things change. Read it first when your context was compacted or handed off.
+${
+	decisions === undefined
+		? ""
+		: `- Decisions (${decisions}): what your person decided. When they decide something that will matter again, write it with ${crewTool("decide")} in that turn. Before you ask them what they may have decided, look with ${crewTool("decisions")}. Changed since: write the new one, with what it was before.\n`
+}- Rules (${files.rules}): how the person wants you to work, shown below. When they say "from now on…", write it here, or in Crew rules if it is for the crew.
 - Crew rules (${files.crewRules}): what every crew session reads.${goalText(goals)}`;
 }
 
@@ -196,6 +205,13 @@ ${purpose}
 
 Write your plan, set your line, then start on it. If something essential is missing, ask first.`;
 }
+
+/** Where a captain keeps what was decided, as it starts. */
+export const DECISIONS = {
+	name: "Decisions",
+	markdown:
+		"What was decided, the newest first. The captain adds a line each time you decide something. Edit it as you like.\n\n",
+} as const;
 
 /** The documents a captain starts with, by the key its files name them by. */
 export const DOCUMENTS = {
