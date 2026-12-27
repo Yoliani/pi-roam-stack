@@ -52,6 +52,15 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 		for (let out = reading.get(machine); out !== undefined && !anew; out = reading.get(machine))
 			// Another's connection may have ended with its read: then this one reads itself.
 			if (await out) return;
+		// Never read on this page: what it had last shows at once, whether it answers now or not.
+		if (!lists.has(machine))
+			void action
+				.overlap((ctx) => held.plain.last({}, ctx))
+				.then((result) => {
+					const now = lists.get(machine);
+					if (result.kind === "done" && result.value !== null && now?.answer === undefined)
+						keep(machine, { ...now, answer: result.value });
+				});
 		const mine = action.overlap((ctx) => held.plain.list({}, ctx));
 		const answered = mine.then(({ kind }) => kind === "done");
 		reading.set(machine, answered);
@@ -91,4 +100,11 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 		};
 	}, [held, machine]);
 	return hold.kind === "failed" ? { ...list, error: hold.error } : list;
+}
+
+/** Forgets what this page read, as a reload does. */
+export function forgetLists(): void {
+	lists = new Map();
+	reading.clear();
+	for (const reader of readers) reader();
 }

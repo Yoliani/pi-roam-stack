@@ -4,6 +4,8 @@ import { machinesPlugin } from "./plugin.ts";
 
 export const messages = machinesPlugin.messages({
 	en: {
+		machinesMenu: "Machines…",
+		settings: "Settings",
 		projectsAndChats: "Projects and chats",
 		projects: "Projects",
 		chats: "Chats",
@@ -73,6 +75,8 @@ export const messages = machinesPlugin.messages({
 		collapse: (name: string) => `Hide what is in ${name}`,
 	},
 	es: {
+		machinesMenu: "Máquinas…",
+		settings: "Ajustes",
 		projectsAndChats: "Proyectos y chats",
 		projects: "Proyectos",
 		chats: "Chats",

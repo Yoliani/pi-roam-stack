@@ -23,6 +23,7 @@
 }
 
 .sectionTitle {
+	flex: 1;
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
@@ -459,7 +460,13 @@
 	}
 
 	.sectionHead {
-		min-block-size: var(--semantic-dimension-size-large);
+		min-block-size: 2.75rem;
+		padding-inline-end: 0;
+	}
+
+	.sectionHead > .action {
+		min-inline-size: 2.75rem;
+		min-block-size: 2.75rem;
 	}
 }
 

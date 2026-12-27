@@ -2,14 +2,24 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	defineFacet,
+	type PiRoamPrincipal,
+	type PluginFacet,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { PageView, useHostedRoute, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { closeModalRoute, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
+import { MachineActions } from "../machine-actions.ts";
+import { messages } from "../messages.ts";
 import { Restores } from "../older.tsx";
+import { RemoteSessions } from "../remote.ts";
+import { forgetLists } from "../remote-list.ts";
 import { look } from "./look.ts";
-import { archive, folder, isArchived, prefer, repository } from "./world.node.ts";
+import { archive, folder, isArchived, prefer, removeThing, repository, stored } from "./world.node.ts";
 import { CODING, otherMachine, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
 function Page() {
@@ -133,6 +143,63 @@ it("keeps what it knows of a machine that can't be read, and says so", async () 
 	page.render(<Page />);
 	await page.screen.findByText("vps's Pi can't be read now");
 	assert.deepEqual(inSection("chats"), [near]);
+	await page.loaded();
+});
+
+it("lists an offline machine's sessions after a reload, until the machine is removed", async () => {
+	const page = await open();
+	const { machine, change } = await otherMachine(page, "vps", {
+		sessions: [{ id: "far", name: "Far chat", touchedAt: ago(5) }],
+		projects: [],
+	});
+	const last = async () =>
+		(await page.host.get(RemoteSessions, { workspace: page.pi, machine }, BACKGROUND_CONTEXT)).last(
+			{},
+			BACKGROUND_CONTEXT,
+		);
+	page.render(<Page />);
+	await waitFor(() => assert.deepEqual(inSection("chats"), ["far"]));
+	assert.equal((await last())?.sessions[0]?.name, "Far chat");
+	await page.loaded();
+	page.render(null);
+	forgetLists();
+	await change({ sessions: [], projects: [], why: "Connection timed out." });
+	page.render(<Page />);
+	await waitFor(() => assert.deepEqual(inSection("chats"), ["far"]));
+	await page.screen.findByText("vps · Offline");
+	await page.loaded();
+	await removeThing(machine);
+	await waitFor(async () => assert.equal(await stored(machine), null));
+	await waitFor(() => assert.deepEqual(inSection("chats"), []));
+});
+
+it("keeps each machine's settings, new project and other plugins' items in one window", async () => {
+	const ran: string[][] = [];
+	const other: PluginFacet<PiRoamPrincipal> = {
+		name: "edgardo.other",
+		facet: defineFacet((_host, self) => {
+			self.contribute(MachineActions, [
+				{
+					id: "tidy",
+					order: 1,
+					title: messages.message("fewer"),
+					run: ({ sessions }) => void ran.push([...sessions]),
+				},
+			]);
+		}),
+	};
+	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look, other] });
+	const { away, vps } = await world(page);
+	page.render(<Page />);
+	await page.user.click(await page.screen.findByRole("button", { name: "Menu of Projects" }));
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Machines…" }));
+	await waitFor(() => assert.ok(document.querySelector('[data-machine-row="vps"]') !== null));
+	const row = within(document.querySelector<HTMLElement>('[data-machine-row="vps"]')!);
+	await page.loaded();
+	assert.ok(row.getByRole("link", { name: "Settings" }).getAttribute("href")?.includes(vps));
+	row.getByRole("button", { name: "New project…" });
+	await page.user.click(row.getByRole("button", { name: "Show fewer" }));
+	await waitFor(() => assert.deepEqual(ran, [[away]]));
 	await page.loaded();
 });
 

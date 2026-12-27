@@ -10,6 +10,7 @@ import { AskedHold } from "./asked.tsx";
 import { coversActivity, hasArchived } from "./covers.ts";
 import { inOrder, MachineActions } from "./machine-actions.ts";
 import { MachinesSection, PlacesSwitch } from "./machines-section.tsx";
+import { MachinesRoute, MachinesSheet } from "./machines-sheet.tsx";
 import { messages } from "./messages.ts";
 import { newSessionsElsewhere } from "./new-elsewhere.tsx";
 import { Switch } from "./preference-switch.tsx";
@@ -54,6 +55,7 @@ export default defineFacet((host, self) => {
 		component: (named) => <Switch {...named} preference={AllPlaces} />,
 	});
 	self.contribute(CodingRailActions, [PROJECT_PLACES]);
+	modalRouteView(self, { id: MachinesRoute, component: MachinesSheet });
 	modalRouteView(self, { id: ProjectPlaces, component: ProjectSheet, route: projectRoute });
 	pageHold(self, RemoteHolds);
 	pageHold(self, AskedHold);

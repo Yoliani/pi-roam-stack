@@ -40,7 +40,12 @@
 	overflow-wrap: anywhere;
 }
 
+.machines .where {
+	flex-basis: 7rem;
+}
+
 .acts {
+	flex-wrap: wrap;
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-small);
 }

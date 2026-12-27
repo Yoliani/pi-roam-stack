@@ -6,6 +6,7 @@ import {
 	BACKGROUND_CONTEXT,
 	type PersonId,
 	type SessionId,
+	type ThingId,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -13,6 +14,7 @@ import {
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { agentAsks, caseServer } from "@earendil-works/pi-roam/v1/testing";
+import { LastLists } from "../last-lists.ts";
 import { Question } from "./other-machine/contract.ts";
 
 /** Has `session`'s agent ask its people `question`. */
@@ -64,4 +66,19 @@ export async function isArchived(workspace: WorkspaceId): Promise<boolean | unde
 		const things = await ctx.get(Things, {});
 		return (await things.archivedOf({ workspaces: [workspace] }, ctx))[0]?.archived;
 	}, BACKGROUND_CONTEXT);
+}
+
+export async function removeThing(thing: string): Promise<void> {
+	await caseServer().host.root(
+		async (ctx) => (await ctx.get(Things, {})).remove({ thing: thing as ThingId }, ctx),
+		BACKGROUND_CONTEXT,
+	);
+}
+
+/** What the server has kept of `machine`'s Pi. */
+export async function stored(machine: string) {
+	return caseServer().host.root(
+		async (ctx) => (await ctx.get(LastLists, {})).last({ machine: machine as never }, ctx),
+		BACKGROUND_CONTEXT,
+	);
 }

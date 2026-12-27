@@ -156,7 +156,7 @@ function Line({
 				{children}
 			</span>
 			<ArchiveIcon />
-			<TimeAgo at={at as EpochMs} className={styles.time} />
+			<TimeAgo at={at as EpochMs} className={styles.end} />
 		</Button>
 	);
 }

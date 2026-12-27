@@ -6,6 +6,12 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **Machines and folders…** in a project's menu says where it lives. Put one apart there if it is another project, or choose one that is the same. What you say goes before every rule, and holds for you alone.
 - **Chats** are the sessions in no project, from every machine, the newest first.
 - A session on another machine than this device has that machine's name under its own.
+- A project's documents stand above its sessions, as in Pi's own tree; the layers button at the sidebar's foot hides them. All else in a project is in its Settings, in its menu.
+- **"12 older"** ends each list: the sessions settled for longer, then the archived ones, of every machine. A press on an archived one restores and opens it. One of another machine's Pi is restored there, over the connection its panel uses, so that Pi must be signed in to Radius; else it says so. Of another Pi the newest 200 archived are listed, of this one the newest 1,000. Archived projects are in a line of their own at the end of Projects.
+- **+** on a project with several places asks which machine and folder, the last used first (kept on each device). With one place it starts there at once, and a chat starts on this device at once. A session is made in the Pi of the machine it works on, so another machine opens that Pi's start screen.
+- **⋯** at Projects and Chats: a chat on another machine, and **Machines…** with each machine's settings, a new project there and what other plugins add.
+- **An offline machine** keeps its sessions listed, marked so, as they were last read. This Pi's server keeps their names, times and folders for that, and forgets them once the machine is removed: at the next read of any machine, or its next start.
+- **With [Tidy](../pi-roam-tidy/README.md)** from 0.1.2, its row "24 done" goes: the archived are in the lists here. Its rule and history are at the end of each and in the menus.
 - In your Preferences, under Sidebar: **Group by machine** gives each machine a group of its own, and **All places** brings back the usual tree of places, with their documents and other things and Archive.
 
 ## Group by machine
@@ -29,7 +35,11 @@ If the machine list can't load, the usual tree stays visible.
 
 ## For other plugins
 
-A plugin adds items to a machine's "+" through the page registry `edgardo.machines.machine-actions` (version 1;
+A plugin adds items to the menus of Projects and Chats, and below their older sessions, through the page registry
+`edgardo.machines.section-actions` (version 1; `section-actions.ts`). `edgardo.machines.has-archived` (`covers.ts`) says
+whether the lists here have the archived sessions, so that a plugin with a list of its own can leave it out.
+
+A plugin adds items to a machine, in its "+" and in **Machines…**, through the page registry `edgardo.machines.machine-actions` (version 1;
 `machine-actions.ts`): each has an `id`, a `title`, an `order`, maybe an `icon`, and a `run` that gets the machine and the
 sessions of this Pi shown under it. This repository's Tidy uses it.
 

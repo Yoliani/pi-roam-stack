@@ -12,6 +12,7 @@ import {
 	AddIcon,
 	ComputerIcon,
 	ErrorLine,
+	LanIcon,
 	type PagedHold,
 	useAction,
 	useArchived,
@@ -19,7 +20,7 @@ import {
 	useMessages,
 	useSelection,
 } from "@earendil-works/pi-roam/v1/web";
-import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
@@ -40,6 +41,7 @@ import {
 	useMachineModel,
 	useNewSession,
 } from "./machines-section.tsx";
+import { openMachines } from "./machines-sheet.tsx";
 import { messages } from "./messages.ts";
 import { useStartElsewhere, useThisDevice } from "./new-elsewhere.tsx";
 import { NewIn } from "./new-in.tsx";
@@ -151,12 +153,15 @@ export function Sections({ root, model, onShows }: Props) {
 			root,
 			here,
 			machines: new Map(
-				machineRows.map(({ machine, name, status }) => [machine, { name, offline: status === "unavailable" }]),
+				machineRows.map(({ machine, name, status }) => [
+					machine,
+					{ name, offline: status === "unavailable" || lists.get(machine)?.error !== undefined },
+				]),
 			),
 			projects: joined,
 			grouped: false,
 		});
-	}, [root, here, machineRows, joined]);
+	}, [root, here, machineRows, joined, lists]);
 
 	const { inside, chats, elsewhere, away, rest } = useMemo(() => {
 		const projectOf = new Map(joined.flatMap((group) => group.map(({ id }) => [id, group[0]!.id] as const)));
@@ -226,6 +231,7 @@ export function Sections({ root, model, onShows }: Props) {
 	if (loading || sessions.kind !== "ready" || projects.kind !== "ready") return null;
 	// Not a flash of the captains' sessions while their list loads.
 	if (captainsShown && captains.kind === "loading") return null;
+	const machinesChoice = { id: "machines", words: t("machinesMenu"), icon: <LanIcon />, run: openMachines };
 	const archiveOf = (rows: readonly Away[] | undefined): Archive => ({ rows: rows ?? NO_ROWS, more: moreArchived });
 	const byId = new Map<string, SessionRow>(projectRows.map((row) => [row.row, row]));
 	return (
@@ -236,7 +242,7 @@ export function Sections({ root, model, onShows }: Props) {
 			<Section
 				action={
 					<>
-						<SectionMenu choices={NO_ROWS} section="projects" sessions={NO_ROWS} title={t("projects")} />
+						<SectionMenu choices={[machinesChoice]} section="projects" sessions={NO_ROWS} title={t("projects")} />
 						<IconButton
 							aria-label={t("newProject")}
 							className={styles.action}
@@ -300,14 +306,20 @@ export function Sections({ root, model, onShows }: Props) {
 					here === undefined ? null : (
 						<>
 							<SectionMenu
-								choices={others
-									.filter(({ status }) => status !== "unavailable")
-									.map(({ machine, name }) => ({
-										id: machine,
-										words: t("newChatOn", name),
-										icon: <ComputerIcon />,
-										run: () => elsewhereStart(machine),
-									}))}
+								choices={[
+									...others
+										.filter(
+											({ machine, status }) =>
+												status !== "unavailable" && lists.get(machine)?.error === undefined,
+										)
+										.map(({ machine, name }) => ({
+											id: machine,
+											words: t("newChatOn", name),
+											icon: <ComputerIcon />,
+											run: () => elsewhereStart(machine),
+										})),
+									machinesChoice,
+								]}
 								section="chats"
 								sessions={chats.flatMap((each) => (each.kind === "own" ? [sessionOf(each.row.row)] : []))}
 								title={t("chats")}
@@ -440,6 +452,7 @@ function ProjectRow({
 				slot={`${SLOT}:${row.row}`}
 				statuses={statuses}
 			>
+				<Documents model={model} place={row.row} />
 				{list}
 			</Place>
 		);
@@ -459,6 +472,26 @@ function ProjectRow({
 		>
 			{list}
 		</RemoteFolder>
+	);
+}
+
+/** A project's documents and whatever else in it has a page, above its sessions as in Pi's own tree, by Pi's switch. */
+function Documents({ place, model }: { readonly place: WorkspaceId; readonly model: RailModel }) {
+	return model.thingsShown === "none" ? null : <Shown model={model} place={place} />;
+}
+
+function Shown({ place, model }: { readonly place: WorkspaceId; readonly model: RailModel }) {
+	const listed = model.source.useThings(place);
+	const things = model.things(place, [...model.rootPath, place], listed, model.source.useGrouping());
+	if (things.kind !== "ready") return null;
+	return (
+		<div style={depth(1)}>
+			{things.content.map((row) => (
+				<div data-machine-document={row.thing} key={row.thing}>
+					<RailRowView model={model} row={row} />
+				</div>
+			))}
+		</div>
 	);
 }
 

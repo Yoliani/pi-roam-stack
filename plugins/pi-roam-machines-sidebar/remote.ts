@@ -1,7 +1,7 @@
 // The other machines' Pis as the sidebar reads them: for one machine, the sessions and projects of the Pi running on it.
 // Owner only (it reads through the owner's machines).
 
-import { arr, method, obj, oneOf, opt, Server, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { arr, method, nul, obj, oneOf, opt, Server, str, union, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { machinesPlugin } from "./plugin.ts";
 
@@ -59,7 +59,7 @@ export type RemoteAnswer = {
 
 /** One machine's Pi, read through this Pi's server. */
 export const RemoteSessions = machinesPlugin.remote("remote-sessions", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -67,5 +67,7 @@ export const RemoteSessions = machinesPlugin.remote("remote-sessions", {
 	methods: {
 		/** The sessions of the Pi running on `machine`, read fresh. */
 		list: method(obj({}), RemoteAnswer),
+		/** What it had when it was last read; `null`: never read. */
+		last: method(obj({}), union([RemoteAnswer, nul()])),
 	},
 });
