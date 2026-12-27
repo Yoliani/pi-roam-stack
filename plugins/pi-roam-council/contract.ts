@@ -200,9 +200,10 @@ export const CouncilView = councilPlugin.view("council");
 
 /**
  * Model providers whose models can't be asked for text alone. Antigravity runs a loop of its own for each request, in
- * which its web search and the commands a person allowed in its settings work, whatever Pi says.
+ * which its web search and the commands a person allowed in its settings work, whatever Pi says. The agent harnesses are
+ * whole agents, which work in a session only.
  */
-const WITH_TOOLS: readonly string[] = ["edgardo.antigravity.provider"];
+const WITH_TOOLS: readonly string[] = ["edgardo.antigravity.provider", "edgardo.harnesses.provider"];
 
 /** Whether models of provider kind `kind` may sit in a council: only those that get text and nothing else. */
 export const isTextOnly = (kind: string): boolean => !WITH_TOOLS.includes(kind);

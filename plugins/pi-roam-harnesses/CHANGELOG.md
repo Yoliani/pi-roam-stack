@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+
+- **Harnesses as subagents.** Pi's agent starts Claude Code, Codex and OpenCode with its own subagent tools, several at once. They work beside it, report by themselves, take messages, stop, and go on after a restart of Pi.
+- **Harnesses as a session's model.** Choose one wherever you choose a model. The session is one of Pi's, with its transcript, Stop, search and unread marks.
+- **They ask first.** Each starts in the mode that asks before it changes files or runs commands, OpenCode too. Questions stand under the step and in the Inbox, for people alone and for this one time. An Admin can change how a harness starts in its settings.
+- Antigravity asks before commands only, and changes files at once. So no agent can start it unless an Admin allows it, and the picker says what it does.
+- At most three work at once in a session, which you can change. The others wait and say so.
+- Each step shows its command, its changes and its output. A "no" is told as one.
+- Plain words when a harness isn't installed or signed in, or its plan is used up. A turn that failed is never repeated by itself.
+- A harness never becomes the model of new sessions by itself.
+- In Spanish too.
+- Harness conversations: the output of Codex's commands and MCP calls shows. What a harness says of itself before a turn is no longer taken for its answer. One works on no longer once its session is archived. One an agent makes asks first, and an agent can't make one with OpenCode or Antigravity, which wouldn't ask there.
+
 ## [0.3.1]
 
 - On a phone the row under the message box takes one line where it fits, else two tidy ones: a long model name is cut

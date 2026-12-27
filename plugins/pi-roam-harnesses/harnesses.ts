@@ -19,6 +19,33 @@ export type Harness = {
 	readonly billing: string;
 	/** The model a new conversation starts with when its maker names none; the harness's own default when absent. */
 	readonly model?: string;
+	/** How it is started so that it asks before it acts: its mode, and variables of that one start. */
+	readonly asking: { readonly mode: string; readonly env?: Readonly<Record<string, string>> };
+	/**
+	 * What it does without asking even so. No agent starts such a one: only people choose it, and its name says it.
+	 * Antigravity asks before commands, and changed files in its folder at once (seen with 1.6.4).
+	 */
+	readonly unasked?: "files";
+	/** By its own settings it asks nothing at all. */
+	readonly asksNothing?: true;
+};
+
+/**
+ * Rules for one start of OpenCode, over its own configuration, whose files stay as they are: it has no mode that asks,
+ * and by itself runs commands and edits files at once, also in `plan`. Looking at files needs no question.
+ */
+const OPENCODE_RULES = [
+	{ action: "*", resource: "*", effect: "ask" },
+	...["read", "glob", "grep"].map((action) => ({ action, resource: "*", effect: "allow" })),
+	{ action: "read", resource: "*.env", effect: "ask" },
+	{ action: "read", resource: "*.env.*", effect: "ask" },
+];
+const OPENCODE_ASKS = {
+	permissions: OPENCODE_RULES,
+	// An agent's own rules come last there, so each built-in one gets these too.
+	agents: Object.fromEntries(
+		["build", "plan", "general", "explore"].map((agent) => [agent, { permissions: OPENCODE_RULES }]),
+	),
 };
 
 export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
@@ -30,6 +57,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "Claude Code (https://docs.anthropic.com/en/docs/claude-code) and Node's npx",
 		login: "claude auth login",
 		billing: "your Claude plan",
+		asking: { mode: "default" },
 	},
 	codex: {
 		id: "codex",
@@ -39,6 +67,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "the Codex CLI (https://developers.openai.com/codex/cli) and Node's npx",
 		login: "codex login",
 		billing: "your ChatGPT plan or OpenAI key",
+		asking: { mode: "read-only" },
 	},
 	opencode: {
 		id: "opencode",
@@ -48,6 +77,8 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		login: "opencode auth login",
 		billing: "the providers you signed in to in OpenCode",
 		model: "opencode-go/deepseek-v4.1-flash",
+		asking: { mode: "build", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_ASKS) } },
+		asksNothing: true,
 	},
 	antigravity: {
 		id: "antigravity",
@@ -56,6 +87,8 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "the Antigravity CLI (https://antigravity.google/docs/getting-started)",
 		login: "agy login",
 		billing: "your Google plan",
+		asking: { mode: "default" },
+		unasked: "files",
 	},
 };
 

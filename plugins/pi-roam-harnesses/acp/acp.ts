@@ -19,9 +19,12 @@ export type AcpHandlers = {
 /** A JSON-RPC error the harness answered. */
 export class AcpError extends Error {
 	readonly code: number;
-	constructor(code: number, message: string) {
+	/** What else the harness told of it. */
+	readonly data: unknown;
+	constructor(code: number, message: string, data?: unknown) {
 		super(message);
 		this.code = code;
+		this.data = data;
 	}
 }
 
@@ -148,7 +151,7 @@ export class AcpProcess {
 		// Adapters put the real reason in `data` and answer "Internal error".
 		const detail = asText(asRecord(data).message);
 		const said = [asText(text), detail].filter((one) => one !== "").join(": ");
-		waiting.reject(new AcpError(Number(code), said || `${this.#harness.title} refused the request.`));
+		waiting.reject(new AcpError(Number(code), said || `${this.#harness.title} refused the request.`, data));
 	}
 
 	#asked(method: string, { id, params }: Json): void {
@@ -189,7 +192,7 @@ export class AcpProcess {
 export function initialize(process: AcpProcess): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
-		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.3.0" },
+		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.4.0" },
 		clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
 	});
 }
@@ -198,11 +201,27 @@ export function initialize(process: AcpProcess): Promise<Json> {
 export const signedOut = (error: unknown): boolean =>
 	error instanceof AcpError && (error.code === AUTH_REQUIRED || /auth/i.test(error.message));
 
+/** The code Claude Code's adapter gives a used-up plan. */
+const LIMIT_REACHED = -32003;
+
+const limited = (error: unknown): boolean =>
+	error instanceof AcpError &&
+	(error.code === LIMIT_REACHED || /usage limit|rate.?limit|quota|limit reached|out of credits/i.test(error.message));
+
+/** When a used-up plan starts again, where the harness told it (`resetsAt`, in seconds). */
+function resetOf(data: unknown): string {
+	const at = /"resets_?at":(\d{9,11})\b/i.exec(JSON.stringify(data ?? null))?.[1];
+	if (at === undefined) return "";
+	return ` It starts again on ${new Date(Number(at) * 1_000).toISOString().slice(0, 16).replace("T", " at ")} UTC.`;
+}
+
 /** Why a turn failed, in words that say what to do. */
 export function explained(harness: HarnessId, error: unknown): string {
-	const { title, login } = HARNESSES[harness];
+	const { title, login, billing } = HARNESSES[harness];
 	const said = error instanceof Error ? error.message : String(error);
+	if (limited(error))
+		return `${title} has used up its limit (${billing}).${resetOf((error as AcpError).data)} Wait for that, or choose another model or harness. It said: ${said}`;
 	if (signedOut(error))
-		return `${title} isn't signed in on this device, or its model isn't (${said}). Run \`${login}\` in a terminal, or choose another model, then send again.`;
+		return `${title} isn't signed in on the machine it works on, or its model isn't (${said}). Run \`${login}\` in a terminal there, or choose another model, then send again.`;
 	return said;
 }

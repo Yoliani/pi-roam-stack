@@ -21,6 +21,7 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { inHome } from "./acp/launch.ts";
 import { resting } from "./acp/run.ts";
 import { type Conversation, ConversationKind } from "./contract.ts";
+import { serveEngine } from "./engine/server.ts";
 import { HARNESSES } from "./harnesses.ts";
 import { messages } from "./messages.ts";
 import { Runs, serveRuns } from "./runs.ts";
@@ -72,9 +73,10 @@ async function checkFolder(folder: string): Promise<void> {
 		});
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRuns(host);
+	serveEngine(host, self);
 	thingServer(host, ConversationKind, {
 		policy: { restrict: {} },
 		implement: ({ thing: conversation, workspace, caller, self }) => {
@@ -123,11 +125,22 @@ export default defineFacet((host) => {
 			};
 		},
 		// Runs nothing, and says nothing of the disk: the folder is looked at when a prompt passed the device's check.
-		making: async ({ thing, input: { harness, machine, folder, model } }, ctx) => {
+		making: async ({ thing, by, input: { harness, machine, folder, model } }, ctx) => {
 			checkFull(folder);
+			// One an agent makes asks before it acts. Here only a mode can say so: a harness that needs more stays out.
+			const isAgents = by.kind === "agent";
+			const { title, asking, unasked } = HARNESSES[harness];
+			if (isAgents && (asking.env !== undefined || unasked !== undefined))
+				throw forbidden(
+					`harnesses: ${title} wouldn't ask before it acts in a conversation of its own, so an agent can't start one. api("edgardo__harnesses__conversation") says which you can start as subagents`,
+					{ message: messages.message("agentAsksNothing", title) },
+				);
 			const elsewhere = machine === undefined || machine === (await thisDevice(ctx)) ? undefined : machine;
 			const start = model ?? HARNESSES[harness].model;
-			const chosen: Record<string, string> = start === undefined ? {} : { model: start };
+			const chosen: Record<string, string> = {
+				...(start === undefined ? {} : { model: start }),
+				...(isAgents ? { mode: asking.mode } : {}),
+			};
 			const saved = {
 				harness,
 				...(elsewhere === undefined ? {} : { machine: elsewhere }),

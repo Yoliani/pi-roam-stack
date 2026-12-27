@@ -1,4 +1,5 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ChoiceRow,
@@ -9,6 +10,7 @@ import {
 	RowSheet,
 	SwitchRow,
 	useMessages,
+	useThings,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
@@ -18,6 +20,9 @@ import { settingsMessages as messages } from "../messages.ts";
 import type { VoiceSettings } from "../settings.ts";
 import { VOICE_CONTEXT_REASONING_LEVELS } from "../shared/settings.ts";
 import type { SettingsRows } from "./fields.tsx";
+
+/** Providers whose models are whole agents, which work in a session and write no summary for a call. */
+const WHOLE_AGENTS: readonly string[] = ["edgardo.harnesses.provider"];
 
 export function ContextRows({
 	codexDefault,
@@ -36,7 +41,16 @@ export function ContextRows({
 		place.kind === "ready" ? workspace : undefined,
 		place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name ? "own" : "new",
 	);
-	const rows = offered.kind === "ready" ? offered.rows : undefined;
+	const providers = useThings(workspace, { kind: ModelProvider });
+	const agents = new Set<string>(
+		providers.kind === "ready"
+			? providers.rows.flatMap((row) => (WHOLE_AGENTS.includes(row.kind) ? [row.thing] : []))
+			: [],
+	);
+	const rows =
+		offered.kind === "ready" && providers.kind !== "loading"
+			? offered.rows.filter((row) => !agents.has(row.provider))
+			: undefined;
 	const error =
 		place.kind === "failed"
 			? place.error

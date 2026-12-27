@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-27
+
+- The agent harnesses, which can be a session's model from Agent harnesses 0.4.0, aren't offered as members.
+
 ## [0.1.0] - 2026-12-27
 
 - First version. Councils of 2 to 6 models, each with its thinking level and, if you like, a part of its own.

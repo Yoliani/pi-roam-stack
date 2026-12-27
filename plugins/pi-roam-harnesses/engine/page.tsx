@@ -1,0 +1,176 @@
+// The harnesses as models on the page: the provider's settings, a step's card and the form of a question.
+
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import type { FacetSelf, Static } from "@earendil-works/pi-roam/v1";
+import {
+	ErrorLine,
+	PickRow,
+	type RequestFormProps,
+	RowHeading,
+	RowList,
+	requestForm,
+	TerminalIcon,
+	type ThingSettingsProps,
+	thingPage,
+	useAction,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { LimitRow } from "@earendil-works/pi-roam/v1/web/harness";
+import { type CardArgs, type Label, type ToolCard, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { HARNESS_IDS, HARNESSES } from "../harnesses.ts";
+import { messages } from "../messages.ts";
+import { AT_ONCE, HarnessProvider, HarnessQuestion, STEP_TOOL } from "./contract.ts";
+import styles from "./page.module.css";
+
+export function enginePage(self: FacetSelf): void {
+	thingPage(self, HarnessProvider, {
+		title: messages.message("providerTitle"),
+		icon: TerminalIcon,
+		views: [],
+		configuration: true,
+		settings: { component: ProviderSettings, read: SETTINGS_READ },
+	});
+	toolCard(self, STEP_TOOL, STEP_CARD);
+	requestForm(self, HarnessQuestion, QuestionForm);
+}
+
+const SETTINGS_READ = ["settings"] as const;
+
+function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessProvider, typeof SETTINGS_READ>) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const { unasked, atOnce } = held.data.settings;
+	const rules = readOnly ? undefined : held.can.rules;
+	return (
+		<Stack gap="small">
+			<Text className={styles.note}>{t("settingsNote")}</Text>
+			<RowHeading>{t("howStarts")}</RowHeading>
+			<RowList>
+				{HARNESS_IDS.map((id) => {
+					const { title, unasked: does, asksNothing } = HARNESSES[id];
+					const asks = !unasked.includes(id);
+					return (
+						<PickRow
+							data={{ "data-harness-start": id }}
+							description={t(
+								asks
+									? does === "files"
+										? "asksCommandsNote"
+										: "asksFirstNote"
+									: asksNothing
+										? "ownNothingNote"
+										: "ownSettingsNote",
+								title,
+							)}
+							key={id}
+							label={title}
+							options={[
+								{ value: "asks", label: t("asksFirst") },
+								{ value: "own", label: t("ownSettings") },
+							]}
+							pending={action.pending}
+							presentation="dropdown"
+							value={asks ? "asks" : "own"}
+							{...(rules && {
+								onPick: (to: string) =>
+									void action.run((ctx) => rules.setAsks({ harness: id, asks: to === "asks" }, ctx)),
+							})}
+						/>
+					);
+				})}
+				<LimitRow
+					data={{ "data-harness-at-once": "" }}
+					description={t("atOnceNote")}
+					format={String}
+					label={t("atOnce")}
+					pending={action.pending}
+					presets={AT_ONCE}
+					value={atOnce}
+					{...(rules && {
+						onPick: (to: number) => void action.run((ctx) => rules.setAtOnce({ atOnce: to }, ctx)),
+					})}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</Stack>
+	);
+}
+
+/** The step's words, as the harness gave them. */
+function stepOf(args: CardArgs): { readonly title: string; readonly kind: string; readonly file: string } {
+	const { title, kind, file } = (args.kind === "object" ? args.value : {}) as Record<string, unknown>;
+	const text = (value: unknown) => (typeof value === "string" ? value : "");
+	return { title: text(title), kind: text(kind), file: text(file) };
+}
+
+/** What a step's kind (ACP's) looks like in the transcript. */
+const LOOKS: Readonly<Record<string, Label["kind"]>> = {
+	read: "read",
+	edit: "edit",
+	delete: "edit",
+	move: "edit",
+	search: "search",
+};
+
+const label = (args: CardArgs, isRunning: boolean): Label => {
+	const { title, kind } = stepOf(args);
+	if (title === "") return { kind: "tool", verb: messages.message("stepUnnamed") };
+	if (kind === "execute")
+		return { kind: "command", verb: messages.message(isRunning ? "stepRunning" : "stepRan", title), object: title };
+	return { kind: LOOKS[kind] ?? "tool", verb: messages.message("stepDone", title) };
+};
+
+export const STEP_CARD: ToolCard = {
+	describe: ({ args }) => label(args, false),
+	running: ({ args }) => label(args, true),
+	// What came of it: the end of what it gave, else the file it was about.
+	description: ({ args, output, status }) => {
+		const lines = output.split("\n").filter((line) => line.trim() !== "");
+		return (status === "error" ? lines[0] : lines.at(-1)) ?? (stepOf(args).file || undefined);
+	},
+	// The run's line counts the steps itself.
+	summary: (count, place) => ({ message: messages.message("stepsTaken", place), count }),
+	file: ({ args }) => {
+		const { kind, file } = stepOf(args);
+		return file !== "" && (kind === "read" || kind === "edit") ? file : undefined;
+	},
+	input: ({ details }) => {
+		const { input, language } = (details ?? {}) as { readonly input?: string; readonly language?: string };
+		return input === undefined || input === "" ? null : { code: input, ...(language && { language }) };
+	},
+};
+
+function QuestionForm({
+	input: { detail, options },
+	compact,
+	canAnswer,
+	pending,
+	answer,
+}: RequestFormProps<Static<typeof HarnessQuestion.input>, Static<typeof HarnessQuestion.answer>>) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack gap="small">
+			<pre className={styles.detail} data-compact={compact ? "" : undefined} data-harness-asks="">
+				{detail}
+			</pre>
+			{canAnswer && !options.some(({ allows }) => allows) && (
+				<Text className={styles.note}>{t("questionTooLong")}</Text>
+			)}
+			{canAnswer && (
+				<Stack direction="row" gap="small" wrap="wrap">
+					{options.map(({ id, name, allows }) => (
+						<Button
+							data-harness-option={id}
+							hierarchy={allows ? "primary" : "secondary"}
+							key={id}
+							onClick={() => void answer({ option: id })}
+							pending={pending}
+						>
+							{name}
+						</Button>
+					))}
+				</Stack>
+			)}
+		</Stack>
+	);
+}
