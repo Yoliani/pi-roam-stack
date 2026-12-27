@@ -3,15 +3,17 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { defineFacet, plugin, type RequestId } from "@earendil-works/pi-roam/v1";
+import { defineFacet, plugin, type RequestId, type SessionId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	homePath,
 	PageView,
 	RequestSheet,
+	type Target,
 	useHostedRoute,
 	usePageView,
+	useRegistry,
 	useRequest,
 } from "@earendil-works/pi-roam/v1/web";
 import { closeModalRoute, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
@@ -21,14 +23,34 @@ import { ArchiveSheet } from "../archive-sheet.tsx";
 import { TidyScreen } from "../page.tsx";
 import { isArchived, makeProject, makeSession, propose, ruleOf } from "./world.node.ts";
 
-/** The Machines sidebar's registry, which the plugin knows by its name alone. */
-const machines = {
-	name: "edgardo.machines",
-	facet: defineFacet((host) => {
-		const actions = plugin("edgardo.machines").registry<readonly object[], number>("machine-actions", { version: 1 });
-		host.serve(actions, { compose: (table) => [...table].length });
-	}),
+/** The Machines sidebar's registries, which the plugin knows by their names alone; `has`: its lists have the archived. */
+const sidebar = (has: boolean) => {
+	const { registry } = plugin("edgardo.machines");
+	return {
+		name: "edgardo.machines",
+		facet: defineFacet((host) => {
+			for (const name of ["machine-actions", "section-actions"])
+				host.serve(registry<readonly Item[], readonly Item[]>(name, { version: 1 }), {
+					compose: (table) => [...table].flatMap(({ value }) => value),
+				});
+			host.serve(registry<boolean, boolean>("has-archived", { version: 1 }), { compose: () => has });
+		}),
+	};
 };
+type Item = {
+	readonly id: string;
+	readonly run: (at: { sessions: SessionId[] }, links: { open: (to: Target) => void }) => void;
+};
+const SectionActions = plugin("edgardo.machines").registry<readonly Item[], readonly Item[]>("section-actions", {
+	version: 1,
+});
+let items: readonly Item[] = [];
+/** Reads the items as that sidebar's menus do. */
+function Menus() {
+	items = useRegistry(SectionActions) ?? [];
+	return null;
+}
+const machines = sidebar(false);
 
 const open = () => componentPage({ as: "editor", facets: [machines] });
 type Route = ComponentProps<typeof ArchiveSheet>["route"];
@@ -207,4 +229,27 @@ it("folds the archived in one row of Pi's own sidebar, opens the window from a p
 	await menuOf("Fix the cart", "Keep: never archive");
 	await menuOf("Webshop", "Archive finished sessions…");
 	await waitFor(() => assert.match(group("stays"), /Fix the cart.*You keep it/));
+});
+
+it("leaves its row to a sidebar whose lists have the archived, and gives it the ways to its page and list", async () => {
+	const page = await componentPage({ as: "owner", address: homePath([], CodingApp), facets: [sidebar(true)] });
+	const place = await makeProject(page.pi, page.person, "Webshop");
+	const session = await makeSession(place, page.person, "Fix the cart", 3);
+	page.render(
+		<>
+			<App />
+			<Menus />
+		</>,
+	);
+	await page.screen.findByRole("link", { name: /^Webshop/ });
+	await page.loaded();
+	assert.ok(document.querySelector("[data-tidy-rail]") === null);
+	const run = (id: string, open: (to: Target) => void = () => assert.fail("it opens no page")) =>
+		items.find((each) => each.id === id)!.run({ sessions: [session] }, { open });
+	const opened: Target[] = [];
+	run("edgardo.tidy.page", (to) => void opened.push(to));
+	assert.equal(opened[0]?.kind, "thing");
+	run("edgardo.tidy.archive-chats");
+	assert.equal(isOn(await box(/^Fix the cart/)(page)), true);
+	await page.loaded();
 });
