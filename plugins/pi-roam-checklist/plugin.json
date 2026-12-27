@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.checklist",
+	"version": "0.1.0",
+	"title": "Checklist",
+	"description": "A short list of steps your agent keeps while it works, always in reach above the message box. You can add, change and tick off steps too.",
+	"icon": "task_alt",
+	"requires": ["pi.coding", "pi.harness", "pi.sessions", "pi.transcript"]
+}
