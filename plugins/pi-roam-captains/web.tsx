@@ -7,7 +7,7 @@ import { Recommended, requestForm, SmartToyIcon, thingPage, workspacePage } from
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
-import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { entryRenderer, SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { CaptainMake } from "./captain-make.tsx";
 import { CaptainScreen } from "./captain-screen.tsx";
 import { CaptainSettings, CaptainSettingsRoute, captainRoute } from "./captain-settings.tsx";
@@ -20,7 +20,8 @@ import { OfferDescription, OfferForm } from "./offer-form.tsx";
 import { captainsPlugin } from "./plugin.ts";
 import { CrewCardOffered } from "./preferences.ts";
 import { CAPTAIN_ROWS, CaptainsSection } from "./rail.tsx";
-import { tagsOnPage } from "./tag-view.tsx";
+import { QuietLine, tagsOnPage } from "./tag-view.tsx";
+import { QuietTurn } from "./turns.ts";
 
 export default defineFacet((host, self) => {
 	captainComposer(host);
@@ -36,6 +37,7 @@ export default defineFacet((host, self) => {
 	requestForm(self, SessionOffer, OfferForm, { description: OfferDescription, keepDraft: true });
 	self.contribute(SessionParts, [crewCardPart]);
 	tagsOnPage(self);
+	entryRenderer(self, QuietTurn, QuietLine);
 	preferenceView(self, {
 		preference: CrewCardOffered,
 		group: messages.message("captains"),

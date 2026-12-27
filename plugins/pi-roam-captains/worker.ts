@@ -14,6 +14,7 @@ import {
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { chord, hook, type PromptSection, ToolTask, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againAll,
 	againWhen,
 	getThingWith,
 	type HeldThing,
@@ -27,12 +28,13 @@ import { Captain, type CrewId, CrewKind, type Files } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { Remind, reminderTools } from "./reminders.ts";
 import { Delivery, Report, reportHooks } from "./reports.ts";
+import { Fresh, Quiet, restedTool, restHooks } from "./rest.ts";
 import { spendingHooks, spendingTeller, type Teller } from "./spending.ts";
 import { serveTagWorker, tagHooks } from "./tag-worker.ts";
 import { captainText, crewText } from "./texts.ts";
 import { crewTools, makeCaptain } from "./tools.ts";
 
-const TASKS = [Remind, Report, Delivery];
+const TASKS = [Remind, Report, Delivery, Quiet, Fresh];
 
 export default defineFacet((host, self) => {
 	/** The captain whose own chat this session is. */
@@ -60,7 +62,11 @@ export default defineFacet((host, self) => {
 			const read = crew === undefined ? undefined : withTicks(crew.ref, "read");
 			if (crew === undefined || read === undefined) return { tasks: TASKS };
 			// The captain's chat is named right after its make: the part is given again then.
-			const again = againWhen([read.captain], (captain) => captain);
+			const again = againAll(
+				againWhen([read.captain], (captain) => captain),
+				// Its tool is there only while it starts fresh at all.
+				againWhen([read.restAfter], (after) => after > 0),
+			);
 			const captain = read.captain.value;
 			if (captain === null) return { tasks: TASKS, again };
 			if (captain !== session) {
@@ -80,8 +86,23 @@ export default defineFacet((host, self) => {
 				again,
 				description:
 					"Your crew: start, message, read and stop its sessions; your goal and its progress; and reminders that wake you.",
-				tools: [...crewTools(crew.thing, here, agent), ...reminderTools(harness)],
-				hooks: [...guardHooks(crew), ...tagHooks(crew.thing, main, worker)],
+				tools: [
+					...crewTools(crew.thing, here, agent),
+					...reminderTools(harness),
+					...(read.restAfter.value > 0 ? [restedTool(harness)] : []),
+				],
+				hooks: [
+					...guardHooks(crew),
+					...tagHooks(crew.thing, main, worker),
+					...restHooks({
+						crew: crew.thing,
+						main,
+						harness,
+						isOn: () => (readOf(crew)?.restAfter.value ?? 0) > 0,
+						resting: () => readOf(crew)?.resting.value === true,
+						plan: () => readOf(crew)?.files.value?.plan,
+					}),
+				],
 				prompt: [captainSection(crew)],
 			};
 		});

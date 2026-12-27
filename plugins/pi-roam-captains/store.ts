@@ -42,6 +42,7 @@ import {
 	GoalStep,
 	GoalTerms,
 	Progress,
+	REST_AFTER,
 	type Role,
 	type StepKind,
 } from "./contract.ts";
@@ -66,6 +67,9 @@ export const CaptainRow = obj({
 	unpriced: bool(),
 	/** Its Decisions; `""` until they are made. */
 	decisions: str<DocumentId | "">(),
+	/** How long it is quiet before it starts fresh, in ms; 0: never. And whether it has its quiet turn for that now. */
+	restAfter: int(),
+	resting: bool(),
 });
 
 /** A captain as stored (see `CaptainRow`). */
@@ -215,7 +219,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 8,
+	version: 9,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -228,6 +232,8 @@ export const CaptainStore = captainsPlugin.local("store", {
 		withoutDecisions: method(obj({}), arr(WorkspaceId)),
 		setGreeted: method(obj({ captain: WorkspaceId })),
 		setFace: method(obj({ crew: CrewId, face: str() })),
+		setRest: method(obj({ crew: CrewId, after: int() })),
+		setResting: method(obj({ crew: CrewId, on: bool() })),
 		setLimit: method(obj({ crew: CrewId, limit: int() })),
 		setAbout: method(obj({ captain: WorkspaceId, about: str() })),
 		remove: method(obj({ crew: CrewId })),
@@ -354,7 +360,12 @@ const CaptainsV4 = evolveTable(CaptainsV3, (t) =>
 );
 
 /** Version 5: its Decisions. */
-const Captains = evolveTable(CaptainsV4, (t) => t.add("decisions", str<DocumentId | "">({ default: "" })));
+const CaptainsV5 = evolveTable(CaptainsV4, (t) => t.add("decisions", str<DocumentId | "">({ default: "" })));
+
+/** Version 6: its fresh start once it is quiet, which those made before don't have. */
+const Captains = evolveTable(CaptainsV5, (t) =>
+	t.add("restAfter", int({ default: 0 })).add("resting", bool({ default: false })),
+);
 
 export const Started = captainsPlugin.table("started", {
 	version: 1,
@@ -638,6 +649,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						spent: 0,
 						unpriced: false,
 						decisions: "",
+						restAfter: REST_AFTER,
+						resting: false,
 					});
 					return null;
 				}, ctx),
@@ -646,7 +659,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(captains, { captain });
 					// Chosen for the chat before this one: another gets access by a new word alone.
 					if (row !== undefined && row.session !== "") tx.delete(wishes, { crew: row.crew });
-					tx.update(captains, { captain }, { session, files });
+					tx.update(captains, { captain }, { session, files, resting: false });
 					return null;
 				}, ctx),
 			setDecisions: ({ captain, decisions }, ctx) =>
@@ -667,6 +680,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			setFace: ({ crew, face }, ctx) =>
 				self.tx(async (tx) => {
 					tx.updateWhere(captains, (row) => eq(row.crew, crew), { face });
+					return null;
+				}, ctx),
+			setRest: ({ crew, after }, ctx) =>
+				self.tx(async (tx) => {
+					tx.updateWhere(captains, (row) => eq(row.crew, crew), { restAfter: after });
+					return null;
+				}, ctx),
+			setResting: ({ crew, on }, ctx) =>
+				self.tx(async (tx) => {
+					tx.updateWhere(captains, (row) => eq(row.crew, crew), { resting: on });
 					return null;
 				}, ctx),
 			setLimit: ({ crew, limit }, ctx) =>

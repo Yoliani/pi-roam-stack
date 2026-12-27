@@ -11,6 +11,7 @@ import { waitFor } from "@testing-library/dom";
 import { type ComponentType, useState } from "react";
 import { faceUrl } from "../faces.ts";
 import { CaptainMention, CaptainPost, FromChat, TagNote } from "../tag.ts";
+import { QuietTurn } from "../turns.ts";
 import { makeCaptain } from "./captain-world.node.ts";
 
 type Found = {
@@ -82,6 +83,8 @@ it("draws a captain's answer with its face, loading no picture it names, and say
 		page.render(<Drawn entry={{ kind: TagNote.kind, data: { captain, name: "Web", why } }} />);
 		await waitFor(() => assert.match(document.querySelector("[data-captain-tag-note]")?.textContent ?? "", words));
 	}
+	page.render(<Drawn entry={{ kind: QuietTurn.kind, data: {} }} />);
+	await waitFor(() => assert.match(document.querySelector("[data-captain-quiet]")?.textContent ?? "", /starts fresh/));
 	const from = { chat: "s1", tag: 4, name: "Checkout", who: "Ana", said: "can you\ntake this?" };
 	page.render(<Drawn entry={{ kind: FromChat.kind, data: from }} />);
 	await waitFor(() => assert.ok(page.screen.queryByRole("link", { name: "Ana tagged it in Checkout" }) !== null));

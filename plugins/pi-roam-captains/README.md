@@ -64,6 +64,21 @@ When you decide something that will matter again, the captain writes it in its *
 - **Deleted, it stays deleted**: the captain then keeps no decisions.
 - A captain that is archived while this version starts gets the page with its first decision after it is restored, or at the next start.
 
+## A fresh start when it is quiet
+
+A long chat makes every answer dearer. So once nobody has needed a captain for a while, it puts its notes in order and goes on with an empty context. **Captain settings…**, "Start fresh when quiet", sets after how long: 1, 2, 4, 8 or 24 hours, or never. A new captain has 2 hours; one made before 0.13.0 has never, until you change it. A change counts from its next answer on.
+
+**It waits** as long as a crew session or a subagent of its own is at work, a report is on its way, it or a session of its crew has asked a person something in the Inbox, a goal waits for your answer, or a tag has no last answer. A context under 30,000 tokens is left as it is, as most of that is the prompt.
+
+**Then it gets one turn,** shown as one line in its chat. It brings its Plan up to date, adds what you decided and isn't in Decisions yet, and writes itself a note. Its next context starts with that note, and word for word with the last thing you wrote, its last answer and up to four answers of its own since then that end with a question.
+
+- **It looks for no work.** In that turn it can only read, write its Plan and add to Decisions. The server refuses to start, message, stop or archive its crew, to answer tags and to propose goals; its other tools, such as commands, files, reminders and Pi's own, its session refuses. Rules and Crew rules stay as they are.
+- **What comes meanwhile comes first:** a message, a tag, a report, a reminder. Its rights are back with it, nothing is put away, and the fresh start waits for the next quiet time.
+- **Once per quiet time.** After it, nothing wakes it until somebody needs it. If that turn fails, it keeps its context.
+- **Nothing is deleted.** The whole chat stays, and the captain can search it. Reminders, goals, documents and reports don't live in its context.
+
+What it decides to note is a model's work: something it leaves out of its Plan and its note is still in the chat, but no longer before its eyes.
+
 ## Sessions you ask for
 
 Name the project, and a captain with [access](#access-outside-its-place) there starts the session at once: an ordinary session, with the project's machine, folder and model unless you say others. Its first message comes from the captain, through Agent to agent, and the captain gets its reports for as long as its role reaches it.
@@ -213,6 +228,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
+rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
 decisions.ts     the Decisions page: how a line gets in and is found
 tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role

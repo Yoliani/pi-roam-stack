@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0]
+
+- **A fresh start when it is quiet.** After two hours in which nobody needed a captain, and with nothing of its crew at work or waiting, it brings its Plan and Decisions up to date, leaves itself a note and starts with an empty context. So the next message doesn't pay for everything before it. Open questions, reports and reminders stay.
+- In that turn it can only read, write its Plan and note what you decided: it starts, messages and changes nothing else. If something comes meanwhile, that comes first, and the fresh start waits for the next quiet time.
+- New captains have it. For those you have, turn it on in **Captain settings…**, "Start fresh when quiet", where you also choose after how long, or never.
+
 ## [0.12.0]
 
 - **Tag a captain with `@` in any chat.** It gets that message and the exchange just before it, and answers in that chat under its own name and face. It doesn't read along: each answer needs a tag of its own.

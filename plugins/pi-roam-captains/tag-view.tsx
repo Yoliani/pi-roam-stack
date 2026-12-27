@@ -120,3 +120,12 @@ export function tagsOnPage(self: FacetSelf): void {
 		);
 	});
 }
+
+/** A captain's quiet turn, in its own chat: one line, as nobody wrote it. */
+export function QuietLine() {
+	return (
+		<p className={styles.tagNote} data-captain-quiet="">
+			{useMessages(messages).t("quietTurn")}
+		</p>
+	);
+}

@@ -549,7 +549,7 @@ export const CrewKindV8 = CrewKindV7.evolve((e) =>
 );
 
 /** Version 9: the captain's Decisions. */
-export const CrewKind = CrewKindV8.evolve((e) =>
+export const CrewKindV9 = CrewKindV8.evolve((e) =>
 	e
 		/** The document they are in; `null` until it is made. */
 		.addState("decisions", union([DocumentId, nul()]))
@@ -569,6 +569,58 @@ export const CrewKind = CrewKindV8.evolve((e) =>
 		})
 		.changeTick("work", {
 			gives: [...WORK, "transcript", "standing", "track", "reply", "tagsLeft", "decide", "lookUp"],
+		}),
+);
+
+/** How long a captain is quiet before it starts fresh, in ms, unless a person chose otherwise as it is made. */
+export const REST_AFTER = 2 * 3_600_000;
+
+/** How long a captain may be quiet before it starts fresh, in ms; 0: it never does. */
+export const RestAfter = int({ min: 0, max: 7 * 24 * 3_600_000 });
+
+/** Version 10: the captain's fresh start once it is quiet. */
+export const CrewKind = CrewKindV9.evolve((e) =>
+	e
+		.addState("restAfter", RestAfter)
+		/** Whether it has its quiet turn: then it directs nothing. */
+		.addState("resting", bool())
+		/** How long it is to be quiet, and whether nothing of its is at work or waits now. */
+		.addMethod("mayRest", obj({}), obj({ after: RestAfter, quiet: bool() }))
+		.addMethod("rest", obj({ on: bool() }), nul())
+		.addMethod("setRest", obj({ after: RestAfter }), nul())
+		.changeTick("read", {
+			gives: [
+				"captain",
+				"about",
+				"files",
+				"limit",
+				"role",
+				"goals",
+				"steps",
+				"spent",
+				"guarded",
+				"decisions",
+				"restAfter",
+				"resting",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				...WORK,
+				"transcript",
+				"standing",
+				"track",
+				"reply",
+				"tagsLeft",
+				"decide",
+				"lookUp",
+				"mayRest",
+				"rest",
+			],
+		})
+		.changeTick("edit", {
+			label: messages.message("tickEdit"),
+			gives: [...EDIT, "access", "giveAccess", "endAccess", "setRest"],
 		}),
 );
 

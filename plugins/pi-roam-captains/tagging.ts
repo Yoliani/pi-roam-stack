@@ -87,7 +87,8 @@ async function isApart(chat: SessionId, captain: WorkspaceId, root: Root): Promi
 const mayShow = async (person: PersonId, chat: SessionId, led: Led, root: Root) =>
 	(await isAdminAt(person, chat, root)) || (await agentsMayRead(led.session, chat, root));
 
-const isOpen = ({ state, at }: TagRow) => state !== "closed" && epochNow() - at < TAG_LASTS;
+/** Whether a captain may still answer a tag. */
+export const isOpen = ({ state, at }: TagRow) => state !== "closed" && epochNow() - at < TAG_LASTS;
 
 /** Whether captain `led` may read `chat` now as somebody who may show it that tagged it there and waits for its answer. */
 export async function readsByTag(led: Led, chat: SessionId, root: Root): Promise<boolean> {

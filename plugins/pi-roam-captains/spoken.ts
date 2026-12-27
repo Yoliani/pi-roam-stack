@@ -76,3 +76,8 @@ export function tagsIn(entry: EntryRecord): Tagging | undefined {
 	const line = captains.size === 0 ? undefined : lineOf(entry);
 	return line?.person === undefined ? undefined : { ...line, person: line.person, captains };
 }
+
+/** Whether `text` ends with a question: its asker waits for an answer. */
+export function asks(text: string): boolean {
+	return /[?？][\s*_`"'”’»)\]]*$/.test(text);
+}
