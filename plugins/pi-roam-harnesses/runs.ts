@@ -24,6 +24,9 @@ import { Conversation, ConversationId } from "./contract.ts";
 import { harnessesPlugin } from "./plugin.ts";
 import { ConversationStore } from "./store.ts";
 
+/** How often it is looked whether the session of a working conversation was archived. */
+const ARCHIVED_MS = 3_000;
+
 /** How often a streaming conversation is told to its readers. */
 const TELL_MS = 100;
 
@@ -130,10 +133,28 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 			runs.set(id, run);
 			return run;
 		};
+		/** Where each conversation's last turn was started from. */
+		const places = new Map<ConversationId, WorkspaceId>();
+		/** Ends what works on in a session that is archived or gone: nobody sees it there. */
+		const looking = setInterval(() => {
+			const busy = [...runs].filter(([, run]) => run.busy);
+			const workspaces = [...new Set(busy.flatMap(([id]) => places.get(id) ?? []))];
+			if (workspaces.length === 0) return;
+			const look = async () => {
+				const found = await things.archivedOf({ workspaces }, BACKGROUND_CONTEXT);
+				const live = new Set(found.flatMap(({ workspace, archived }) => (archived ? [] : [workspace])));
+				for (const [id, run] of busy) if (!live.has(places.get(id)!)) run.stop();
+			};
+			look().catch((error: unknown) => {
+				if (!ended) reportError("harnesses: looking for archived sessions failed", error, BACKGROUND_CONTEXT);
+			});
+		}, ARCHIVED_MS);
+		looking.unref();
 		self.open(
 			async () => null,
 			() => {
 				ended = true;
+				clearInterval(looking);
 				clearTimeout(telling);
 				for (const run of runs.values()) run.close();
 			},
@@ -144,6 +165,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 			prompt: async ({ conversation, workspace, text }, ctx) => {
 				const run = await runOf(conversation, ctx);
 				if (run.busy) return { turn: 0 };
+				places.set(conversation, workspace);
 				const { machine } = run.now;
 				const { turn, done } = run.prompt(
 					text,
@@ -164,6 +186,7 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 			close: async ({ conversation }) => {
 				runs.get(conversation)?.close();
 				runs.delete(conversation);
+				places.delete(conversation);
 				touch(conversation);
 				return null;
 			},

@@ -9,19 +9,24 @@ import {
 	type FolderPath,
 	idOf,
 	type PiRoamPrincipal,
+	Request,
+	type RequestId,
 	RequestInbox,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
-import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { type ProviderId, type ProviderRows, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { makeWorkspace, OneThing, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -35,7 +40,8 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { HarnessEngines, STEP_TOOL } from "../engine/contract.ts";
+import { HarnessProvider, STEP_TOOL } from "../engine/contract.ts";
+import { keyIn } from "../engine/server.ts";
 import { commandVariable, HARNESS_IDS } from "../harnesses.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -60,6 +66,7 @@ export let folder: FolderPath;
 export let owner: PagePerson;
 export let home: WorkspaceId;
 export let engines: ProviderId;
+export let root: WorkspaceId;
 
 beforeEach(async () => {
 	folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "harness-engine-"))));
@@ -73,8 +80,12 @@ beforeEach(async () => {
 		const pi = await things.pi({}, ctx);
 		const input = { folder };
 		home = (await makeWorkspace(things, Project, { workspace: pi, name: "Home", input, by }, ctx)).workspace;
-		engines = (await ctx.get(OneThing, { kind: HarnessEngines.name })).thing.value as ProviderId;
+		engines = thingIdFor(pi, HarnessProvider, keyIn(pi));
+		root = pi;
 	});
+	// The harnesses are offered once this Pi has another model.
+	await testModelProvider(t, { workspace: root, by: owner, name: "Pi's own" }, context);
+	for (const place of [root, home]) await eventually(async () => (await offered(place)).some(isEngines));
 });
 afterEach(async () => {
 	await t?.close(context);
@@ -86,10 +97,13 @@ export const file = (name: string) => join(folder, name);
 export const script = (steps: unknown[]) => `script:${JSON.stringify(steps)}`;
 
 /** The main agent's script that starts a subagent for each of `agents` at once. */
-export const spawning = (agents: { name: string; harness: string; task: string; tools?: string[] }[]) =>
+export const spawning = (
+	agents: { name: string; harness: string; task: string; tools?: string[]; context?: "fork" }[],
+) =>
 	callAnswer("codemode", {
-		code: `return await Promise.all(${JSON.stringify(agents)}.map(({ name, harness, task, tools: allowed }) =>
-			tools.pi__subagents__tools__spawn({ name, task, ...(allowed ? { tools: allowed } : {}),
+		code: `return await Promise.all(${JSON.stringify(agents)}.map(({ name, harness, task, ...more }) =>
+			tools.pi__subagents__tools__spawn({ name, task, ...more.tools && { tools: more.tools },
+				...more.context && { context: more.context },
 				model: { provider: ${JSON.stringify(engines)}, model: harness, thinking: "off" } })));`,
 	});
 export const code = (text: string) => callAnswer("codemode", { code: text });
@@ -98,7 +112,9 @@ export function tool(title: string, hold: string) {
 	return { title, input: { command: title }, output: "ok", hold: file(hold) };
 }
 
-export async function log(): Promise<{ pid: number; cwd: string; method: string; text?: string }[]> {
+export async function log(): Promise<
+	{ pid: number; cwd: string; method: string; mode: string; rules: boolean; text?: string }[]
+> {
 	const text = await readFile(file("log"), "utf8").catch(() => "");
 	return text
 		.split("\n")
@@ -137,10 +153,13 @@ export async function sessionOn(answers: string[]): Promise<SessionId> {
 	return makeSession({ provider, model: ids.model("faux-1"), thinking: "off" });
 }
 
-export function makeSession(model: { provider: ProviderId; model: ReturnType<typeof ids.model>; thinking: "off" }) {
+export function makeSession(
+	model: { provider: ProviderId; model: ReturnType<typeof ids.model>; thinking: "off" },
+	more: { readonly shared?: boolean } = {},
+) {
 	return asServer(async (ctx) => {
 		const by = { kind: "person", person: owner.person } as const;
-		const made = { workspace: home, name: "Work", input: { model }, by };
+		const made = { workspace: home, name: "Work", input: { model, ...more }, by };
 		return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
 	});
 }
@@ -180,6 +199,37 @@ export function viewOf(session: SessionId, conversation?: ConversationKey): Prom
 		return (await until(read.view, (view) => view !== null, within("the conversation", ctx))) as ConversationView;
 	});
 }
+
+/** The thoughts in a conversation, also of an answer under way. */
+export const thoughtsOf = (view: ConversationView): string => {
+	const live = view as { docs?: unknown; documents?: unknown } as Record<string, unknown>;
+	return JSON.stringify([view.entries.map(({ model }) => model), live]);
+};
+
+/** The request a person is asked, as they read it. */
+export const questionOf = (request: RequestId) =>
+	as(owner, async (ctx) => (await (await ctx.get(Request, { request })).read!({}, ctx)).input) as Promise<{
+		title: string;
+		detail: string;
+		options: { id: string; allows: boolean }[];
+	}>;
+
+export const answer = (request: RequestId, option: string) =>
+	as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { option } }, ctx));
+
+/** The provider's settings as `who` holds them. */
+export const settingsAs = <T>(
+	who: PagePerson,
+	fn: (held: { rules?: RulesOf | undefined }, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+) =>
+	as(who, async (ctx) => {
+		const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
+		return fn({ rules: withTicks(held, "rules") as RulesOf | undefined }, ctx);
+	});
+type RulesOf = {
+	setAsks(args: { harness: string; asks: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
+	setAtOnce(args: { atOnce: number }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
+};
 
 /** The harness's calls in a conversation: title, output, failed. */
 export function stepsOf(view: ConversationView): [string, string, boolean][] {
@@ -251,4 +301,31 @@ export async function as<T>(who: PagePerson, fn: (ctx: Ctx<PiRoamPrincipal>) => 
 /** Stops the whole Pi with its workers, and starts it again on the same data. */
 export async function restart(): Promise<void> {
 	t = await t.restart(context);
+	await eventually(async () => (await offered(home)).some(isEngines));
 }
+
+/** The models a new session at `workspace` may have, as Pi's own start screen reads them. */
+export const offered = (workspace: WorkspaceId) =>
+	asServer(async (ctx) => {
+		const models = await ctx.get(SessionModels, { workspace, agents: "new" });
+		await until(models.complete, (isComplete) => isComplete, ctx);
+		return models.list!({}, ctx);
+	});
+
+/** Whether `row` is the harnesses', once they are offered. */
+const isEngines = ({ provider, models }: ProviderRows) => provider === engines && models.length > 0;
+
+/** Archives `session`, as its owner does. */
+export const archive = (session: SessionId) =>
+	as(owner, async (ctx) =>
+		(await ctx.get(Workspace, { workspace: home })).archiveWorkspace!({ workspace: session, archived: true }, ctx),
+	);
+
+export const thisDevice = () =>
+	asServer(async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as ThingId);
+
+/** Takes `machine` from the agents of every session in `home`. */
+export const noWork = (machine: ThingId) =>
+	as(owner, async (ctx) =>
+		(await ctx.get(Workspace, { workspace: home })).hideThing!({ thing: machine, shown: false }, ctx),
+	);

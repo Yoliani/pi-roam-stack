@@ -1,6 +1,7 @@
 {
 	"name": "edgardo-harnesses",
-	"version": "0.3.1",
+	"version": "0.4.0",
+	"description": "Claude Code, Codex, OpenCode and Antigravity with their own agent loop, tools and sign-in: as the model of a session, or as subagents that Pi's agent starts, several at once. They ask before they act.",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -22,7 +23,8 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\" test/engine.browser.ts",
+		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts"
 	},
 	"overrides": {
 		"marked-cjk-friendly": "0.1.3"

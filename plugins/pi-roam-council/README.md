@@ -25,7 +25,7 @@ With 3 members and 2 rounds that is 7 calls: 3 + 3 + 1.
 
 ## Which models can sit in it
 
-Every chat model that Pi offers for new sessions in the council's place, with one exception:
+Every chat model that Pi offers for new sessions in the council's place, with two exceptions:
 
 | Provider | |
 | --- | --- |
@@ -33,6 +33,7 @@ Every chat model that Pi offers for new sessions in the council's place, with on
 | Your own endpoints, and providers with an address of their own | Yes |
 | [Claude Code](../pi-roam-claude-code/README.md), on your Claude plan | Yes. It is started without tools, for one answer |
 | [Antigravity](../pi-roam-antigravity/README.md) | No. It runs a loop of its own, in which its web search and the commands you allowed in its settings work. Members get text only |
+| [Agent harnesses](../pi-roam-harnesses/README.md) | No. They are whole agents with tools of their own, and work in a session only |
 | Another plugin's | Yes, if it makes plain requests. Council can't tell what a provider does by itself |
 
 Which models may be used is asked again at every question. If one is gone, nothing is called and the page says which.

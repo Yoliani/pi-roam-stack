@@ -1,0 +1,16 @@
+.note {
+	color: var(--semantic-color-text-secondary);
+}
+
+.detail {
+	margin: 0;
+	max-height: 60vh;
+	overflow: auto;
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.detail[data-compact] {
+	max-height: 14rem;
+}

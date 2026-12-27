@@ -1,0 +1,129 @@
+// The coding app on a throwaway Pi whose harnesses are the stand-in (`fake-harness.mjs`), for the full-page tests and the
+// pictures: a project with made-up people and content.
+import { cp, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	sessionOf,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
+import { type ProviderId, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { makeWorkspace, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	callAnswer,
+	ids,
+	openPage,
+	person,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	type Viewport,
+} from "@earendil-works/pi-roam/v1/testing";
+import { HarnessProvider } from "../engine/contract.ts";
+import { keyIn } from "../engine/server.ts";
+import { commandVariable, HARNESS_IDS } from "../harnesses.ts";
+
+export const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+type Agent = { readonly name: string; readonly harness: string; readonly steps: readonly unknown[] };
+
+export async function openPi(viewport: Viewport) {
+	const own = await realpath(await mkdtemp(join(tmpdir(), "harness-page-")));
+	const plugin = join(own, "pi-roam-harnesses");
+	const skip = new Set(["node_modules", "test"]);
+	await cp(resolve(import.meta.dirname, ".."), plugin, {
+		recursive: true,
+		filter: (from) => !skip.has(basename(from)),
+	});
+	const work = join(own, "web-shop");
+	await mkdir(work);
+	const fake = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
+	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = fake;
+	const page = await openPage(
+		{
+			plugins: [TEST_MODEL_PROVIDER, plugin],
+			// Admin: they may change how harnesses start. No picture says whose computer this is.
+			as: async (server, ctx) => {
+				const root = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+				return person(server, { name: "Ada Lind", in: [root], role: "admin" }, ctx);
+			},
+			viewport,
+			colorScheme: "dark",
+			allowWarnings: "the stand-ins are no real sign-ins",
+			ownServer: "its environment names the stand-in harness",
+		},
+		context,
+	);
+	const { server, browser } = page;
+	const by = { kind: "person", person: page.as.person } as const;
+	const { root, home } = await server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const made = { workspace: pi, name: "Web shop", input: { folder: ids.folder(work) }, by };
+		return { root: pi, home: (await makeWorkspace(things, Project, made, ctx)).workspace };
+	}, context);
+	const engines: ProviderId = thingIdFor(root, HarnessProvider, keyIn(root));
+	const model = async (script: string[], name = "Lead") => ({
+		provider: await testModelProvider(server, { workspace: root, by: page.as, name, script }, context),
+		model: ids.model("faux-1"),
+		thinking: "off" as const,
+	});
+	await model(["ok"], "Everyday");
+	const isOffered = () =>
+		server.host.root(async (ctx) => {
+			const models = await ctx.get(SessionModels, { workspace: root, agents: "new" });
+			return (await models.list!({}, ctx)).some(
+				({ provider, models: rows }) => provider === engines && rows.length > 0,
+			);
+		}, context);
+	while (!(await isOffered())) await wait(50);
+	return {
+		server,
+		browser,
+		root,
+		home,
+		engines,
+		never: join(own, "never"),
+		model,
+		harness: (id: string) => ({ provider: engines, model: ids.model(id), thinking: "off" as const }),
+		/** A session in the project, and its first message. */
+		start: (name: string, chosen: Awaited<ReturnType<typeof model>>, text: string): Promise<SessionId> =>
+			server.host.root(async (ctx) => {
+				const made = { workspace: home, name, input: { model: chosen }, by };
+				const session = sessionOf(
+					(await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace,
+				);
+				const author = { kind: "person", person: page.as.person, name: page.as.name } as const;
+				await (await ctx.get(SessionControl, { session })).send({ text, author, requestId: name }, ctx);
+				return session;
+			}, context),
+		/** The main agent's call that starts `agents` at once. */
+		spawning: (agents: readonly Agent[]) =>
+			callAnswer("codemode", {
+				code: `return await Promise.all(${JSON.stringify(agents)}.map(({ name, harness, steps }) =>
+					tools.pi__subagents__tools__spawn({ name, task: "script:" + JSON.stringify(steps),
+						model: { provider: ${JSON.stringify(engines)}, model: harness, thinking: "off" } })))`,
+			}),
+		open: (workspace: WorkspaceId | SessionId) => page.open(`/at/w/${workspace}?app=${CodingApp}`),
+		openThing: (workspace: WorkspaceId, thing: string) => page.open(`/at/w/${workspace}/t/${thing}`),
+		setAsks: (harness: "opencode", asks: boolean) =>
+			server.host.root(
+				async (ctx) => {
+					const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
+					await withTicks(held, "rules")!.setAsks({ harness, asks }, ctx);
+				},
+				context,
+				{ principal: page.as },
+			),
+		close: async () => {
+			await page.close(context);
+			for (const id of HARNESS_IDS) delete process.env[commandVariable(id)];
+			await rm(own, { recursive: true, force: true });
+		},
+	};
+}

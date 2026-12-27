@@ -1,52 +1,99 @@
 #!/usr/bin/env node
-// SPIKE. A stand-in harness that follows a script in its prompt: one JSON list of steps after `script:`.
-//   { say }, { tool: { title, input, output, hold?, as? } }, { ask }: ask before running a command, { hold }: wait for a file
+// A stand-in harness that follows a script in its prompt, one JSON list of steps after `script:`, as the real ones talk:
+//   { say }, { hold }: wait for a file, { fail, code?, data? }: end the turn with an error
+//   { tool: { title, input?, output, hold?, as?, kind?, late?, diff?, fails? } }: `late`, its title comes after the call;
+//     `as`: `terminal` or `raw`, where Codex tells the output of a command and of an MCP call
+//   { ask, always?, ends? }: ask before a command; `ends`: a "no" ends the turn, as with Codex and OpenCode
+//   { agent: [steps], title }: a subagent of its own, whose steps run while its call is open
+//   { mode }: change its mode by itself
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
 import { appendFileSync, existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 
+const { env } = process;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const update = (value) => send({ method: "session/update", params: { sessionId: "s1", update: value } });
 const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
-const log = (value) =>
-	process.env.FAKE_ACP_LOG && appendFileSync(process.env.FAKE_ACP_LOG, `${JSON.stringify(value)}\n`);
+const log = (value) => env.FAKE_ACP_LOG && appendFileSync(env.FAKE_ACP_LOG, `${JSON.stringify(value)}\n`);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (file) => {
-	while (!existsSync(file) && turn !== undefined) await new Promise((resolve) => setTimeout(resolve, 10));
+	while (!existsSync(file) && turn !== undefined) await wait(10);
 };
+const text = (words) => [{ type: "content", content: { type: "text", text: words } }];
+let mode = env.FAKE_ACP_MODE ?? "auto";
+const configOptions = () =>
+	env.FAKE_ACP_MODE === "none"
+		? []
+		: [
+				{
+					id: "mode",
+					name: "Mode",
+					category: "mode",
+					type: "select",
+					currentValue: mode,
+					options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
+				},
+			];
 let turn;
-let answered;
 let calls = 0;
+let questions = 0;
+const answers = new Map();
+
+async function ask(about, { always, ends }) {
+	const id = `q${++questions}`;
+	const options = [
+		{ optionId: "allow", name: "Allow", kind: "allow_once" },
+		...(always ? [{ optionId: "always", name: "Always allow", kind: "allow_always" }] : []),
+		{ optionId: "deny", name: "Deny", kind: "reject_once" },
+	];
+	send({ id, method: "session/request_permission", params: { sessionId: "s1", toolCall: about, options } });
+	const option = await new Promise((resolve) => answers.set(id, resolve));
+	if (option === "deny" && ends) end("cancelled");
+	return option;
+}
 
 async function run(steps) {
 	for (const step of steps) {
 		if (turn === undefined) return;
 		if (step.say !== undefined) say(step.say);
 		if (step.hold !== undefined) await until(step.hold);
-		const call =
-			step.tool ?? (step.ask === undefined ? undefined : { title: "Run command", input: { command: step.ask } });
+		if (step.mode !== undefined) {
+			mode = step.mode;
+			update({ sessionUpdate: "current_mode_update", currentModeId: mode });
+			await wait(100);
+		}
+		if (step.fail !== undefined) {
+			const { fail: message, code = -32603, data } = step;
+			send({ id: turn, error: { code, message, ...(data === undefined ? {} : { data }) } });
+			turn = undefined;
+			return;
+		}
+		const asks = step.ask === undefined ? undefined : { title: step.ask, input: { command: step.ask } };
+		const call = step.tool ?? asks ?? (step.agent && { title: step.title, kind: "think", output: "agent done" });
 		if (call === undefined) continue;
 		const toolCallId = `${process.pid}-${++calls}`;
-		const about = { toolCallId, title: call.title, kind: "execute", rawInput: call.input };
-		update({ sessionUpdate: "tool_call", ...about, status: "pending" });
-		if (step.ask !== undefined) {
-			const options = [
-				{ optionId: "allow", name: "Allow", kind: "allow_once" },
-				{ optionId: "deny", name: "Deny", kind: "reject_once" },
-			];
-			send({
-				id: "q1",
-				method: "session/request_permission",
-				params: { sessionId: "s1", toolCall: about, options },
+		const about = { toolCallId, title: call.title, kind: call.kind ?? "execute", rawInput: call.input };
+		if (call.late) {
+			update({
+				sessionUpdate: "tool_call",
+				toolCallId,
+				title: "Terminal",
+				kind: about.kind,
+				rawInput: {},
+				status: "pending",
 			});
-			const option = await new Promise((resolve) => {
-				answered = resolve;
-			});
+			await wait(50);
+			update({ sessionUpdate: "tool_call_update", toolCallId, title: call.title, rawInput: call.input });
+		} else update({ sessionUpdate: "tool_call", ...about, status: step.agent ? "in_progress" : "pending" });
+		let failed = call.fails === true;
+		if (asks !== undefined) {
+			const option = await ask(about, step);
 			call.output = `answered ${option}`;
+			failed = option === "deny";
 		}
+		if (step.agent !== undefined) await run(step.agent);
 		if (call.hold !== undefined) await until(call.hold);
 		if (turn === undefined) return;
-		const content = [{ type: "content", content: { type: "text", text: call.output ?? "" } }];
-		// As Codex's adapter tells a command's output, and an MCP call's.
 		const said =
 			call.as === "terminal"
 				? {
@@ -54,11 +101,13 @@ async function run(steps) {
 						_meta: { terminal_output_delta: { data: call.output } },
 					}
 				: call.as === "raw"
-					? { rawOutput: { result: { content: [{ type: "text", text: call.output }] } } }
-					: { content };
-		update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", ...said });
+					? {
+							rawOutput: { result: { content: [{ type: "text", text: call.output }] } },
+							_meta: { is_mcp_tool_call: true },
+						}
+					: { content: [...(call.diff ? [{ type: "diff", ...call.diff }] : []), ...text(call.output ?? "")] };
+		update({ sessionUpdate: "tool_call_update", toolCallId, status: failed ? "failed" : "completed", ...said });
 	}
-	end("end_turn");
 }
 const end = (stopReason) => {
 	if (turn === undefined) return;
@@ -68,20 +117,44 @@ const end = (stopReason) => {
 
 createInterface({ input: process.stdin }).on("line", (line) => {
 	const { id, method, params, result } = JSON.parse(line);
-	if (method === undefined) return answered?.(result.outcome.optionId ?? result.outcome.outcome);
-	const text = params?.prompt?.at(-1).text;
-	log({ pid: process.pid, cwd: process.cwd(), method, ...(text === undefined ? {} : { text }) });
-	if (method === "initialize")
-		return send({ id, result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } } });
-	// As Claude's adapter says something of its own before any prompt.
-	if (method === "session/new" && process.env.FAKE_ACP_NOTICE) say(process.env.FAKE_ACP_NOTICE);
-	if (method === "session/new") return send({ id, result: { sessionId: "s1" } });
-	if (method === "session/resume") return send({ id, result: {} });
-	if (method === "session/cancel") return end("cancelled");
-	if (method !== "session/prompt") return;
-	turn = id;
-	if (text === "crash") process.exit(3);
-	if (/cut off/.test(text)) return void run([{ say: "resumed" }]);
-	const script = /script:(\[.*\])/s.exec(text);
-	void run(script === null ? [{ say: `heard: ${text}` }] : JSON.parse(script[1]));
+	if (method === undefined) return answers.get(id)?.(result.outcome.optionId ?? result.outcome.outcome);
+	const said = params?.prompt?.at(-1).text;
+	log({
+		pid: process.pid,
+		cwd: process.cwd(),
+		method,
+		mode,
+		rules: env.OPENCODE_CONFIG_CONTENT !== undefined,
+		...(said === undefined ? {} : { text: said }),
+	});
+	switch (method) {
+		case "initialize":
+			return send({
+				id,
+				result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } },
+			});
+		case "session/new":
+			if (env.FAKE_ACP_SIGNED_OUT) return send({ id, error: { code: -32000, message: "Authentication required" } });
+			// As Claude's adapter says something of its own before any prompt.
+			if (env.FAKE_ACP_NOTICE) say(env.FAKE_ACP_NOTICE);
+			return send({ id, result: { sessionId: "s1", configOptions: configOptions() } });
+		case "session/resume":
+			return send({ id, result: { configOptions: configOptions() } });
+		case "session/set_config_option":
+			mode = params.value;
+			return send({ id, result: { configOptions: configOptions() } });
+		case "session/cancel":
+			return end("cancelled");
+		case "session/prompt": {
+			turn = id;
+			if (said === "crash") process.exit(3);
+			const script = /cut off/.test(said) ? null : /script:(\[.*\])/s.exec(said);
+			const steps = /cut off/.test(said)
+				? [{ say: "resumed" }]
+				: script === null
+					? [{ say: `heard: ${said}` }]
+					: JSON.parse(script[1]);
+			return void run(steps).then(() => end("end_turn"));
+		}
+	}
 });

@@ -21,7 +21,7 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { inHome } from "./acp/launch.ts";
 import { resting } from "./acp/run.ts";
 import { type Conversation, ConversationKind } from "./contract.ts";
-import { serveEngines } from "./engine/server.ts";
+import { serveEngine } from "./engine/server.ts";
 import { HARNESSES } from "./harnesses.ts";
 import { messages } from "./messages.ts";
 import { Runs, serveRuns } from "./runs.ts";
@@ -76,7 +76,7 @@ async function checkFolder(folder: string): Promise<void> {
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRuns(host);
-	serveEngines(host, self);
+	serveEngine(host, self);
 	thingServer(host, ConversationKind, {
 		policy: { restrict: {} },
 		implement: ({ thing: conversation, workspace, caller, self }) => {
@@ -125,11 +125,22 @@ export default defineFacet((host, self) => {
 			};
 		},
 		// Runs nothing, and says nothing of the disk: the folder is looked at when a prompt passed the device's check.
-		making: async ({ thing, input: { harness, machine, folder, model } }, ctx) => {
+		making: async ({ thing, by, input: { harness, machine, folder, model } }, ctx) => {
 			checkFull(folder);
+			// One an agent makes asks before it acts; here only a mode can say so, and a harness without one stays out.
+			const isAgents = by.kind === "agent";
+			const { title, asking } = HARNESSES[harness];
+			if (isAgents && asking.env !== undefined)
+				throw forbidden(
+					`harnesses: ${title} would ask nothing in a conversation of its own; start it as a subagent with pi__subagents__tools__spawn, where it asks`,
+					{ message: messages.message("agentAsksNothing", title) },
+				);
 			const elsewhere = machine === undefined || machine === (await thisDevice(ctx)) ? undefined : machine;
 			const start = model ?? HARNESSES[harness].model;
-			const chosen: Record<string, string> = start === undefined ? {} : { model: start };
+			const chosen: Record<string, string> = {
+				...(start === undefined ? {} : { model: start }),
+				...(isAgents ? { mode: asking.mode } : {}),
+			};
 			const saved = {
 				harness,
 				...(elsewhere === undefined ? {} : { machine: elsewhere }),

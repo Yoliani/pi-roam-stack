@@ -1,68 +1,81 @@
 # Agent harnesses
 
-Hand work to other coding agents from Pi Roam: Claude Code, Codex, OpenCode and Antigravity, each with its own agent loop, tools and sign-in, run on This device over the Agent Client Protocol in a folder you name.
+Claude Code, Codex, OpenCode and Antigravity in Pi Roam, each with its own agent loop, tools, rules and sign-in: as the model of a session, or as subagents that Pi's agent starts, several at once.
 
-A **harness conversation** is one of these agents at work in a folder: you, or one of Pi's agents, write to it, and it
-answers with its own model, tools, rules and settings, as it would in a terminal. Pi Roam shows what it does, asks
-you before it runs what its settings say needs asking, and keeps the conversation.
+- **As a session:** choose "Codex, its own agent" where you choose a model. The session is one of Pi's: in the sidebar, with its transcript, Stop, search and Inbox. The harness does the work.
+- **As subagents:** ask Pi's agent, such as "let Claude Code review this and Codex run the tests". They work beside it, report by themselves, can be messaged, stopped and archived, and go on after a restart of Pi.
 
-| Harness     | Runs                                               | Sign in with          | Counts against              |
-| ----------- | -------------------------------------------------- | --------------------- | --------------------------- |
-| Claude Code | `npx -y @agentclientprotocol/claude-agent-acp`     | `claude auth login`   | your Claude plan            |
-| Codex       | `npx -y @agentclientprotocol/codex-acp`            | `codex login`         | your ChatGPT plan or key    |
-| OpenCode    | `opencode acp`                                     | `opencode auth login` | the providers you set there |
-| Antigravity | `agy acp`                                          | `agy login`           | your Google plan            |
+<img src="docs/subagents.png" width="820" alt="A chat in which Pi's agent started three harnesses as subagents: one has reported, two are at work">
 
-Claude Code and Codex speak ACP through the official adapters, pinned to a version (`harnesses.ts`); `npx` fetches
-each once. They drive the Claude Code and Codex installed and signed in on this device. Pi Roam never reads, copies
-or stores any harness's credentials.
+| Harness     | Runs                                           | Sign in with          | Counts against              |
+| ----------- | ---------------------------------------------- | --------------------- | --------------------------- |
+| Claude Code | `npx -y @agentclientprotocol/claude-agent-acp` | `claude auth login`   | your Claude plan            |
+| Codex       | `npx -y @agentclientprotocol/codex-acp`        | `codex login`         | your ChatGPT plan or key    |
+| OpenCode    | `opencode acp`                                 | `opencode auth login` | the providers you set there |
+| Antigravity | `agy acp`                                      | `agy login`           | your Google plan            |
+
+They speak the [Agent Client Protocol](https://agentclientprotocol.com). Claude Code and Codex do so through the official adapters, pinned to a version (`harnesses.ts`); `npx` fetches each once. Pi Roam never reads, copies or stores a harness's credentials.
 
 ## Requirements
 
-- The harness on the machine the conversation runs on (This device unless another is named), signed in, and on its `PATH`. For Claude Code and Codex also
-  Node's `npx`.
-- To run another command: `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_COMMAND`, `PI_HARNESS_OPENCODE_COMMAND`,
-  `PI_HARNESS_ANTIGRAVITY_COMMAND` (a command line, split at spaces), such as a globally installed
-  `claude-agent-acp`.
+- macOS or Linux, on the machine the session works on.
+- The harness installed there, signed in, and on the `PATH`. For Claude Code and Codex also Node's `npx`.
+- A model of another provider in Global. Until this Pi has had one, the harnesses aren't offered, so that none becomes the model of new sessions by itself.
 
-## Use it
+To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_COMMAND`, `PI_HARNESS_OPENCODE_COMMAND` or `PI_HARNESS_ANTIGRAVITY_COMMAND` where Pi runs (a command line, split at spaces).
 
-- **You:** make a "Harness conversation", pick the harness, name its folder (a full path or `~/…`), and write to it. Model,
-  effort and mode appear below the field once the harness first started; they are the ones your account offers.
-- **Default models:** OpenCode starts on `opencode-go/deepseek-v4.1-flash` (`model` in `harnesses.ts`); the others on
-  their own default. A model the harness doesn't offer is left as it is, with a notice.
-- **From a session's composer:** the button before Pi's model picker lists the harnesses. A pick makes a conversation on
-  the machine and in the folder the chat works in (the home folder when it has none) and opens it beside the chat; the session's own composer goes on writing to Pi.
-- **Pi's agents:** `api("edgardo__harnesses__conversation")` in a script: `make` (with `harness`: `claude-code`,
-  `codex`, `opencode` or `antigravity`), `prompt`, `read`, `stop`.
+## It asks first
 
-## Who may do what in a conversation
+A harness asks before it changes files or runs commands. The question stands under its step in the chat and in the Inbox, and work waits until somebody answers.
 
-- Sending, stopping, approving and configuring need Use of its machine where the conversation is (Work, for agents):
-  the harness edits files and runs commands there.
-- Only people approve tool calls and change settings. An agent that prompts a conversation gets `waiting` back and has
-  to ask you.
-- What asks for approval follows the harness's own settings and the conversation's mode (Claude Code's permission
-  mode, Codex's approval preset, OpenCode's agent). Its rules, hooks, skills and MCP servers apply, as in a terminal.
+<img src="docs/question.png" width="820" alt="A harness's question in the Inbox: the command it wants to run, with Allow and Deny">
+
+- **Only people answer.** No agent can, and none sees or changes how a harness starts.
+- **Each answer counts once.** "Always allow" isn't offered: it would change the harness's own rules for good.
+- What can't be shown whole can only be refused.
+- Rules in the harness's own settings still count: a command you always allowed there runs without a question.
+- OpenCode has no mode that asks. It gets rules for that one start, over its configuration, whose files stay as they are.
+
+**To change it:** the settings of the place Global, Agent harnesses. An Admin can let a harness start by its own settings, as in a terminal. OpenCode then asks nothing, and its name in the picker says so. **At work at once** says how many work at the same time in one session: 3 at first, the others wait and say so.
+
+<img src="docs/settings.png" width="820" alt="The settings: how each harness starts, and how many work at once">
+
+A place can switch the harnesses off for itself and what is below it, as any model provider.
+
+## What it can do, and where
+
+- It works in the folder and on the machine of its session, only while the session's agents may work there.
+- It keeps its own tools, rules, hooks, MCP servers and memory. Pi's tools, skills and AGENTS.md aren't passed on; most harnesses read the folder's own.
+- A subagent gets its task alone, never the chat. When you switch a session to a harness, it is told what was said before, without what tools gave.
+- What it writes goes to its own company, as in a terminal.
 
 ## Limits
 
-- On another machine a harness is reached over Pi's connection to it: macOS and Linux only, with the harness installed
-  and signed in there. The `PI_HARNESS_…_COMMAND` variables are read where Pi runs and apply to every machine.
-- Conversations take text prompts only. The harness reads files in the folder itself.
-- A harness process ends after five idle minutes, and when the plugin reloads or Pi stops; a turn running then is cut.
-  What it said until about two seconds before is kept, and the conversation says that it was cut. The next message
-  resumes the session (`session/resume`, or `session/load` for a harness that only loads).
-- A question shows what the harness says of the call. Where it gives no input and no change (Codex leaves out very large
-  diffs), the question names the files and says that there is no more.
-- The last 1,000 lines of a conversation are kept here. Deleting one here leaves the harness's own history in place.
-- This plugin leaves the Claude Code and Antigravity model providers (`edgardo.claudecode`, `edgardo.antigravity`)
-  alone: they put those models in Pi's own picker, with Pi's tools.
+- Text only, for now: no pictures, and not the harness's own slash commands, models, effort, context or cost.
+- A message you send while it works is told at its next step: its turn ends there and goes on in the next one.
+- A turn cut by a restart goes on in the harness's own session, which looks first at what is done. A question from before is asked again.
+- A subagent can't be held to a list of tools, so a harness is refused with one.
+- `/compact` does nothing: a harness makes room in its context itself.
+- After you edit or branch a chat, the harness starts afresh and is told the text.
+- It gives no single answers beside a chat, so Council and Live Voice don't offer it.
+- A harness that says it works on in the background is not followed after its turn.
+
+## Harness conversations
+
+The older way: a conversation with a harness as a thing of its own beside a chat. Make a "Harness conversation", or press the button before the model in a session's composer. Model, effort and mode appear below its field once the harness first started.
+
+- Nothing reports to the agent that started one (`make`, `prompt`, `read`, `stop` in `api("edgardo__harnesses__conversation")`), its questions show only in its view, and a restart cuts its turn. Better start a session or a subagent.
+- It starts by the harness's own settings when you make it, and asks first when an agent does. An agent can't make one with OpenCode.
+- Sending, stopping, approving and configuring need Use of its machine (Work, for agents). Only people approve and change settings.
+- The last 1,000 lines are kept here. Deleting one leaves the harness's own history in place. A process ends after five idle minutes.
+
+## The other two plugins
+
+[Claude Code](../pi-roam-claude-code/README.md) and [Antigravity](../pi-roam-antigravity/README.md) put those companies' models in Pi's picker with **Pi's** tools and plugins. This plugin runs the harness itself.
 
 ## Add a harness
 
-Any agent that speaks ACP over stdio: add its entry to `HARNESSES` in `harnesses.ts` (id, title, command line, what to
-install, how to sign in, whose plan it uses).
+Any agent that speaks ACP over stdio: add its entry to `HARNESSES` in `harnesses.ts`, with the mode in which it asks.
 
 ## Develop
 
@@ -74,20 +87,25 @@ npm run format
 npm run check
 npm test
 npm run test:page
+CHROMIUM_BIN=<chromium> npm run shots -- [folder]
 ```
 
 ```text
-harnesses.ts           the harnesses: their commands, sign-ins and plans
-contract.ts            the conversation kind
-acp/acp.ts             one harness process: JSON-RPC over stdio
+harnesses.ts           the harnesses: their commands, sign-ins, plans and how they ask
+acp/acp.ts             one harness process: JSON-RPC over stdio, and why it failed in plain words
 acp/launch.ts          starts a harness's program, here or on another machine
-acp/run.ts             one conversation: its session, turns, questions and lines; knows nothing of Pi
-runs.ts                the running conversations, alive as long as the plugin
-store.ts               the stored ones
-server.ts              what a conversation is for a caller, and the This device check
-worker.ts              the agents' tools
-web.tsx, conversation-*.tsx   the page
-test/fake-acp.mjs      the scripted ACP agent the tests run
+acp/told.ts            what an update says of a tool call, wherever a harness puts it
+engine/contract.ts     the model provider, its settings, and the question people answer
+engine/server.ts       the provider's one thing, its models and settings
+engine/provider.ts     answers Pi's requests: one turn of a harness, in pieces
+engine/turn.ts         one conversation's harness: its session, its turn and its steps; knows nothing of Pi
+engine/step.ts         the tool that shows a step, waits for it and asks people
+engine/prompt.ts       what a harness is told of the conversation
+engine/slots.ts        how many work at once
+engine/page.tsx        the settings, a step's card and the question's form
+contract.ts, acp/run.ts, runs.ts, store.ts, server.ts, worker.ts, conversation-*.tsx, harness-*.tsx
+                       the harness conversations
+test/fake-harness.mjs, test/fake-acp.mjs   the stand-ins the tests run
 ```
 
 The conversation's ACP client began as the Antigravity conversation of `edgardo.antigravity`.

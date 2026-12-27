@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2]
+
+- The agent harnesses, which can be a session's model from Agent harnesses 0.4.0, aren't offered as **Context summary model**.
+
 ## [0.2.1]
 
 - A call hears you at once. It no longer waits for the summary of the conversation: it starts with the latest messages and gets the summary while you talk. A slow or failed summary no longer ends the call. The same goes for a call passed to another chat.

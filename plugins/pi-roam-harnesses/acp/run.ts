@@ -14,6 +14,7 @@ import {
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
 import { AcpError, AcpProcess, asList, asRecord, asText, explained, initialize, type Json, signedOut } from "./acp.ts";
 import { type Launch, launchHere } from "./launch.ts";
+import { contentOf, rawOutputOf, terminalOf } from "./told.ts";
 
 /** What is stored of a conversation. */
 export type Saved = {
@@ -72,25 +73,6 @@ function toolState(raw: string): string {
 function toolKindOf(raw: unknown): ToolKind {
 	const kind = asText(raw);
 	return (TOOL_KINDS as readonly string[]).includes(kind) ? (kind as ToolKind) : "other";
-}
-
-/** What a call's content says: its texts, and each change as its file with the lines taken out and put in. */
-function contentOf(content: unknown): string {
-	return asList(content)
-		.map((one) => (one.type === "diff" ? diffOf(one) : asText(asRecord(one.content).text)))
-		.filter((text) => text !== "")
-		.join("\n");
-}
-
-function diffOf({ path, oldText, newText }: Json): string {
-	const lines = (text: string, sign: string) =>
-		text === ""
-			? []
-			: text
-					.replace(/\n$/, "")
-					.split("\n")
-					.map((line) => `${sign} ${line}`);
-	return [asText(path), ...lines(asText(oldText), "-"), ...lines(asText(newText), "+")].join("\n");
 }
 
 /**
@@ -344,6 +326,8 @@ export class ConversationRun {
 		if (this.#loading && update.sessionUpdate !== "config_option_update") return;
 		switch (update.sessionUpdate) {
 			case "agent_message_chunk":
+				// What a harness says of itself while it starts (Claude Code: "Remote Control connected") is no answer.
+				if (this.#status === "starting") break;
 				this.#said("agent", asText(asRecord(update.content).text));
 				break;
 			case "agent_thought_chunk":
@@ -373,7 +357,8 @@ export class ConversationRun {
 		const at = this.#entries.findLastIndex((entry) => entry.kind === "tool" && entry.call === call);
 		const before = this.#entries[at];
 		const was = before?.kind === "tool" ? before : undefined;
-		const output = contentOf(update.content);
+		const more = terminalOf(update);
+		const output = contentOf(update.content) || (more && (was?.output ?? "") + more) || rawOutputOf(update);
 		const { rawInput, content, locations } = update;
 		const news = Object.entries({ rawInput, content, locations }).filter(([, value]) => value !== undefined);
 		this.#told.set(call, { ...this.#told.get(call), ...Object.fromEntries(news) });
