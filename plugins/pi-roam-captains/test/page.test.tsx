@@ -825,6 +825,13 @@ it("opens a captain's settings from its row's menu, saves each change as it is m
 	await waitFor(() => assert.deepEqual(calls(page, "setFace"), [{ face: "winkfold:doodles/shy" }]));
 	await page.loaded();
 	assert.equal(within(window).getByRole("radio", { name: "Shy" }).getAttribute("aria-checked"), "true");
+	// When it starts fresh: a new captain after two hours.
+	const rest = () => part("chat").getByRole("combobox", { name: /Start fresh when quiet/ });
+	assert.match(rest().textContent ?? "", /After 2 hours/);
+	await page.user.click(rest());
+	await page.user.click(await page.screen.findByRole("option", { name: "Never" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setRest"), [{ after: 0 }]));
+	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-rest="0"]') !== null));
 	// The crew limit.
 	await page.user.click(part("crew").getByRole("combobox", { name: /Crew limit/ }));
 	await page.user.click(await page.screen.findByRole("option", { name: "7" }));

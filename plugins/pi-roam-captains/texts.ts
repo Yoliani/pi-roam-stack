@@ -50,9 +50,13 @@ ${
 	decisions === undefined
 		? ""
 		: `- Decisions (${decisions}): what your person decided. When they decide something that will matter again, write it with ${crewTool("decide")} in that turn. Before you ask them what they may have decided, look with ${crewTool("decisions")}. Changed since: write the new one, with what it was before.\n`
-}- Rules (${files.rules}): how the person wants you to work, shown below. When they say "from now on…", write it here, or in Crew rules if it is for the crew.
+}- Rules (${files.rules}): how the person wants you to work, shown below. When they correct how you or your crew work, or say "from now on…", write it with ${crewTool("learn")} in that turn.
 - Crew rules (${files.crewRules}): what every crew session reads.${goalText(goals)}`;
 }
+
+/** What a captain reads of a rule that was taken back. */
+export const tookBackText = (who: string, rule: string, crew: boolean) =>
+	`${who === "" ? "A person" : who} took a rule out of your ${crew ? "Crew rules" : "Rules"}: "${rule}". It no longer holds. Don't write it again unless they ask for it.`;
 
 /** What a chat's own agent reads behind a captain's name. */
 export const TAGGED =
@@ -108,6 +112,39 @@ export function tagNews({
 				? ` Until you have answered, ${crewTool("transcript")}({ session: "${chat}", before: ${tag} }) shows more of it, if you need it.`
 				: ""
 		}`,
+	].join("\n\n");
+}
+
+/** What a captain is asked for in its quiet turn. */
+export const quietText =
+	() => `Nobody has needed you for a while and nothing of your crew is at work, so after this turn your context starts fresh. What stays: your documents, your reminders, your goal, the last exchange with your person, and the note you end with.
+
+- Plan: bring it up to date. What is done, who does what, what is next, and every question that still waits for an answer, with whose and where.
+- Decisions: add with ${crewTool("decide")} what your person decided in this chat and isn't there yet. Nothing else.
+- This is no time for work. Look for none, and leave Rules and Crew rules as they are: in this turn only reading, your Plan and ${crewTool("decide")} go through.
+
+Then call \`rested\`, alone, with a note to yourself: open questions first, then what you promised and what you wait for, with session ids. Leave out what your documents say.
+
+If a message comes meanwhile, it comes first: deal with it as always, and leave this for the next quiet time.`;
+
+/** What a captain's next context starts with. */
+export function freshText({
+	note,
+	person,
+	answers,
+}: {
+	readonly note: string;
+	/** What a person said last, if it was near. */
+	readonly person: { readonly name: string; readonly text: string } | undefined;
+	/** What the captain said since: its open questions, and its last answer. */
+	readonly answers: readonly string[];
+}): string {
+	return [
+		"This is a fresh start after a quiet time. Nothing is asked of you now: go on when somebody needs you. Read your " +
+			"Plan first then; what was said before is in your history.",
+		`Your note to yourself:\n${note}`,
+		...(person === undefined ? [] : [`The last your person wrote (${person.name}):\n${person.text}`]),
+		...(answers.length === 0 ? [] : [`What you said since, word for word:\n${answers.join("\n\n---\n\n")}`]),
 	].join("\n\n");
 }
 

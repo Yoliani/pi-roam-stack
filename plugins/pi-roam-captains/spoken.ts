@@ -9,7 +9,7 @@ import {
 	type RequestId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { inputAuthor, inputMentions, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import { drawnInput, inputAuthor, inputMentions, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import type { Said } from "./contract.ts";
@@ -75,4 +75,16 @@ export function tagsIn(entry: EntryRecord): Tagging | undefined {
 			captains.set((subject as { captain: WorkspaceId }).captain, label);
 	const line = captains.size === 0 ? undefined : lineOf(entry);
 	return line?.person === undefined ? undefined : { ...line, person: line.person, captains };
+}
+
+/** The person who wrote entry `entry` to the captain, with their words alone: nothing a page, a document or a chat added. */
+export function wroteIn(entry: EntryRecord): { readonly person: PersonId; readonly text: string } | undefined {
+	if (ChatEntry.is(entry) || drawnInput(entry) !== undefined) return undefined;
+	const line = lineOf(entry);
+	return line?.person === undefined ? undefined : { person: line.person, text: line.text };
+}
+
+/** Whether `text` ends with a question: its asker waits for an answer. */
+export function asks(text: string): boolean {
+	return /[?？][\s*_`"'”’»)\]]*$/.test(text);
 }

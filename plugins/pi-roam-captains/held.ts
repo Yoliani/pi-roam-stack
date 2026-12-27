@@ -30,6 +30,7 @@ import { onSession } from "./control.ts";
 import { mayTell } from "./follow.ts";
 import { sessionsIn } from "./members.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
+import { asks } from "./spoken.ts";
 import { CaptainStore, type HeldRow } from "./store.ts";
 import { crewTool } from "./texts.ts";
 
@@ -226,9 +227,4 @@ export function textOf({ text, heldAt, before, away }: HeldRow): string {
 				`away. ${crewTool("list")} shows your crew, ${crewTool("read")} a session's answers.]\n`;
 	const kept = away ? `[Kept for you since ${new Date(heldAt).toISOString()}: your chat was away.]\n` : "";
 	return `${left}${kept}${text}`;
-}
-
-/** Whether `text` ends with a question: its asker waits for the captain. */
-export function asks(text: string): boolean {
-	return /[?？][\s*_`"'”’»)\]]*$/.test(text);
 }

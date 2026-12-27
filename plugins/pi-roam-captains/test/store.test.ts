@@ -27,8 +27,9 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { CaptainSummary, CrewId, CrewKind } from "../contract.ts";
-import { asks, messageOf, textOf } from "../held.ts";
+import { messageOf, textOf } from "../held.ts";
 import { captainsPlugin } from "../plugin.ts";
+import { asks } from "../spoken.ts";
 import {
 	CaptainStore,
 	CaptainsV1,
@@ -95,7 +96,7 @@ const firstFacet = defineFacet((host) => {
 });
 
 /** What no version before 0.7.0 stored. */
-const NO_SPENT = { spent: 0, unpriced: false, decisions: "" };
+const NO_SPENT = { spent: 0, unpriced: false, decisions: "", restAfter: 0, resting: false };
 
 const FILES = {
 	rules: ids.thing("d1", DocumentKind),
@@ -440,6 +441,8 @@ it("opens the store 0.7.0 wrote with its captains, faces, crews, goals and repor
 					spent: 1_250_000,
 					unpriced: true,
 					decisions: "",
+					restAfter: 0,
+					resting: false,
 				});
 				assert.deepEqual(
 					captains.map((row) => [row?.name, row?.face, row?.session, row?.crewLimit]),
@@ -577,6 +580,31 @@ it("opens the store 0.8.0 wrote: no captain has access, one it follows stays, an
 				[[], null],
 			);
 		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("opens the store 0.12.0 wrote: its captains don't start fresh until a person says so, and nothing is lost", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	try {
+		const db = new DatabaseSync(path);
+		db.exec(await readFile(new URL("./old/store-0.12.0.sql", import.meta.url), "utf8"));
+		db.close();
+		const captain = ids.workspace("w1");
+		for (const after of [0, 3_600_000])
+			await on(path, defineFacet(serveStore), async (host) => {
+				const store = await storeOf(host);
+				const row = await store.of({ captain }, context);
+				assert.deepEqual([row?.restAfter, row?.resting], [after, false]);
+				assert.deepEqual([row?.name, row?.crewLimit, row?.decisions, row?.files], ["Web", 9, "d4", FILES]);
+				assert.deepEqual(
+					(await store.tagsOf({ captain }, context)).map(({ chat, tag, posts }) => [chat, tag, posts]),
+					[["s30", 7, 1]],
+				);
+				await store.setRest({ crew: row!.crew, after: 3_600_000 }, context);
+			});
 	} finally {
 		await rm(folder, { recursive: true, force: true });
 	}

@@ -9,6 +9,7 @@ import {
 	AssistantEntry,
 	type Ctx,
 	callerKeyOf,
+	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
@@ -19,7 +20,9 @@ import { AgentConversation, ROOT_MAIN, type SessionSummary } from "@earendil-wor
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type Said, TRANSCRIPT_MAX, type Transcript } from "./contract.ts";
 import { withSession } from "./control.ts";
-import { type Line, lineOf, type Quoted, type Tagging, tagsIn } from "./spoken.ts";
+import { isAlike, isIn } from "./rule-text.ts";
+import { type Line, lineOf, type Quoted, type Tagging, tagsIn, wroteIn } from "./spoken.ts";
+import { RuleTakenBack } from "./turns.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -160,6 +163,37 @@ export async function taggingIn(
 		// Cast: the feed's items are Durable's entries.
 		const [found] = items as EntryRecord[];
 		return found === undefined ? undefined : tagsIn(found);
+	});
+}
+
+/**
+ * The newest message in captain's chat `session` in which a person wrote `said` to it; `"took back"` when somebody took
+ * a rule like `rule` back since.
+ */
+export async function correctionIn(
+	host: ServerRuntime["host"],
+	session: SessionId,
+	said: string,
+	rule: string,
+	root: Root,
+): Promise<{ readonly person: PersonId; readonly text: string } | "took back" | undefined> {
+	const params = { session, conversation: (await summaryOf(session, root))?.main ?? ROOT_MAIN };
+	return withSession(host, AgentConversation, params, root, async (conversation, ctx) => {
+		const read = withTicks(conversation, "read")!;
+		let before: number | undefined;
+		for (let look = 0; look < LOOKS && before !== 1; look++) {
+			const bound = before === undefined ? {} : { maxEntry: (before - 1) as EntryRecord["id"] };
+			const { items, more } = await read.entries({ ...bound, order: "descending", limit: LOOK }, ctx);
+			// Casts: the feed's items are Durable's entries.
+			for (const entry of (items as EntryRecord[]).toSorted((a, b) => b.id - a.id)) {
+				before = entry.id;
+				if (RuleTakenBack.is(entry) && isAlike(entry.data.rule, rule)) return "took back";
+				const wrote = wroteIn(entry);
+				if (wrote !== undefined && isIn(said, wrote.text)) return wrote;
+			}
+			if (!more) break;
+		}
+		return undefined;
 	});
 }
 

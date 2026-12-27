@@ -17,7 +17,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type PersonId,
+	PersonId,
 	participant,
 	SessionId,
 	type Static,
@@ -48,6 +48,9 @@ export const About = str({ max: ABOUT_MAX });
 
 /** A message to a session, or a report of one. */
 export const Message = str({ min: 1, max: 100_000 });
+
+/** A rule a captain learns: one short sentence, as it is read in every request. */
+export const Rule = str({ min: 1, max: 240 });
 
 /** A decision, or its reason, in a sentence or two. */
 export const Decision = str({ min: 1, max: 600 });
@@ -549,7 +552,7 @@ export const CrewKindV8 = CrewKindV7.evolve((e) =>
 );
 
 /** Version 9: the captain's Decisions. */
-export const CrewKind = CrewKindV8.evolve((e) =>
+export const CrewKindV9 = CrewKindV8.evolve((e) =>
 	e
 		/** The document they are in; `null` until it is made. */
 		.addState("decisions", union([DocumentId, nul()]))
@@ -569,6 +572,72 @@ export const CrewKind = CrewKindV8.evolve((e) =>
 		})
 		.changeTick("work", {
 			gives: [...WORK, "transcript", "standing", "track", "reply", "tagsLeft", "decide", "lookUp"],
+		}),
+);
+
+/** How long a captain is quiet before it starts fresh, in ms, unless a person chose otherwise as it is made. */
+export const REST_AFTER = 2 * 3_600_000;
+
+/** How long a captain may be quiet before it starts fresh, in ms; 0: it never does. */
+export const RestAfter = int({ min: 0, max: 7 * 24 * 3_600_000 });
+
+/** Version 10: the captain's fresh start once it is quiet, and the rules it learns from a person's corrections. */
+export const CrewKind = CrewKindV9.evolve((e) =>
+	e
+		.addState("restAfter", RestAfter)
+		/** Whether it has its quiet turn: then it directs nothing. */
+		.addState("resting", bool())
+		/** How long it is to be quiet, and whether nothing of its is at work or waits now. */
+		.addMethod("mayRest", obj({}), obj({ after: RestAfter, quiet: bool() }))
+		.addMethod("rest", obj({ on: bool() }), nul())
+		.addMethod("setRest", obj({ after: RestAfter }), nul())
+		/** Writes a rule for the words `said` a person wrote in the captain's chat; `like`: those that come close to it. */
+		.addMethod(
+			"learn",
+			obj({ rule: Rule, crew: bool(), said: str({ min: 1, max: 1_000 }), distinct: bool() }),
+			obj({ written: bool(), like: arr(str()) }),
+		)
+		/** Whether the words of one of these people direct the captain. */
+		.addMethod("directed", obj({ people: arr(PersonId, { max: 50 }) }), bool())
+		/** Whether a rule it learned stands there as it was written. */
+		.addMethod("hasRule", obj({ rule: str(), crew: bool() }), bool())
+		/** Takes that one line out again; `false`: somebody changed it, and it stays. */
+		.addMethod("unlearn", obj({ rule: str(), crew: bool() }), bool())
+		.changeTick("read", {
+			gives: [
+				"captain",
+				"about",
+				"files",
+				"limit",
+				"role",
+				"goals",
+				"steps",
+				"spent",
+				"guarded",
+				"decisions",
+				"restAfter",
+				"resting",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				...WORK,
+				"transcript",
+				"standing",
+				"track",
+				"reply",
+				"tagsLeft",
+				"decide",
+				"lookUp",
+				"mayRest",
+				"rest",
+				"learn",
+				"directed",
+			],
+		})
+		.changeTick("edit", {
+			label: messages.message("tickEdit"),
+			gives: [...EDIT, "access", "giveAccess", "endAccess", "setRest", "hasRule", "unlearn"],
 		}),
 );
 
