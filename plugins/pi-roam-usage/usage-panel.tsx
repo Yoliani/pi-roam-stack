@@ -50,15 +50,33 @@ const momentText = (at: number): string =>
 		minute: "2-digit",
 	});
 
-export function UsagePanel({ usage: { agents, now } }: { readonly usage: Reading }) {
+/** `shown`: the agent the ring shows. */
+export function UsagePanel({
+	usage: { agents, now },
+	shown: ring,
+}: {
+	readonly usage: Reading;
+	readonly shown?: AgentId;
+}) {
 	const t = useT();
-	// An agent the machine doesn't have says nothing.
-	const shown = agents.filter(({ problem }) => problem?.kind !== "not-installed");
-	if (shown.length === 0) {
+	const installed = agents.filter(({ problem }) => problem?.kind !== "not-installed");
+	if (installed.length === 0) {
 		return <p className={styles.note}>{t(agents.length === 0 ? "reading" : "noneInstalled")}</p>;
 	}
+	// An agent the machine doesn't have says nothing, unless the ring stands empty for it.
+	const shown = agents.filter(({ agent, problem }) => agent === ring || problem?.kind !== "not-installed");
+	const unread = ring !== undefined && !agents.some(({ agent }) => agent === ring) ? ring : undefined;
 	return (
 		<div className={styles.agents}>
+			{unread === undefined ? null : (
+				<section aria-label={AGENT_NAMES[unread]} className={styles.agent} data-usage-agent={unread}>
+					<h3 className={styles.name}>
+						<AgentLogo agent={unread} />
+						{AGENT_NAMES[unread]}
+					</h3>
+					<p className={styles.note}>{t("reading")}</p>
+				</section>
+			)}
 			{shown.map((usage) => (
 				<Agent key={usage.agent} now={now} usage={usage} />
 			))}
@@ -122,6 +140,8 @@ function noteOf(t: T, { agent, problem, windows, readAt }: AgentUsage, now: numb
 	switch (problem?.kind) {
 		case undefined:
 			return windows.length === 0 ? t("noLimitsNow") : undefined;
+		case "not-installed":
+			return t("notInstalled");
 		case "signed-out":
 			return t("signedOut", SIGN_IN[agent]);
 		case "no-limits":

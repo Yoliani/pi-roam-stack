@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0]
+
+- **The limits stand in the sidebar.** A ring in its foot, just before Inbox, shows what is left of one agent's limit that runs out first, with the agent's logo in the middle. It is there in the open and the collapsed sidebar and in a phone's drawer. The text in the title bar is gone.
+- The ring shows Claude Code at first. Choose another agent under the limits: it is kept for you, on all your devices.
+- A dot on the ring says that another agent has 10% or less left.
+- On a page without the sidebar the button stays in the title bar.
+
 ## [0.2.0]
 
 - In Spanish too.
