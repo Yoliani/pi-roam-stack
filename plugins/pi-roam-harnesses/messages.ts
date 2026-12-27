@@ -40,5 +40,7 @@ export const messages = harnessesPlugin.messages({
 		chooseHarness: "Work with another agent",
 		workWith: "Open beside this chat",
 		questionTitle: "Answer a harness",
+		enginesTitle: "Agent harnesses",
+		stepRan: (what: string) => `Ran ${what}`,
 	},
 });
