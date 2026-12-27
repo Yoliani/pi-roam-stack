@@ -126,6 +126,9 @@ const TOOLS_EN: Record<string, string> = {
 	pause: "Pause their own",
 	resume: "Resume their own",
 	remove: "Remove their own",
+	"remind-person": "Set reminders for the person who asks",
+	"list-reminders": "List the reminders they set",
+	"remove-reminder": "Remove the reminders they set",
 };
 const TOOLS_ES: Record<string, string> = {
 	schedule: "Hacer que se les despierte en su sesión",
@@ -135,6 +138,9 @@ const TOOLS_ES: Record<string, string> = {
 	pause: "Pausar las suyas",
 	resume: "Reanudar las suyas",
 	remove: "Quitar las suyas",
+	"remind-person": "Poner recordatorios a quien se lo pide",
+	"list-reminders": "Listar los recordatorios que pusieron",
+	"remove-reminder": "Quitar los recordatorios que pusieron",
 };
 
 export const messages = automationsPlugin.messages({
@@ -279,6 +285,7 @@ export const messages = automationsPlugin.messages({
 				count: "Give a whole number: at least 15 minutes, at most 90 days.",
 				place: "Choose where its sessions go.",
 				session: "Choose the session to wake.",
+				text: "Say what to remind you of.",
 			})[what] ?? what,
 
 		// An agent's proposal.
@@ -291,7 +298,43 @@ export const messages = automationsPlugin.messages({
 		cantApprove: "Someone else decides about this.",
 		approvedByOther: "Somebody else already approved this.",
 
+		// Reminders.
+		reminders: "Reminders",
+		addReminder: "New reminder",
+		editReminder: "Edit reminder",
+		dueReminders: "Reminders due",
+		dueCount: (count: number, first: string) =>
+			count === 1 ? `Reminder due: ${first}` : `${formatNumber(count)} reminders due, first: ${first}`,
+		wasDue: (at: number) => `Due ${formatTime(at, AT)}`,
+		putOff: (at: number, dueAt: number) => `${formatTime(at, AT)}, put off from ${formatTime(dueAt, AT)}`,
+		comesAt: (at: number) => formatTime(at, AT),
+		reminderDone: "Done",
+		inAnHour: "In 1 hour",
+		tomorrow: "Tomorrow",
+		remindOf: "Remind me to",
+		remindHint: "Shows in the sidebar and here until you deal with it. No agent runs for it.",
+		readyTimes: "Ready times",
+		thisEvening: "This evening",
+		tomorrowAt: (at: number) => `Tomorrow, ${formatTime(at, HOUR)}`,
+		mondayAt: (at: number) => `Next Monday, ${formatTime(at, HOUR)}`,
+		repeats: "Repeating",
+		setReminder: "Set reminder",
+		removeReminderText: "It won't come again.",
+		reminderFrom: (state: string) =>
+			({
+				here: "Set by an agent in a session of yours",
+				archived: "The session it was set in is archived",
+				gone: "The session it was set in was deleted",
+				hidden: "Set in a session you can't see",
+			})[state] ?? state,
+		reminderProposalTitle: "Set a reminder",
+		reminderProposalNote: "Only you see it. No agent runs for it.",
+		reminderSet: "Open your reminders",
+
 		// Refusals.
+		noReminder: "This reminder isn't there any more, or isn't yours.",
+		tooManyReminders: (max: number) =>
+			`You have ${formatNumber(max)} reminders, the most there may be. Remove one first.`,
 		noAutomation: "This automation isn't there any more, or isn't yours.",
 		underWay: "Its last run is still going on.",
 		queued: "This run waits behind other work in its session. It can't be taken back.",
@@ -455,6 +498,7 @@ export const messages = automationsPlugin.messages({
 				count: "Escribe un número entero: al menos 15 minutos, como máximo 90 días.",
 				place: "Elige dónde van sus sesiones.",
 				session: "Elige la sesión que despierta.",
+				text: "Di qué hay que recordarte.",
 			})[what] ?? what,
 
 		proposalTitle: "Aprobar una automatización",
@@ -466,6 +510,42 @@ export const messages = automationsPlugin.messages({
 		cantApprove: "Esto lo decide otra persona.",
 		approvedByOther: "Otra persona ya lo aprobó.",
 
+		reminders: "Recordatorios",
+		addReminder: "Nuevo recordatorio",
+		editReminder: "Editar recordatorio",
+		dueReminders: "Recordatorios pendientes",
+		dueCount: (count: number, first: string) =>
+			count === 1
+				? `Recordatorio pendiente: ${first}`
+				: `${formatNumber(count)} recordatorios pendientes, el primero: ${first}`,
+		wasDue: (at: number) => `Desde ${formatTime(at, AT)}`,
+		putOff: (at: number, dueAt: number) => `${formatTime(at, AT)}, aplazado desde ${formatTime(dueAt, AT)}`,
+		comesAt: (at: number) => formatTime(at, AT),
+		reminderDone: "Hecho",
+		inAnHour: "En 1 hora",
+		tomorrow: "Mañana",
+		remindOf: "Recuérdame",
+		remindHint: "Aparece en la barra lateral y aquí hasta que lo atiendas. Ningún agente trabaja por él.",
+		readyTimes: "Horas preparadas",
+		thisEvening: "Esta tarde",
+		tomorrowAt: (at: number) => `Mañana, ${formatTime(at, HOUR)}`,
+		mondayAt: (at: number) => `El próximo lunes, ${formatTime(at, HOUR)}`,
+		repeats: "Se repite",
+		setReminder: "Poner recordatorio",
+		removeReminderText: "No volverá a aparecer.",
+		reminderFrom: (state: string) =>
+			({
+				here: "Lo puso un agente en una sesión tuya",
+				archived: "La sesión en la que se puso está archivada",
+				gone: "La sesión en la que se puso se eliminó",
+				hidden: "Se puso en una sesión que no puedes ver",
+			})[state] ?? state,
+		reminderProposalTitle: "Poner un recordatorio",
+		reminderProposalNote: "Solo lo ves tú. Ningún agente trabaja por él.",
+		reminderSet: "Abrir tus recordatorios",
+
+		noReminder: "Este recordatorio ya no está, o no es tuyo.",
+		tooManyReminders: (max: number) => `Tienes ${formatNumber(max)} recordatorios, el máximo. Quita uno primero.`,
 		noAutomation: "Esta automatización ya no está, o no es tuya.",
 		underWay: "Su última ejecución sigue en marcha.",
 		queued: "Esta ejecución espera detrás de otro trabajo en su sesión. No se puede retirar.",
@@ -485,6 +565,9 @@ export const messages = automationsPlugin.messages({
 		tool: (name: string) => TOOLS_ES[name] ?? name,
 	},
 });
+
+/** A time of day, in the reader's own zone. */
+const HOUR: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 /** A moment, in the reader's own zone. */
 const AT: Intl.DateTimeFormatOptions = {

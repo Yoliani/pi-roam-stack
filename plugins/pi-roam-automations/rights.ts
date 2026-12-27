@@ -43,8 +43,10 @@ export async function accessTo(
 }
 
 /** Whether `workspace` is there: `""`, or what became of it. */
-async function standing(workspace: WorkspaceId, root: Root): Promise<"" | "Gone" | "Archived"> {
-	const [found] = await (await root.get(Things, {})).archivedOf({ workspaces: [workspace] }, root);
+export async function standing(workspace: WorkspaceId | SessionId, root: Root): Promise<"" | "Gone" | "Archived"> {
+	// Cast: a session is a workspace, by the same id.
+	const workspaces = [workspace as unknown as WorkspaceId];
+	const [found] = await (await root.get(Things, {})).archivedOf({ workspaces }, root);
 	return found === undefined ? "Gone" : found.archived ? "Archived" : "";
 }
 

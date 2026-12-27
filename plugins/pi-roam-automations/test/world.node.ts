@@ -21,6 +21,9 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { agentAsks, caseServer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import type { AutomationId, Draft } from "../own.ts";
 import { Proposal } from "../proposal.ts";
+import type { ReminderDraft, ReminderId } from "../reminder.ts";
+import { ReminderProposal } from "../reminder-proposal.ts";
+import { ReminderStore } from "../reminder-store.ts";
 import { AutomationStore } from "../store.ts";
 
 export async function makeProject(workspace: WorkspaceId, person: PersonId): Promise<WorkspaceId> {
@@ -141,4 +144,53 @@ export async function exactTarget(place: WorkspaceId, person: PersonId) {
 		scratch: { ...target, location: { kind: "scratch" as const, machine }, model: null },
 		provider: "Exact",
 	};
+}
+
+/** A reminder of `person`'s, due since `ago` ms if that is given; set by the agent of `session`, if any. */
+export async function addReminder(
+	person: PersonId,
+	{ text, when }: ReminderDraft,
+	{ ago, session }: { readonly ago?: number; readonly session?: SessionId } = {},
+): Promise<ReminderId> {
+	return caseServer().host.root(async (ctx) => {
+		const store = await ctx.get(ReminderStore, {});
+		const made = { person, session: session ?? ("" as SessionId), text, request: "" };
+		// A single time that has passed is taken only as a card's.
+		const at = new Date(Date.now() - (ago ?? 0)).toISOString();
+		const past = { kind: "once", day: at.slice(0, 10), time: at.slice(11, 16), zone: "UTC" } as const;
+		const asked = ago === undefined ? made : { ...made, request: crypto.randomUUID() };
+		const row = await store.add({ ...asked, when: ago === undefined ? when : past, now: epochNow() }, ctx);
+		return row.reminder;
+	}, context);
+}
+
+/** What the store has of `person`'s reminders. */
+export async function reminders(person: PersonId) {
+	return caseServer().host.root(
+		async (ctx) =>
+			(await (await ctx.get(ReminderStore, {})).ofPerson({ person }, ctx)).map(({ text, when, at, session }) => ({
+				text,
+				when,
+				at,
+				session,
+			})),
+		context,
+	);
+}
+
+export async function archive(session: SessionId, home: WorkspaceId): Promise<void> {
+	await caseServer().host.root(async (ctx) => {
+		const place = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!;
+		await place.archiveWorkspace({ workspace: session as string as WorkspaceId, archived: true }, ctx);
+	}, context);
+}
+
+export async function proposeReminder(session: SessionId, draft: ReminderDraft): Promise<RequestId> {
+	return agentAsks(
+		caseServer().host,
+		session,
+		ReminderProposal,
+		{ input: { draft, session }, why: "You asked." },
+		context,
+	);
 }

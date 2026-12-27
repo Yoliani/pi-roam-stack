@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0]
+
+- **Reminders**: say what and when, once or repeating, and it shows in the sidebar and on My automations until you press Done, In 1 hour or Tomorrow. No agent, session or model runs for one.
+- A reminder that is due shows with how many there are: in the sidebar, open or collapsed, on a phone in the title bar, and there in every other app of Pi. Those missed while Pi was off come as one, with the time it was first due.
+- Agents can set one for the person who asks ("remind me tomorrow at 9 to call the bank"), with a link to that session. Where it isn't certain who asked, they show a card, and one press sets it.
+- **New reminder** in the command menu.
+- Your automations, their history and the tools you switched off stay as they are. Three more switches under Agent tools are on at first.
+
 ## [0.1.3]
 
 - Says to the Tidy plugin, if you have it, which sessions an automation is still to wake: it archives none of them.

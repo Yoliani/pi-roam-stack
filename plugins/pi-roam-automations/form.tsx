@@ -28,8 +28,8 @@ import { type AutomationId, type AutomationRow, NAME_MAX, type Target } from "./
 import { AllSessions } from "./selections.ts";
 import type { When } from "./when.ts";
 
-type Day = Extract<When, { kind: "clock" }>["days"][number];
-const DAYS: readonly Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+export type Day = Extract<When, { kind: "clock" }>["days"][number];
+export const DAYS: readonly Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const UNITS = { minutes: 1, hours: 60, daysUnit: 1440 } as const;
 type Unit = keyof typeof UNITS;
 
@@ -178,7 +178,7 @@ function useLoaded(place: WorkspaceId | undefined): boolean {
 }
 
 /** A choice among a few ways, under its name. */
-function Ways<K extends string>({
+export function Ways<K extends string>({
 	label,
 	ways,
 	value,
@@ -216,7 +216,7 @@ function Ways<K extends string>({
 }
 
 /** The browser's own field for a day or a time, in Elanor's look. */
-function Clocked({
+export function Clocked({
 	label,
 	type,
 	value,
@@ -239,6 +239,59 @@ function Clocked({
 	);
 }
 
+export function ZoneField({ value, onChange }: { readonly value: string; readonly onChange: (zone: string) => void }) {
+	const { t } = useMessages(messages);
+	const zones = useId();
+	const zoneNames = useMemo(() => Intl.supportedValuesOf("timeZone"), []);
+	return (
+		<Field.Root className={styles.short}>
+			<Field.Label>{t("zone")}</Field.Label>
+			<Input
+				autoComplete="off"
+				list={zones}
+				onValueChange={(next: string) => onChange(next)}
+				spellCheck={false}
+				value={value}
+			/>
+			<datalist id={zones}>
+				{zoneNames.map((name) => (
+					<option key={name} value={name} />
+				))}
+			</datalist>
+		</Field.Root>
+	);
+}
+
+export function DayPicker({
+	days,
+	onChange,
+}: {
+	readonly days: readonly Day[];
+	readonly onChange: (days: readonly Day[]) => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<fieldset aria-label={t("days")} className={styles.days}>
+			{DAYS.map((day, index) => {
+				const on = days.includes(day);
+				const next = on ? days.filter((each) => each !== day) : [...days, day];
+				return (
+					<button
+						aria-pressed={on}
+						className={styles.day}
+						data-automation-day={day}
+						key={day}
+						onClick={() => onChange(DAYS.filter((each) => next.includes(each)))}
+						type="button"
+					>
+						{t("weekday", index)}
+					</button>
+				);
+			})}
+		</fieldset>
+	);
+}
+
 /** How long typing rests before the server is asked for the next runs, in ms. */
 const REST = 250;
 
@@ -254,8 +307,6 @@ function WhenPart({
 	readonly onChange: (typed: Typed) => void;
 }) {
 	const { t } = useMessages(messages);
-	const zones = useId();
-	const zoneNames = useMemo(() => Intl.supportedValuesOf("timeZone"), []);
 	const { overlap } = useAction(calls);
 	const [next, setNext] = useState<{ readonly times: string; readonly error?: string }>();
 	const asked = when === undefined ? undefined : JSON.stringify(when);
@@ -283,23 +334,7 @@ function WhenPart({
 			value={typed.time}
 		/>
 	);
-	const zone = (
-		<Field.Root className={styles.short}>
-			<Field.Label>{t("zone")}</Field.Label>
-			<Input
-				autoComplete="off"
-				list={zones}
-				onValueChange={(value: string) => set({ zone: value })}
-				spellCheck={false}
-				value={typed.zone}
-			/>
-			<datalist id={zones}>
-				{zoneNames.map((name) => (
-					<option key={name} value={name} />
-				))}
-			</datalist>
-		</Field.Root>
-	);
+	const zone = <ZoneField onChange={(value) => set({ zone: value })} value={typed.zone} />;
 	return (
 		<Ways
 			label={t("when")}
@@ -313,24 +348,7 @@ function WhenPart({
 		>
 			{typed.kind === "clock" ? (
 				<>
-					<fieldset aria-label={t("days")} className={styles.days}>
-						{DAYS.map((day, index) => {
-							const on = typed.days.includes(day);
-							const days = on ? typed.days.filter((each) => each !== day) : [...typed.days, day];
-							return (
-								<button
-									aria-pressed={on}
-									className={styles.day}
-									data-automation-day={day}
-									key={day}
-									onClick={() => set({ days: DAYS.filter((each) => days.includes(each)) })}
-									type="button"
-								>
-									{t("weekday", index)}
-								</button>
-							);
-						})}
-					</fieldset>
+					<DayPicker days={typed.days} onChange={(days) => set({ days })} />
 					<div className={styles.fields}>
 						{time}
 						{zone}
