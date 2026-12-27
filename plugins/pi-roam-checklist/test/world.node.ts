@@ -44,8 +44,8 @@ export async function sessionWith(
 		const author = { kind: "person", person: by.person, name: "Ana" } as const;
 		await control.send({ text: "Go", author, requestId: "go" }, ctx);
 		for (;;) {
-			const { answers, busy } = await control.answer({ entries: 1 }, ctx);
-			if (!busy && answers.length > 0) return session;
+			const { answers, state } = await control.answer({ entries: 1 }, ctx);
+			if (state === "idle" && answers.length > 0) return session;
 			await new Promise((next) => setTimeout(next, 50));
 		}
 	}, context);

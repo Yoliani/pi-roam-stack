@@ -23,15 +23,10 @@
 	pointer-events: auto;
 }
 
-.chipText {
-	display: flex;
-	min-inline-size: 0;
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-
 .chipFirst {
 	flex: none;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -140,7 +135,7 @@ button.words {
 	margin: 0;
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
-	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
 	background: none;
 	color: inherit;
 	font: inherit;
@@ -205,6 +200,11 @@ button.words {
 
 .foot {
 	justify-content: space-between;
+}
+
+.foot .end {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 }
 
 .quiet {
@@ -305,6 +305,7 @@ button.words {
 	}
 
 	.tools > *,
+	.foot > button,
 	.add > button {
 		min-inline-size: var(--semantic-dimension-size-x-large);
 		min-block-size: var(--semantic-dimension-size-x-large);

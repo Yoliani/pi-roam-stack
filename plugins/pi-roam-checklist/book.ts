@@ -224,7 +224,7 @@ function wordsFor({ kind, step, text }: Edit, list: List | null): string {
 		case "removed":
 			return `removed ${named}`;
 		case "ended":
-			return "closed the list, what is left on it isn't wanted";
+			return "ended the list, what is left on it isn't wanted";
 	}
 }
 

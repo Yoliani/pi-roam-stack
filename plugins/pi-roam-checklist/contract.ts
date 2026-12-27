@@ -43,7 +43,7 @@ export type StepState = Static<typeof StepState>;
 export const Step = obj({ id: int(), text: str(), state: StepState, note: str(), by: oneOf("agent", "person") });
 export type Step = Static<typeof Step>;
 
-/** `ended`: a person closed it with steps left. */
+/** `ended`: a person ended it with steps left. */
 export const List = obj({ startedAt: int(), ended: bool(), steps: arr(Step) });
 export type List = Static<typeof List>;
 

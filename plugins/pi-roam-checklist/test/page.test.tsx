@@ -16,8 +16,13 @@ const rows = () =>
 		(row) => `${row.getAttribute("data-checklist-step")} ${row.querySelector("[data-text]")?.textContent}`,
 	);
 
-/** The row above the message box, as the chat draws it: Pi's Share, with the line beside it. */
-const show = (page: ComponentPage, session: SessionId) => page.render(<SessionHere session={session} />);
+/** The row above the message box, low on the page as in the chat: Pi's Share, with the line beside it. */
+const show = (page: ComponentPage, session: SessionId) =>
+	page.render(
+		<div style={{ paddingBlockStart: "85vh" }}>
+			<SessionHere session={session} />
+		</div>,
+	);
 const open = async (page: ComponentPage) => {
 	const name = /^Checklist: |^Lista de pasos: /;
 	await page.screen.findByRole("button", { name });
@@ -26,8 +31,16 @@ const open = async (page: ComponentPage) => {
 	await waitFor(() => assert.ok(document.querySelector("[data-checklist]") !== null));
 	await page.loaded();
 };
-const press = async (page: ComponentPage, name: string | RegExp) =>
-	page.user.click(await page.screen.findByRole("button", { name }));
+/** Presses `find()` once the list stands still: it grows upwards, away from the message box. */
+const press = async (page: ComponentPage, find: () => Element) => {
+	await waitFor(find);
+	await page.loaded();
+	for (let last = -1; last !== find().getBoundingClientRect().top; ) {
+		last = find().getBoundingClientRect().top;
+		await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+	}
+	await page.user.click(find());
+};
 
 it("spins only while the agent works, and says when it paused or waits for you", async () => {
 	const page = await componentPage({ as: "editor" });
@@ -88,8 +101,13 @@ it("lets a person add, reword, move, tick off and remove steps, with the keyboar
 	page.screen.getByRole("button", { name: "Tick off “Read the code”" }).focus();
 	await page.user.keyboard("{Enter}");
 	await waitFor(() => assert.deepEqual(rows()[0], "done Read the code"));
-	await page.user.click(words("Fix the cart"));
-	await press(page, "Remove");
+	const remove = () => page.screen.getByRole("button", { name: "Remove" });
+	await press(page, () => words("Fix the cart"));
+	await waitFor(remove);
+	remove().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+	await page.loaded();
+	assert.equal(rows().length, 4, "a double click on the words removes nothing");
+	await press(page, remove);
 	await waitFor(() => assert.deepEqual(rows(), ["done Read the code", "todo Tell Leo today", "todo Run the tests"]));
 });
 
@@ -126,10 +144,11 @@ it("shows no line without a list, and one that is over at rest, with those befor
 	await open(page);
 	assert.match(text('[data-checklist-step="done"]'), /Same212 tests pass$/);
 	assert.match(text('[data-checklist-step="skipped"]'), /SameSkipped: not needed$/);
-	await page.user.click(await page.screen.findByText("Earlier lists"));
-	await page.user.click(await page.screen.findByText("Old work", { selector: "summary *" }));
+	await press(page, () => page.screen.getByText("Earlier lists"));
+	await press(page, () => page.screen.getByText("Old work", { selector: "summary *" }));
 	// Nothing runs on a list that was put away, whatever its steps say.
-	assert.equal(rows().at(-1), "doing Old work");
+	await waitFor(() => assert.equal(rows().at(-1), "doing Old work"));
+	assert.match(text("details details li"), /^Old workNot finished$/);
 });
 
 it("fits a phone, in Spanish, with room for a finger, and Back closes it", async () => {

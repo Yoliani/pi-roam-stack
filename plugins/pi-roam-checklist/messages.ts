@@ -14,7 +14,7 @@ const EDIT_EN: Record<EditKind, (text: string) => string> = {
 	unticked: (text) => `set “${text}” back to do`,
 	moved: (text) => `moved “${text}”`,
 	removed: (text) => `removed “${text}”`,
-	ended: () => "closed it",
+	ended: () => "ended it",
 };
 const EDIT_ES: Record<EditKind, (text: string) => string> = {
 	added: (text) => `añadió «${text}»`,
@@ -23,7 +23,7 @@ const EDIT_ES: Record<EditKind, (text: string) => string> = {
 	unticked: (text) => `desmarcó «${text}»`,
 	moved: (text) => `movió «${text}»`,
 	removed: (text) => `quitó «${text}»`,
-	ended: () => "la cerró",
+	ended: () => "la terminó",
 };
 /** What the reader did themselves. */
 const MINE_ES: Record<EditKind, (text: string) => string> = {
@@ -33,7 +33,7 @@ const MINE_ES: Record<EditKind, (text: string) => string> = {
 	unticked: (text) => `desmarcaste «${text}»`,
 	moved: (text) => `moviste «${text}»`,
 	removed: (text) => `quitaste «${text}»`,
-	ended: () => "la cerraste",
+	ended: () => "la terminaste",
 };
 
 type Shown = readonly { readonly kind: EditKind; readonly text: string }[];
@@ -43,10 +43,11 @@ export const messages = checklistPlugin.messages({
 		title: "Checklist",
 		count: (done: number, total: number) => `${formatNumber(done)} of ${formatNumber(total)}`,
 		allDone: (total: number) => `${formatNumber(total)} of ${formatNumber(total)} done`,
-		closed: (done: number, total: number) => `Closed at ${formatNumber(done)} of ${formatNumber(total)}`,
+		endedAt: (done: number, total: number) => `Ended at ${formatNumber(done)} of ${formatNumber(total)}`,
 		paused: "Paused",
 		waiting: "Waiting for you",
 		inProgress: "In progress",
+		unfinished: "Not finished",
 		isDone: "Done",
 		toDo: "To do",
 		blocked: "Blocked",
@@ -60,7 +61,7 @@ export const messages = checklistPlugin.messages({
 		add: "Add a step",
 		addNow: "Add",
 		save: "Save",
-		close: "Close list",
+		end: "End list",
 		earlier: "Earlier lists",
 		told: "The agent reads your changes at its next step.",
 		readOnly: "You can look, not change: that needs writing in this chat.",
@@ -81,6 +82,7 @@ export const messages = checklistPlugin.messages({
 		cardDone: (steps: number) => (steps === 1 ? "Finished 1 step" : `Finished ${formatNumber(steps)} steps`),
 		cardChanged: "Updated the checklist",
 		cardRead: "Read the checklist",
+		cardLists: (place: "first" | "later") => `${place === "first" ? "Listed" : "listed"} its steps`,
 		cardCount: (place: "first" | "later") => `${place === "first" ? "Updated" : "updated"} the checklist`,
 		toolsNote: "Agents list the steps of longer work and keep the list current. It shows above the message box.",
 		toolsHidden: "Disabled here: agents here and below keep no checklist.",
@@ -90,10 +92,11 @@ export const messages = checklistPlugin.messages({
 		title: "Lista de pasos",
 		count: (done, total) => `${formatNumber(done)} de ${formatNumber(total)}`,
 		allDone: (total) => `${formatNumber(total)} de ${formatNumber(total)} hechos`,
-		closed: (done, total) => `Cerrada con ${formatNumber(done)} de ${formatNumber(total)}`,
+		endedAt: (done, total) => `Terminada con ${formatNumber(done)} de ${formatNumber(total)}`,
 		paused: "En pausa",
 		waiting: "Te espera",
 		inProgress: "En curso",
+		unfinished: "Sin terminar",
 		isDone: "Hecho",
 		toDo: "Pendiente",
 		blocked: "Bloqueado",
@@ -107,7 +110,7 @@ export const messages = checklistPlugin.messages({
 		add: "Añadir un paso",
 		addNow: "Añadir",
 		save: "Guardar",
-		close: "Cerrar lista",
+		end: "Terminar lista",
 		earlier: "Listas anteriores",
 		told: "El agente lee tus cambios en su próximo paso.",
 		readOnly: "Puedes mirar, pero no cambiar: hace falta poder escribir en este chat.",
@@ -128,6 +131,7 @@ export const messages = checklistPlugin.messages({
 		cardDone: (steps) => (steps === 1 ? "Terminó 1 paso" : `Terminó ${formatNumber(steps)} pasos`),
 		cardChanged: "Actualizó la lista de pasos",
 		cardRead: "Leyó la lista de pasos",
+		cardLists: (place) => `${place === "first" ? "Anotó" : "anotó"} sus pasos`,
 		cardCount: (place) => `${place === "first" ? "Actualizó" : "actualizó"} la lista de pasos`,
 		toolsNote:
 			"Los agentes anotan los pasos de un trabajo largo y los mantienen al día. La lista se ve sobre el cuadro de mensaje.",

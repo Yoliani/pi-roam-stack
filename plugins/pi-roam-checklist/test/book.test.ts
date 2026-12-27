@@ -115,7 +115,7 @@ it("tells each person's changes in their words, and nothing of what they took ba
 	assert.equal(told(), undefined);
 });
 
-it("closes a list with steps left, and opens it again with a new step", () => {
+it("ends a list with steps left, and opens it again with a new step", () => {
 	assert.equal(endList(book, ANA), true);
 	assert.equal(progressOf(book.now!).isOver, true);
 	assert.equal(endList(book, ANA), false);

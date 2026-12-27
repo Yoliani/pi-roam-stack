@@ -204,3 +204,17 @@ it("a place's switch takes the tools and all it tells from its agents, and the l
 		[1, 2, 3],
 	);
 });
+
+it("sends little with every request: two short tools and a line", async () => {
+	await ask("Go", [says("Hi.")]);
+	const added = seen[0]!.flatMap((message) => (message.role === "system" ? (message.toolsAdded ?? []) : []));
+	const own = added.filter(({ name }) => name.startsWith("edgardo__checklist__"));
+	assert.deepEqual(own.map(({ name }) => name).sort(), [CHANGE_TOOL, SET_TOOL]);
+	const line = h
+		.sections()
+		.get("codemode")!
+		.split("\n")
+		.find((each) => each.includes("edgardo__checklist__"))!;
+	const sent = JSON.stringify(own) + line;
+	assert.ok(sent.length < 2_000, `${sent.length} characters`);
+});

@@ -15,7 +15,7 @@ export default defineFacet((host, self) => {
 	toolCard(
 		self,
 		SET_TOOL,
-		card(({ steps, after }) => {
+		card("cardLists", ({ steps, after }) => {
 			const count = Array.isArray(steps) ? steps.length : 0;
 			return messages.message(after === undefined ? "cardSet" : "cardAdded", count);
 		}),
@@ -23,7 +23,7 @@ export default defineFacet((host, self) => {
 	toolCard(
 		self,
 		CHANGE_TOOL,
-		card(({ steps }) => {
+		card("cardCount", ({ steps }) => {
 			const done = Array.isArray(steps) ? steps.filter((step) => isDone(step)).length : 0;
 			return done === 0 ? messages.message("cardChanged") : messages.message("cardDone", done);
 		}),
@@ -44,13 +44,16 @@ export default defineFacet((host, self) => {
 /** The model's own words come in here: anything may be in them. */
 const isDone = (step: unknown) => typeof step === "object" && step !== null && "state" in step && step.state === "done";
 
-function card(verbOf: (args: Readonly<Record<string, unknown>>) => Label["verb"]): ToolCard {
+function card(
+	summary: "cardLists" | "cardCount",
+	verbOf: (args: Readonly<Record<string, unknown>>) => Label["verb"],
+): ToolCard {
 	return {
 		describe: ({ args }) => ({
 			kind: "edit",
 			verb: args.kind === "object" ? verbOf(args.value) : messages.message("cardChanged"),
 		}),
-		summary: (count, place) => ({ message: messages.message("cardCount", place), count }),
+		summary: (count, place) => ({ message: messages.message(summary, place), count }),
 	};
 }
 

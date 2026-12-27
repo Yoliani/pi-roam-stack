@@ -93,13 +93,11 @@ export function Line({ session }: HereProps) {
 		<Chip.Root className={styles.chip} data-checklist-line={mark} render={button} variant="soft">
 			<Chip.Icon>{mark === "over" ? <TaskAltIcon /> : <WorkingMark working={mark === "working"} />}</Chip.Icon>
 			<Chip.Label>
-				<span className={styles.chipText}>
-					{words.map((word, index) => (
-						<span className={index === words.length - 1 ? styles.chipLast : styles.chipFirst} key={word}>
-							{word}
-						</span>
-					))}
-				</span>
+				{words.map((word, index) => (
+					<span className={index === words.length - 1 ? styles.chipLast : styles.chipFirst} key={word}>
+						{word}
+					</span>
+				))}
 			</Chip.Label>
 		</Chip.Root>
 	);
@@ -139,7 +137,7 @@ type Say = Translator<typeof messages.namespace, MessagesOf<typeof messages>>;
 function lineWords(list: List | null, activity: Activity, t: Say): { words: readonly string[]; mark: Mark } {
 	if (list === null) return { words: [t("earlier")], mark: "over" };
 	const { done, total, step } = progressOf(list);
-	if (isOver(list)) return { words: [list.ended ? t("closed", done, total) : t("allDone", total)], mark: "over" };
+	if (isOver(list)) return { words: [list.ended ? t("endedAt", done, total) : t("allDone", total)], mark: "over" };
 	const count = t("count", done, total);
 	if (activity === "waiting") return { words: [count, t("waiting"), ...(step === "" ? [] : [step])], mark: "waiting" };
 	if (step !== "")

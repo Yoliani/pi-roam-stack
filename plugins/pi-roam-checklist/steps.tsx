@@ -63,12 +63,13 @@ export function Checklist({
 						<span className={styles.quiet}>{t("told")}</span>
 						{isOver(list) ? null : (
 							<Button
+								className={styles.end}
 								density="compact"
 								hierarchy="tertiary"
 								onClick={() => void closing.run((ctx) => edits.end({}, ctx))}
 								pending={closing.pending}
 							>
-								{t("close")}
+								{t("end")}
 							</Button>
 						)}
 					</div>
@@ -221,7 +222,11 @@ function Editor({
 				>
 					<ArrowDownwardIcon />
 				</IconButton>
-				<IconButton aria-label={t("remove")} onClick={() => run((ctx) => edits.remove({ id }, ctx))}>
+				<IconButton
+					aria-label={t("remove")}
+					// The row opened under the pointer: the second press of a double click was meant for its words.
+					onClick={(event) => event.detail < 2 && run((ctx) => edits.remove({ id }, ctx))}
+				>
 					<DeleteIcon />
 				</IconButton>
 				<Button className={styles.save} density="compact" hierarchy="secondary" onClick={save}>
@@ -270,7 +275,7 @@ function Add({ edits, last }: { readonly edits: NonNullable<Edits>; readonly las
 function StepWords({ step, activity }: { readonly step: Step; readonly activity: Activity | undefined }) {
 	const { t } = useMessages(messages);
 	const { state, text, note } = step;
-	const isStill = state === "doing" && (activity === "waiting" || activity === "paused");
+	const isStill = state === "doing" && activity !== "working";
 	const words =
 		state === "done"
 			? t("isDone")
@@ -279,7 +284,7 @@ function StepWords({ step, activity }: { readonly step: Step; readonly activity:
 				: state !== "doing"
 					? t(state)
 					: isStill
-						? t(activity)
+						? t(activity ?? "unfinished")
 						: t("inProgress");
 	// Said only where the mark alone doesn't show it.
 	const isShown = isStill || state === "blocked" || state === "skipped";
