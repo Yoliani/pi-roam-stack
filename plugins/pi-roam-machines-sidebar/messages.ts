@@ -1,6 +1,36 @@
 // The texts people read.
 
+import { ICON_WORDS } from "./icon-words.ts";
+import type { IconName } from "./icons.tsx";
+import type { Tint } from "./looks.ts";
 import { machinesPlugin } from "./plugin.ts";
+
+const TINT_NAMES: Record<"en" | "es", Record<Tint, string>> = {
+	en: {
+		red: "Red",
+		orange: "Orange",
+		yellow: "Yellow",
+		olive: "Olive",
+		green: "Green",
+		teal: "Teal",
+		blue: "Blue",
+		indigo: "Indigo",
+		purple: "Purple",
+		pink: "Pink",
+	},
+	es: {
+		red: "Rojo",
+		orange: "Naranja",
+		yellow: "Amarillo",
+		olive: "Oliva",
+		green: "Verde",
+		teal: "Turquesa",
+		blue: "Azul",
+		indigo: "Índigo",
+		purple: "Morado",
+		pink: "Rosa",
+	},
+};
 
 export const messages = machinesPlugin.messages({
 	en: {
@@ -14,6 +44,23 @@ export const messages = machinesPlugin.messages({
 		noProjects: "No projects yet",
 		project: "Project",
 		projectPlaces: "Machines and folders…",
+		projectLook: "Icon and colour…",
+		look: "Icon and colour",
+		lookOf: (project: string) => `Icon and colour of ${project}`,
+		color: "Colour",
+		noColor: "No colour",
+		tint: (tint: Tint) => TINT_NAMES.en[tint],
+		icon: "Icon",
+		iconWords: (name: IconName) => ICON_WORDS.en[name],
+		folder: "Folder",
+		text: "Emoji or letters",
+		textHint: "An emoji, or one or two letters, in place of an icon.",
+		noText: "Type an emoji, a letter or a digit.",
+		findIcon: "Find an icon",
+		noIcon: (query: string) => `No icon for “${query}”`,
+		clear: "Clear",
+		reset: "Reset",
+		forYou: "Only you see it, on each of your devices.",
 		oneProject: "This project is in one place.",
 		sameProject: "These count as one project. Put one apart if it is another.",
 		putApart: "Put apart",
@@ -85,6 +132,23 @@ export const messages = machinesPlugin.messages({
 		noProjects: "Aún no hay proyectos",
 		project: "Proyecto",
 		projectPlaces: "Máquinas y carpetas…",
+		projectLook: "Icono y color…",
+		look: "Icono y color",
+		lookOf: (project: string) => `Icono y color de ${project}`,
+		color: "Color",
+		noColor: "Sin color",
+		tint: (tint: Tint) => TINT_NAMES.es[tint],
+		icon: "Icono",
+		iconWords: (name: IconName) => ICON_WORDS.es[name],
+		folder: "Carpeta",
+		text: "Emoji o letras",
+		textHint: "Un emoji, o una o dos letras, en lugar de un icono.",
+		noText: "Escribe un emoji, una letra o un número.",
+		findIcon: "Buscar un icono",
+		noIcon: (query: string) => `Ningún icono para «${query}»`,
+		clear: "Borrar",
+		reset: "Restablecer",
+		forYou: "Solo lo ves tú, en todos tus dispositivos.",
 		oneProject: "Este proyecto está en un solo lugar.",
 		sameProject: "Estos cuentan como un proyecto. Separa el que sea otro.",
 		putApart: "Separar",

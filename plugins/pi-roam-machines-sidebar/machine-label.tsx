@@ -4,15 +4,13 @@
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { ComputerIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useKnown } from "./known.ts";
+import { useLabelled } from "./known.ts";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 
 export function MachineLabel({ machine }: { readonly machine: string | undefined }) {
 	const { t } = useMessages(messages);
-	const { machines, grouped } = useKnown();
-	if (grouped || machine === undefined) return null;
-	const at = machines.get(machine);
+	const at = useLabelled()?.get(machine ?? "");
 	if (at === undefined) return null;
 	return (
 		<span className={styles.onMachine} data-on-machine={at.name} data-offline={at.offline ? "" : undefined}>

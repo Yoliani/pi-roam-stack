@@ -21,6 +21,8 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { apart, type Member, together } from "./joining.ts";
 import { useKnown } from "./known.ts";
+import { looksNow, useKeepLooks } from "./look-store.ts";
+import { beforeApart } from "./looks.ts";
 import { messages } from "./messages.ts";
 import { web } from "./open.ts";
 import { Joined } from "./preferences.ts";
@@ -53,10 +55,21 @@ export function ProjectSheet({ route, close }: ModalRouteProps<string>) {
 	const { projects } = useKnown();
 	const [said, setSaid] = usePreference(Joined);
 	const action = useAction();
+	const looks = useKeepLooks();
 	const group = projects.find((each) => each.some(({ id }) => id === route.value));
 	const [first] = group ?? [];
 	const others = projects.filter((each) => each !== group);
 	const say = (next: typeof said) => void action.run((ctx) => setSaid(next, ctx));
+	const putApart = (id: string) => {
+		const kept = looksNow();
+		// First, so that neither shows without its icon for a moment.
+		const next = beforeApart(
+			kept,
+			(group ?? []).map((each) => each.id),
+		);
+		if (next !== kept) void looks.keep(next);
+		say(apart(said, id));
+	};
 	return (
 		<SheetFrame onClose={close} title={first?.name ?? t("project")}>
 			{group === undefined ? (
@@ -74,7 +87,7 @@ export function ProjectSheet({ route, close }: ModalRouteProps<string>) {
 										<Button
 											density="compact"
 											hierarchy="tertiary"
-											onClick={() => say(apart(said, member.id))}
+											onClick={() => putApart(member.id)}
 											pending={action.pending}
 										>
 											{t("putApart")}
@@ -106,7 +119,7 @@ export function ProjectSheet({ route, close }: ModalRouteProps<string>) {
 							/>
 						</RowList>
 					)}
-					<ErrorLine text={action.error} />
+					<ErrorLine text={action.error ?? looks.error} />
 				</div>
 			)}
 		</SheetFrame>

@@ -1,0 +1,129 @@
+/* The window of a project's icon and colour. */
+.sheet,
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.sheet {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* The row as the sidebar has it. */
+.preview {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.name {
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.heading {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.colors,
+.icons {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--choice), 1fr));
+	gap: var(--semantic-dimension-space-gap-x-small);
+	--choice: 2.25rem;
+}
+
+.color,
+.icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	block-size: var(--choice);
+	padding: 0;
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+	cursor: pointer;
+}
+
+.color[data-project-tint]::before {
+	content: "";
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--project-tint);
+}
+
+@media (hover: hover) {
+	:is(.color, .icon):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* A ring as well as a fill, so that the choice is seen on any theme and with forced colours. */
+:is(.color, .icon)[aria-checked="true"] {
+	outline: 0.09375rem solid var(--semantic-color-text-primary);
+	outline-offset: -0.09375rem;
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+:is(.color, .icon):focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+/* Its field with what it takes beside it, under its heading. */
+.typed {
+	display: grid;
+	grid-template-columns: 5rem 1fr;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.typed > .heading {
+	grid-column: 1 / -1;
+}
+
+.text {
+	min-inline-size: 0;
+}
+
+@media (width < 48rem) {
+	.colors,
+	.icons {
+		--choice: 2.75rem;
+	}
+
+	/* None and the ten colours in two rows. */
+	.colors {
+		grid-template-columns: repeat(6, 1fr);
+	}
+}

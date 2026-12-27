@@ -22,7 +22,9 @@ import {
 	useOverlayCommandScope,
 } from "@earendil-works/pi-roam/v1/web/kit";
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLook } from "./look-store.ts";
 import { messages } from "./messages.ts";
+import { ProjectIcon } from "./project-icon.tsx";
 import { RemoteHost } from "./remote-host.tsx";
 import { readAgain, useRemoteList } from "./remote-list.ts";
 import styles from "./remote-panel.module.css";
@@ -57,7 +59,7 @@ export function RemotePanel({ route, close }: ModalRouteProps<RemoteRoute>) {
 			navigate(href(RemotePlace, remoteRoute.format({ kind: to, root, machine, id: named as WorkspaceId })));
 	};
 	if (main === undefined) return null;
-	const name = kind === "session" ? answer?.sessions.find((each) => each.id === id)?.name : undefined;
+	const shown = kind === "session" ? answer?.sessions.find((each) => each.id === id) : undefined;
 	const panel = (
 		<section
 			aria-label={at ?? t("anotherMachine")}
@@ -68,9 +70,7 @@ export function RemotePanel({ route, close }: ModalRouteProps<RemoteRoute>) {
 		>
 			<CommandScopeProvider scope={scope}>
 				{/* Nothing else names the session while the sidebar is out of view, as with this Pi's own. */}
-				{railHidden && name !== undefined ? (
-					<TitleBarTitle icon={<ChatBubbleIcon />} subtitle={at} title={name} />
-				) : null}
+				{railHidden && shown !== undefined ? <Title at={at} name={shown.name} project={shown.parent} /> : null}
 				{elsewhere ? <p className={styles.note}>{t("opensThere")}</p> : null}
 				{answer === undefined ? (
 					error === undefined ? (
@@ -115,6 +115,26 @@ export function RemotePanel({ route, close }: ModalRouteProps<RemoteRoute>) {
 		</section>
 	);
 	return main === null ? panel : createPortal(panel, main);
+}
+
+/** A session's title: its project's icon where it has a look, else the one every session has. */
+function Title({
+	name,
+	at,
+	project,
+}: {
+	readonly name: string;
+	readonly at: string | undefined;
+	readonly project: string | undefined;
+}) {
+	const look = useLook(project);
+	return (
+		<TitleBarTitle
+			icon={project === undefined || look === undefined ? <ChatBubbleIcon /> : <ProjectIcon project={project} />}
+			subtitle={at}
+			title={name}
+		/>
+	);
 }
 
 /** Why there is no screen here (yet), in its middle. */

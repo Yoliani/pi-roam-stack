@@ -437,6 +437,17 @@
 	display: inline-flex;
 }
 
+/* An icon the person chose doesn't open as a folder does: its fold stands small before it (project-icon.module.css). */
+@media (hover: none) {
+	.remoteFold:has([data-project-look]) > .chevron {
+		position: absolute;
+		inset-inline-start: -0.625rem;
+		display: inline-flex;
+		inline-size: 0.75rem;
+		block-size: 0.75rem;
+	}
+}
+
 @media (hover: hover) {
 	.remoteRow:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);

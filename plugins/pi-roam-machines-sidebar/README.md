@@ -4,6 +4,8 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 
 - **A project stands once**, though several machines have it in different folders, and folds open to its sessions from all of them. Two projects are the same when their folders have the same git remote (`origin`), else when they have the same name. When both remotes are known and differ, or a name fits several, they stay apart. So do two projects of one Pi that you gave different names. A remote is read from the files in `.git`; nothing is run, and a password in its address goes no further than the server.
 - **Machines and folders…** in a project's menu says where it lives. Put one apart there if it is another project, or choose one that is the same. What you say goes before every rule, and holds for you alone.
+- **Icon and colour…** in a project's menu makes it easy to find: one of 107 icons, an emoji or one or two letters, and
+  one of ten colours, each without the other if you like. See [Icons and colours](#icons-and-colours).
 - **Chats** are the sessions in no project, from every machine, the newest first.
 - Every session says under its name which machine it runs on, this device too, by the machine's name in Pi's list ("This device", unless you renamed it). Grouped by machine there is no label: the group says it. An archived session of this Pi has none either, as Pi doesn't say where it worked; once restored it has.
 - A project's documents stand above its sessions, as in Pi's own tree; the layers button at the sidebar's foot hides them. All else in a project is in its Settings, in its menu.
@@ -14,6 +16,25 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **An offline machine** keeps its sessions listed, marked so, as they were last read. This Pi's server keeps their names, times and folders for that, and forgets them once the machine is removed: at the next read of any machine, or its next start.
 - **With [Tidy](../pi-roam-tidy/README.md)** from 0.1.2, its row "24 done" goes: the archived are in the lists here. Its rule and history are at the end of each and in the menus.
 - In your Preferences, under Sidebar: **Group by machine** gives each machine a group of its own, and **All places** brings back the usual tree of places, with their documents and other things and Archive.
+
+## Icons and colours
+
+![The sidebar with projects that have icons and colours, light and dark, and the window that sets them](docs/looks.png)
+
+- A choice is kept and shown at once, for you alone, on each of your devices. **Reset** brings the folder back.
+- **A project on several machines has one look.** When you join two that each have one, the row shows the look of the
+  project it takes its name from, this Pi's own first. The other keeps its look and has it again once put apart. One that
+  had none keeps the row's when it is put apart.
+- A colour is a hue; how light or dark it is comes from the theme, so it reads as well as the icons without one. It colours
+  the icon alone, as filled shapes are what Working, Waiting and Failed have. Letters, and an emoji with a colour, stand on
+  a small tile.
+- **It shows** on the project's row here, grouped by machine, under All places and at the head of its menu on a phone; in
+  New's choice of a project, but for the project already chosen, which has its check mark; and in the title bar while the
+  sidebar is out of view.
+- **It can't show** where Pi asks for the icon of a kind and not of a project: in "Work on …" itself, in ⌘K's search, in
+  mentions, in Settings and on Home. The collapsed sidebar and Pinned have no icons of projects. In Pi on another machine
+  you have the looks you chose there.
+- An icon that this version doesn't know, from a newer one, is a folder here and is kept.
 
 ## Group by machine
 
@@ -52,5 +73,10 @@ Quiet look's Activity (from its version 0.4.0) shows and reads nothing. The cont
 nothing reads it without Quiet look. For an older Quiet look a rule in `machines.module.css` hides Activity.
 
 ## Development
+
+40 of the icons are Pi's own, from its public API. The other 67 are of the same family, Google's Material Symbols Outlined
+(Apache License 2.0, `licenses/material-symbols.txt`), as Elanor packages them: `icon-paths.ts`, made by
+`node scripts/icon-paths.ts`, which lists their names. A name in `icon-words.ts` and a line in `icons.tsx` add one more.
+`LOOKS=1 npm run shots -- [folder]` takes the pictures and prints each colour's contrast.
 
 `npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (the page test needs Node 26).

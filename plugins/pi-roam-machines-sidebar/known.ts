@@ -25,9 +25,13 @@ export function tellKnown(next: Known): void {
 	for (const reader of readers) reader();
 }
 
-const subscribe = (reader: () => void) => {
+/** Calls `reader` at each change; answers how to stop. */
+export const onKnown = (reader: () => void) => {
 	readers.add(reader);
 	return () => readers.delete(reader);
 };
-export const useKnown = (): Known => useSyncExternalStore(subscribe, () => known);
+export const useKnown = (): Known => useSyncExternalStore(onKnown, () => known);
+/** The machines a session's label names; `undefined`, and no redrawing, where no session has one. */
+export const useLabelled = (): Known["machines"] | undefined =>
+	useSyncExternalStore(onKnown, () => (known.grouped ? undefined : known.machines));
 export const knownNow = (): Known => known;

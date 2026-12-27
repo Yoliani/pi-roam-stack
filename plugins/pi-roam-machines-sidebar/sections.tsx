@@ -13,32 +13,26 @@ import {
 	type PagedHold,
 	useAction,
 	useArchived,
-	useHeld,
 	useMessages,
 	useSelection,
 } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
-import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useMemo, useState } from "react";
 import { outside } from "./grouping.ts";
-import { join, type Member } from "./joining.ts";
-import { tellKnown } from "./known.ts";
+import { type Of, useJoined } from "./joined.ts";
 import styles from "./machines.module.css";
 import { depth, More, PINNED, Place, railRowOf, Session, useMachineModel } from "./machines-section.tsx";
 import { openMachines } from "./machines-sheet.tsx";
 import { messages } from "./messages.ts";
 import { useThisDevice } from "./new-elsewhere.tsx";
 import { type Archive, type Away, Older } from "./older.tsx";
-import { Joined } from "./preferences.ts";
-import { openProject } from "./project-sheet.tsx";
 import type { RemoteSession } from "./remote.ts";
-import { isAway, otherPis, Reads, useRemoteLists } from "./remote-list.ts";
+import { Reads, useRemoteLists } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { Project as RemoteFolder, RemoteRow } from "./remote-section.tsx";
-import { Repos } from "./repos.ts";
 import { SectionMenu } from "./section-menu.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
 
@@ -48,8 +42,6 @@ type Props = {
 	readonly model: RailModel;
 	readonly onShows: (shows: boolean) => void;
 };
-/** A project of one Pi, as the section uses it. */
-type Of = Member & { readonly folder?: string | undefined };
 /** A session of this Pi (`own`) or of another machine's. */
 type Entry = {
 	readonly key: string;
@@ -87,8 +79,6 @@ export function Sections({ root, model, onShows }: Props) {
 	const projects = useSelection(AllProjects, screen);
 	const captains = useSelection(AllCaptains, screen);
 	const here = useThisDevice(root);
-	const lists = useRemoteLists();
-	const [said] = usePreference(Joined);
 	const own = useMachineModel(model, SLOT);
 	const restFold = useState(false);
 	const archived = useArchived(root, { screen: CodingApp });
@@ -97,7 +87,6 @@ export function Sections({ root, model, onShows }: Props) {
 	const machineRows = machines.kind === "ready" ? machines.rows : NO_ROWS;
 	const others = here === undefined ? NO_ROWS : machineRows.filter(({ machine }) => machine !== here);
 	const projectRows = projects.kind === "ready" ? projects.rows : NO_ROWS;
-	const repos = useRepos(projectRows);
 	// A captain's chat and crew show in the Captains section alone, while the sidebar has it.
 	const captainsShown = model.sections.some((section) => section.part === CAPTAINS_SECTION);
 	const captainRows = captainsShown && captains.kind === "ready" ? captains.rows : NO_ROWS;
@@ -109,33 +98,14 @@ export function Sections({ root, model, onShows }: Props) {
 			),
 		[allRows, captainRows],
 	);
-	/** The other Pis that answered, but for this one reached another way. */
-	const answers = useMemo(
-		() => otherPis(machineRows, here, lists, [root, model.rootPath[0] ?? root]),
-		[root, model.rootPath, machineRows, here, lists],
-	);
-
-	const joined = useMemo(() => {
-		const members: Of[] = [
-			...projectRows.map(({ row, name }) => ({ id: row, name, machine: null, repo: repos.get(row) })),
-			...answers.flatMap(({ machine, answer }) => answer.projects.map((project) => ({ ...project, machine }))),
-		];
-		return join(members, said);
-	}, [projectRows, repos, answers, said]);
-	useLayoutEffect(() => {
-		tellKnown({
-			root,
-			here,
-			machines: new Map(
-				machineRows.map(({ machine, name, status }) => [
-					machine,
-					{ name, offline: isAway({ machine, name, status }, lists) },
-				]),
-			),
-			projects: joined,
-			grouped: false,
-		});
-	}, [root, here, machineRows, joined, lists]);
+	const { answers, joined } = useJoined({
+		root,
+		model,
+		here,
+		machines: machineRows,
+		projects: projectRows,
+		grouped: false,
+	});
 
 	const { inside, chats, elsewhere, away, rest } = useMemo(() => {
 		const projectOf = new Map(joined.flatMap((group) => group.map(({ id }) => [id, group[0]!.id] as const)));
@@ -273,32 +243,6 @@ export function Sections({ root, model, onShows }: Props) {
 	);
 }
 
-const repoCache = new Map<string, string>();
-
-/** The git remotes of this Pi's own projects, as far as they are known: read once for each. */
-function useRepos(projects: readonly SessionRow[]): ReadonlyMap<string, string> {
-	const hold = useHeld(Repos, {}, NO_ROWS);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const { overlap } = useAction(held);
-	const [repos, setRepos] = useState<ReadonlyMap<string, string>>(repoCache);
-	const key = projects.map(({ row }) => row).join();
-	useEffect(() => {
-		if (held === undefined || key === "") return;
-		let current = true;
-		// Cast: the ids joined just above.
-		const ids = key.split(",") as WorkspaceId[];
-		void overlap((ctx) => held.plain.of({ projects: ids }, ctx)).then((reply) => {
-			if (reply.kind !== "done") return;
-			for (const { project, repo } of reply.value.repos) repoCache.set(project, repo);
-			if (current) setRepos(new Map(repoCache));
-		});
-		return () => {
-			current = false;
-		};
-	}, [held, key, overlap]);
-	return repos;
-}
-
 function Section({
 	title,
 	name,
@@ -379,7 +323,6 @@ function ProjectRow({
 			current={current === first!.id}
 			href={link}
 			inside={entries.flatMap((entry) => (entry.kind === "remote" ? [entry.session] : []))}
-			onPlaces={() => openProject(first!.id)}
 			project={first!}
 			slot={`${SLOT}:${first!.id}`}
 		>

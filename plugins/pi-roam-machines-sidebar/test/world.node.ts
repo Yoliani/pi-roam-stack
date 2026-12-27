@@ -7,13 +7,14 @@ import {
 	type PersonId,
 	type SessionId,
 	type ThingId,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { agentAsks, caseServer, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { agentAsks, caseServer, person as newPerson, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LastLists } from "../last-lists.ts";
 import { Question } from "./other-machine/contract.ts";
 
@@ -87,4 +88,21 @@ export async function stored(machine: string) {
 export async function model(workspace: WorkspaceId, person: PersonId): Promise<void> {
 	const by = { kind: "person", person, name: "Ana" } as const;
 	await testModelProvider(caseServer(), { workspace, by, name: "Scripted", script: ["Done."] }, BACKGROUND_CONTEXT);
+}
+
+/** What `person` chose for one of their preferences, as the server has it. */
+export async function preferred(person: PersonId, key: string) {
+	return caseServer().host.root(
+		async (ctx) => {
+			const mine = await ctx.get(MyPreferences, { key: key as never });
+			return (await until(mine.current, () => true, ctx)).value as readonly unknown[];
+		},
+		BACKGROUND_CONTEXT,
+		{ principal: { kind: "person", person, name: "Ana" } },
+	);
+}
+
+/** Another person of this Pi. */
+export async function another(name: string): Promise<PersonId> {
+	return (await newPerson(caseServer(), { name }, BACKGROUND_CONTEXT)).person;
 }

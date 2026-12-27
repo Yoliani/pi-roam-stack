@@ -1,7 +1,7 @@
 // Pictures of the sidebar on a throwaway Pi with two more machines of the test's own: `npm run shots -- [folder]`.
 // Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
-// Spanish, MANY=1 measures about 300 sessions on four machines instead.
+// Spanish, LOOKS=1 those of projects with icons and colours, MANY=1 measures about 300 sessions on four machines instead.
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +23,7 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeThing, makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, openPage, owner, PHONE, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import { TINTS } from "../looks.ts";
 import type { RemoteAnswer } from "../remote.ts";
 import { OtherMachine } from "./other-machine/contract.ts";
 
@@ -70,6 +71,41 @@ const page = await openPage(
 	},
 	context,
 );
+/** Each colour's contrast with the sidebar behind it, beside that of the icons without one, as the browser paints them. */
+const CONTRAST = `(() => {
+	const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+	const light = (color) => {
+		paint.clearRect(0, 0, 1, 1);
+		paint.fillStyle = color;
+		paint.fillRect(0, 0, 1, 1);
+		const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const row = document.querySelector("[data-machines-ready]");
+	const probe = row.appendChild(document.createElement("span"));
+	let behind = row;
+	while (behind !== null && /^(transparent|rgba\\(0, 0, 0, 0\\))$/.test(getComputedStyle(behind).backgroundColor)) behind = behind.parentElement;
+	const back = light(getComputedStyle(behind ?? document.body).backgroundColor);
+	const of = (color) => {
+		probe.style.color = color;
+		const front = light(getComputedStyle(probe).color);
+		return ((Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05)).toFixed(1);
+	};
+	const all = { none: of("var(--semantic-color-text-secondary)") };
+	for (const tint of ${JSON.stringify(TINTS)}) {
+		probe.dataset.projectTint = tint;
+		all[tint] = of("var(--project-tint)");
+	}
+	probe.remove();
+	return JSON.stringify(all);
+})()`;
+const close = async () => {
+	await page.close(context);
+	await rm(copies, { recursive: true, force: true });
+	await rm(work, { recursive: true, force: true });
+};
+/** Folds the sidebar away on a desktop, or brings it back. */
+const TOGGLE = `document.querySelector("[data-coding-rail-collapse]").click()`;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 try {
 	const { server, browser } = page;
@@ -162,6 +198,25 @@ try {
 		for (let index = 0; index < 5; index++) own.push(await project(`Project ${index}`));
 		for (let index = 0; index < 150; index++)
 			await session(own[index % own.length]!, `Own session ${index}`, index / 2);
+		// Every project with a look: the most there is to draw.
+		if (process.env.LOOKS)
+			await server.host.root(
+				async (ctx) =>
+					(await ctx.get(MyPreferences, { key: "edgardo.machines.looks" as never })).set(
+						{
+							version: 1,
+							value: [
+								...own.slice(1),
+								...["alpha", "beta", "gamma"].flatMap((name) =>
+									[0, 1, 2, 3, 4].map((index) => `${name}-p${index}`),
+								),
+							].map((project) => ({ project, icon: "icon:rocket-launch", color: "teal" })),
+						},
+						ctx,
+					),
+				context,
+				{ principal: page.as },
+			);
 		const measure = async (what: string) => {
 			await page.open(`/at/w/${root}?app=${CodingApp}`);
 			await there(`document.querySelector("[data-machines-ready]") !== null`);
@@ -265,6 +320,90 @@ try {
 	if (process.env.STRENGTH)
 		await prefer("edgardo.look.tint", { hue: "theme", strength: Number(process.env.STRENGTH) });
 	const home = `/at/w/${root}?app=${CodingApp}`;
+	if (process.env.LOOKS) {
+		const game = await project("Game night");
+		const site = await project("Old site");
+		const cart = await session(game, "Rules for two players", 3);
+		await session(site, "Redirects", 12);
+		await prefer("edgardo.machines.looks", [
+			{ project: shop, icon: "icon:storefront", color: "blue" },
+			{ project: garden, icon: "icon:potted-plant", color: "green" },
+			{ project: docs, icon: "letters:Do", color: "purple" },
+			{ project: "vq", icon: "icon:monitoring", color: "" },
+			{ project: game, icon: "emoji:🎲", color: "orange" },
+			{ project: site, icon: "", color: "yellow" },
+		]);
+		const both = async (name: string) => {
+			await browser.colorScheme("light");
+			await shot(`${name}-light`);
+			await browser.colorScheme("dark");
+			await shot(`${name}-dark`);
+		};
+		const ready = async () => {
+			await shows('[data-remote-session="v1"]');
+			await shows("[data-project-look]");
+		};
+		await page.open(home);
+		await ready();
+		// Not by the pointer: a hovered row shows its fold in place of its icon.
+		for (const each of [docs, site])
+			await browser.evaluate(`document.querySelector('[data-machine-place="${each}"] [data-coding-fold]').click()`);
+		await both("sidebar-looks");
+		console.log("contrast, dark:", await browser.evaluate(CONTRAST));
+		await browser.colorScheme("light");
+		console.log("contrast, light:", await browser.evaluate(CONTRAST));
+		await page.open(`${home}&modal=edgardo.machines.project-look/${shop}`);
+		await shows("[data-look-preview]");
+		await both("window");
+		await page.open(home);
+		await ready();
+		await browser.click("button[data-coding-new]");
+		await shows("button[data-coding-where]");
+		await wait(900);
+		await browser.click("button[data-coding-where]");
+		await there(`document.body.innerText.includes("Garden · mini")`);
+		await shot("new-looks");
+		await page.open(`/at/w/${cart}?app=${CodingApp}`);
+		await ready();
+		await browser.evaluate(TOGGLE);
+		await wait(1_500);
+		// Opened, the session has set its own state: now one that failed, for its mark beside the project's icon.
+		await server.host.root(async (ctx) => {
+			const summary = { run: "failed", busy: 0, answeredAt: epochOf(0), main: ROOT_MAIN } as const;
+			const facts = { row: cart, touchedAt: epochOf(Date.now()), attention: "failed", summary } as const;
+			await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, facts as never, ctx);
+		}, context);
+		await shows('[data-coding-title-mark="failed"]');
+		await shot("title-collapsed");
+		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await page.open(`/at/w/${cart}?app=${CodingApp}`);
+		await shows("[data-coding-rail-open]");
+		await shot("title-phone");
+		await page.open(home);
+		await browser.click("[data-coding-rail-open]");
+		await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
+		await both("sidebar-looks-phone");
+		await page.open(`${home}&modal=edgardo.machines.project-look/${shop}`);
+		await shows("[data-look-preview]");
+		await both("window-phone");
+		await browser.size({ ...DESKTOP, width: 1280 });
+		await page.open(home);
+		await shows("[data-coding-compact-top]");
+		await browser.evaluate(TOGGLE);
+		await ready();
+		await browser.evaluate(
+			`document.querySelectorAll('[data-sidebar-section="projects"] [data-coding-fold][aria-expanded="true"]').forEach((each) => each.click())`,
+		);
+		await both("sidebar-folded");
+		await prefer("edgardo.machines.by-machine", true);
+		await prefer("edgardo.machines.all-places", true);
+		await page.open(home);
+		await ready();
+		await browser.evaluate(`document.querySelector("[data-machines-places] button").click()`);
+		await shot("by-machine-looks");
+		await close();
+		process.exit(0);
+	}
 	if (process.env.CHECK) {
 		// Where what "All places" showed is found without it.
 		await page.open(home);
@@ -392,7 +531,5 @@ try {
 	await browser.evaluate(`document.querySelector("[data-machines-preference]").scrollIntoView({ block: "center" })`);
 	await shot("preferences-phone");
 } finally {
-	await page.close(context);
-	await rm(copies, { recursive: true, force: true });
-	await rm(work, { recursive: true, force: true });
+	await close();
 }
