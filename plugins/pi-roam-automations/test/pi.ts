@@ -1,10 +1,12 @@
 // A throwaway Pi with this plugin and a scripted model: the real server in this process, its session workers processes
 // of their own. The server's clock can be moved on (`clock`), as time passes while a Pi is off or a computer sleeps.
 
+import { execFile } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -46,6 +48,7 @@ import {
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { Engine } from "../engine.ts";
 import { type AutomationId, type AutomationRow, type Draft, Mine, type RunRow, type Target } from "../own.ts";
+import { MyReminders, type ReminderDraft } from "../reminder.ts";
 import { AutomationStore } from "../store.ts";
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -76,10 +79,19 @@ export async function pluginCopy(): Promise<string> {
 	return copy;
 }
 
+/** Version 0.1.3's own files, as they were released, in a folder as `pluginCopy` makes. */
+async function oldPlugin(): Promise<string> {
+	const copy = join(await mkdtemp(join(tmpdir(), "automations-")), "automations");
+	await mkdir(copy);
+	await promisify(execFile)("tar", ["-xzf", join(HERE, "test/fixtures/automations-0.1.3.tgz"), "-C", copy]);
+	return copy;
+}
+
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 
-export async function testPi() {
-	const plugin = await pluginCopy();
+/** `start`: `"0.1.3"` starts with that version, until `upgrade`. */
+export async function testPi(start: "now" | "0.1.3" = "now") {
+	const plugin = await (start === "now" ? pluginCopy() : oldPlugin());
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "automations-work-"))));
 	let server: TestServer = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	const owner: PagePerson = await machineOwner(server, context);
@@ -113,7 +125,26 @@ export async function testPi() {
 			const defaults = await ctx.get(SessionDefaultsKind.contract, at);
 			await withTicks(defaults, "edit")!.setFields(fields, ctx);
 		});
+	const onReminders = <T>(
+		who: PiRoamPrincipal,
+		act: (mine: Reference<typeof MyReminders>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	) => as(who, async (ctx) => act(await ctx.get(MyReminders, {}), ctx));
 	const pi = {
+		onReminders,
+		reminders: (who: PiRoamPrincipal = owner) =>
+			onReminders(who, async (mine, ctx) => (await mine.list({}, ctx)).reminders),
+		remind: (text: string, when: ReminderDraft["when"], who: PiRoamPrincipal = owner) =>
+			onReminders(who, async (mine, ctx) => (await mine.make({ draft: { text, when } }, ctx)).reminder),
+		/** Replaces the plugin by this version, its data kept. */
+		upgrade: async () => {
+			const { dataDir } = server;
+			await server.stop(context);
+			const now = await pluginCopy();
+			await rm(plugin, { recursive: true });
+			await cp(now, plugin, { recursive: true });
+			await rm(join(now, ".."), { recursive: true });
+			server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER], dataDir }, context);
+		},
 		/** Has new sessions in the project work on machine `machine`. */
 		defaultMachine: (machine: string) => setDefaults({ location: { kind: "scratch", machine } }),
 		root,

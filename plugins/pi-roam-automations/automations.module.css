@@ -370,3 +370,143 @@
 	flex-direction: column;
 	align-items: flex-end;
 }
+
+/* The reminders that are due: a quiet box of their own above the automations. */
+.due {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	list-style: none;
+}
+
+.dueItem {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+}
+
+.dueItem + .dueItem {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.dueWords {
+	display: flex;
+	flex: 1 1 16rem;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.dueText {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow-wrap: anywhere;
+	text-align: start;
+	cursor: pointer;
+}
+
+.dueText:focus-visible,
+.bell:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-halo);
+}
+
+@media (hover: hover) {
+	.dueText:hover {
+		text-decoration: underline;
+	}
+}
+
+.dueFacts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.from {
+	color: var(--semantic-color-text-link, var(--semantic-color-text-information));
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.coming {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+.origin {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.dueName {
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rail[data-reminders-due] svg,
+.bell svg {
+	color: var(--semantic-color-icon-information);
+}
+
+.badge {
+	min-inline-size: var(--semantic-dimension-size-icon);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: 1em;
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: center;
+}
+
+.bell {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	text-decoration: none;
+}
+
+.bell svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* The collapsed sidebar is as wide as one icon: the count sits below its corner. */
+.bell[data-reminders-bell="inline-end"] {
+	position: relative;
+	inline-size: var(--semantic-dimension-size-small);
+	padding-inline: 0;
+}
+
+.bell[data-reminders-bell="inline-end"] .badge {
+	position: absolute;
+	inset-block-start: -0.25rem;
+	inset-inline-start: 50%;
+	min-inline-size: 1rem;
+	padding-inline: 0.2rem;
+	font-size: 0.625rem;
+	line-height: 1rem;
+}

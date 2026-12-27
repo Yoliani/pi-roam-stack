@@ -1,5 +1,5 @@
-// The page: the person's automations, one of them with its history, and the form for a new or a changed one. Which of
-// them shows is in the address, so each has a link and Back goes from one to the other.
+// The page: the person's automations, one of them with its history, and the form for a new or a changed one; and their
+// reminders, those due at the top and those to come below the automations, with a form of their own. Which of them shows is in the address, so each has a link and Back goes from one to the other.
 
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, ButtonLink, EmptyState, Heading, IconButton, Text } from "@earendil-works/elanor-react";
@@ -21,28 +21,51 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
 import styles from "./automations.module.css";
+import { BellIcon } from "./bell.tsx";
 import type { AutomationsPage } from "./contract.ts";
 import { AutomationForm } from "./form.tsx";
 import { messages } from "./messages.ts";
-import { type Calls, inOrder, isOpen, standingOf, useMine, useRuns, whenWords } from "./on-page.ts";
+import {
+	type Calls,
+	inOrder,
+	isOpen,
+	type ReminderCalls,
+	standingOf,
+	useMine,
+	useReminders,
+	useRuns,
+	whenWords,
+} from "./on-page.ts";
 import type { AutomationId, AutomationRow, RunRow } from "./own.ts";
+import type { ReminderId, ReminderRow } from "./reminder.ts";
+import { ReminderForm } from "./reminder-form.tsx";
+import { ComingReminders, DueReminders } from "./reminder-list.tsx";
 import { RunsOn, TaskText, WorksIn } from "./told.tsx";
 
 /** What the page shows. */
 export type Shown =
 	| { readonly kind: "list" }
 	| { readonly kind: "new" }
-	| { readonly kind: "one" | "edit"; readonly automation: AutomationId };
+	| { readonly kind: "one" | "edit"; readonly automation: AutomationId }
+	| { readonly kind: "new-reminder" }
+	| { readonly kind: "reminder"; readonly reminder: ReminderId };
 
 const LIST: Shown = { kind: "list" };
 const NEW = "new";
 const EDIT = "edit";
+/** No automation's id: those are UUIDs. */
+const REMINDER = "reminder";
 
 export const pageRoute: RouteShape<Shown> = {
 	parse: ([first, second, ...rest]) => {
 		if (rest.length > 0) return undefined;
 		if (first === undefined) return { value: LIST, inner: [] };
 		if (first === NEW) return second === undefined ? { value: { kind: "new" }, inner: [] } : undefined;
+		if (first === REMINDER) {
+			if (second === undefined) return undefined;
+			if (second === NEW) return { value: { kind: "new-reminder" }, inner: [] };
+			return { value: { kind: "reminder", reminder: second as ReminderId }, inner: [] };
+		}
 		// Any text: one that names no automation of the reader's says so.
 		const automation = first as AutomationId;
 		if (second === undefined) return { value: { kind: "one", automation }, inner: [] };
@@ -58,6 +81,10 @@ export const pageRoute: RouteShape<Shown> = {
 				return [value.automation];
 			case "edit":
 				return [value.automation, EDIT];
+			case "new-reminder":
+				return [REMINDER, NEW];
+			case "reminder":
+				return [REMINDER, value.reminder];
 		}
 	},
 };
@@ -67,18 +94,32 @@ export function AutomationsScreen({
 	route,
 }: Pick<ThingViewProps<typeof AutomationsPage, readonly [], Shown>, "workspace" | "route">) {
 	const mine = useMine();
+	const reminders = useReminders();
 	const { t } = useMessages(messages);
 	const shown = route.value;
 	const { go, replace } = route;
 	const body = () => {
-		if (mine.kind === "loading") return null;
+		if (mine.kind === "loading" || reminders.kind === "loading") return null;
 		if (mine.kind === "failed") return <ErrorLine text={mine.error} />;
+		if (reminders.kind === "failed") return <ErrorLine text={reminders.error} />;
 		const { value: rows, calls } = mine;
+		if (shown.kind === "new-reminder" || shown.kind === "reminder") {
+			const row =
+				shown.kind === "reminder" ? reminders.value.find(({ reminder }) => reminder === shown.reminder) : undefined;
+			if (shown.kind === "reminder" && row === undefined) return <Text>{t("noReminder")}</Text>;
+			return (
+				<ReminderForm calls={reminders.calls} key={row?.reminder ?? "new"} onEnd={() => replace(LIST)} row={row} />
+			);
+		}
 		if (shown.kind === "list")
 			return (
 				<List
 					onAdd={() => go({ kind: "new" })}
+					onAddReminder={() => go({ kind: "new-reminder" })}
 					onOpen={(automation) => go({ kind: "one", automation })}
+					onOpenReminder={(reminder) => go({ kind: "reminder", reminder })}
+					reminderCalls={reminders.calls}
+					reminders={reminders.value}
 					rows={rows}
 				/>
 			);
@@ -133,21 +174,34 @@ export function AutomationsScreen({
 
 function List({
 	rows,
+	reminders,
+	reminderCalls,
 	onAdd,
+	onAddReminder,
 	onOpen,
+	onOpenReminder,
 }: {
 	readonly rows: readonly AutomationRow[];
+	readonly reminders: readonly ReminderRow[];
+	readonly reminderCalls: ReminderCalls;
 	readonly onAdd: () => void;
+	readonly onAddReminder: () => void;
+	readonly onOpenReminder: (reminder: ReminderId) => void;
 	readonly onOpen: (automation: AutomationId) => void;
 }) {
 	const { t } = useMessages(messages);
 	const where = useWhere(rows);
 	const add = (
-		<Button data-automation-new="" hierarchy="primary" iconStart={<AddIcon />} onClick={onAdd}>
-			{t("add")}
-		</Button>
+		<>
+			<Button data-reminder-new="" hierarchy="secondary" iconStart={<BellIcon />} onClick={onAddReminder}>
+				{t("addReminder")}
+			</Button>
+			<Button data-automation-new="" hierarchy="primary" iconStart={<AddIcon />} onClick={onAdd}>
+				{t("add")}
+			</Button>
+		</>
 	);
-	if (rows.length === 0)
+	if (rows.length === 0 && reminders.length === 0)
 		return (
 			<EmptyState.Root>
 				<EmptyState.Illustration>
@@ -171,8 +225,10 @@ function List({
 					</Heading>
 					<Text className={styles.quiet}>{t("intro")}</Text>
 				</div>
-				{add}
+				<div className={styles.acts}>{add}</div>
 			</div>
+			<DueReminders calls={reminderCalls} onOpen={onOpenReminder} rows={reminders} />
+			{rows.length === 0 ? <Text className={styles.quiet}>{t("none")}</Text> : null}
 			<ul className={styles.rows}>
 				{inOrder(rows, t).map(({ row, standing }) => (
 					<li key={row.automation}>
@@ -194,6 +250,7 @@ function List({
 					</li>
 				))}
 			</ul>
+			<ComingReminders onOpen={onOpenReminder} rows={reminders} />
 		</>
 	);
 }

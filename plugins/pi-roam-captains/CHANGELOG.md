@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.0]
+
+- Put your captains in your own order: drag one up or down in the sidebar with the mouse, or press **Move up** or **Move down** in its row's menu, also on a phone and with the keyboard. An open crew moves with its captain.
+- The order is yours alone and the same on all your devices. Until you move one, captains stand by name; **Sort captains by name** in the same menu goes back to that.
+
 ## [0.10.0]
 
 - **The crew beside a captain's chat.** Press **Crew** at the top of a captain's screen, behind the dots on a phone: a card opens beside the chat with who waits for you, what failed, what works and what is done. Each session is a link, with its question in full.

@@ -30,16 +30,18 @@ import { AgentAutomations, AgentRow, AutomationId, type Draft, Name, Task } from
 import { Proposal } from "./proposal.ts";
 import { When } from "./when.ts";
 
-const toolName = (verb: string) => agentTool(AutomationTools.name, verb);
+export const toolName = (verb: string) => agentTool(AutomationTools.name, verb);
 
 export const DESCRIPTION =
-	"Automations: tasks that run by themselves, once, every so often or on a clock. Set them for your own session, or propose one that starts a new session each time.";
+	"Automations: tasks that run by themselves, once, every so often or on a clock. Set them for your own session, or propose one that starts a new session each time. Also reminders for a person, which wake no agent: remind_person.";
 
 /** What every tool here needs, for `api()`. */
 export const INSTRUCTIONS =
 	'`when` is one of `{ kind: "once", day: "2027-01-05", time: "09:00", zone }`, `{ kind: "every", minutes }` (15 or ' +
 	'more) and `{ kind: "clock", time: "09:00", days: ["mon", "tue"], zone }`; `zone` is the person\'s time zone, such as ' +
-	'"Europe/Madrid", and a clock keeps its hour when the clocks change. Write a task for a later you who remembers nothing.';
+	'"Europe/Madrid", and a clock keeps its hour when the clocks change. Write a task for a later you who remembers nothing. ' +
+	"Two different things: `schedule` and `propose` have an AGENT work later, at a cost; `remind_person` only shows a line " +
+	'to a PERSON. "Remind me to call the bank" is `remind_person`; "look at the build again at five" is `schedule`.';
 
 const OwnTask = described(Task, "What each run asks you, complete in itself.");
 const TheWhen = described(When, "When it runs (see this namespace's instructions).");
@@ -64,7 +66,8 @@ export function automationTools(harness: { readonly value: OpenHarness | undefin
 		defineTool({
 			name: toolName("schedule"),
 			description:
-				"Has you woken in this session with `task`: once (5 minutes from now at the soonest), every so many minutes, or " +
+				`Has you, the agent, woken in this session with \`task\` (to remind a person: ${toolName("remind-person")}): once ` +
+				"(5 minutes from now at the soonest), every so many minutes, or " +
 				"on a clock. All that you set here run at least 15 minutes apart: one that comes sooner is put off. A run waits " +
 				"behind work under way, and is left out while the last one still goes on. After 3 failed runs in a row it " +
 				"pauses. At most 10 per session. Refused where it isn't certain that a person started the session, when no " +

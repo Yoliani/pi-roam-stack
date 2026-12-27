@@ -9,7 +9,7 @@ They need Pi Roam 1.10.0 or newer.
 | Plugin | What it does |
 | --- | --- |
 | [Captains](plugins/pi-roam-captains/README.md) | Long-lived agents that direct a crew of sessions, with documents and reminders |
-| [Automations](plugins/pi-roam-automations/README.md) | Tasks that run by themselves, once, every so often or on a clock, in a session you have or a new one each time |
+| [Automations](plugins/pi-roam-automations/README.md) | Tasks that run by themselves, once, every so often or on a clock, in a session you have or a new one each time; and reminders for you |
 | [Agent harnesses](plugins/pi-roam-harnesses/README.md) | Hand work to Claude Code, Codex, OpenCode or Antigravity in a conversation of its own |
 | [Claude Code](plugins/pi-roam-claude-code/README.md) | Claude models in Pi's model picker, through the Claude Code CLI |
 | [Antigravity](plugins/pi-roam-antigravity/README.md) | Antigravity's models in the model picker, and conversations with its own agent |
@@ -20,6 +20,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
 | [Annotations](plugins/pi-roam-annotations/README.md) | Comment on passages of any messages in a chat, and send all your comments with your next message |
 | [Council](plugins/pi-roam-council/README.md) | Put a question to several models at once: they answer alone, read each other without names, and you get what they agree on and what stays disputed |
+| [Checklist](plugins/pi-roam-checklist/README.md) | The steps an agent works through, always in reach above the message box; you add, change and tick off steps too |
 | [Vision](plugins/pi-roam-vision/README.md) | Agents whose model can't see pictures ask one that can, about a screenshot or an attached picture |
 | [Generative UI](plugins/pi-roam-genui/README.md) | Agents answer with tables, forms, choices and a panel you can use, drawn in the chat |
 | [Pi Roam Live Voice](plugins/pi-roam-live-voice/README.md) | Talk to Pi or dictate with OpenAI, Grok or Gemini; a forgotten call hangs up by itself |

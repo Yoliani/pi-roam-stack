@@ -302,12 +302,16 @@ it("names a new empty folder as that", async () => {
 
 it("reads its own addresses back, and no others", () => {
 	const automation = "a" as Extract<Shown, { kind: "one" }>["automation"];
-	const all: Shown[] = [{ kind: "list" }, { kind: "new" }, { kind: "one", automation }, { kind: "edit", automation }];
+	const reminder = "r" as Extract<Shown, { kind: "reminder" }>["reminder"];
+	const all: Shown[] = [
+		{ kind: "list" },
+		{ kind: "new" },
+		{ kind: "one", automation },
+		{ kind: "edit", automation },
+		{ kind: "new-reminder" },
+		{ kind: "reminder", reminder },
+	];
 	for (const shown of all) assert.deepEqual(pageRoute.parse(pageRoute.format(shown))?.value, shown);
-	for (const wrong of [
-		["new", "x"],
-		["a", "x"],
-		["a", "edit", "x"],
-	])
+	for (const wrong of [["new", "x"], ["a", "x"], ["a", "edit", "x"], ["reminder"]])
 		assert.equal(pageRoute.parse(wrong), undefined);
 });

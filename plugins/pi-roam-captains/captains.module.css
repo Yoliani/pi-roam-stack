@@ -391,6 +391,31 @@
 }
 
 /* A captain in the sidebar: its face beside two lines, the coding app's own row and what goes on. */
+.item {
+	position: relative;
+}
+
+.item[data-captain-dragged] {
+	opacity: 0.5;
+}
+
+/* Where a dragged captain lands: between two, also below an open crew. */
+.item[data-captain-landing]::after {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	inset-inline: 0;
+	inset-block-start: -0.0625rem;
+	block-size: 0.125rem;
+	border-radius: 0.0625rem;
+	background: var(--semantic-color-border-information);
+	pointer-events: none;
+}
+
+.item[data-captain-landing="after"]::after {
+	inset-block: auto -0.0625rem;
+}
+
 .captain {
 	position: relative;
 	display: flex;

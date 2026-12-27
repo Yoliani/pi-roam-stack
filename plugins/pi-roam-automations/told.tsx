@@ -17,7 +17,7 @@ const CHARS = 700;
 const LINES = 14;
 
 /** `text` with its hidden characters marked. */
-function Marked({ text }: { readonly text: string }) {
+export function Marked({ text }: { readonly text: string }) {
 	return partsOf(text).map(({ kind, text: part, at }) =>
 		kind === "hidden" ? (
 			<mark className={styles.hidden} data-automation-hidden={part} key={at}>

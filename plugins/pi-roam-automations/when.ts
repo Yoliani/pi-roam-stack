@@ -41,13 +41,16 @@ export const Day = str({ pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]
 /** A time zone's name, `Europe/Madrid`. */
 export const Zone = str({ min: 1, max: 100 });
 
+const Once = obj({ kind: lit("once"), day: Day, time: Time, zone: Zone });
+const Clock = obj({ kind: lit("clock"), time: Time, days: Days, zone: Zone });
+
 /** When an automation runs. */
-export const When = union([
-	obj({ kind: lit("once"), day: Day, time: Time, zone: Zone }),
-	obj({ kind: lit("every"), minutes: int({ min: EVERY_MIN, max: EVERY_MAX }) }),
-	obj({ kind: lit("clock"), time: Time, days: Days, zone: Zone }),
-]);
+export const When = union([Once, obj({ kind: lit("every"), minutes: int({ min: EVERY_MIN, max: EVERY_MAX }) }), Clock]);
 export type When = Static<typeof When>;
+
+/** When a reminder comes: it starts nothing, so no shortest time bounds it. */
+export const ReminderWhen = union([Once, Clock]);
+export type ReminderWhen = Static<typeof ReminderWhen>;
 
 /** `When` as a column keeps it: without the bounds, which the wire checks. */
 export const StoredWhen = union([
@@ -70,7 +73,7 @@ export function checkWhen(when: When): void {
 }
 
 /** The moment of `time` on `day` in `zone`: one the clocks skip comes as much later, one they repeat is the first. */
-function momentOf(day: string, time: string, zone: string): number {
+export function momentOf(day: string, time: string, zone: string): number {
 	try {
 		return Temporal.PlainDate.from(day, { overflow: "reject" }).toZonedDateTime({ timeZone: zone, plainTime: time })
 			.epochMilliseconds;
@@ -111,6 +114,12 @@ export function nextTime(when: When, due: number, now: number): number {
 		case "clock":
 			return nextOnClock(when, now);
 	}
+}
+
+/** `time` on the day after that of `now` in `zone`. */
+export function tomorrowAt(time: string, now: number, zone: string): number {
+	const today = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).toPlainDate();
+	return momentOf(today.add({ days: 1 }).toString(), time, zone);
 }
 
 /** The first time after `after` that clock `when` names. */

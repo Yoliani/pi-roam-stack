@@ -3,6 +3,7 @@
 import { type MessagesOf, PI_WORKSPACE, type ThingId, type Translator } from "@earendil-works/pi-roam/v1";
 import {
 	type Hold,
+	type Owned,
 	type Target,
 	useAction,
 	useHeld,
@@ -14,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AutomationsPage } from "./contract.ts";
 import type { messages } from "./messages.ts";
 import { type AutomationId, type AutomationRow, Mine, type RunRow } from "./own.ts";
+import { MyReminders, type ReminderRow } from "./reminder.ts";
 import type { When } from "./when.ts";
 
 const REVISION = ["revision"] as const;
@@ -24,17 +26,29 @@ type MineHeld = Extract<Hold<typeof Mine, typeof REVISION>, { kind: "ready" }>["
 /** The calls on the person's automations. */
 export type Calls = MineHeld["plain"];
 
-type Read<T> =
+type Read<T, C = Calls> =
 	| { readonly kind: "loading" }
 	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "ready"; readonly value: T; readonly calls: Calls };
+	| { readonly kind: "ready"; readonly value: T; readonly calls: C };
 export type MineNow = Read<readonly AutomationRow[]>;
 
 const LOADING = { kind: "loading" } as const;
 
-/** What `read` answers, asked again at each change of any automation. */
-function useRead<T>(key: string, read: (calls: Calls, ctx: Parameters<Calls["list"]>[1]) => Promise<T>): Read<T> {
-	const hold = useHeld(Mine, {}, REVISION);
+/** What a hold of `Mine` and one of `MyReminders` have in common. */
+type Revised<C> =
+	| { readonly kind: "loading" | "unavailable" }
+	| { readonly kind: "failed"; readonly error: string }
+	| {
+			readonly kind: "ready";
+			readonly held: Owned & { readonly data: { readonly revision: number }; readonly plain: C };
+	  };
+
+/** What `read` answers, asked again at each change `hold`'s revision tells of. */
+function useRead<C, T>(
+	hold: Revised<C>,
+	key: string,
+	read: (calls: C, ctx: Parameters<Calls["list"]>[1]) => Promise<T>,
+): Read<T, C> {
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const revision = held?.data.revision;
 	const { overlap } = useAction(held);
@@ -64,11 +78,30 @@ function useRead<T>(key: string, read: (calls: Calls, ctx: Parameters<Calls["lis
 	}, [hold, held, now, key]);
 }
 
-export const useMine = (): MineNow => useRead("list", async (calls, ctx) => (await calls.list({}, ctx)).automations);
+const NO_PARAMS = {};
+
+export const useMine = (): MineNow =>
+	useRead(useHeld(Mine, NO_PARAMS, REVISION), "list", async (calls, ctx) => (await calls.list({}, ctx)).automations);
 
 /** The runs of `automation`, the newest first. */
 export const useRuns = (automation: AutomationId): Read<readonly RunRow[]> =>
-	useRead(automation, async (calls, ctx) => (await calls.runs({ automation }, ctx)).runs);
+	useRead(
+		useHeld(Mine, NO_PARAMS, REVISION),
+		automation,
+		async (calls, ctx) => (await calls.runs({ automation }, ctx)).runs,
+	);
+
+type RemindersHeld = Extract<Hold<typeof MyReminders, typeof REVISION>, { kind: "ready" }>["held"];
+/** The calls on the person's reminders. */
+export type ReminderCalls = RemindersHeld["plain"];
+
+/** The person's reminders, the earliest first. */
+export const useReminders = (): Read<readonly ReminderRow[], ReminderCalls> =>
+	useRead(
+		useHeld(MyReminders, NO_PARAMS, REVISION),
+		"reminders",
+		async (calls, ctx) => (await calls.list({}, ctx)).reminders,
+	);
 
 /**
  * The page's address as a target; `undefined` while it is looked for. It lives in Pi and shows in every place below, so
