@@ -1,4 +1,4 @@
-/* The usage button (usage-button.tsx) and its panel (usage-panel.tsx). Elanor's tokens only. */
+/* The ring (ring.tsx), the title bar's button (usage-button.tsx) and its panel (usage-panel.tsx). Elanor's tokens only. */
 
 .button {
 	display: inline-flex;
@@ -131,4 +131,139 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+}
+
+/* Around the sidebar's foot, which keeps its own layout, and the ring's element in its row. */
+.foot,
+.slot {
+	display: contents;
+}
+
+.ringButton {
+	flex: none;
+	color: var(--semantic-color-text-link);
+}
+
+.ringButton[data-tone="warning"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.ringButton[data-tone="negative"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.ring {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 1.375rem;
+	block-size: 1.375rem;
+}
+
+.ring > * {
+	grid-area: 1 / 1;
+}
+
+.ring > svg {
+	inline-size: 100%;
+	block-size: 100%;
+	rotate: -90deg;
+}
+
+.ring circle {
+	fill: none;
+	stroke-width: 2.25;
+}
+
+.ringTrack {
+	stroke: color-mix(in oklab, var(--semantic-color-text-secondary) 30%, transparent);
+}
+
+.ringLeft {
+	stroke: currentcolor;
+}
+
+.ring > .logo {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	border-radius: 2px;
+}
+
+.ringButton[data-tone="unknown"] .logo {
+	opacity: 0.55;
+	filter: grayscale(1);
+}
+
+/* Another agent nearly out. */
+.ring > .ringDot {
+	position: absolute;
+	inset-block-start: -1px;
+	inset-inline-end: -1px;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-text-negative);
+	box-shadow: 0 0 0 2px var(--semantic-color-background-surface);
+}
+
+/* As large as the foot's own controls on a phone. */
+@media (width < 48rem) {
+	.ringButton {
+		inline-size: var(--semantic-dimension-size-medium);
+		block-size: var(--semantic-dimension-size-medium);
+	}
+}
+
+/* Which agent the ring shows. */
+.choice {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+	margin: 0;
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+	padding: 0;
+	padding-block-start: var(--semantic-dimension-space-gap-medium);
+	border: 0;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.choice > legend {
+	float: inline-start;
+	inline-size: 100%;
+	padding: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.choice > label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+.choice input {
+	margin: 0;
+	accent-color: var(--semantic-color-background-fill-primary);
+}
+
+@media (width < 48rem) {
+	.choice > label {
+		min-block-size: 44px;
+	}
+}
+
+@media (forced-colors: active) {
+	.ringTrack {
+		stroke: GrayText;
+	}
+
+	.ringLeft {
+		stroke: CanvasText;
+	}
+
+	.ring > .ringDot {
+		forced-color-adjust: none;
+	}
 }

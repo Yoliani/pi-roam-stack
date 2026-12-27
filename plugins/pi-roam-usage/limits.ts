@@ -1,6 +1,6 @@
 // What the button and the panel say of the limits: pure.
 
-import type { AgentUsage, LimitWindow } from "./contract.ts";
+import type { AgentId, AgentUsage, LimitWindow } from "./contract.ts";
 
 /** Whole percent left. Rounded up from what is used, so a limit touched never shows as whole. */
 export const leftOf = ({ used }: LimitWindow): number => 100 - Math.ceil(used);
@@ -20,6 +20,14 @@ export function tightest(
 			(least, each) => (least === undefined || each.window.used > least.window.used ? each : least),
 			undefined,
 		);
+}
+
+/** The agents but `shown` with a limit at a tenth or less at `now`, each with the one it has least left of. */
+export function nearlyOut(usages: readonly AgentUsage[], shown: AgentId, now: number) {
+	return usages.flatMap((usage) => {
+		const least = usage.agent === shown ? undefined : tightest([usage], now);
+		return least !== undefined && toneOf(least.window) === "negative" ? [least] : [];
+	});
 }
 
 /** How a limit's bar is coloured: from a quarter left, then a tenth. */
