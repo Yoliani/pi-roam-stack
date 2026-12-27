@@ -8,7 +8,7 @@ import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/te
 import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { SessionComposer, Transcript, TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
-import type { ComponentProps } from "react";
+import { type ComponentProps, createElement } from "react";
 import { GuestKind, MAY_NOTHING } from "../contract.ts";
 import { GuestSettings, type GuestSettingsProps, MakeGuest, SETTINGS_READ } from "../ui/settings.tsx";
 import { makeChat, saidBy } from "./world.node.ts";
@@ -32,13 +32,14 @@ function GuestPage({ guest, page }: { readonly guest: IdOf<typeof GuestKind>; re
 	if (hold.kind !== "ready") return null;
 	// Cast: the part reads only these of what Settings hand it.
 	const props = { held: hold.held, readOnly: false } as unknown as GuestSettingsProps;
-	return <GuestSettings {...props} />;
+	return createElement(GuestSettings, props);
 }
 
 it("says where what it reads goes before a guest is made, and takes one word as its name", async () => {
 	const page = await componentPage({ as: "editor" });
 	const states: { kind: string }[] = [];
-	page.render(<MakeGuest {...({ onState: (state: { kind: string }) => states.push(state) } as never)} />);
+	const props = { onState: (state: { kind: string }) => states.push(state) } as unknown;
+	page.render(createElement(MakeGuest, props as ComponentProps<typeof MakeGuest>));
 	await page.screen.findByText(/leaves your Pi and goes to xAI/);
 	const name = page.screen.getByRole("textbox", { name: /Name/ });
 	await page.user.type(name, "Grace Hopper");
