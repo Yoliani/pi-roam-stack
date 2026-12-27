@@ -1,6 +1,6 @@
 # Automations
 
-Tasks that run by themselves: once, every so often, or on a clock ("weekdays at 9:00" in your time zone). Each run wakes a session you have, or starts a new one in a project, folder and machine you choose. Its history says how each run went.
+Tasks that run by themselves, and [reminders](#reminders) for you. A task runs once, every so often, or on a clock ("weekdays at 9:00" in your time zone). Each run wakes a session you have, or starts a new one in a project, folder and machine you choose. Its history says how each run went.
 
 <img src="docs/list.png" width="820" alt="My automations: one paused because its session is archived, one that waits for an answer, one at work and two with their next time">
 
@@ -8,6 +8,25 @@ Tasks that run by themselves: once, every so often, or on a clock ("weekdays at 
 - **The page** lists first what waits for your answer, then what failed or stopped, then what runs next. The sidebar's row, above the captains, says how many need a look. It is there on a phone too.
 - **An automation's page** has its history, with a link to each run's session, and **Run now**, **Stop this run**, **Pause**, **Resume**, **Edit** and **Remove**.
 - **It is yours alone.** Nobody else sees it, not even the Pi's owner. The sessions it starts are ordinary sessions of yours: who may see that project sees them.
+
+## Reminders
+
+A reminder is for you, not for an agent: a line that shows when it is due, and stays until you deal with it. It starts no agent, no session and no model, so it costs nothing.
+
+<img src="docs/reminders.png" width="820" alt="My automations: two reminders that are due at the top, each with Done, In 1 hour and Tomorrow, the automations below, then the reminders to come. The sidebar shows the first one that is due and how many there are">
+
+- **Set one** with **New reminder**, on the page or in the command menu: what, and when. In 1 hour, this evening (19:00), tomorrow or next Monday at 9:00, or any day and time within a year. Or repeating: a time on the weekdays you pick, in a time zone.
+- **When it is due**, the sidebar shows it below My automations, with how many there are; collapsed, it shows a bell with the count. Where neither is in sight, as on a phone or in another app, that bell is in the title bar. The page has it at the top. Nothing opens by itself or takes the focus.
+- **Done** ends it; a repeating one comes again at its next time. **In 1 hour** and **Tomorrow** (at 9:00, where you are) bring it back then, a repeating one no later than it would come anyway.
+- **Missed ones come as one**, whether Pi was off or you didn't deal with them, with the time it was first due.
+- **On all your devices** it is the same. If you press on two at once, the first press counts.
+- **It is yours alone**, as automations are. At most 100.
+
+Ask an agent: "remind me tomorrow at 9 to call the bank". It is set for whoever asked, under the same rule as [an agent's automations](#agents): where a person certainly started the session and wrote last. Elsewhere, and always in sessions of the Pi's owner, a card shows it to the one who asked, and one press sets it. Its words show as plain text, with characters you couldn't see marked.
+
+It keeps a link to the session it was set in. When that is archived or deleted, the reminder still comes and says so. The agent can list and remove only what it set in that session, and no longer once you edited it. A reminder keeps no session from being archived.
+
+The Inbox isn't used for them: a request there ends after 90 days at most or when its place is archived, and keeps its words in the history.
 
 ## When it runs
 
@@ -80,10 +99,14 @@ A time is claimed and stored before anything starts, and every step is stored be
 | Who sees it | The Pi's owners, all of them | You, yours |
 | Reports to a Discord channel | Yes, with its Discord plugin | No |
 
-With both on, an agent has two sets of tools for waking itself. Switch one off under Agent tools if it mixes them up.
+With both on, an agent has two sets of tools for waking itself. Switch one off under Agent tools if it mixes them up. `remind_person` is neither: it shows a person a line and wakes no agent. The Captains plugin's `remind` is a captain's own alarm.
 
 ## Limits
 
+- Reminders show inside Pi only: no notification of your computer or phone, no sound, no email. With Pi closed you see them when you open it.
+- Done can't be taken back, and there is no history of reminders.
+- A reminder says of its session what was so when the page last read it: archived meanwhile, the link leads to Pi's own words for that.
+- The bell in the collapsed sidebar looks for a part of Pi that has no fixed name for plugins. If a later Pi changes it, the title bar has the bell there too.
 - Whether a run waits for a person is known from Pi's questions and approvals. An agent that only asks in its answer counts as done.
 - A run that waits behind other work in its session can't be stopped: the session takes it next.
 - A question without a question mark ("Tell me which one you want") isn't recognised: such a session is archived. Restore it from the history.
@@ -100,7 +123,7 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 
 ## Development
 
-`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26.15.1 or newer). `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` makes the pictures on a throwaway Pi; `ALONGSIDE=<folder>` loads another plugin with it.
+`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26.15.1 or newer). Both need Chrome or Chromium: one of the first opens the whole app. `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` makes the pictures on a throwaway Pi, `npm run shots:reminders` those of the reminders; `ALONGSIDE=<folder>` loads another plugin with it.
 
 | File | What is in it |
 | --- | --- |
@@ -110,6 +133,9 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 | `run-reader.ts` | What became of a run, read on its session's worker |
 | `rights.ts` | What an automation may do now |
 | `mine.ts`, `agents.ts` | The people's and the agents' way in, each call checked |
+| `reminder.ts`, `reminder-store.ts`, `reminders.ts` | A person's reminders: what crosses the wire, what is stored, and the people's and the agents' way in |
+| `reminder-tools.ts`, `reminder-proposal.ts`, `reminder-proposal-form.tsx` | The agents' tools for them, and the card |
+| `reminder-list.tsx`, `reminder-form.tsx`, `due.tsx` | Reminders on the page, their form, and what says elsewhere that one is due |
 | `wakes.ts` | Says which sessions an automation is still to wake, for the Tidy plugin |
 | `proposal.ts`, `proposal-form.tsx` | An agent's proposal and its card |
 | `told.tsx`, `hidden.ts` | What a person reads of a task, a place and a model before saying yes |

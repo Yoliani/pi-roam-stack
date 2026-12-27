@@ -1,7 +1,7 @@
 {
 	"name": "edgardo-automations",
-	"version": "0.1.3",
-	"description": "Tasks that run by themselves: once, every so often, or on a clock in your time zone. Each run wakes a session you pick or starts a new one, with your rights, and its history says how it went.",
+	"version": "0.2.0",
+	"description": "Tasks that run by themselves: once, every so often, or on a clock in your time zone. Each run wakes a session you pick or starts a new one, with your rights, and its history says how it went. And reminders for you, which start no agent.",
 	"keywords": [
 		"pi-roam-plugin"
 	],
@@ -28,6 +28,7 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
-		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts"
+		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts",
+		"shots:reminders": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/reminder-shots.ts"
 	}
 }

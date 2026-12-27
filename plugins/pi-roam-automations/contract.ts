@@ -14,6 +14,17 @@ export const AutomationsPage = automationsPlugin.thing("page", {
 });
 
 /** The agents' tools, in the order Settings shows them. */
-export const SWITCHES = ["schedule", "propose", "list", "change", "pause", "resume", "remove"] as const;
+export const SWITCHES = [
+	"schedule",
+	"propose",
+	"list",
+	"change",
+	"pause",
+	"resume",
+	"remove",
+	"remind-person",
+	"list-reminders",
+	"remove-reminder",
+] as const;
 
 export const AutomationTools = automationsPlugin.thing("tools", toolSwitches(SWITCHES, "Automations"));
