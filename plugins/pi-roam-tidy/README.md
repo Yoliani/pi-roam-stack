@@ -4,7 +4,7 @@ Archives finished sessions: by hand from a list, by a rule of your own, or when 
 
 ## By hand
 
-Choose **Archive finished sessions…** in a project's menu, in the **+** of a machine (with this repository's [Machines sidebar](../pi-roam-machines-sidebar/README.md) from 0.3.2), or on the page **Finished sessions**. The list has three parts:
+Choose **Archive finished sessions…** in a project's menu, with this repository's [Machines sidebar](../pi-roam-machines-sidebar/README.md) also in the menu of Chats (from 0.4.0) or in a machine's **+** (from 0.3.2, grouped by machine), or on the page **Finished sessions**. The list has three parts:
 
 - **Finished**, ticked: nothing speaks against these.
 - **Look first**, not ticked, each with why. Tick one to archive it all the same.
@@ -12,7 +12,7 @@ Choose **Archive finished sessions…** in a project's menu, in the **+** of a m
 
 At first it shows what had nothing new for a day. Each session is looked at once more right before it is archived. One in which something new turned up stays, and the window says so. **Undo** restores exactly those of that press.
 
-The sidebar has one row for them, such as "24 done". Open it and press a session to restore and open it.
+With the [Machines sidebar](../pi-roam-machines-sidebar/README.md) from 0.4.0 they stand among the older sessions at the end of each list, and **Rule and history** is there and in the menus of Projects and Chats. Without it, or with its groups by machine, the sidebar has one row for them, such as "24 done". Open it and press a session to restore and open it.
 
 ## By a rule
 

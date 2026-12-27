@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-tidy",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Archive finished sessions: by hand from a list that says why each is offered or left out, by a rule of your own, or when an agent proposes it. Everything can be restored.",
 	"keywords": [
 		"pi-roam-plugin"
