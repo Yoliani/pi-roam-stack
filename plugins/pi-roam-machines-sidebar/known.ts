@@ -9,7 +9,7 @@ import type { Member } from "./joining.ts";
 export type Known = {
 	/** The place the sidebar is drawn from. */
 	readonly root: WorkspaceId | undefined;
-	/** This Pi's own machine: what runs there needs no label. */
+	/** This Pi's own machine. */
 	readonly here: MachineId | undefined;
 	readonly machines: ReadonlyMap<string, { readonly name: string; readonly offline: boolean }>;
 	readonly projects: readonly (readonly Member[])[];

@@ -7,6 +7,8 @@
 - New's choice of a project also lists the projects of your other machines, with the machine's name. Typing finds them. A
   pick opens that machine's start screen in the project. One that can't be reached now is listed, but can't be picked.
 - The start screen of another machine says which machine it is.
+- Every session says which machine it runs on, those on this device too. Before, only those elsewhere did. An archived
+  session of this Pi has no label, as Pi doesn't say where it worked.
 
 ## [0.4.0]
 

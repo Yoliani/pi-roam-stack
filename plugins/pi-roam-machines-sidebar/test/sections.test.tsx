@@ -97,8 +97,8 @@ it("shows a project of several machines once, with its sessions of each, and eve
 	});
 	await waitFor(() =>
 		assert.deepEqual([cart, near, away, "r-shop", "r-chat"].map(labelOf), [
-			undefined,
-			undefined,
+			"This device",
+			"This device",
 			"vps",
 			"vps",
 			"vps",
@@ -251,6 +251,9 @@ it("folds the settled and the archived of every machine in one line each, and re
 		document.querySelector('[data-archived="ra"] [data-on-machine]')?.getAttribute("data-on-machine"),
 		"vps",
 	);
+	// Pi doesn't say where an archived one of its own worked: no label, not a guess.
+	const goneRow = document.querySelector(`[data-archived="${gone}"]`);
+	assert.ok(goneRow !== null && goneRow.querySelector("[data-on-machine]") === null);
 	// That Pi can't be reached from here: it says so.
 	await page.user.click(document.querySelector('[data-archived="ra"]')!);
 	await page.screen.findByText(/^It can't be restored from here/);
@@ -259,6 +262,7 @@ it("folds the settled and the archived of every machine in one line each, and re
 	assert.equal(await isArchived(gone), false);
 	assert.equal(await isArchived(old), true);
 	await waitFor(() => assert.ok(inSection("chats").includes(gone)));
+	await waitFor(() => assert.equal(labelOf(gone), "This device"));
 	await page.loaded();
 });
 
@@ -347,7 +351,9 @@ it("makes sessions of one project on two machines from New alone, in one row", a
 	});
 	await readAgain(mini);
 	await waitFor(() => assert.deepEqual(inSection("projects").slice(0, 3), [garden, "r-garden", own!.workspace]));
-	assert.deepEqual([labelOf("r-garden"), labelOf(own!.workspace)], ["studio-mini", undefined]);
+	await waitFor(() =>
+		assert.deepEqual([labelOf("r-garden"), labelOf(own!.workspace)], ["studio-mini", "This device"]),
+	);
 	await page.loaded();
 });
 

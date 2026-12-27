@@ -163,6 +163,7 @@ function Line({
 
 const NO_READ = [] as const;
 
+/** One of this Pi. It has no machine: Pi lets nobody read an archived session, and its list doesn't say. */
 function Own({ row }: { readonly row: ArchivedRow }) {
 	const links = useLinks();
 	const place = useWorkspace(row.parent, NO_READ);

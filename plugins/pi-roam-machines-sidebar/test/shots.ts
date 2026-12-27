@@ -169,7 +169,7 @@ try {
 			const now = await browser.evaluate(`Math.round(performance.now())`);
 			await wait(1_500);
 			const more = await browser.evaluate(
-				`JSON.stringify({ nodes: document.querySelector("[data-machines-ready]").querySelectorAll("*").length, rows: document.querySelectorAll("[data-machine-session], [data-remote-session]").length, heap: Math.round(performance.memory.usedJSHeapSize / 1e6) })`,
+				`JSON.stringify({ nodes: document.querySelector("[data-machines-ready]").querySelectorAll("*").length, rows: document.querySelectorAll("[data-machine-session], [data-remote-session]").length, heights: Object.fromEntries(["machine-session", "remote-session"].map((kind) => [kind, [...new Set([...document.querySelectorAll("[data-" + kind + "]")].map((each) => Math.round(each.getBoundingClientRect().height)))]])), labels: document.querySelectorAll("[data-on-machine]").length, heap: Math.round(performance.memory.usedJSHeapSize / 1e6) })`,
 			);
 			console.log(`${what}: all lists shown after ${now} ms, ${more}`);
 		};
@@ -217,6 +217,7 @@ try {
 	});
 	const garden = await project("Garden");
 	await session(garden, "Plan the watering", 0.2);
+	await session(garden, "Compare what every seed shop asks for the same tomatoes", 40, "failed");
 	const shop = await project("webshop", "git@h.io:ana/webshop.git");
 	const docs = await project("docs");
 	await session(shop, "Keep the cart after sign-in", 1, "unread");
