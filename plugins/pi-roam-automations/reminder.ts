@@ -113,7 +113,7 @@ export const AgentReminders = automationsPlugin.remote("agent-reminders", {
 	state: {},
 	methods: {
 		/**
-		 * Sets one for `asker`, who wrote last to the agent. `null`: it isn't certain enough who asked, so a person is to be
+		 * Sets one for `asker`, who wrote last to the agent. `null`: nobody did, or they may not write there, so a person is to be
 		 * asked, with a card in `session`.
 		 */
 		remind: method(

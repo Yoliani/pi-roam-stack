@@ -1,4 +1,4 @@
-// A reminder an agent would like to set where it isn't certain who asked for it: a person reads it on a card, and with
+// A reminder an agent would like to set where no person who may write there asked for it: a person reads it on a card, and with
 // one press it is theirs. The answer starts no turn of the agent's: a reminder costs nothing, neither does saying yes.
 
 import { obj, participant, SessionId } from "@earendil-works/pi-roam/v1";

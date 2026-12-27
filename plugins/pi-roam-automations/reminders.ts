@@ -16,8 +16,7 @@ import {
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { type AgentReminder, AgentReminders, type From, MyReminders } from "./reminder.ts";
 import { type ReminderRecord, ReminderStore } from "./reminder-store.ts";
-import { accessTo, makerOf, standing } from "./rights.ts";
-import { AutomationStore } from "./store.ts";
+import { accessTo, standing } from "./rights.ts";
 import { checkWhen, firstTime, type ReminderWhen, tomorrowAt, whenText } from "./when.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -86,26 +85,18 @@ export function serveReminders(host: FacetHost<PiRoamPrincipal>): void {
 		AgentReminders,
 		(_params, _principal, { session }, self) => {
 			const store = self.get(ReminderStore, {});
-			const automations = self.get(AutomationStore, {});
 			const runtime = self.registry(ServerRuntime);
-			/** Whether `asker` is certainly a person who asked here: as for automations, in a session a person began. */
-			const isKnown = async (asker: PersonId, ctx: Root) =>
-				!(await automations.born({ session }, ctx)) &&
-				(await runtime.value.host.root(
-					async (root) =>
-						(await makerOf(session, root)) !== undefined &&
-						(
-							await accessTo({ kind: "person", person: asker }, session, root)
-						).send,
-					ctx,
-				));
+			/** Whether `asker` may write here. Who began the session doesn't matter: a reminder starts nothing. */
+			const mayWrite = async (asker: PersonId, ctx: Root) =>
+				(await runtime.value.host.root((root) => accessTo({ kind: "person", person: asker }, session, root), ctx))
+					.send;
 			return {
 				remind: async ({ draft, asker }, ctx) => {
 					const now = epochNow();
 					// Before a person is asked about it.
 					checkWhen(draft.when);
 					firstTime(draft.when, now);
-					if (asker === null || !(await isKnown(asker, ctx))) return { set: null, session };
+					if (asker === null || !(await mayWrite(asker, ctx))) return { set: null, session };
 					const row = await store.add({ ...draft, person: asker, session, request: "", now }, ctx);
 					return { set: agentRow(row), session };
 				},

@@ -22,7 +22,7 @@ A reminder is for you, not for an agent: a line that shows when it is due, and s
 - **On all your devices** it is the same. If you press on two at once, the first press counts.
 - **It is yours alone**, as automations are. At most 100.
 
-Ask an agent: "remind me tomorrow at 9 to call the bank". It is set for whoever asked, under the same rule as [an agent's automations](#agents): where a person certainly started the session and wrote last. Elsewhere, and always in sessions of the Pi's owner, a card shows it to the one who asked, and one press sets it. Its words show as plain text, with characters you couldn't see marked.
+Ask an agent: "remind me tomorrow at 9 to call the bank". It is set at once, as yours, when the last message to the agent is yours and you may write in that session, whoever started it. This is looser than for [an agent's automations](#agents), as a reminder starts nothing and is easy to remove. When an agent, an automation or a plugin wrote last, or somebody who may not write there, a card shows it to those who may: one press sets it, for the first who presses. An automation's run that showed such a card waits until it is answered, as with any question. Its words show as plain text, with characters you couldn't see marked.
 
 It keeps a link to the session it was set in. When that is archived or deleted, the reminder still comes and says so. The agent can list and remove only what it set in that session, and no longer once you edited it. A reminder keeps no session from being archived.
 

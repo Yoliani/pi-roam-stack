@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- "Remind me tomorrow at 9" is set at once when the last message to the agent is yours, also in the Pi owner's sessions and in those an agent or an automation started. A card asks only when an agent, an automation or a plugin wrote last, or somebody who may not write there. Nothing changes for automations.
+
 ## [0.2.0]
 
 - **Reminders**: say what and when, once or repeating, and it shows in the sidebar and on My automations until you press Done, In 1 hour or Tomorrow. No agent, session or model runs for one.
