@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "wizards.connections",
+	"version": "0.1.2",
+	"title": "Connections",
+	"description": "Connects services such as Gmail and Google Drive, so Pi's agents can work with your mail and files.",
+	"requires": ["pi.harness", "pi.sessions", "pi.auth", "pi.secrets"]
+}

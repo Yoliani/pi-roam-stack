@@ -1,0 +1,1386 @@
+{
+	"version": 1,
+	"actions": {
+		"list-invoices": {
+			"title": {
+				"en": "Search invoices in gSales",
+				"de": "Rechnungen in gSales suchen"
+			},
+			"names": ["number", "customer", "state"],
+			"fields": [
+				{
+					"path": "number",
+					"label": {
+						"en": "Number",
+						"de": "Nummer"
+					}
+				},
+				{
+					"path": "state",
+					"label": {
+						"en": "State",
+						"de": "Status"
+					},
+					"values": {
+						"open": {
+							"en": "Open",
+							"de": "Offen"
+						},
+						"paid": {
+							"en": "Paid",
+							"de": "Bezahlt"
+						},
+						"canceled": {
+							"en": "Canceled",
+							"de": "Storniert"
+						}
+					}
+				},
+				{
+					"path": "customer",
+					"label": {
+						"en": "Customer",
+						"de": "Kunde"
+					}
+				},
+				{
+					"path": "customer_id",
+					"label": {
+						"en": "Customer ID",
+						"de": "Kunden-ID"
+					}
+				},
+				{
+					"path": "created_from",
+					"label": {
+						"en": "Made from",
+						"de": "Erstellt ab"
+					},
+					"as": "date"
+				},
+				{
+					"path": "created_before",
+					"label": {
+						"en": "Made before",
+						"de": "Erstellt vor"
+					},
+					"as": "date"
+				},
+				{
+					"path": "due_before",
+					"label": {
+						"en": "Due before",
+						"de": "Fällig vor"
+					},
+					"as": "date"
+				},
+				{
+					"path": "sort",
+					"label": {
+						"en": "Sorted by",
+						"de": "Sortiert nach"
+					},
+					"values": {
+						"created": {
+							"en": "Date made",
+							"de": "Erstellungsdatum"
+						},
+						"due": {
+							"en": "Due date",
+							"de": "Fälligkeit"
+						},
+						"amount": {
+							"en": "Amount",
+							"de": "Betrag"
+						},
+						"number": {
+							"en": "Number",
+							"de": "Nummer"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "direction",
+					"label": {
+						"en": "Direction",
+						"de": "Richtung"
+					},
+					"values": {
+						"up": {
+							"en": "Up",
+							"de": "Aufsteigend"
+						},
+						"down": {
+							"en": "Down",
+							"de": "Absteigend"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Invoices in gSales",
+					"de": "Rechnungen in gSales"
+				},
+				"items": "items",
+				"title": "invoiceno",
+				"fields": [
+					{
+						"path": "customer_company",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "customer_lastname",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "created",
+						"label": {
+							"en": "Date",
+							"de": "Datum"
+						},
+						"as": "date"
+					},
+					{
+						"path": "payable",
+						"label": {
+							"en": "Due",
+							"de": "Fällig"
+						},
+						"as": "date"
+					},
+					{
+						"path": "status_id",
+						"label": {
+							"en": "State",
+							"de": "Status"
+						},
+						"values": {
+							"0": {
+								"en": "Open",
+								"de": "Offen"
+							},
+							"1": {
+								"en": "Paid",
+								"de": "Bezahlt"
+							},
+							"2": {
+								"en": "Canceled",
+								"de": "Storniert"
+							}
+						}
+					},
+					{
+						"path": "netamount",
+						"label": {
+							"en": "Net",
+							"de": "Netto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "amount",
+						"label": {
+							"en": "Gross",
+							"de": "Brutto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "curr_symbol",
+						"label": {
+							"en": "Currency",
+							"de": "Währung"
+						}
+					}
+				]
+			}
+		},
+		"get-invoice": {
+			"title": {
+				"en": "Read an invoice in gSales",
+				"de": "Rechnung in gSales lesen"
+			},
+			"names": ["id"],
+			"fields": [
+				{
+					"path": "id",
+					"label": {
+						"en": "ID",
+						"de": "ID"
+					}
+				}
+			],
+			"result": {
+				"view": "record",
+				"heading": {
+					"en": "Invoice in gSales",
+					"de": "Rechnung in gSales"
+				},
+				"title": "invoiceno",
+				"fields": [
+					{
+						"path": "customer_company",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "customer_lastname",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "created",
+						"label": {
+							"en": "Date",
+							"de": "Datum"
+						},
+						"as": "date"
+					},
+					{
+						"path": "payable",
+						"label": {
+							"en": "Due",
+							"de": "Fällig"
+						},
+						"as": "date"
+					},
+					{
+						"path": "status_id",
+						"label": {
+							"en": "State",
+							"de": "Status"
+						},
+						"values": {
+							"0": {
+								"en": "Open",
+								"de": "Offen"
+							},
+							"1": {
+								"en": "Paid",
+								"de": "Bezahlt"
+							},
+							"2": {
+								"en": "Canceled",
+								"de": "Storniert"
+							}
+						}
+					},
+					{
+						"path": "netamount",
+						"label": {
+							"en": "Net",
+							"de": "Netto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "amount",
+						"label": {
+							"en": "Gross",
+							"de": "Brutto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "curr_symbol",
+						"label": {
+							"en": "Currency",
+							"de": "Währung"
+						}
+					}
+				]
+			}
+		},
+		"list-invoice-positions": {
+			"title": {
+				"en": "Read an invoice's positions in gSales",
+				"de": "Positionen einer Rechnung in gSales lesen"
+			},
+			"names": ["invoice_id"],
+			"fields": [
+				{
+					"path": "invoice_id",
+					"label": {
+						"en": "Invoice ID",
+						"de": "Rechnungs-ID"
+					}
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Positions of the invoice",
+					"de": "Positionen der Rechnung"
+				},
+				"items": "items",
+				"title": "pos_txt",
+				"fields": [
+					{
+						"path": "quantity",
+						"label": {
+							"en": "Quantity",
+							"de": "Menge"
+						},
+						"as": "number"
+					},
+					{
+						"path": "unit",
+						"label": {
+							"en": "Unit",
+							"de": "Einheit"
+						}
+					},
+					{
+						"path": "price",
+						"label": {
+							"en": "Price",
+							"de": "Preis"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "discount",
+						"label": {
+							"en": "Discount %",
+							"de": "Rabatt %"
+						},
+						"as": "number"
+					},
+					{
+						"path": "tax",
+						"label": {
+							"en": "Tax %",
+							"de": "Steuer %"
+						},
+						"as": "number"
+					}
+				]
+			}
+		},
+		"list-offers": {
+			"title": {
+				"en": "Search offers in gSales",
+				"de": "Angebote in gSales suchen"
+			},
+			"names": ["number", "customer", "state"],
+			"fields": [
+				{
+					"path": "number",
+					"label": {
+						"en": "Number",
+						"de": "Nummer"
+					}
+				},
+				{
+					"path": "state",
+					"label": {
+						"en": "State",
+						"de": "Status"
+					},
+					"values": {
+						"open": {
+							"en": "Open",
+							"de": "Offen"
+						},
+						"declined": {
+							"en": "Declined",
+							"de": "Abgelehnt"
+						},
+						"accepted": {
+							"en": "Accepted",
+							"de": "Angenommen"
+						},
+						"billed": {
+							"en": "Billed",
+							"de": "Verrechnet"
+						}
+					}
+				},
+				{
+					"path": "customer",
+					"label": {
+						"en": "Customer",
+						"de": "Kunde"
+					}
+				},
+				{
+					"path": "customer_id",
+					"label": {
+						"en": "Customer ID",
+						"de": "Kunden-ID"
+					}
+				},
+				{
+					"path": "created_from",
+					"label": {
+						"en": "Made from",
+						"de": "Erstellt ab"
+					},
+					"as": "date"
+				},
+				{
+					"path": "created_before",
+					"label": {
+						"en": "Made before",
+						"de": "Erstellt vor"
+					},
+					"as": "date"
+				},
+				{
+					"path": "valid_until_from",
+					"label": {
+						"en": "Valid on",
+						"de": "Gültig am"
+					},
+					"as": "date"
+				},
+				{
+					"path": "sort",
+					"label": {
+						"en": "Sorted by",
+						"de": "Sortiert nach"
+					},
+					"values": {
+						"created": {
+							"en": "Date made",
+							"de": "Erstellungsdatum"
+						},
+						"valid_until": {
+							"en": "Last valid day",
+							"de": "Letzter gültiger Tag"
+						},
+						"amount": {
+							"en": "Amount",
+							"de": "Betrag"
+						},
+						"number": {
+							"en": "Number",
+							"de": "Nummer"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "direction",
+					"label": {
+						"en": "Direction",
+						"de": "Richtung"
+					},
+					"values": {
+						"up": {
+							"en": "Up",
+							"de": "Aufsteigend"
+						},
+						"down": {
+							"en": "Down",
+							"de": "Absteigend"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Offers in gSales",
+					"de": "Angebote in gSales"
+				},
+				"items": "items",
+				"title": "invoiceno",
+				"fields": [
+					{
+						"path": "customer_company",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "customer_lastname",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "created",
+						"label": {
+							"en": "Date",
+							"de": "Datum"
+						},
+						"as": "date"
+					},
+					{
+						"path": "validuntil",
+						"label": {
+							"en": "Valid until",
+							"de": "Gültig bis"
+						},
+						"as": "date"
+					},
+					{
+						"path": "status_id",
+						"label": {
+							"en": "State",
+							"de": "Status"
+						},
+						"values": {
+							"0": {
+								"en": "Open",
+								"de": "Offen"
+							},
+							"1": {
+								"en": "Declined",
+								"de": "Abgelehnt"
+							},
+							"2": {
+								"en": "Accepted",
+								"de": "Angenommen"
+							},
+							"3": {
+								"en": "Billed",
+								"de": "Verrechnet"
+							}
+						}
+					},
+					{
+						"path": "netamount",
+						"label": {
+							"en": "Net",
+							"de": "Netto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "amount",
+						"label": {
+							"en": "Gross",
+							"de": "Brutto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "curr_symbol",
+						"label": {
+							"en": "Currency",
+							"de": "Währung"
+						}
+					}
+				]
+			}
+		},
+		"get-offer": {
+			"title": {
+				"en": "Read an offer in gSales",
+				"de": "Angebot in gSales lesen"
+			},
+			"names": ["id"],
+			"fields": [
+				{
+					"path": "id",
+					"label": {
+						"en": "ID",
+						"de": "ID"
+					}
+				}
+			],
+			"result": {
+				"view": "record",
+				"heading": {
+					"en": "Offer in gSales",
+					"de": "Angebot in gSales"
+				},
+				"title": "invoiceno",
+				"fields": [
+					{
+						"path": "customer_company",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "customer_lastname",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "created",
+						"label": {
+							"en": "Date",
+							"de": "Datum"
+						},
+						"as": "date"
+					},
+					{
+						"path": "validuntil",
+						"label": {
+							"en": "Valid until",
+							"de": "Gültig bis"
+						},
+						"as": "date"
+					},
+					{
+						"path": "status_id",
+						"label": {
+							"en": "State",
+							"de": "Status"
+						},
+						"values": {
+							"0": {
+								"en": "Open",
+								"de": "Offen"
+							},
+							"1": {
+								"en": "Declined",
+								"de": "Abgelehnt"
+							},
+							"2": {
+								"en": "Accepted",
+								"de": "Angenommen"
+							},
+							"3": {
+								"en": "Billed",
+								"de": "Verrechnet"
+							}
+						}
+					},
+					{
+						"path": "netamount",
+						"label": {
+							"en": "Net",
+							"de": "Netto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "amount",
+						"label": {
+							"en": "Gross",
+							"de": "Brutto"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "curr_symbol",
+						"label": {
+							"en": "Currency",
+							"de": "Währung"
+						}
+					}
+				]
+			}
+		},
+		"list-offer-positions": {
+			"title": {
+				"en": "Read an offer's positions in gSales",
+				"de": "Positionen eines Angebots in gSales lesen"
+			},
+			"names": ["offer_id"],
+			"fields": [
+				{
+					"path": "offer_id",
+					"label": {
+						"en": "Offer ID",
+						"de": "Angebots-ID"
+					}
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Positions of the offer",
+					"de": "Positionen des Angebots"
+				},
+				"items": "items",
+				"title": "pos_txt",
+				"fields": [
+					{
+						"path": "quantity",
+						"label": {
+							"en": "Quantity",
+							"de": "Menge"
+						},
+						"as": "number"
+					},
+					{
+						"path": "unit",
+						"label": {
+							"en": "Unit",
+							"de": "Einheit"
+						}
+					},
+					{
+						"path": "price",
+						"label": {
+							"en": "Price",
+							"de": "Preis"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "discount",
+						"label": {
+							"en": "Discount %",
+							"de": "Rabatt %"
+						},
+						"as": "number"
+					},
+					{
+						"path": "tax",
+						"label": {
+							"en": "Tax %",
+							"de": "Steuer %"
+						},
+						"as": "number"
+					}
+				]
+			}
+		},
+		"list-contracts": {
+			"title": {
+				"en": "Search contracts in gSales",
+				"de": "Verträge in gSales suchen"
+			},
+			"names": ["customer"],
+			"fields": [
+				{
+					"path": "active",
+					"label": {
+						"en": "Active",
+						"de": "Aktiv"
+					},
+					"values": {
+						"yes": {
+							"en": "Yes",
+							"de": "Ja"
+						},
+						"no": {
+							"en": "No",
+							"de": "Nein"
+						}
+					}
+				},
+				{
+					"path": "customer",
+					"label": {
+						"en": "Customer",
+						"de": "Kunde"
+					}
+				},
+				{
+					"path": "customer_id",
+					"label": {
+						"en": "Customer ID",
+						"de": "Kunden-ID"
+					}
+				},
+				{
+					"path": "due_before",
+					"label": {
+						"en": "Due before",
+						"de": "Fällig vor"
+					},
+					"as": "date"
+				},
+				{
+					"path": "ends_from",
+					"label": {
+						"en": "Ends from",
+						"de": "Endet ab"
+					},
+					"as": "date"
+				},
+				{
+					"path": "ends_before",
+					"label": {
+						"en": "Ends before",
+						"de": "Endet vor"
+					},
+					"as": "date"
+				},
+				{
+					"path": "sort",
+					"label": {
+						"en": "Sorted by",
+						"de": "Sortiert nach"
+					},
+					"values": {
+						"due": {
+							"en": "Due date",
+							"de": "Fälligkeit"
+						},
+						"ends": {
+							"en": "End",
+							"de": "Ende"
+						},
+						"amount": {
+							"en": "Amount",
+							"de": "Betrag"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "direction",
+					"label": {
+						"en": "Direction",
+						"de": "Richtung"
+					},
+					"values": {
+						"up": {
+							"en": "Up",
+							"de": "Aufsteigend"
+						},
+						"down": {
+							"en": "Down",
+							"de": "Absteigend"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Contracts in gSales",
+					"de": "Verträge in gSales"
+				},
+				"items": "items",
+				"title": "invoiceno",
+				"fields": [
+					{
+						"path": "customer_company",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "customer_lastname",
+						"label": {
+							"en": "Customer",
+							"de": "Kunde"
+						}
+					},
+					{
+						"path": "duedate",
+						"label": {
+							"en": "Bills next",
+							"de": "Nächste Rechnung"
+						},
+						"as": "date"
+					},
+					{
+						"path": "interval",
+						"label": {
+							"en": "Every … months",
+							"de": "Alle … Monate"
+						},
+						"as": "number"
+					},
+					{
+						"path": "stop",
+						"label": {
+							"en": "Ends",
+							"de": "Endet"
+						},
+						"as": "date"
+					},
+					{
+						"path": "active",
+						"label": {
+							"en": "Active",
+							"de": "Aktiv"
+						},
+						"values": {
+							"1": {
+								"en": "Yes",
+								"de": "Ja"
+							},
+							"0": {
+								"en": "No",
+								"de": "Nein"
+							}
+						}
+					},
+					{
+						"path": "netamount",
+						"label": {
+							"en": "Net",
+							"de": "Netto"
+						},
+						"as": "amount"
+					}
+				]
+			}
+		},
+		"list-contract-positions": {
+			"title": {
+				"en": "Read a contract's positions in gSales",
+				"de": "Positionen eines Vertrags in gSales lesen"
+			},
+			"names": ["contract_id"],
+			"fields": [
+				{
+					"path": "contract_id",
+					"label": {
+						"en": "Contract ID",
+						"de": "Vertrags-ID"
+					}
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Positions of the contract",
+					"de": "Positionen des Vertrags"
+				},
+				"items": "items",
+				"title": "pos_txt",
+				"fields": [
+					{
+						"path": "quantity",
+						"label": {
+							"en": "Quantity",
+							"de": "Menge"
+						},
+						"as": "number"
+					},
+					{
+						"path": "unit",
+						"label": {
+							"en": "Unit",
+							"de": "Einheit"
+						}
+					},
+					{
+						"path": "price",
+						"label": {
+							"en": "Price",
+							"de": "Preis"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "discount",
+						"label": {
+							"en": "Discount %",
+							"de": "Rabatt %"
+						},
+						"as": "number"
+					},
+					{
+						"path": "tax",
+						"label": {
+							"en": "Tax %",
+							"de": "Steuer %"
+						},
+						"as": "number"
+					}
+				]
+			}
+		},
+		"list-customers": {
+			"title": {
+				"en": "Search customers in gSales",
+				"de": "Kunden in gSales suchen"
+			},
+			"names": ["number", "company", "last_name"],
+			"fields": [
+				{
+					"path": "company",
+					"label": {
+						"en": "Company",
+						"de": "Firma"
+					}
+				},
+				{
+					"path": "last_name",
+					"label": {
+						"en": "Last name",
+						"de": "Nachname"
+					}
+				},
+				{
+					"path": "number",
+					"label": {
+						"en": "Number",
+						"de": "Nummer"
+					}
+				},
+				{
+					"path": "city",
+					"label": {
+						"en": "City",
+						"de": "Ort"
+					}
+				},
+				{
+					"path": "created_from",
+					"label": {
+						"en": "Made from",
+						"de": "Erstellt ab"
+					},
+					"as": "date"
+				},
+				{
+					"path": "created_before",
+					"label": {
+						"en": "Made before",
+						"de": "Erstellt vor"
+					},
+					"as": "date"
+				},
+				{
+					"path": "sort",
+					"label": {
+						"en": "Sorted by",
+						"de": "Sortiert nach"
+					},
+					"values": {
+						"company": {
+							"en": "Company",
+							"de": "Firma"
+						},
+						"created": {
+							"en": "Date made",
+							"de": "Erstellungsdatum"
+						},
+						"number": {
+							"en": "Number",
+							"de": "Nummer"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "direction",
+					"label": {
+						"en": "Direction",
+						"de": "Richtung"
+					},
+					"values": {
+						"up": {
+							"en": "Up",
+							"de": "Aufsteigend"
+						},
+						"down": {
+							"en": "Down",
+							"de": "Absteigend"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Customers in gSales",
+					"de": "Kunden in gSales"
+				},
+				"items": "items",
+				"title": "company",
+				"fields": [
+					{
+						"path": "lastname",
+						"label": {
+							"en": "Last name",
+							"de": "Nachname"
+						}
+					},
+					{
+						"path": "customerno",
+						"label": {
+							"en": "Number",
+							"de": "Nummer"
+						}
+					},
+					{
+						"path": "city",
+						"label": {
+							"en": "City",
+							"de": "Ort"
+						}
+					},
+					{
+						"path": "email",
+						"label": {
+							"en": "Email",
+							"de": "E-Mail"
+						}
+					},
+					{
+						"path": "phone",
+						"label": {
+							"en": "Phone",
+							"de": "Telefon"
+						}
+					}
+				]
+			}
+		},
+		"get-customer": {
+			"title": {
+				"en": "Read a customer in gSales",
+				"de": "Kunden in gSales lesen"
+			},
+			"names": ["id"],
+			"fields": [
+				{
+					"path": "id",
+					"label": {
+						"en": "ID",
+						"de": "ID"
+					}
+				}
+			],
+			"result": {
+				"view": "record",
+				"heading": {
+					"en": "Customer in gSales",
+					"de": "Kunde in gSales"
+				},
+				"title": "company",
+				"fields": [
+					{
+						"path": "lastname",
+						"label": {
+							"en": "Last name",
+							"de": "Nachname"
+						}
+					},
+					{
+						"path": "customerno",
+						"label": {
+							"en": "Number",
+							"de": "Nummer"
+						}
+					},
+					{
+						"path": "city",
+						"label": {
+							"en": "City",
+							"de": "Ort"
+						}
+					},
+					{
+						"path": "email",
+						"label": {
+							"en": "Email",
+							"de": "E-Mail"
+						}
+					},
+					{
+						"path": "phone",
+						"label": {
+							"en": "Phone",
+							"de": "Telefon"
+						}
+					},
+					{
+						"path": "address",
+						"label": {
+							"en": "Address",
+							"de": "Adresse"
+						}
+					},
+					{
+						"path": "zip",
+						"label": {
+							"en": "Postcode",
+							"de": "PLZ"
+						}
+					},
+					{
+						"path": "vatid",
+						"label": {
+							"en": "VAT ID",
+							"de": "UID"
+						}
+					}
+				]
+			}
+		},
+		"list-articles": {
+			"title": {
+				"en": "Search articles in gSales",
+				"de": "Artikel in gSales suchen"
+			},
+			"names": ["number", "title"],
+			"fields": [
+				{
+					"path": "title",
+					"label": {
+						"en": "Title",
+						"de": "Titel"
+					}
+				},
+				{
+					"path": "number",
+					"label": {
+						"en": "Number",
+						"de": "Nummer"
+					}
+				},
+				{
+					"path": "sort",
+					"label": {
+						"en": "Sorted by",
+						"de": "Sortiert nach"
+					},
+					"values": {
+						"title": {
+							"en": "Title",
+							"de": "Titel"
+						},
+						"price": {
+							"en": "Price",
+							"de": "Preis"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "direction",
+					"label": {
+						"en": "Direction",
+						"de": "Richtung"
+					},
+					"values": {
+						"up": {
+							"en": "Up",
+							"de": "Aufsteigend"
+						},
+						"down": {
+							"en": "Down",
+							"de": "Absteigend"
+						}
+					},
+					"minor": true
+				},
+				{
+					"path": "page",
+					"label": {
+						"en": "Page",
+						"de": "Seite"
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "table",
+				"heading": {
+					"en": "Articles in gSales",
+					"de": "Artikel in gSales"
+				},
+				"items": "items",
+				"title": "title",
+				"fields": [
+					{
+						"path": "artno",
+						"label": {
+							"en": "Number",
+							"de": "Nummer"
+						}
+					},
+					{
+						"path": "unit",
+						"label": {
+							"en": "Unit",
+							"de": "Einheit"
+						}
+					},
+					{
+						"path": "price",
+						"label": {
+							"en": "Price",
+							"de": "Preis"
+						},
+						"as": "amount"
+					},
+					{
+						"path": "tax",
+						"label": {
+							"en": "Tax %",
+							"de": "Steuer %"
+						},
+						"as": "number"
+					}
+				]
+			}
+		}
+	}
+}

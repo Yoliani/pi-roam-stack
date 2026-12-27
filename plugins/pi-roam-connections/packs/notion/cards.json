@@ -1,0 +1,140 @@
+{
+	"version": 1,
+	"actions": {
+		"notion-search": {
+			"title": { "en": "Search Notion", "de": "In Notion suchen" },
+			"names": ["query"],
+			"fields": [
+				{ "path": "query", "label": { "en": "Search for", "de": "Suche nach" } },
+				{ "path": "filters", "label": { "en": "Only", "de": "Nur" } },
+				{ "path": "filters.title_only", "label": { "en": "In titles only", "de": "Nur in Titeln" } },
+				{ "path": "filters.created_by_user_ids", "label": { "en": "Created by", "de": "Angelegt von" } },
+				{ "path": "filters.edited_by_user_ids", "label": { "en": "Changed by", "de": "Geändert von" } },
+				{ "path": "filters.teamspace_ids", "label": { "en": "In the teamspaces", "de": "In den Teamspaces" } },
+				{ "path": "teamspace_id", "label": { "en": "Teamspace", "de": "Teamspace" } },
+				{
+					"path": "sort",
+					"label": { "en": "Order", "de": "Reihenfolge" },
+					"values": {
+						"relevance": { "en": "Best match first", "de": "Beste Treffer zuerst" },
+						"last_edited": { "en": "Last changed first", "de": "Zuletzt geänderte zuerst" }
+					},
+					"minor": true
+				},
+				{
+					"path": "query_type",
+					"label": { "en": "Looks in", "de": "Sucht in" },
+					"values": {
+						"internal": { "en": "Pages and databases", "de": "Seiten und Datenbanken" },
+						"user": { "en": "People", "de": "Personen" }
+					},
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "list",
+				"heading": { "en": "Found in Notion", "de": "In Notion gefunden" },
+				"items": "results",
+				"title": "title",
+				"link": "url",
+				"fields": [{ "path": "timestamp", "label": { "en": "Changed", "de": "Geändert" }, "as": "date" }]
+			}
+		},
+		"notion-fetch": {
+			"title": { "en": "Read from Notion", "de": "Aus Notion lesen" },
+			"names": ["id"],
+			"fields": [
+				{ "path": "id", "label": { "en": "Page or database", "de": "Seite oder Datenbank" } },
+				{
+					"path": "include_file_urls",
+					"label": { "en": "With links to files", "de": "Mit Links zu Dateien" },
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "page",
+				"heading": { "en": "Read in Notion", "de": "In Notion gelesen" },
+				"title": "title",
+				"link": "url",
+				"text": "text",
+				"inside": "content"
+			}
+		},
+		"notion-create-pages": {
+			"title": { "en": "Create pages in Notion", "de": "Seiten in Notion anlegen" },
+			"names": ["properties.title", "properties.Name"],
+			"fields": [
+				{ "path": "parent", "label": { "en": "Where", "de": "Wo" } },
+				{ "path": "parent.page_id", "label": { "en": "Under the page", "de": "Unter der Seite" } },
+				{ "path": "parent.database_id", "label": { "en": "In the database", "de": "In der Datenbank" } },
+				{ "path": "parent.data_source_id", "label": { "en": "In the database", "de": "In der Datenbank" } },
+				{ "path": "parent.teamspace_id", "label": { "en": "In the teamspace", "de": "Im Teamspace" } },
+				{ "path": "pages", "label": { "en": "Pages", "de": "Seiten" } },
+				{ "path": "pages.properties", "label": { "en": "Properties", "de": "Eigenschaften" } },
+				{ "path": "pages.properties.title", "label": { "en": "Title", "de": "Titel" } },
+				{ "path": "pages.icon", "label": { "en": "Icon", "de": "Symbol" } },
+				{ "path": "pages.cover", "label": { "en": "Cover", "de": "Titelbild" }, "as": "link" },
+				{ "path": "pages.content", "label": { "en": "Content", "de": "Inhalt" }, "as": "markdown" },
+				{
+					"path": "creation_mode",
+					"label": { "en": "Created as", "de": "Angelegt als" },
+					"values": { "draft": { "en": "Draft", "de": "Entwurf" } }
+				},
+				{ "path": "is_skill", "label": { "en": "As a Notion skill", "de": "Als Notion-Skill" } },
+				{
+					"path": "allow_async",
+					"label": { "en": "May finish later", "de": "Darf später fertig werden" },
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "list",
+				"heading": { "en": "Created in Notion", "de": "In Notion angelegt" },
+				"items": "pages",
+				"title": "properties.title",
+				"link": "url"
+			}
+		},
+		"notion-update-page": {
+			"title": { "en": "Change a page in Notion", "de": "Seite in Notion ändern" },
+			"names": ["properties.title"],
+			"fields": [
+				{ "path": "page_id", "label": { "en": "Page", "de": "Seite" } },
+				{
+					"path": "command",
+					"label": { "en": "What", "de": "Was" },
+					"values": {
+						"update_properties": { "en": "Change properties", "de": "Eigenschaften ändern" },
+						"update_content": { "en": "Change parts of the content", "de": "Teile des Inhalts ändern" },
+						"replace_content": { "en": "Replace the whole content", "de": "Den ganzen Inhalt ersetzen" }
+					}
+				},
+				{ "path": "properties", "label": { "en": "Properties", "de": "Eigenschaften" } },
+				{ "path": "properties.title", "label": { "en": "Title", "de": "Titel" } },
+				{ "path": "content_updates", "label": { "en": "Changes", "de": "Änderungen" } },
+				{ "path": "content_updates.old_str", "label": { "en": "Before", "de": "Vorher" }, "as": "markdown" },
+				{ "path": "content_updates.new_str", "label": { "en": "After", "de": "Nachher" }, "as": "markdown" },
+				{ "path": "old_str", "label": { "en": "Before", "de": "Vorher" }, "as": "markdown" },
+				{ "path": "new_str", "label": { "en": "After", "de": "Nachher" }, "as": "markdown" },
+				{
+					"path": "replace_all_matches",
+					"label": { "en": "Everywhere it occurs", "de": "Überall, wo es vorkommt" }
+				},
+				{ "path": "icon", "label": { "en": "Icon", "de": "Symbol" } },
+				{ "path": "cover", "label": { "en": "Cover", "de": "Titelbild" }, "as": "link" },
+				{ "path": "is_skill", "label": { "en": "As a Notion skill", "de": "Als Notion-Skill" } },
+				{
+					"path": "allow_async",
+					"label": { "en": "May finish later", "de": "Darf später fertig werden" },
+					"minor": true
+				}
+			],
+			"result": {
+				"view": "record",
+				"heading": { "en": "Changed in Notion", "de": "In Notion geändert" },
+				"title": "title",
+				"link": "url"
+			}
+		}
+	}
+}

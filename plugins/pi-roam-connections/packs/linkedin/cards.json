@@ -1,0 +1,54 @@
+{
+	"version": 1,
+	"actions": {
+		"publish-post": {
+			"title": {
+				"en": "Publish a post on LinkedIn",
+				"de": "Beitrag auf LinkedIn veröffentlichen"
+			},
+			"names": ["text"],
+			"fields": [
+				{
+					"path": "text",
+					"label": {
+						"en": "Post",
+						"de": "Beitrag"
+					},
+					"as": "text"
+				},
+				{
+					"path": "visibility",
+					"label": {
+						"en": "Who sees it",
+						"de": "Wer ihn sieht"
+					},
+					"values": {
+						"everyone": {
+							"en": "Everyone",
+							"de": "Alle"
+						},
+						"connections": {
+							"en": "Only your connections",
+							"de": "Nur deine Kontakte"
+						}
+					}
+				}
+			],
+			"facts": [
+				{
+					"path": "text",
+					"count": "characters",
+					"max": 3000
+				}
+			],
+			"result": {
+				"view": "record",
+				"heading": {
+					"en": "Published on LinkedIn",
+					"de": "Auf LinkedIn veröffentlicht"
+				},
+				"link": "url"
+			}
+		}
+	}
+}

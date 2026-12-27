@@ -1,0 +1,28 @@
+{
+	"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+	"name": "gsales",
+	"version": "1.0.0",
+	"description": "Reads customers, offers, invoices, contracts and articles in gSales 3, with results a person can read. It changes nothing there.",
+	"license": "MIT",
+	"keywords": ["gsales", "invoices", "offers"],
+	"extensions": {
+		"tech.wizards.connections": {
+			"title": "gSales",
+			"line": { "en": "Customers, offers, invoices", "de": "Kunden, Angebote, Rechnungen" },
+			"prompts": [
+				{
+					"en": "Which offers from last month are still open? List them by amount, with the customer and how long each is still valid.",
+					"de": "Welche Angebote vom letzten Monat sind noch offen? Liste sie nach Betrag, mit Kunde und wie lange jedes noch gilt."
+				},
+				{
+					"en": "Which invoices are overdue, by customer? Draft a friendly reminder for the three oldest.",
+					"de": "Welche Rechnungen sind überfällig, nach Kunden? Entwirf für die drei ältesten eine freundliche Erinnerung."
+				},
+				{
+					"en": "What did we bill our ten largest customers this year, and which of them have no open offer now?",
+					"de": "Was haben wir unseren zehn größten Kunden dieses Jahr verrechnet, und wer davon hat gerade kein offenes Angebot?"
+				}
+			]
+		}
+	}
+}
