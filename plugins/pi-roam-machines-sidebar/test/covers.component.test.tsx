@@ -7,6 +7,7 @@ import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/te
 import { PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Covered, look } from "./look.ts";
+import { prefer } from "./world.node.ts";
 import { CODING, SIDEBAR } from "./world.ts";
 
 /** What Look read at each render, in order. */
@@ -30,13 +31,22 @@ it("covers Activity from the page's first frame on, also while the machines load
 	assert.deepEqual(told, [true]);
 });
 
-it("uncovers it where the machines can't show", async () => {
+it("shows projects and chats also where the machines can't be read", async () => {
 	const page = await open();
+	page.calls.refuseHolds(Machines, "the machines are away");
+	page.render(<Page />);
+	await waitFor(() => assert.ok(ready()));
+	await page.loaded();
+	assert.equal(told.at(-1), true);
+});
+
+it("uncovers it where the groups by machine can't show", async () => {
+	const page = await open();
+	await prefer(page.person, "edgardo.machines.by-machine", true);
 	page.calls.refuseHolds(Machines, "the machines are away");
 	page.render(<Page />);
 	await waitFor(() => assert.equal(told.at(-1), false));
 	await page.loaded();
-	assert.deepEqual(told, [true, false]);
 	assert.ok(!ready());
 });
 

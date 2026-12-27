@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0]
+
+- **Projects and Chats** in place of one group for each machine. A project of several machines is one row and folds open
+  to its sessions from all of them. Every session in no project is a chat, from any machine, the newest first.
+- A session on another machine than this device says which, in a small label under its name.
+- The same project is told by its git remote, else by its name. **Machines and folders…** in its menu says where it lives,
+  puts one apart that is another project, and joins two that are the same. Kept for each person.
+- **All places** is gone. A switch in your Preferences, under Sidebar, brings it back.
+- **Group by machine**, there too, keeps the sidebar as it was.
+- A machine that can't be read says so in a line below, and holds nothing else up.
+- Older sessions cost nothing until you show them.
+
 ## [0.3.2]
 
 - Other plugins can add items to a machine's "+". With the Tidy plugin it offers **Archive finished sessions…** for what

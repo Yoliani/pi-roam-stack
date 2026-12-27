@@ -1,13 +1,20 @@
 # Machines sidebar
 
-Groups the coding app's sidebar by machine: each machine folds open to its projects and sessions.
+The coding app's sidebar as **Projects** and **Chats**, from every machine.
+
+- **A project stands once**, though several machines have it in different folders, and folds open to its sessions from all of them. Two projects are the same when their folders have the same git remote (`origin`), else when they have the same name. When both remotes are known and differ, or a name fits several, they stay apart. So do two projects of one Pi that you gave different names. A remote is read from the files in `.git`; nothing is run, and a password in its address goes no further than the server.
+- **Machines and folders…** in a project's menu says where it lives. Put one apart there if it is another project, or choose one that is the same. What you say goes before every rule, and holds for you alone.
+- **Chats** are the sessions in no project, from every machine, the newest first.
+- A session on another machine than this device has that machine's name under its own.
+- In your Preferences, under Sidebar: **Group by machine** gives each machine a group of its own, and **All places** brings back the usual tree of places, with their documents and other things and Archive.
+
+## Group by machine
 
 - A project shows under every machine its sessions run on; one with no sessions shows under its default machine.
 - A session moved to another machine moves to that machine's group.
 - A captain's chat and its crew are left out while the sidebar has the Captains plugin's section; without it they show here.
 - Sessions whose machine is gone or can't be read show under "No machine".
 - Under each other machine, the sessions and projects of the Pi running on that machine (owner only, signed in to Radius): this Pi reaches the machine over its connection, reads that Pi's default store, and lists its projects (even empty ones) and sessions. A session opens beside the sidebar, in the same window, as the app's own session screen: its transcript, tabs, files, terminals, changes, model, requests and composer, all of that machine's Pi. A project opens the app's own start screen there. Escape closes the panel. A machine whose Pi is not signed in to Radius still lists its sessions and projects, but they can't be opened from here.
-- **All places**, below the machines, hides or shows the usual tree (with its documents, other things and Archive).
 - A **+** on a machine offers **New session** and **New project…**; on a project it starts a session in it. On another machine both are made in that machine's own Pi: the session from the app's start screen, the project by the app's own form, then opened. On This device a new session first opens a window to pick where it works (the app's own location page; with the commands plugin off, the start screen). A new project's folder picked on another machine moves the form to that machine's Pi. A session is always made in the Pi of the machine it works on: choosing another machine's folder anywhere a new session's location is chosen (the start screen, a project's Change folder, the "+" window) opens that machine's start screen in that folder. So a machine whose Pi is not signed in to Radius can't be given new sessions from here.
 - A machine's dot is filled while it can be reached. While folded, a second dot says a session of this Pi on it failed, works or has a new answer.
 - Under a session's name, in every part of the sidebar, a line says what goes on there, with a label (Working, Waiting, Failed, New answer): what its agent does now and for how long, the question it waits for you to answer, why it failed, or that an answer is new. An idle session has no line. With the Pull requests plugin (`edgardo.pulls`), the line also has the session's pull request.

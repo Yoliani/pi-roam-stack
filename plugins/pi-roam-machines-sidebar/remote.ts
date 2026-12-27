@@ -23,8 +23,15 @@ export type RemoteSession = {
 };
 
 /** A project of the Pi running on another machine. */
-export const RemoteProject = obj({ id: str(), name: str() });
-export type RemoteProject = { id: string; name: string };
+export const RemoteProject = obj({
+	id: str(),
+	name: str(),
+	/** Where its new sessions work, if that is a folder. */
+	folder: opt(str()),
+	/** That folder's git remote (`repoOf`). */
+	repo: opt(str()),
+});
+export type RemoteProject = { id: string; name: string; folder?: string | undefined; repo?: string | undefined };
 
 /** What a machine's Pi answered: its sessions, or why they can't be read. */
 export const RemoteAnswer = obj({

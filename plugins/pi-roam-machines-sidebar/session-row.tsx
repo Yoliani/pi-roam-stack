@@ -27,6 +27,7 @@ import { markOf, reasonOf, type SessionStatus, useSessionAgent } from "@earendil
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, useSyncExternalStore } from "react";
 import { useQuestion } from "./asked.tsx";
+import { SessionMachine } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { machinesPlugin } from "./plugin.ts";
@@ -89,13 +90,14 @@ function Detail({ row }: { readonly row: SessionRow }) {
 			) : (
 				<Rests reason={reasonOf(row.presence)} status={status} />
 			)}
+			<SessionMachine session={session} />
 			<PullBadge session={session} working={status === "working"} />
 		</div>
 	);
 }
 
 /** A status as an icon and a word. */
-function Status({ of }: { readonly of: "working" | "asks" | "failed" | "unread" }) {
+export function Status({ of }: { readonly of: "working" | "asks" | "failed" | "unread" }) {
 	const { t } = useMessages(messages);
 	return (
 		<span className={styles.label} data-session-status={of}>

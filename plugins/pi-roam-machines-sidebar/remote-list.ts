@@ -9,7 +9,7 @@ import { type RemoteAnswer, RemoteSessions } from "./remote.ts";
 /** A machine's Pi as read: its last good answer (none yet: still reading, or never read) and why the last read failed. */
 type RemoteList = { readonly answer?: RemoteAnswer; readonly error?: string | undefined };
 
-const lists = new Map<MachineId, RemoteList>();
+let lists: ReadonlyMap<MachineId, RemoteList> = new Map();
 const readers = new Set<() => void>();
 const NONE: RemoteList = {};
 /** How often a list with a session at work is read again. */
@@ -21,9 +21,12 @@ function subscribe(reader: () => void): () => void {
 }
 
 function keep(machine: MachineId, list: RemoteList): void {
-	lists.set(machine, list);
+	lists = new Map(lists).set(machine, list);
 	for (const reader of readers) reader();
 }
+
+/** What every machine's Pi has, as far as it was read. */
+export const useRemoteLists = (): ReadonlyMap<MachineId, RemoteList> => useSyncExternalStore(subscribe, () => lists);
 
 /** The read under way of each list, for everything that shows it: whether it was answered. */
 const reading = new Map<MachineId, Promise<boolean>>();

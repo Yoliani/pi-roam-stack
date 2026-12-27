@@ -7,6 +7,54 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* Projects and Chats: a quiet label each, its "+" at its end as the Captains' is. */
+.sections {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.sectionHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
+.sectionTitle {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* Which machine a session runs on, where that isn't this one. */
+.onMachine {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.onMachine > svg {
+	flex: none;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.onMachine > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.onMachine[data-offline] {
+	opacity: 0.6;
+}
+
 .foldRow {
 	display: flex;
 	align-items: center;
@@ -229,7 +277,9 @@
 
 .end {
 	flex: none;
+	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -293,10 +343,10 @@
 	}
 }
 
-/* The usual tree and its Archive go only while the machines show and the person left "All places" folded. If the
- * machines can't load, or a later version renames a section, they simply stay. */
+/* The usual tree and its Archive go only while this section shows and "All places" isn't open. If the section
+ * can't load, or a later version renames a section, they simply stay. */
 [data-coding-section="edgardo.machines.machines"]:has([data-machines-ready])
-	~ [data-coding-section="edgardo.machines.places"]:has([data-machines-places="folded"])
+	~ [data-coding-section="edgardo.machines.places"]:not(:has([data-machines-places="open"]))
 	~ :is([data-coding-section="pi.coding.places"], [data-coding-section="pi.coding.archive-section"]) {
 	display: none;
 }
@@ -402,12 +452,49 @@
 	.remoteRow {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
+
+	/* As large as the coding app's own rows are there. */
+	.remoteOpen {
+		font: var(--semantic-typography-ui-primary);
+	}
+
+	.sectionHead {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
 }
 
 .remoteNew {
 	position: relative;
 	z-index: 1;
 	flex: none;
+}
+
+/* A session of another machine's Pi: its row and the line under it are one, as this Pi's are. */
+.remoteSession {
+	position: relative;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.remoteSession > .remoteRow {
+	position: static;
+}
+
+.remoteSession > .remoteRow:has(> .remoteOpen[aria-current]) {
+	background: none;
+}
+
+.remoteSession[data-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (hover: hover) {
+	.remoteSession:not([data-current]):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.remoteSession > .remoteRow:hover {
+		background: none;
+	}
 }
 
 /* A session's row and the line under it are one: one fill, and the row's link covers both. */

@@ -5,6 +5,7 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import type { RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
 import type { RemoteAnswer, RemoteSession } from "./remote.ts";
+import { repoIn } from "./repo.ts";
 
 /**
  * Reads the Pi on `host`'s machine: the sessions in its store (`pis/default`, the default Pi), not archived, newest
@@ -32,7 +33,7 @@ export async function readRemotePi(host: MachineHost, ctx: Context): Promise<Rem
 	try {
 		const parsed = JSON.parse(line) as {
 			sessions?: RemoteSession[];
-			projects?: { id: string; name: string }[];
+			projects?: { id: string; name: string; folder?: string; config?: string }[];
 			server?: string;
 			root?: string;
 			why?: string;
@@ -40,7 +41,10 @@ export async function readRemotePi(host: MachineHost, ctx: Context): Promise<Rem
 		if (parsed.why !== undefined) return { sessions: [], projects: [], why: parsed.why };
 		const answer: RemoteAnswer = {
 			sessions: (parsed.sessions ?? []).map((s) => ({ ...s })),
-			projects: (parsed.projects ?? []).map((p) => ({ ...p })),
+			projects: (parsed.projects ?? []).map(({ config, ...project }) => {
+				const repo = config === undefined ? undefined : repoIn(config);
+				return repo === undefined ? project : { ...project, repo };
+			}),
 		};
 		if (parsed.server !== undefined) answer.server = parsed.server;
 		if (parsed.root !== undefined) answer.root = parsed.root;
@@ -78,6 +82,39 @@ try:
         rows.append(item)
     rows.sort(key=lambda r: int(r["touchedAt"] or 0), reverse=True)
     projects = [{"id": wid, "name": name} for wid, (name, kind) in sorted(places.items(), key=lambda kv: kv[1][0].lower()) if kind == "pi.coding.project"]
+    # Where each project works and its repository's config; without them the projects are still there.
+    try:
+        kinds = {r[0]: r[1] for r in con.execute('select thing, kind from "pi.things.store:pi.things.places"')}
+        homes = {}
+        for wid, text in con.execute('select p.workspace, d.defaults from "pi.things.store:pi.things.places" p join "pi.sessions.defaults-store:pi.sessions.defaults" d on d.sessionDefaults = p.thing where p.archivedAt = 0'):
+            chosen = (json.loads(text) or {}).get("location") or {}
+            if chosen.get("kind") == "folder" and kinds.get(chosen["location"]["machine"]) == "pi.environments.this-device":
+                homes[wid] = chosen["location"]["folder"]
+        def read(path):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    return f.read(65536)
+            except OSError:
+                return None
+        def config(folder):
+            text = read(folder + "/.git/config")
+            if text is not None:
+                return text
+            own = read(folder + "/.git")
+            if own is None or not own.startswith("gitdir:"):
+                return None
+            at = os.path.join(folder, own[7:].strip())
+            return read(os.path.join(at, (read(at + "/commondir") or ".").strip(), "config"))
+        for each in projects:
+            folder = homes.get(each["id"])
+            if folder is not None:
+                each["folder"] = folder
+                text = config(folder)
+                if text is not None:
+                    # Its remotes alone: a config may hold more.
+                    each["config"] = "\\n".join(l for l in text.splitlines() if l.lstrip().startswith("[") or l.strip().lower().startswith("url"))
+    except Exception:
+        pass
     answer = {"sessions": rows, "projects": projects}
     root = next((wid for wid, (name, kind) in places.items() if kind == "pi.things.pi"), None)
     if root is not None:
