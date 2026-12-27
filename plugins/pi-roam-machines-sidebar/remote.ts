@@ -22,6 +22,10 @@ export type RemoteSession = {
 	status?: "working" | "failed" | undefined;
 };
 
+/** An archived session of the Pi running on another machine, which a restore there brings back. */
+export const RemoteArchived = obj({ id: str(), name: str(), parent: opt(str()), archivedAt: str() });
+export type RemoteArchived = { id: string; name: string; parent?: string | undefined; archivedAt: string };
+
 /** A project of the Pi running on another machine. */
 export const RemoteProject = obj({
 	id: str(),
@@ -37,6 +41,8 @@ export type RemoteProject = { id: string; name: string; folder?: string | undefi
 export const RemoteAnswer = obj({
 	sessions: arr(RemoteSession),
 	projects: arr(RemoteProject),
+	/** The newest archived first, as many as `remote-server.ts` reads. */
+	archived: opt(arr(RemoteArchived)),
 	server: opt(str()),
 	/** That Pi's root, where a session in no project is made. */
 	root: opt(str()),
@@ -45,6 +51,7 @@ export const RemoteAnswer = obj({
 export type RemoteAnswer = {
 	sessions: RemoteSession[];
 	projects: RemoteProject[];
+	archived?: RemoteArchived[] | undefined;
 	server?: string | undefined;
 	root?: string | undefined;
 	why?: string | undefined;

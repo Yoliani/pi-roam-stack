@@ -4,7 +4,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import type { RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
-import type { RemoteAnswer, RemoteSession } from "./remote.ts";
+import type { RemoteAnswer, RemoteArchived, RemoteSession } from "./remote.ts";
 import { repoIn } from "./repo.ts";
 
 /**
@@ -33,6 +33,7 @@ export async function readRemotePi(host: MachineHost, ctx: Context): Promise<Rem
 	try {
 		const parsed = JSON.parse(line) as {
 			sessions?: RemoteSession[];
+			archived?: RemoteArchived[];
 			projects?: { id: string; name: string; folder?: string; config?: string }[];
 			server?: string;
 			root?: string;
@@ -46,6 +47,7 @@ export async function readRemotePi(host: MachineHost, ctx: Context): Promise<Rem
 				return repo === undefined ? project : { ...project, repo };
 			}),
 		};
+		if (parsed.archived !== undefined) answer.archived = parsed.archived;
 		if (parsed.server !== undefined) answer.server = parsed.server;
 		if (parsed.root !== undefined) answer.root = parsed.root;
 		return answer;
@@ -115,7 +117,14 @@ try:
                     each["config"] = "\\n".join(l for l in text.splitlines() if l.lstrip().startswith("[") or l.strip().lower().startswith("url"))
     except Exception:
         pass
-    answer = {"sessions": rows, "projects": projects}
+    # What a restore brings back: its place is still there. A captain's own are its captain's.
+    archived = []
+    for wid, name, parent, at in con.execute('select workspace, name, parent, archivedAt from "pi.things.store:pi.things.workspaces" where kind = ? and archivedAt != 0 order by archivedAt desc limit 1000', ("pi.sessions.session",)):
+        par = places.get(parent)
+        if par is None or par[1] == "edgardo.captains.captain" or len(archived) == 200:
+            continue
+        archived.append({"id": wid, "name": name, "archivedAt": str(at), **({"parent": parent} if par[1] != "pi.things.pi" else {})})
+    answer = {"sessions": rows, "projects": projects, "archived": archived}
     root = next((wid for wid, (name, kind) in places.items() if kind == "pi.things.pi"), None)
     if root is not None:
         answer["root"] = root

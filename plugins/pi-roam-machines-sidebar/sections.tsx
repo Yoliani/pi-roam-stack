@@ -4,17 +4,27 @@
 // panel that shows them (`remote-panel.tsx`). Other Pis are read beside this: one that is slow or away holds nothing up.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import type { SelectionRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type ArchivedRow, type SelectionRow, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { AddIcon, ErrorLine, useAction, useHeld, useMessages, useSelection } from "@earendil-works/pi-roam/v1/web";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	AddIcon,
+	ComputerIcon,
+	ErrorLine,
+	type PagedHold,
+	useAction,
+	useArchived,
+	useHeld,
+	useMessages,
+	useSelection,
+} from "@earendil-works/pi-roam/v1/web";
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
-import { Capped } from "./capped.tsx";
 import { outside } from "./grouping.ts";
 import { join, type Member } from "./joining.ts";
 import { tellKnown } from "./known.ts";
@@ -31,8 +41,10 @@ import {
 	useNewSession,
 } from "./machines-section.tsx";
 import { messages } from "./messages.ts";
-import { useThisDevice } from "./new-elsewhere.tsx";
+import { useStartElsewhere, useThisDevice } from "./new-elsewhere.tsx";
+import { NewIn } from "./new-in.tsx";
 import { NewProjectHere, NewProjectThere } from "./new-project.tsx";
+import { type Archive, type Away, Older } from "./older.tsx";
 import { Joined } from "./preferences.ts";
 import { openProject } from "./project-sheet.tsx";
 import type { RemoteAnswer, RemoteSession } from "./remote.ts";
@@ -40,6 +52,7 @@ import { useRemoteList, useRemoteLists } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { Project as RemoteFolder, RemoteRow } from "./remote-section.tsx";
 import { Repos } from "./repos.ts";
+import { SectionMenu } from "./section-menu.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
 
 type SessionRow = SelectionRow<WorkspaceId>;
@@ -61,6 +74,23 @@ type Entry = {
 
 const SLOT = "projects";
 const NO_ROWS: readonly never[] = [];
+/** The key of what is archived in no project. */
+const CHATS = "";
+/** The most archived rows of this Pi read for the lists: Pi's own Archive has the rest. */
+const ARCHIVED_MAX = 1_000;
+
+/** Reads this Pi's archive on, page by page, once something asks; `undefined`: all of it is there. */
+function useMoreArchived(archived: PagedHold<ArchivedRow>): (() => void) | undefined {
+	const { run } = useAction();
+	const ready = archived.kind === "ready" && archived.moreAfter ? archived : undefined;
+	const more = ready?.more;
+	const count = ready?.rows.length ?? 0;
+	// Another function for each page, so whoever asks asks again.
+	return useMemo(
+		() => (more === undefined || count === 0 || count >= ARCHIVED_MAX ? undefined : () => void run(more)),
+		[more, count, run],
+	);
+}
 
 export function Sections({ root, model, onShows }: Props) {
 	const { t } = useMessages(messages);
@@ -74,6 +104,11 @@ export function Sections({ root, model, onShows }: Props) {
 	const [said] = usePreference(Joined);
 	const own = useMachineModel(model, SLOT);
 	const fresh = useNewSession(root);
+	const elsewhereStart = useStartElsewhere(root);
+	const restFold = useState(false);
+	const archived = useArchived(root, { screen: CodingApp });
+	const archivedRows = archived.kind === "ready" ? archived.rows : NO_ROWS;
+	const moreArchived = useMoreArchived(archived);
 	const [making, setMaking] = useState<{ readonly machine: MachineId | null }>();
 
 	const machineRows = machines.kind === "ready" ? machines.rows : NO_ROWS;
@@ -123,7 +158,7 @@ export function Sections({ root, model, onShows }: Props) {
 		});
 	}, [root, here, machineRows, joined]);
 
-	const { inside, chats, elsewhere } = useMemo(() => {
+	const { inside, chats, elsewhere, away, rest } = useMemo(() => {
 		const projectOf = new Map(joined.flatMap((group) => group.map(({ id }) => [id, group[0]!.id] as const)));
 		const inside = new Map<string, Entry[]>();
 		const chats: Entry[] = [];
@@ -153,10 +188,35 @@ export function Sections({ root, model, onShows }: Props) {
 				if (project === undefined) chats.push(entry);
 				else put(inside, project, entry);
 			}
+		const away = new Map<string, Away[]>();
+		const rest: Away[] = [];
+		const theirs = new Set<string>(captainRows.map(({ row }) => row));
+		const store = (project: string | undefined, each: Away) => {
+			if (project === undefined) return void rest.push(each);
+			const there = away.get(project);
+			if (there === undefined) away.set(project, [each]);
+			else there.push(each);
+		};
+		for (const row of archivedRows) {
+			// A captain's crew is in its own list.
+			if (theirs.has(row.parent)) continue;
+			const isSession = row.kind === SessionWorkspace.name;
+			const each: Away = { kind: "own", key: row.workspace, at: row.archivedAt, row };
+			store(!isSession ? undefined : row.parent === root ? CHATS : projectOf.get(row.parent), each);
+		}
+		for (const { machine, answer } of answers)
+			for (const session of answer.archived ?? []) {
+				if (seen.has(session.id)) continue;
+				seen.add(session.id);
+				const project = session.parent === undefined ? undefined : projectOf.get(session.parent);
+				const each: Away = { kind: "remote", key: session.id, at: Number(session.archivedAt), machine, session };
+				store(project ?? CHATS, each);
+			}
+		for (const list of [rest, ...away.values()]) list.sort((a, b) => b.at - a.at);
 		const newest = (a: Entry, b: Entry) => b.touchedAt - a.touchedAt;
 		for (const list of [chats, ...inside.values()]) list.sort(newest);
-		return { inside, chats, elsewhere };
-	}, [joined, rows, answers, root]);
+		return { inside, chats, elsewhere, away, rest };
+	}, [joined, rows, answers, root, archivedRows, captainRows]);
 
 	const loading = [sessions, projects].some(({ kind }) => kind === "loading");
 	const shows = [sessions, projects].every(({ kind }) => kind === "ready" || kind === "loading");
@@ -166,6 +226,7 @@ export function Sections({ root, model, onShows }: Props) {
 	if (loading || sessions.kind !== "ready" || projects.kind !== "ready") return null;
 	// Not a flash of the captains' sessions while their list loads.
 	if (captainsShown && captains.kind === "loading") return null;
+	const archiveOf = (rows: readonly Away[] | undefined): Archive => ({ rows: rows ?? NO_ROWS, more: moreArchived });
 	const byId = new Map<string, SessionRow>(projectRows.map((row) => [row.row, row]));
 	return (
 		<nav aria-label={t("projectsAndChats")} className={styles.sections} data-machines-ready="">
@@ -174,16 +235,19 @@ export function Sections({ root, model, onShows }: Props) {
 			))}
 			<Section
 				action={
-					<IconButton
-						aria-label={t("newProject")}
-						className={styles.action}
-						data-new-project=""
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => setMaking({ machine: null })}
-					>
-						<AddIcon />
-					</IconButton>
+					<>
+						<SectionMenu choices={NO_ROWS} section="projects" sessions={NO_ROWS} title={t("projects")} />
+						<IconButton
+							aria-label={t("newProject")}
+							className={styles.action}
+							data-new-project=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setMaking({ machine: null })}
+						>
+							<AddIcon />
+						</IconButton>
+					</>
 				}
 				name="projects"
 				title={t("projects")}
@@ -199,11 +263,12 @@ export function Sections({ root, model, onShows }: Props) {
 				)}
 				{joined.map((group) => (
 					<ProjectRow
+						archive={archiveOf(away.get(group[0]!.id))}
 						entries={inside.get(group[0]!.id) ?? NO_ROWS}
 						group={group}
 						key={group[0]!.id}
 						model={own}
-						onNew={fresh.project}
+						onNew={fresh.direct}
 						root={root}
 						row={byId.get(group.find(({ machine }) => machine === null)?.id ?? "")}
 					/>
@@ -212,7 +277,7 @@ export function Sections({ root, model, onShows }: Props) {
 					<Place
 						key={place}
 						model={own}
-						onNew={fresh.project}
+						onNew={fresh.direct}
 						place={place}
 						row={undefined}
 						sessions={there}
@@ -220,33 +285,54 @@ export function Sections({ root, model, onShows }: Props) {
 					/>
 				))}
 				{joined.length + elsewhere.size === 0 ? <div className={styles.note}>{t("noProjects")}</div> : null}
+				<Older
+					archive={archiveOf(rest)}
+					fold={restFold}
+					root={root}
+					section="projects"
+					settled={NO_ROWS}
+					words="archivedCount"
+				/>
 				<More list={projects} />
 			</Section>
 			<Section
 				action={
 					here === undefined ? null : (
-						<IconButton
-							aria-label={t("newChat")}
-							className={styles.action}
-							data-new-chat=""
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() =>
-								fresh.machine(here, machineRows.find(({ machine }) => machine === here)?.name ?? "")
-							}
-						>
-							<AddIcon />
-						</IconButton>
+						<>
+							<SectionMenu
+								choices={others
+									.filter(({ status }) => status !== "unavailable")
+									.map(({ machine, name }) => ({
+										id: machine,
+										words: t("newChatOn", name),
+										icon: <ComputerIcon />,
+										run: () => elsewhereStart(machine),
+									}))}
+								section="chats"
+								sessions={chats.flatMap((each) => (each.kind === "own" ? [sessionOf(each.row.row)] : []))}
+								title={t("chats")}
+							/>
+							<IconButton
+								aria-label={t("newChat")}
+								className={styles.action}
+								data-new-chat=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => fresh.chat(here)}
+							>
+								<AddIcon />
+							</IconButton>
+						</>
 					)
 				}
 				name="chats"
 				title={t("chats")}
 			>
-				<Entries entries={chats} level={0} model={own} root={root} />
+				<Entries archive={archiveOf(away.get(CHATS))} entries={chats} level={0} model={own} root={root} />
 				{chats.length === 0 ? <div className={styles.note}>{t("empty")}</div> : null}
 				<More list={sessions} />
 			</Section>
-			<Away machines={others} />
+			<Unread machines={others} />
 			<ErrorLine text={fresh.error} />
 		</nav>
 	);
@@ -317,7 +403,9 @@ function ProjectRow({
 	model,
 	root,
 	onNew,
+	archive,
 }: {
+	readonly archive: Archive;
 	readonly group: readonly Of[];
 	readonly row: SessionRow | undefined;
 	readonly entries: readonly Entry[];
@@ -330,8 +418,8 @@ function ProjectRow({
 	const current = useCurrent();
 	const list = (
 		<>
-			<Entries entries={entries} level={1} model={model} root={root} />
-			{entries.length === 0 ? (
+			<Entries archive={archive} entries={entries} level={1} model={model} root={root} />
+			{entries.length + archive.rows.length === 0 ? (
 				<div className={styles.note} style={depth(1)}>
 					{t("empty")}
 				</div>
@@ -343,6 +431,7 @@ function ProjectRow({
 	if (row !== undefined)
 		return (
 			<Place
+				action={group.length === 1 ? undefined : <NewIn group={group} onNew={onNew} root={root} />}
 				model={model}
 				onNew={onNew}
 				place={row.row}
@@ -360,6 +449,7 @@ function ProjectRow({
 	const link = href(RemotePlace, remoteRoute.format({ kind: "project", root, machine, id: first!.id }));
 	return (
 		<RemoteFolder
+			action={group.length === 1 ? undefined : <NewIn group={group} onNew={onNew} root={root} />}
 			current={current === first!.id}
 			href={link}
 			inside={entries.flatMap((entry) => (entry.kind === "remote" ? [entry.session] : []))}
@@ -381,10 +471,12 @@ function useCurrent(): string | undefined {
 /** Sessions of every machine, the newest first, a long list short until asked. */
 function Entries({
 	entries,
+	archive,
 	level,
 	model,
 	root,
 }: {
+	readonly archive: Archive;
 	readonly entries: readonly Entry[];
 	readonly level: number;
 	readonly model: RailModel;
@@ -392,39 +484,50 @@ function Entries({
 }) {
 	const href = useModalRouteHref();
 	const current = useCurrent();
+	const fold = useState(false);
+	const draw = (entry: Entry): ReactNode => {
+		if (entry.kind === "own") return <Session key={entry.key} model={model} row={entry.row} />;
+		const { machine, session } = entry;
+		return (
+			<RemoteRow
+				current={current === session.id}
+				href={href(RemotePlace, remoteRoute.format({ kind: "session", root, machine, id: session.id }))}
+				key={entry.key}
+				level={level}
+				machine={machine}
+				session={session}
+			/>
+		);
+	};
+	const isSettled = (entry: Entry, index: number) =>
+		index >= SHOWN && (entry.kind === "own" ? markOf(entry.row) === "idle" : entry.session.status === undefined);
+	const settled = entries.filter(isSettled);
+	// One row is no longer than the line that would hide it.
+	const folds = settled.length > 1 || archive.rows.length > 0;
 	return (
 		<div style={depth(level)}>
-			<Capped>
-				{entries.map((entry) => {
-					if (entry.kind === "own")
-						return {
-							key: entry.key,
-							keep: markOf(entry.row) !== "idle",
-							row: <Session model={model} row={entry.row} />,
-							older: <OnScreen model={model} row={entry.row} />,
-						};
-					const { machine, session } = entry;
-					const row = (
-						<RemoteRow
-							key={entry.key}
-							current={current === session.id}
-							href={href(RemotePlace, remoteRoute.format({ kind: "session", root, machine, id: session.id }))}
-							level={level}
-							machine={machine}
-							session={session}
-						/>
-					);
-					return {
-						key: entry.key,
-						keep: session.status !== undefined,
-						row,
-						older: current === session.id ? row : null,
-					};
-				})}
-			</Capped>
+			{entries.map((entry, index) => {
+				if (!folds || !isSettled(entry, index)) return draw(entry);
+				// Once: open, it stands in the list below.
+				if (fold[0]) return null;
+				if (entry.kind === "own") return <OnScreen key={entry.key} model={model} row={entry.row} />;
+				return current === entry.key ? draw(entry) : null;
+			})}
+			{folds ? (
+				<Older
+					archive={archive}
+					fold={fold}
+					root={root}
+					section={level === 0 ? "chats" : "projects"}
+					settled={settled.map((entry) => () => draw(entry))}
+				/>
+			) : null}
 		</div>
 	);
 }
+
+/** How many sessions of a list always show. */
+const SHOWN = 6;
 
 /** An older session's row, only while it is the one on screen: hundreds of others cost nothing. */
 function OnScreen({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
@@ -433,7 +536,7 @@ function OnScreen({ row, model }: { readonly row: SessionRow; readonly model: Ra
 }
 
 /** The machines whose Pi can't be read now: their sessions, as far as they are known, stay above. */
-function Away({
+function Unread({
 	machines,
 }: {
 	readonly machines: readonly { readonly machine: MachineId; readonly name: string; readonly status: string }[];

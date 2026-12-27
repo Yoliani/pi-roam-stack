@@ -2,12 +2,14 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { PageView, useHostedRoute, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { closeModalRoute, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { Restores } from "../older.tsx";
 import { look } from "./look.ts";
-import { folder, prefer, repository } from "./world.node.ts";
+import { archive, folder, isArchived, prefer, repository } from "./world.node.ts";
 import { CODING, otherMachine, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
 function Page() {
@@ -144,5 +146,114 @@ it("brings the usual tree back where the person wants it", async () => {
 	await page.loaded();
 	await page.user.click(line);
 	await waitFor(() => assert.equal(document.querySelector("[data-coding-places]")?.checkVisibility(), true));
+	await page.loaded();
+});
+
+const makes = (page: ComponentPage) => page.calls.log.filter(({ method }) => method === "makeWorkspace");
+const asPlace = (session: string) => session as WorkspaceId;
+
+it("folds the settled and the archived of every machine in one line each, and restores one with a press", async () => {
+	const page = await open();
+	const mac = await thisDevice(page);
+	const shop = await project(page, "Shop", mac, await folder("shop"));
+	const old = asPlace(await session(page, shop, "Old cart", mac));
+	const gone = asPlace(await session(page, page.pi, "Gone chat", mac));
+	const docs = await project(page, "Docs", mac, await folder("docs"));
+	await archive(old, shop);
+	await archive(gone, page.pi);
+	await archive(docs, page.pi);
+	await otherMachine(page, "vps", {
+		sessions: Array.from({ length: 9 }, (_, index) => ({
+			id: `r${index}`,
+			name: `Far ${index}`,
+			touchedAt: ago(index),
+		})),
+		projects: [],
+		archived: [{ id: "ra", name: "Far gone", archivedAt: ago(5) }],
+	});
+	page.render(<Page />);
+	// Three of nine settled, one archived here, one there.
+	const fold = await page.screen.findByRole("button", { name: "5 older" });
+	assert.deepEqual(inSection("chats"), ["r0", "r1", "r2", "r3", "r4", "r5"]);
+	await page.screen.findByRole("button", { name: "1 older" });
+	await page.screen.findByRole("button", { name: "1 archived" });
+	await page.loaded();
+	await page.user.click(fold);
+	await waitFor(() => assert.equal(inSection("chats").length, 9));
+	assert.equal(
+		document.querySelector('[data-archived="ra"] [data-on-machine]')?.getAttribute("data-on-machine"),
+		"vps",
+	);
+	// That Pi can't be reached from here: it says so.
+	await page.user.click(document.querySelector('[data-archived="ra"]')!);
+	await page.screen.findByText(/^It can't be restored from here/);
+	await page.user.click(document.querySelector(`[data-archived="${gone}"]`)!);
+	await waitFor(() => assert.ok(location.pathname.endsWith(gone)));
+	assert.equal(await isArchived(gone), false);
+	assert.equal(await isArchived(old), true);
+	await waitFor(() => assert.ok(inSection("chats").includes(gone)));
+	await page.loaded();
+});
+
+it("restores a session in the Pi around it, once", async () => {
+	const page = await open();
+	const gone = asPlace(await session(page, page.pi, "Gone", await thisDevice(page)));
+	await archive(gone, page.pi);
+	let done = 0;
+	page.render(<Restores onDone={() => void done++} parent={page.pi} session={gone} />);
+	await waitFor(() => assert.equal(done, 1));
+	assert.equal(await isArchived(gone), false);
+	assert.equal(page.calls.log.filter(({ method }) => method === "archiveWorkspace").length, 1);
+});
+
+it("asks where a new session of a project of two places goes, the last used first", async () => {
+	const page = await open();
+	const { shop } = await world(page);
+	page.render(<Page />);
+	const choices = () =>
+		[...document.querySelectorAll("[data-new-in]")].map((each) => each.getAttribute("data-new-in"));
+	const add = async () => {
+		await waitFor(() =>
+			assert.ok(document.querySelector(`button[data-place-new="${shop}"][aria-haspopup]`) !== null),
+		);
+		await page.loaded();
+		await page.user.click(document.querySelector(`[data-place-new="${shop}"]`)!);
+		await waitFor(() => assert.equal(choices().length, 2));
+	};
+	await add();
+	assert.deepEqual(choices(), [shop, "p-shop"]);
+	assert.match(document.querySelector('[data-new-in="p-shop"]')?.textContent ?? "", /vps.*\/srv\/shop/);
+	await page.user.click(document.querySelector('[data-new-in="p-shop"]')!);
+	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes("/p-shop")));
+	assert.deepEqual(makes(page), []);
+	closeModalRoute();
+	await add();
+	assert.deepEqual(choices(), ["p-shop", shop]);
+	await page.user.click(document.querySelector(`[data-new-in="${shop}"]`)!);
+	await waitFor(() => assert.equal(makes(page).length, 1));
+	assert.deepEqual(makes(page)[0]?.params, { workspace: shop });
+	await page.loaded();
+});
+
+it("starts a chat on this device at once, and offers the others in the menu", async () => {
+	const page = await open();
+	const { mac, vps } = await world(page);
+	page.render(<Page />);
+	const menu = await page.screen.findByRole("button", { name: "Menu of Chats" });
+	await page.loaded();
+	await page.user.click(menu);
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "New chat on vps" }));
+	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes(`/${vps}/root`)));
+	assert.deepEqual(makes(page), []);
+	closeModalRoute();
+	await page.loaded();
+	await page.user.click(page.screen.getByRole("button", { name: "New chat" }));
+	await waitFor(() => assert.equal(makes(page).length, 1));
+	const [made] = makes(page);
+	assert.deepEqual(made?.params, { workspace: page.pi });
+	assert.deepEqual((made?.args[0] as { readonly input?: { readonly location?: unknown } }).input?.location, {
+		kind: "scratch",
+		machine: mac,
+	});
 	await page.loaded();
 });

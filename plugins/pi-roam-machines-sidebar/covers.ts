@@ -2,10 +2,29 @@
 // look need not be installed: its registry is known by its name alone, and nobody reads the contribution without it.
 
 import { contribute, type FacetHost, type PiRoamPrincipal, plugin } from "@earendil-works/pi-roam/v1";
+import { web } from "./open.ts";
 import { machinesPlugin } from "./plugin.ts";
 
 /** Quiet look's `ActivityCovered` (its `contract.web.ts`): whether a part of the sidebar says what Activity says. */
 const ActivityCovered = plugin("edgardo.look").registry<boolean, boolean>("activity-covered", { version: 1 });
+
+/**
+ * Whether the lists here end with the archived sessions (`edgardo.machines.has-archived`, version 1): this repository's
+ * Tidy reads it by its name, and leaves out its own row of them.
+ */
+export const HasArchived = web.registry<boolean, boolean>("has-archived", { version: 1 });
+
+/** Says so, from the start: nothing stands twice for a moment while the page loads. */
+export function hasArchived(host: FacetHost<PiRoamPrincipal>): (has: boolean) => void {
+	host.serve(HasArchived, { compose: (table) => [...table].some(({ value }) => value) });
+	let set: (has: boolean) => void = () => undefined;
+	contribute(host, machinesPlugin.id("has-archived"), (self) => {
+		const has = self.writable(true);
+		self.contribute(HasArchived, has);
+		set = (value) => has.set(value);
+	});
+	return (has) => set(has);
+}
 
 /** Contributes to it: covered from the start, so Activity never shows for a moment while the machines load. */
 export function coversActivity(host: FacetHost<PiRoamPrincipal>): (covered: boolean) => void {

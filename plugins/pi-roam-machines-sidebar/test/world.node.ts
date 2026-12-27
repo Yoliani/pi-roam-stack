@@ -2,8 +2,16 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type PersonId,
+	type SessionId,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { agentAsks, caseServer } from "@earendil-works/pi-roam/v1/testing";
 import { Question } from "./other-machine/contract.ts";
 
@@ -34,4 +42,26 @@ export async function repository(name: string, url: string): Promise<string> {
 	await mkdir(join(path, ".git"));
 	await writeFile(join(path, ".git/config"), `[remote "origin"]\n\turl = ${url}\n`);
 	return path;
+}
+
+/** Archives `session`, or whatever it is, once Pi has set it up. */
+export async function archive(workspace: WorkspaceId, parent: WorkspaceId): Promise<void> {
+	await caseServer().host.root(async (ctx) => {
+		const place = withTicks(await ctx.get(Workspace, { workspace: parent }), "move")!;
+		for (let tries = 0; ; tries++) {
+			try {
+				return void (await place.archiveWorkspace({ workspace, archived: true }, ctx));
+			} catch (error) {
+				if (tries === 50) throw error;
+				await new Promise((done) => setTimeout(done, 100));
+			}
+		}
+	}, BACKGROUND_CONTEXT);
+}
+
+export async function isArchived(workspace: WorkspaceId): Promise<boolean | undefined> {
+	return caseServer().host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		return (await things.archivedOf({ workspaces: [workspace] }, ctx))[0]?.archived;
+	}, BACKGROUND_CONTEXT);
 }

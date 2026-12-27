@@ -601,3 +601,85 @@
 .detail > a:first-child {
 	margin-inline-start: 0;
 }
+
+/* The older ones: one quiet line that folds them, the archived among them with their mark. */
+.olderFold,
+.archived {
+	justify-content: flex-start;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: start;
+}
+
+.olderFold {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.olderFold > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.olderFold[aria-expanded="false"] > svg {
+	rotate: -90deg;
+}
+
+.archived {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.archived > svg {
+	flex: none;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.archivedName {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.archivedName > :first-child {
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A choice of machine and folder in a menu. */
+.choice {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	max-inline-size: 18rem;
+}
+
+.choiceFolder {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.olderFold,
+	.archived,
+	.sections .more {
+		min-block-size: 2.75rem;
+	}
+
+	.archivedName > :first-child {
+		font: var(--semantic-typography-ui-primary);
+	}
+}

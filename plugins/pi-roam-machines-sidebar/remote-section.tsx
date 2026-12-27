@@ -152,8 +152,11 @@ export function Project({
 	current,
 	href,
 	onPlaces,
+	action,
 	children,
 }: {
+	/** What stands at its row's end; left out: a "+" that opens its start screen. */
+	readonly action?: ReactNode;
 	/** Says where it lives. */
 	readonly onPlaces?: () => void;
 	readonly project: Pick<RemoteProject, "id" | "name">;
@@ -200,15 +203,17 @@ export function Project({
 						<MoreHorizIcon />
 					</IconButton>
 				)}
-				<IconButton
-					aria-label={t("newIn", project.name)}
-					className={styles.remoteNew}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => navigate(href)}
-				>
-					<AddIcon />
-				</IconButton>
+				{action ?? (
+					<IconButton
+						aria-label={t("newIn", project.name)}
+						className={styles.remoteNew}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => navigate(href)}
+					>
+						<AddIcon />
+					</IconButton>
+				)}
 			</div>
 			{open ? children : null}
 		</div>

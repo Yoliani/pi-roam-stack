@@ -70,7 +70,11 @@ import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selec
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
 /** `onShows`: whether the machines show or are about to, `false` where they can't. One function for the page's life. */
-type MachinesProps = SectionProps & { readonly onShows: (shows: boolean) => void };
+type MachinesProps = SectionProps & {
+	readonly onShows: (shows: boolean) => void;
+	/** Whether Projects and Chats show, with the archived in them. */
+	readonly onSections: (shows: boolean) => void;
+};
 type SessionRow = SelectionRow<WorkspaceId>;
 type PlaceRow = RailRow & { readonly kind: "workspace" };
 type Where = ReadonlyMap<WorkspaceId, MachineId | null>;
@@ -83,11 +87,13 @@ const PlacesShown = web.pageSlot<boolean>("places", { initial: false, stored: { 
 /** The section: Projects and Chats, or a group for each machine for who prefers that. */
 export function MachinesSection(props: MachinesProps) {
 	const [byMachine] = usePreference(ByMachine);
+	const { onSections } = props;
+	useLayoutEffect(() => onSections(!byMachine), [onSections, byMachine]);
 	return byMachine ? <ByMachineSection {...props} /> : <Sections {...props} />;
 }
 
 /** One group for each machine: the machines, once their list and both lists of what runs on them are in. */
-export function ByMachineSection({ root, model, onShows }: MachinesProps) {
+export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "onSections">) {
 	const { t } = useMessages(messages);
 	const screen = { workspace: root, screen: CodingApp };
 	const machines = useMachines(root);
@@ -443,11 +449,14 @@ export function Place({
 	model,
 	onNew,
 	statuses,
+	action,
 	children,
 }: {
 	readonly onNew: NewInProject;
 	/** What goes on in its sessions on other machines' Pis. */
 	readonly statuses?: readonly (RemoteStatus | undefined)[];
+	/** What stands at its row's end; left out: a "+" that starts a session there. */
+	readonly action?: ReactNode;
 	/** What it folds open to; left out: `sessions`. */
 	readonly children?: ReactNode;
 	readonly place: WorkspaceId;
@@ -483,7 +492,9 @@ export function Place({
 		<div className={row === undefined ? undefined : styles.withAction} data-machine-place={place}>
 			{line === undefined ? null : <RailRowView model={model} row={line} />}
 			{shown ? null : <Inside rows={sessions} statuses={statuses} />}
-			{row === undefined ? null : (
+			{row === undefined ? null : action !== undefined ? (
+				action
+			) : (
 				<IconButton
 					aria-label={t("newIn", line?.name ?? row.name)}
 					className={styles.action}
@@ -611,7 +622,7 @@ export function useNewSession(root: WorkspaceId) {
 	const model = nearest.kind === "ready" ? (nearest.defaults?.model ?? null) : null;
 	const here = useThisDevice(root);
 	const elsewhere = useStartElsewhere(root);
-	const start = (choice: LocationChoice, make: Make | undefined) => {
+	const start = (choice: LocationChoice | null, make: Make | undefined) => {
 		if (make === undefined) return;
 		void action.run(async (ctx) => {
 			const { workspace } = await make.makeWorkspace(
@@ -639,6 +650,18 @@ export function useNewSession(root: WorkspaceId) {
 	};
 	return {
 		error: action.error,
+		/** A chat at once: where new sessions work, if that is on this device, else in a new empty folder of it. */
+		chat: (machine: MachineId) => {
+			const usual = choiceOf(nearest);
+			start(usual !== null && machineOf(usual) === machine ? usual : { kind: "scratch", machine }, make);
+		},
+		/** A session in a project at once, in the project's own folder. */
+		direct: ((_name, defaults, make) => {
+			const chosen = choiceOf(defaults);
+			if (chosen !== null && here !== undefined && machineOf(chosen) !== here)
+				elsewhere(machineOf(chosen), chosen.kind === "folder" ? chosen.location.folder : undefined);
+			else start(chosen, make);
+		}) satisfies NewInProject,
 		machine: (machine: MachineId, name: string) => pick(make, t("newOn", name), { kind: "scratch", machine }),
 		project: ((name, defaults, make) => {
 			const chosen = choiceOf(defaults);

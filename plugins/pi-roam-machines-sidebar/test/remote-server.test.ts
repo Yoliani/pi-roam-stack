@@ -72,6 +72,7 @@ it("reads the sessions, projects, folders and remotes of a Pi, and nothing secre
 				[made.chat, undefined],
 			].toSorted(),
 		);
+		assert.deepEqual(answer.archived?.map(({ id, name, parent }) => [id, name, parent]), [[made.gone, "Gone", undefined]]);
 		assert.ok(!JSON.stringify(answer).includes("secret"));
 	} finally {
 		await server.close(context);
