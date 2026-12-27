@@ -63,6 +63,7 @@ A place can switch the harnesses off for itself and what is below it, as any mod
 
 - It works in the folder and on the machine of its session, only while the session's agents may work there.
 - It keeps its own tools, rules, hooks, MCP servers and memory. Pi's tools, skills and AGENTS.md aren't passed on; most harnesses read the folder's own.
+- **It runs with your own settings, hooks and memory, as in a terminal.** Where Claude Code is set to turn on Remote Control at startup, it connects at each start from Pi too, so the chat may show in your Claude account. Hooks, such as a memory tool's, may save a row before the prompt is read; asking it not to save can't prevent that.
 - A subagent gets its task alone, never the chat. When you switch a session to a harness, it is told what was said before, without what tools gave.
 - What it writes goes to its own company, as in a terminal.
 
