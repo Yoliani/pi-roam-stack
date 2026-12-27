@@ -7,11 +7,12 @@ import { ConversationKind, ConversationView } from "./contract.ts";
 import { ConversationMake } from "./conversation-make.tsx";
 import { CONVERSATION_READ, ConversationScreen } from "./conversation-view.tsx";
 import { enginePage } from "./engine/page.tsx";
+import { pickers, StartSlot } from "./engine/start-row.tsx";
 import { HarnessButton } from "./harness-button.tsx";
 import { messages } from "./messages.ts";
 import { harnessesPlugin } from "./plugin.ts";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	thingPage(self, ConversationKind, {
 		title: messages.message("kindTitle"),
 		icon: ForumIcon,
@@ -27,6 +28,8 @@ export default defineFacet((_host, self) => {
 		],
 	});
 	enginePage(self);
+	pickers(host);
+	composerPart(self, { slot: "below", part: harnessesPlugin.id("start"), component: StartSlot });
 	composerPart(self, { slot: "footer", part: harnessesPlugin.id("harness-button"), component: HarnessButton });
 	self.contribute(Translations, messages.translations);
 });

@@ -2,8 +2,11 @@
 
 Claude Code, Codex, OpenCode and Antigravity in Pi Roam, each with its own agent loop, tools, rules and sign-in: as the model of a session, or as subagents that Pi's agent starts, several at once.
 
-- **As a session:** choose "Codex, its own agent" where you choose a model. The session is one of Pi's: in the sidebar, with its transcript, Stop, search and Inbox. The harness does the work.
+- **As a session:** press **New** and pick who works on it, right under the message box: Pi, Claude Code, Codex, OpenCode or Antigravity. The session is one of Pi's: in the sidebar, with its transcript, Stop, search and Inbox. The harness does the work.
+- **In a chat you have:** the logo before the model goes on with another harness, or back with Pi. It says first what that does.
 - **As subagents:** ask Pi's agent, such as "let Claude Code review this and Codex run the tests". They work beside it, report by themselves, can be messaged, stopped and archived, and go on after a restart of Pi.
+
+<img src="docs/new.png" width="820" alt="The start screen of a new session: under the message box a row with Pi, Claude Code, Codex, OpenCode and Antigravity, Codex picked">
 
 <img src="docs/subagents.png" width="820" alt="A chat in which Pi's agent started three harnesses as subagents: one has reported, two are at work">
 
@@ -23,6 +26,17 @@ They speak the [Agent Client Protocol](https://agentclientprotocol.com). Claude 
 - A model of another provider in Global. Until this Pi has had one, the harnesses aren't offered, so that none becomes the model of new sessions by itself.
 
 To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_COMMAND`, `PI_HARNESS_OPENCODE_COMMAND` or `PI_HARNESS_ANTIGRAVITY_COMMAND` where Pi runs (a command line, split at spaces).
+
+## Choose who works
+
+- **On New** a harness that isn't installed or signed in is dimmed. Pick it to read what to do; **Look again** asks the machine anew. Pi asks each machine with the harnesses' own commands (`claude auth status`, `codex login status`, `agy models`) and reads only whether they succeed. OpenCode works without a sign-in too, so only whether it is installed is told.
+- Pi doesn't tell a plugin which machine you picked on New. So the row goes by the machine the project usually works on, and names every other one where the harness isn't ready.
+- **In a chat**, a switch counts from your next message, and not while an answer is being written.
+  - **To a harness:** it is told the messages and answers so far, not what tools gave. That text goes to its company. Pi's skills, subagents, checklist and other plugins aren't there.
+  - **To Pi:** it reads the whole chat, also what the harness said and did.
+  - **Back to a harness:** it still knows its part and is told what was said meanwhile, also by another harness.
+- A subagent keeps the one it was started with.
+- **Change model…** in the command menu offers Pi's models only.
 
 ## It asks first
 
@@ -63,7 +77,7 @@ A place can switch the harnesses off for itself and what is below it, as any mod
 
 ## Harness conversations
 
-The older way: a conversation with a harness as a thing of its own beside a chat. Make a "Harness conversation", or press the button before the model in a session's composer. Model, effort and mode appear below its field once the harness first started.
+The older way: a conversation with a harness as a thing of its own beside a chat. Make a "Harness conversation" with **+** in a session. Model, effort and mode appear below its field once the harness first started.
 
 - Nothing reports to the agent that started one (`make`, `prompt`, `read`, `stop` in `api("edgardo__harnesses__conversation")`), its questions show only in its view, and a restart cuts its turn. Better start a session or a subagent.
 - It starts by the harness's own settings when you make it, and asks first when an agent does. An agent can't make one with OpenCode or Antigravity.
@@ -103,6 +117,10 @@ engine/turn.ts         one conversation's harness: its session, its turn and its
 engine/step.ts         the tool that shows a step, waits for it and asks people
 engine/prompt.ts       what a harness is told of the conversation
 engine/slots.ts        how many work at once
+engine/here.ts, engine/here-server.ts
+                       which harnesses can work on a place's machines
+engine/start-row.tsx   the row on New, and Pi's model picker without the harnesses
+harness-button.tsx     the button in a session's composer, and what a switch does
 engine/page.tsx        the settings, a step's card and the question's form
 contract.ts, acp/run.ts, runs.ts, store.ts, server.ts, worker.ts, conversation-*.tsx, harness-*.tsx
                        the harness conversations

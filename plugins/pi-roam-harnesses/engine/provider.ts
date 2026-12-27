@@ -267,7 +267,7 @@ class Engine {
 					}
 					const opened = await turn.open(stored.session);
 					signal?.throwIfAborted();
-					const told = toldOf(messages, opened.fresh ? 0 : stored.told);
+					const told = toldOf(messages, opened.fresh ? 0 : stored.told, harness);
 					const isCut = stored.isOpen && !isSteered;
 					const newest = Math.max(stored.told, ...messages.map(({ timestamp }) => timestamp));
 					await keep({ session: opened.session, told: newest, isOpen: true });
@@ -312,7 +312,7 @@ class Engine {
 	 */
 	#checkStart(harness: HarnessId, asks: boolean, messages: readonly Message[], isSubagent: boolean): void {
 		const { title, unasked } = HARNESSES[harness];
-		if (asks && unasked !== undefined && (isSubagent || toldOf(messages, 0).isForAgent))
+		if (asks && unasked !== undefined && (isSubagent || toldOf(messages, 0, harness).isForAgent))
 			throw new Error(
 				`${title} changes files without asking, so an agent can't start it. A person can choose it as a session's model. An Admin can let agents start it: in Global's settings, Agent harnesses, By its own settings.`,
 			);

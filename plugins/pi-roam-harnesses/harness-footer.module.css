@@ -122,3 +122,32 @@ button.lead[data-popup-open] {
 		white-space: normal;
 	}
 }
+
+/* A harness that works here: its logo and name, in the place of Pi's model picker. */
+.who {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 28px;
+	padding: 0 var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+button.who {
+	cursor: pointer;
+}
+
+button.who:hover,
+button.who[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.lines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}

@@ -1,5 +1,6 @@
 // The plugin's texts people read.
 
+import type { HarnessId } from "./harnesses.ts";
 import { harnessesPlugin } from "./plugin.ts";
 
 export const messages = harnessesPlugin.messages({
@@ -37,8 +38,46 @@ export const messages = harnessesPlugin.messages({
 		noSetting: "The harness doesn't offer that setting now.",
 		search: "Search",
 		noneFound: "Nothing matches.",
-		chooseHarness: "Work with another agent",
-		workWith: "Open beside this chat",
+		chooseHarness: (name: string) => `${name} works here. Go on with another`,
+		goOnWith: "Go on with",
+		switchLater: "Wait until it has finished, or stop it first",
+		worksHere: "works here",
+		goOnTitle: (name: string) => `Go on with ${name}?`,
+		goOn: (name: string) => `Go on with ${name}`,
+		toHarnessTold: (harness: string, billing: string) =>
+			`${harness} takes over with your next message. It is told the messages and answers of this chat, not what tools gave. That text goes to its company and counts against ${billing}.`,
+		toHarnessTools: (harness: string) =>
+			`${harness} has its own tools, rules and memory. Pi's skills, subagents, checklist and other plugins aren't there.`,
+		toHarnessBack: "Nothing here is lost, and you can go back at any time.",
+		toPiReads: (model: string, harness: string) =>
+			`Pi takes over with your next message, with ${model}. It reads this whole chat, also what ${harness} said and did.`,
+		toPiKeeps: (harness: string) =>
+			`If you come back to ${harness}, it still knows its part and is told what was said meanwhile.`,
+		plan: (harness: HarnessId): string =>
+			({
+				"claude-code": "your Claude plan",
+				codex: "your ChatGPT plan or OpenAI key",
+				opencode: "the providers you signed in to in OpenCode",
+				antigravity: "your Google plan",
+			})[harness],
+		install: (harness: HarnessId): string =>
+			({
+				"claude-code": "Claude Code (claude.com/claude-code) and Node.js",
+				codex: "the Codex CLI (developers.openai.com/codex/cli) and Node.js",
+				opencode: "OpenCode (opencode.ai)",
+				antigravity: "the Antigravity CLI (antigravity.google)",
+			})[harness],
+		whoWorks: "Who works on it",
+		startsAsking: (harness: string) =>
+			`${harness} works with its own tools and asks before it changes files or runs commands, unless its settings here say otherwise.`,
+		startsUnasked: (harness: string) =>
+			`${harness} works with its own tools. It asks before it runs commands, but changes files in its folder without asking.`,
+		notInstalled: (harness: string, machine: string, install: string) =>
+			`${harness} isn't installed on ${machine}. Install ${install} there, then look again.`,
+		notSignedIn: (harness: string, machine: string, login: string) =>
+			`${harness} isn't signed in on ${machine}. Run ${login} in a terminal there, then look again.`,
+		notReadyOn: (harness: string, machines: string) => `${harness} isn't ready on: ${machines}.`,
+		lookAgain: "Look again",
 		agentAsksNothing: (harness: string) =>
 			`An agent can't start a conversation with ${harness}: it wouldn't ask before it acts.`,
 		// The harnesses as models
@@ -102,8 +141,46 @@ export const messages = harnessesPlugin.messages({
 		noSetting: "El agente no ofrece ese ajuste ahora.",
 		search: "Buscar",
 		noneFound: "No hay coincidencias.",
-		chooseHarness: "Trabajar con otro agente",
-		workWith: "Abrir junto a este chat",
+		chooseHarness: (name: string) => `${name} trabaja aquí. Seguir con otro`,
+		goOnWith: "Seguir con",
+		switchLater: "Espera a que termine, o detenlo primero",
+		worksHere: "trabaja aquí",
+		goOnTitle: (name: string) => `¿Seguir con ${name}?`,
+		goOn: (name: string) => `Seguir con ${name}`,
+		toHarnessTold: (harness: string, billing: string) =>
+			`${harness} sigue con tu próximo mensaje. Recibe los mensajes y respuestas de este chat, no lo que dieron las herramientas. Ese texto va a su empresa y cuenta para ${billing}.`,
+		toHarnessTools: (harness: string) =>
+			`${harness} tiene sus propias herramientas, reglas y memoria. Las habilidades, los subagentes, la lista de tareas y otros complementos de Pi no están ahí.`,
+		toHarnessBack: "Aquí no se pierde nada, y puedes volver cuando quieras.",
+		toPiReads: (model: string, harness: string) =>
+			`Pi sigue con tu próximo mensaje, con ${model}. Lee todo este chat, también lo que dijo e hizo ${harness}.`,
+		toPiKeeps: (harness: string) =>
+			`Si vuelves a ${harness}, todavía conoce su parte y se le cuenta lo que se dijo mientras tanto.`,
+		plan: (harness: HarnessId): string =>
+			({
+				"claude-code": "tu plan de Claude",
+				codex: "tu plan de ChatGPT o tu clave de OpenAI",
+				opencode: "los proveedores con los que iniciaste sesión en OpenCode",
+				antigravity: "tu plan de Google",
+			})[harness],
+		install: (harness: HarnessId): string =>
+			({
+				"claude-code": "Claude Code (claude.com/claude-code) y Node.js",
+				codex: "la CLI de Codex (developers.openai.com/codex/cli) y Node.js",
+				opencode: "OpenCode (opencode.ai)",
+				antigravity: "la CLI de Antigravity (antigravity.google)",
+			})[harness],
+		whoWorks: "Quién trabaja en esto",
+		startsAsking: (harness: string) =>
+			`${harness} trabaja con sus propias herramientas y pregunta antes de cambiar archivos o ejecutar comandos, salvo que sus ajustes aquí digan otra cosa.`,
+		startsUnasked: (harness: string) =>
+			`${harness} trabaja con sus propias herramientas. Pregunta antes de ejecutar comandos, pero cambia archivos de su carpeta sin preguntar.`,
+		notInstalled: (harness: string, machine: string, install: string) =>
+			`${harness} no está instalado en ${machine}. Instala allí: ${install}. Luego vuelve a comprobar.`,
+		notSignedIn: (harness: string, machine: string, login: string) =>
+			`${harness} no tiene la sesión iniciada en ${machine}. Ejecuta ${login} en una terminal de esa máquina y vuelve a comprobar.`,
+		notReadyOn: (harness: string, machines: string) => `${harness} no está listo en: ${machines}.`,
+		lookAgain: "Volver a comprobar",
 		agentAsksNothing: (harness: string) =>
 			`Un agente no puede iniciar una conversación con ${harness}: no preguntaría antes de actuar.`,
 		providerTitle: "Agentes externos",

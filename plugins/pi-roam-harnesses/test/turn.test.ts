@@ -1,6 +1,6 @@
 // One conversation's harness without Pi (`engine/turn.ts`): what only its launch, its places and its prompt decide.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
 import { ENGINE_API } from "../engine/contract.ts";
+import { ask } from "../engine/here-server.ts";
 import { toldOf } from "../engine/prompt.ts";
 import { Slots } from "../engine/slots.ts";
 import { HarnessTurns } from "../engine/turn.ts";
@@ -84,8 +85,8 @@ it("tells a harness only what it wasn't told, and what another model said meanwh
 		],
 		timestamp,
 	});
-	const assistant = (text: string, api: string, timestamp: number) =>
-		({ role: "assistant", content: [{ type: "text", text }], api, timestamp }) as Message;
+	const assistant = (text: string, api: string, timestamp: number, model = "codex") =>
+		({ role: "assistant", content: [{ type: "text", text }], api, timestamp, model }) as Message;
 	const all = [
 		user("one", 1),
 		assistant("mine", ENGINE_API, 2),
@@ -93,11 +94,46 @@ it("tells a harness only what it wasn't told, and what another model said meanwh
 		assistant("Pi's", "other", 4),
 		user("three", 5),
 	];
-	assert.deepEqual(toldOf(all, 1), {
+	assert.deepEqual(toldOf(all, 1, "codex"), {
 		before: "What was said before you joined this conversation:\nUser: two\nAssistant: Pi's",
 		now: "three",
 		isForAgent: false,
 	});
-	assert.deepEqual(toldOf(all, 5), { before: "", now: "", isForAgent: false });
-	assert.equal(toldOf([user("task", 1, "conversation")], 0).isForAgent, true);
+	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", isForAgent: false });
+	assert.equal(toldOf([user("task", 1, "conversation")], 0, "codex").isForAgent, true);
+	// Back from another harness: what that one said is news, its own words aren't.
+	const back = [
+		user("one", 1),
+		assistant("mine", ENGINE_API, 2),
+		user("two", 3),
+		assistant("Claude's", ENGINE_API, 4, "claude-code"),
+		user("three", 5),
+	];
+	assert.match(toldOf(back, 1, "codex").before, /User: two\nAssistant: Claude's$/);
+	assert.doesNotMatch(toldOf(back, 1, "codex").before, /mine/);
+});
+
+it("tells whether each harness can work on a machine: there, with what it needs, and signed in", async () => {
+	const bin = join(folder, "bin");
+	mkdirSync(bin);
+	const program = (name: string, exit: number) => {
+		writeFileSync(join(bin, name), `#!/bin/sh\nexit ${exit}\n`);
+		chmodSync(join(bin, name), 0o755);
+	};
+	program("npx", 0);
+	program("claude", 0);
+	program("codex", 1);
+	program("opencode", 1);
+	for (const id of HARNESS_IDS) delete process.env[commandVariable(id)];
+	// Only these programs are there: the shell's own PATH, not the login shell's.
+	const there: Launch = ([, , , , ...argv], cwd, output) =>
+		launchHere(["/usr/bin/env", `PATH=${bin}:/bin`, ...argv], cwd, output);
+	assert.deepEqual(await ask(there, folder), [
+		{ harness: "claude-code", is: "ready" },
+		{ harness: "codex", is: "signedOut" },
+		{ harness: "opencode", is: "ready" },
+		{ harness: "antigravity", is: "missing" },
+	]);
+	rmSync(join(bin, "npx"));
+	assert.equal((await ask(there, folder))[0]?.is, "missing");
 });

@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-harnesses",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"description": "Claude Code, Codex, OpenCode and Antigravity with their own agent loop, tools and sign-in: as the model of a session, or as subagents that Pi's agent starts, several at once.",
 	"type": "module",
 	"exports": {

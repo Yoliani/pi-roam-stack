@@ -1,13 +1,12 @@
-// The harness button in a session's composer, in a page of a real browser: a pick makes a conversation in the
-// session, where the chat works, and opens it. What opens it beside the chat is the session's frame: a recorder here.
+// The harness button of a session's composer, in a page of a real browser: what it asks before it changes who works, and
+// that the row it stands in stays tidy.
 // roam-test: server test/fake-harnesses.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	Composer,
 	ComposerFooterView,
@@ -16,8 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { ConversationKind } from "../contract.ts";
-import { HarnessMenu, type Where } from "../harness-button.tsx";
+import { HarnessMenu, type HarnessMenuProps } from "../harness-button.tsx";
 
 /** The element `selector` matches, once it is there. */
 const found = (selector: string) =>
@@ -27,59 +25,78 @@ const found = (selector: string) =>
 		return element;
 	});
 
-/** The makes the page asked for. */
-const makes = (page: ComponentPage) =>
-	page.calls.log.filter(({ method }) => method === "makeThing").map(({ args }) => args[0]);
-
-/** The button in a session of the reader's, the chat working at `where`; `opened`: what it opened beside the chat. */
-async function show(where: Where | undefined) {
+/** The menu alone: what it was asked to go on with, in order. */
+async function show(props: Partial<HarnessMenuProps>) {
 	const page = await componentPage({
 		as: "editor",
 		builtIns: ["things", "preferences", "environments", "mentions", "sessions", "transcript"],
 	});
-	const by = { kind: "person", person: page.person } as const;
-	const made = { kind: SessionWorkspace.name, workspace: page.team, name: "Session", input: {}, by };
-	const session = await page.things.makeWorkspace(made);
-	const opened: unknown[] = [];
-	const side: SessionSide = { area: "a", open: (thing: unknown) => void opened.push(thing) };
+	const asked: string[] = [];
 	page.render(
-		<SessionSideProvider value={side}>
-			<HarnessMenu session={sessionOf(session)} where={where} />
-		</SessionSideProvider>,
+		<HarnessMenu
+			back="Opus 5.6"
+			harness={undefined}
+			isBusy={false}
+			isNew={false}
+			onSwitch={async (to) => {
+				asked.push(to ?? "pi");
+				return undefined;
+			}}
+			{...props}
+		/>,
 	);
-	const conversations = async () =>
-		(await page.things.placesIn(session))
-			.filter(({ kind }) => kind === ConversationKind.name)
-			.map(({ thing }) => thing);
-	return { page, opened, conversations };
+	return { page, asked };
 }
+const words = (selector: string) => document.querySelector<HTMLElement>(selector)?.innerText ?? "";
 
-it("lists the harnesses, makes the one picked where the chat works, and opens it", async () => {
-	const { page, opened, conversations } = await show({ machine: "vps" as MachineId, folder: "/work" });
+it("says what going on with a harness does before it does it, and does nothing until then", async () => {
+	const { page, asked } = await show({});
 	await page.user.click(await found("[data-harness-button]"));
-	await found("[data-harness-pick=codex]:not([data-disabled])");
+	await found("[data-harness-pick=codex]");
 	assert.deepEqual(
-		[...document.querySelectorAll("[data-harness-pick]")].map(({ textContent }) => textContent),
-		["Claude Code", "Codex", "OpenCode", "Antigravity"],
+		[...document.querySelectorAll<HTMLElement>("[data-harness-pick]")].map(({ innerText }) => innerText),
+		["Pi · works here", "Claude Code", "Codex", "OpenCode", "Antigravity"],
 	);
 	await page.user.click(await found("[data-harness-pick=codex]"));
-	await waitFor(() => assert.equal(opened.length, 1));
-	assert.deepEqual(makes(page), [
-		{
-			kind: ConversationKind.name,
-			name: "Codex",
-			input: { harness: "codex", machine: "vps", folder: "/work" },
-		},
-	]);
-	assert.deepEqual(opened, await conversations());
+	await found("[data-harness-switch=codex]");
+	const said = words("[data-harness-switch=codex]");
+	assert.match(said, /told the messages and answers of this chat, not what tools gave/);
+	assert.match(said, /your ChatGPT plan/);
+	assert.match(said, /asks before it changes files or runs commands/);
+	assert.deepEqual(asked, []);
+	await page.user.click(await page.screen.findByRole("button", { name: "Go on with Codex" }));
+	await waitFor(() => assert.deepEqual(asked, ["codex"]));
+	await waitFor(() => assert.ok(document.querySelector("[data-harness-switch]") === null));
 });
 
-it("makes nothing until it knows where the chat works", async () => {
-	const { page, opened, conversations } = await show(undefined);
+it("goes back to Pi with the model it had, and says so", async () => {
+	const { page, asked } = await show({ harness: "claude-code" });
+	assert.equal((await found("[data-harness-button]")).innerText, "Claude Code");
 	await page.user.click(await found("[data-harness-button]"));
-	await found("[data-harness-pick=codex][data-disabled]");
-	await page.loaded();
-	assert.deepEqual([makes(page), opened, await conversations()], [[], [], []]);
+	await page.user.click(await found("[data-harness-pick=pi]"));
+	await found("[data-harness-switch=pi]");
+	assert.match(words("[data-harness-switch=pi]"), /with Opus 5\.6.*also what Claude Code said and did/s);
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel" }));
+	await waitFor(() => assert.ok(document.querySelector("[data-harness-switch]") === null));
+	assert.deepEqual(asked, []);
+});
+
+it("asks nothing in a chat without a message, and waits while one works", async () => {
+	const { page, asked } = await show({ isNew: true });
+	await page.user.click(await found("[data-harness-button]"));
+	await page.user.click(await found("[data-harness-pick=opencode]"));
+	await waitFor(() => assert.deepEqual(asked, ["opencode"]));
+	assert.ok(document.querySelector("[data-harness-switch]") === null);
+	page.render(<HarnessMenu back="Opus" harness="codex" isBusy isNew={false} onSwitch={async () => undefined} />);
+	await waitFor(() => assert.equal(words("[data-harness-button]"), "Codex"));
+	await page.user.click(await found("[data-harness-button]"));
+	await found("[data-harness-pick=pi][data-disabled]");
+});
+
+it("shows only who works where it can't be changed", async () => {
+	await show({ harness: "codex", onSwitch: undefined });
+	assert.equal((await found("[data-harness-is=codex]")).innerText, "Codex");
+	assert.ok(document.querySelector("[data-harness-button]") === null);
 });
 
 const PHONES = [360, 402, 430] as const;
@@ -92,23 +109,31 @@ const DESKTOP = { width: 1280, height: 900, phone: false };
  */
 function Box({ workspace, session, model }: { workspace: WorkspaceId; session: SessionId; model: string }) {
 	const [footer] = useState(() => (
-		<ComposerFooterView
-			BuiltIn={() => null}
-			figures={
-				<div data-composer-figures="" style={{ flex: "none", inlineSize: 119, font: "12px/24px sans-serif" }}>
-					$0.11
-				</div>
-			}
-			location={<span data-place="" style={{ flex: "none", alignSelf: "center", inlineSize: 24, blockSize: 24 }} />}
-			pickers={
-				<button data-providers-picker="pick" style={NAME} type="button">
-					{model}
-				</button>
-			}
-		/>
+		<>
+			{/* As the composer draws a part of its footer. */}
+			<span style={{ display: "contents" }}>
+				<HarnessMenu back="x" harness={undefined} isBusy={false} isNew onSwitch={async () => undefined} />
+			</span>
+			<ComposerFooterView
+				BuiltIn={() => null}
+				figures={
+					<div data-composer-figures="" style={{ flex: "none", inlineSize: 119, font: "12px/24px sans-serif" }}>
+						$0.11
+					</div>
+				}
+				location={
+					<span data-place="" style={{ flex: "none", alignSelf: "center", inlineSize: 24, blockSize: 24 }} />
+				}
+				pickers={
+					<button data-providers-picker="pick" style={NAME} type="button">
+						{model}
+					</button>
+				}
+			/>
+		</>
 	));
 	const where = { workspace, session, conversation: "1" as ConversationKey };
-	return <Composer draft="test" footer={footer} send={async () => undefined} where={where} />;
+	return <Composer draft="test" footer={footer} send={async () => undefined} slots={[]} where={where} />;
 }
 const NAME = {
 	flex: "0 1 auto",
