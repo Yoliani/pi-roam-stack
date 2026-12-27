@@ -6,6 +6,7 @@ import { constants } from "node:fs";
 import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
 
 /** The built-in plugins the sidebar and what it opens need, with those they require: each one more slows every start. */
 const NEEDED = new Set(
@@ -29,7 +30,7 @@ export async function server() {
 	const folders = (await readdir(builtIn, { withFileTypes: true })).filter((entry) => entry.isDirectory());
 	const leaveOut = folders.map(({ name }) => name).filter((name) => !NEEDED.has(name));
 	return {
-		options: { builtIn, leaveOut, plugins: [otherMachine] },
+		options: { builtIn, leaveOut, plugins: [otherMachine, TEST_MODEL_PROVIDER] },
 		reset: () => {},
 		close: () => rm(folder, { recursive: true, force: true }),
 	};

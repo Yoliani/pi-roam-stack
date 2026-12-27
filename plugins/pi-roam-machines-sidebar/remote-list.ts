@@ -102,6 +102,32 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 	return hold.kind === "failed" ? { ...list, error: hold.error } : list;
 }
 
+/** Keeps `machine`'s Pi read while it is drawn; draws nothing. */
+export function Reads({ root, machine }: { readonly root: WorkspaceId; readonly machine: MachineId }) {
+	useRemoteList(root, machine);
+	return null;
+}
+
+type MachineRow = { readonly machine: MachineId; readonly name: string; readonly status: string };
+export const isAway = ({ machine, status }: MachineRow, lists: ReadonlyMap<MachineId, RemoteList>): boolean =>
+	status === "unavailable" || lists.get(machine)?.error !== undefined;
+
+/** The other machines' Pis as far as they were read, but for this one, of `roots`, reached another way. */
+export function otherPis(
+	machines: readonly MachineRow[],
+	here: MachineId | undefined,
+	lists: ReadonlyMap<MachineId, RemoteList>,
+	roots: readonly string[],
+) {
+	const seen = new Set(roots);
+	return machines.flatMap((row) => {
+		const answer = row.machine === here ? undefined : lists.get(row.machine)?.answer;
+		if (answer === undefined || (answer.root !== undefined && seen.has(answer.root))) return [];
+		if (answer.root !== undefined) seen.add(answer.root);
+		return [{ machine: row.machine, name: row.name, offline: isAway(row, lists), answer }];
+	});
+}
+
 /** Forgets what this page read, as a reload does. */
 export function forgetLists(): void {
 	lists = new Map();

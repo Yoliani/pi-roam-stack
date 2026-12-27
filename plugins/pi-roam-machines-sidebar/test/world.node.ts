@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { agentAsks, caseServer } from "@earendil-works/pi-roam/v1/testing";
+import { agentAsks, caseServer, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LastLists } from "../last-lists.ts";
 import { Question } from "./other-machine/contract.ts";
 
@@ -81,4 +81,10 @@ export async function stored(machine: string) {
 		async (ctx) => (await ctx.get(LastLists, {})).last({ machine: machine as never }, ctx),
 		BACKGROUND_CONTEXT,
 	);
+}
+
+/** A model for the sessions below `workspace`, which answers "Done.". */
+export async function model(workspace: WorkspaceId, person: PersonId): Promise<void> {
+	const by = { kind: "person", person, name: "Ana" } as const;
+	await testModelProvider(caseServer(), { workspace, by, name: "Scripted", script: ["Done."] }, BACKGROUND_CONTEXT);
 }

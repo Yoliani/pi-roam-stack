@@ -152,11 +152,11 @@ export function Project({
 	current,
 	href,
 	onPlaces,
-	action,
+	adds = true,
 	children,
 }: {
-	/** What stands at its row's end; left out: a "+" that opens its start screen. */
-	readonly action?: ReactNode;
+	/** Whether a "+" at its row's end opens its start screen. */
+	readonly adds?: boolean;
 	/** Says where it lives. */
 	readonly onPlaces?: () => void;
 	readonly project: Pick<RemoteProject, "id" | "name">;
@@ -203,7 +203,7 @@ export function Project({
 						<MoreHorizIcon />
 					</IconButton>
 				)}
-				{action ?? (
+				{adds ? (
 					<IconButton
 						aria-label={t("newIn", project.name)}
 						className={styles.remoteNew}
@@ -213,7 +213,7 @@ export function Project({
 					>
 						<AddIcon />
 					</IconButton>
-				)}
+				) : null}
 			</div>
 			{open ? children : null}
 		</div>

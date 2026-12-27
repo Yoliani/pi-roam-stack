@@ -169,7 +169,7 @@ try {
 			const now = await browser.evaluate(`Math.round(performance.now())`);
 			await wait(1_500);
 			const more = await browser.evaluate(
-				`JSON.stringify({ nodes: document.querySelector("[data-machines-ready]").querySelectorAll("*").length, rows: document.querySelectorAll("[data-machine-session], [data-remote-session]").length, heap: Math.round(performance.memory.usedJSHeapSize / 1e6) })`,
+				`JSON.stringify({ nodes: document.querySelector("[data-machines-ready]").querySelectorAll("*").length, rows: document.querySelectorAll("[data-machine-session], [data-remote-session]").length, heights: Object.fromEntries(["machine-session", "remote-session"].map((kind) => [kind, [...new Set([...document.querySelectorAll("[data-" + kind + "]")].map((each) => Math.round(each.getBoundingClientRect().height)))]])), labels: document.querySelectorAll("[data-on-machine]").length, heap: Math.round(performance.memory.usedJSHeapSize / 1e6) })`,
 			);
 			console.log(`${what}: all lists shown after ${now} ms, ${more}`);
 		};
@@ -209,6 +209,15 @@ try {
 		root: "root-studio",
 	});
 	await machine("old-laptop", { sessions: [], projects: [], why: "Connection timed out." });
+	await machine("mini", {
+		sessions: [far("m1", "Draw the winter beds", 0.5, "mp")],
+		projects: [{ id: "mp", name: "Garden", folder: "/Users/ana/work/garden" }],
+		server: "pi-mini",
+		root: "root-mini",
+	});
+	const garden = await project("Garden");
+	await session(garden, "Plan the watering", 0.2);
+	await session(garden, "Compare what every seed shop asks for the same tomatoes", 40, "failed");
 	const shop = await project("webshop", "git@h.io:ana/webshop.git");
 	const docs = await project("docs");
 	await session(shop, "Keep the cart after sign-in", 1, "unread");
@@ -326,9 +335,32 @@ try {
 	await shot("older");
 	await page.open(home);
 	await shows('[data-remote-session="v1"]');
-	await browser.click(`button[data-place-new="${shop}"]`);
-	await shows("[data-new-in]");
-	await shot("new-in");
+	await browser.click("button[data-coding-new]");
+	const choice = async () => {
+		await shows("button[data-coding-where]");
+		await wait(900);
+		await browser.click("button[data-coding-where]");
+		await shows("[role=option]");
+	};
+	await choice();
+	await there(`document.body.innerText.includes("Garden · mini")`);
+	await shot("new");
+	await browser.type("[role=dialog] input", "garden");
+	await shot("new-garden");
+	await browser.evaluate(
+		`[...document.querySelectorAll("[role=option]")].find((each) => each.textContent.startsWith("Garden · mini")).click()`,
+	);
+	await shows("[data-start-machine]");
+	await shot("new-there");
+	await page.open(home);
+	await shows('[data-remote-session="v1"]');
+	await browser.click("button[data-coding-new]");
+	await choice();
+	await browser.evaluate(
+		`[...document.querySelectorAll("[role=option]")].find((each) => each.textContent.startsWith("New project") || each.textContent.startsWith("Nuevo proyecto")).click()`,
+	);
+	await shows("[role=dialog] form, [role=dialog] input");
+	await shot("new-project");
 	await page.open(home);
 	await shows('[data-remote-session="v1"]');
 	await browser.click('[data-section-menu="chats"]');
@@ -351,6 +383,10 @@ try {
 	await browser.click("[data-coding-rail-open]");
 	await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
 	await shot("sidebar-phone");
+	await browser.click("button[data-coding-new]");
+	await choice();
+	await there(`document.body.innerText.includes("Garden · mini")`);
+	await shot("new-phone");
 	await page.open(`${home}&modal=pi.chrome.me/preferences`);
 	await shows("[data-machines-preference]");
 	await browser.evaluate(`document.querySelector("[data-machines-preference]").scrollIntoView({ block: "center" })`);

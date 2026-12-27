@@ -3,14 +3,11 @@
 // rows are the coding app's (`RailRowView`), with their menus and marks; those of another machine's Pi are links to the
 // panel that shows them (`remote-panel.tsx`). Other Pis are read beside this: one that is slow or away holds nothing up.
 
-import { IconButton } from "@earendil-works/elanor-react";
 import { type ArchivedRow, type SelectionRow, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	AddIcon,
-	ComputerIcon,
 	ErrorLine,
 	LanIcon,
 	type PagedHold,
@@ -30,27 +27,15 @@ import { outside } from "./grouping.ts";
 import { join, type Member } from "./joining.ts";
 import { tellKnown } from "./known.ts";
 import styles from "./machines.module.css";
-import {
-	depth,
-	More,
-	type NewInProject,
-	PINNED,
-	Place,
-	railRowOf,
-	Session,
-	useMachineModel,
-	useNewSession,
-} from "./machines-section.tsx";
+import { depth, More, PINNED, Place, railRowOf, Session, useMachineModel } from "./machines-section.tsx";
 import { openMachines } from "./machines-sheet.tsx";
 import { messages } from "./messages.ts";
-import { useStartElsewhere, useThisDevice } from "./new-elsewhere.tsx";
-import { NewIn } from "./new-in.tsx";
-import { NewProjectHere, NewProjectThere } from "./new-project.tsx";
+import { useThisDevice } from "./new-elsewhere.tsx";
 import { type Archive, type Away, Older } from "./older.tsx";
 import { Joined } from "./preferences.ts";
 import { openProject } from "./project-sheet.tsx";
-import type { RemoteAnswer, RemoteSession } from "./remote.ts";
-import { useRemoteList, useRemoteLists } from "./remote-list.ts";
+import type { RemoteSession } from "./remote.ts";
+import { isAway, otherPis, Reads, useRemoteLists } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { Project as RemoteFolder, RemoteRow } from "./remote-section.tsx";
 import { Repos } from "./repos.ts";
@@ -105,14 +90,10 @@ export function Sections({ root, model, onShows }: Props) {
 	const lists = useRemoteLists();
 	const [said] = usePreference(Joined);
 	const own = useMachineModel(model, SLOT);
-	const fresh = useNewSession(root);
-	const elsewhereStart = useStartElsewhere(root);
 	const restFold = useState(false);
 	const archived = useArchived(root, { screen: CodingApp });
 	const archivedRows = archived.kind === "ready" ? archived.rows : NO_ROWS;
 	const moreArchived = useMoreArchived(archived);
-	const [making, setMaking] = useState<{ readonly machine: MachineId | null }>();
-
 	const machineRows = machines.kind === "ready" ? machines.rows : NO_ROWS;
 	const others = here === undefined ? NO_ROWS : machineRows.filter(({ machine }) => machine !== here);
 	const projectRows = projects.kind === "ready" ? projects.rows : NO_ROWS;
@@ -129,17 +110,10 @@ export function Sections({ root, model, onShows }: Props) {
 		[allRows, captainRows],
 	);
 	/** The other Pis that answered, but for this one reached another way. */
-	const answers = useMemo(() => {
-		const found: { readonly machine: MachineId; readonly answer: RemoteAnswer }[] = [];
-		const roots = new Set<string>([root, model.rootPath[0] ?? root]);
-		for (const { machine } of machineRows) {
-			const answer = machine === here ? undefined : lists.get(machine)?.answer;
-			if (answer === undefined || (answer.root !== undefined && roots.has(answer.root))) continue;
-			if (answer.root !== undefined) roots.add(answer.root);
-			found.push({ machine, answer });
-		}
-		return found;
-	}, [root, model.rootPath, machineRows, here, lists]);
+	const answers = useMemo(
+		() => otherPis(machineRows, here, lists, [root, model.rootPath[0] ?? root]),
+		[root, model.rootPath, machineRows, here, lists],
+	);
 
 	const joined = useMemo(() => {
 		const members: Of[] = [
@@ -155,7 +129,7 @@ export function Sections({ root, model, onShows }: Props) {
 			machines: new Map(
 				machineRows.map(({ machine, name, status }) => [
 					machine,
-					{ name, offline: status === "unavailable" || lists.get(machine)?.error !== undefined },
+					{ name, offline: isAway({ machine, name, status }, lists) },
 				]),
 			),
 			projects: joined,
@@ -241,32 +215,11 @@ export function Sections({ root, model, onShows }: Props) {
 			))}
 			<Section
 				action={
-					<>
-						<SectionMenu choices={[machinesChoice]} section="projects" sessions={NO_ROWS} title={t("projects")} />
-						<IconButton
-							aria-label={t("newProject")}
-							className={styles.action}
-							data-new-project=""
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => setMaking({ machine: null })}
-						>
-							<AddIcon />
-						</IconButton>
-					</>
+					<SectionMenu choices={[machinesChoice]} section="projects" sessions={NO_ROWS} title={t("projects")} />
 				}
 				name="projects"
 				title={t("projects")}
 			>
-				{making === undefined ? null : making.machine === null ? (
-					<NewProjectHere
-						onClose={() => setMaking(undefined)}
-						onElsewhere={(machine) => setMaking({ machine })}
-						root={root}
-					/>
-				) : (
-					<NewProjectThere machine={making.machine} onClose={() => setMaking(undefined)} root={root} />
-				)}
 				{joined.map((group) => (
 					<ProjectRow
 						archive={archiveOf(away.get(group[0]!.id))}
@@ -274,7 +227,6 @@ export function Sections({ root, model, onShows }: Props) {
 						group={group}
 						key={group[0]!.id}
 						model={own}
-						onNew={fresh.direct}
 						root={root}
 						row={byId.get(group.find(({ machine }) => machine === null)?.id ?? "")}
 					/>
@@ -283,7 +235,6 @@ export function Sections({ root, model, onShows }: Props) {
 					<Place
 						key={place}
 						model={own}
-						onNew={fresh.direct}
 						place={place}
 						row={undefined}
 						sessions={there}
@@ -303,39 +254,12 @@ export function Sections({ root, model, onShows }: Props) {
 			</Section>
 			<Section
 				action={
-					here === undefined ? null : (
-						<>
-							<SectionMenu
-								choices={[
-									...others
-										.filter(
-											({ machine, status }) =>
-												status !== "unavailable" && lists.get(machine)?.error === undefined,
-										)
-										.map(({ machine, name }) => ({
-											id: machine,
-											words: t("newChatOn", name),
-											icon: <ComputerIcon />,
-											run: () => elsewhereStart(machine),
-										})),
-									machinesChoice,
-								]}
-								section="chats"
-								sessions={chats.flatMap((each) => (each.kind === "own" ? [sessionOf(each.row.row)] : []))}
-								title={t("chats")}
-							/>
-							<IconButton
-								aria-label={t("newChat")}
-								className={styles.action}
-								data-new-chat=""
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => fresh.chat(here)}
-							>
-								<AddIcon />
-							</IconButton>
-						</>
-					)
+					<SectionMenu
+						choices={[machinesChoice]}
+						section="chats"
+						sessions={chats.flatMap((each) => (each.kind === "own" ? [sessionOf(each.row.row)] : []))}
+						title={t("chats")}
+					/>
 				}
 				name="chats"
 				title={t("chats")}
@@ -345,15 +269,8 @@ export function Sections({ root, model, onShows }: Props) {
 				<More list={sessions} />
 			</Section>
 			<Unread machines={others} />
-			<ErrorLine text={fresh.error} />
 		</nav>
 	);
-}
-
-/** Keeps another machine's Pi read while the sidebar shows; draws nothing. */
-function Reads({ root, machine }: { readonly root: WorkspaceId; readonly machine: MachineId }) {
-	useRemoteList(root, machine);
-	return null;
 }
 
 const repoCache = new Map<string, string>();
@@ -414,7 +331,6 @@ function ProjectRow({
 	entries,
 	model,
 	root,
-	onNew,
 	archive,
 }: {
 	readonly archive: Archive;
@@ -423,7 +339,6 @@ function ProjectRow({
 	readonly entries: readonly Entry[];
 	readonly model: RailModel;
 	readonly root: WorkspaceId;
-	readonly onNew: NewInProject;
 }) {
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
@@ -443,9 +358,7 @@ function ProjectRow({
 	if (row !== undefined)
 		return (
 			<Place
-				action={group.length === 1 ? undefined : <NewIn group={group} onNew={onNew} root={root} />}
 				model={model}
-				onNew={onNew}
 				place={row.row}
 				row={row}
 				sessions={ownRows}
@@ -462,7 +375,7 @@ function ProjectRow({
 	const link = href(RemotePlace, remoteRoute.format({ kind: "project", root, machine, id: first!.id }));
 	return (
 		<RemoteFolder
-			action={group.length === 1 ? undefined : <NewIn group={group} onNew={onNew} root={root} />}
+			adds={false}
 			current={current === first!.id}
 			href={link}
 			inside={entries.flatMap((entry) => (entry.kind === "remote" ? [entry.session] : []))}

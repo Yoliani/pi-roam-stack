@@ -17,9 +17,9 @@ import { MachineActions } from "../machine-actions.ts";
 import { messages } from "../messages.ts";
 import { Restores } from "../older.tsx";
 import { RemoteSessions } from "../remote.ts";
-import { forgetLists } from "../remote-list.ts";
+import { forgetLists, readAgain } from "../remote-list.ts";
 import { look } from "./look.ts";
-import { archive, folder, isArchived, prefer, removeThing, repository, stored } from "./world.node.ts";
+import { archive, folder, isArchived, model, prefer, removeThing, repository, stored } from "./world.node.ts";
 import { CODING, otherMachine, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
 function Page() {
@@ -97,8 +97,8 @@ it("shows a project of several machines once, with its sessions of each, and eve
 	});
 	await waitFor(() =>
 		assert.deepEqual([cart, near, away, "r-shop", "r-chat"].map(labelOf), [
-			undefined,
-			undefined,
+			"This device",
+			"This device",
 			"vps",
 			"vps",
 			"vps",
@@ -251,6 +251,9 @@ it("folds the settled and the archived of every machine in one line each, and re
 		document.querySelector('[data-archived="ra"] [data-on-machine]')?.getAttribute("data-on-machine"),
 		"vps",
 	);
+	// Pi doesn't say where an archived one of its own worked: no label, not a guess.
+	const goneRow = document.querySelector(`[data-archived="${gone}"]`);
+	assert.ok(goneRow !== null && goneRow.querySelector("[data-on-machine]") === null);
 	// That Pi can't be reached from here: it says so.
 	await page.user.click(document.querySelector('[data-archived="ra"]')!);
 	await page.screen.findByText(/^It can't be restored from here/);
@@ -259,6 +262,7 @@ it("folds the settled and the archived of every machine in one line each, and re
 	assert.equal(await isArchived(gone), false);
 	assert.equal(await isArchived(old), true);
 	await waitFor(() => assert.ok(inSection("chats").includes(gone)));
+	await waitFor(() => assert.equal(labelOf(gone), "This device"));
 	await page.loaded();
 });
 
@@ -273,54 +277,151 @@ it("restores a session in the Pi around it, once", async () => {
 	assert.equal(page.calls.log.filter(({ method }) => method === "archiveWorkspace").length, 1);
 });
 
-it("asks where a new session of a project of two places goes, the last used first", async () => {
+/** Opens New's choice of a project from its start screen, and types `words` there. */
+async function choose(page: ComponentPage, words: string): Promise<void> {
+	await page.screen.findByRole("button", { name: "New" });
+	await page.loaded();
+	await page.user.click(page.screen.getByRole("button", { name: "New" }));
+	await waitFor(() => assert.ok(document.querySelector("button[data-coding-where]") !== null));
+	await page.loaded();
+	await page.user.click(document.querySelector("button[data-coding-where]")!);
+	const field = await page.screen.findByRole("combobox");
+	await page.loaded();
+	if (words !== "") await page.user.type(field, words);
+}
+const options = () => found().map(({ textContent }) => textContent ?? "");
+const found = () => [...document.querySelectorAll<HTMLElement>("[role=option]")];
+const pick = async (page: ComponentPage, words: RegExp) => {
+	await waitFor(() => assert.ok(found().some(({ textContent }) => words.test(textContent ?? ""))));
+	await page.loaded();
+	await page.user.click(found().find(({ textContent }) => words.test(textContent ?? ""))!);
+};
+
+it("makes sessions of one project on two machines from New alone, in one row", async () => {
 	const page = await open();
-	const { shop } = await world(page);
-	page.render(<Page />);
-	const choices = () =>
-		[...document.querySelectorAll("[data-new-in]")].map((each) => each.getAttribute("data-new-in"));
-	const add = async () => {
-		await waitFor(() =>
-			assert.ok(document.querySelector(`button[data-place-new="${shop}"][aria-haspopup]`) !== null),
-		);
-		await page.loaded();
-		await page.user.click(document.querySelector(`[data-place-new="${shop}"]`)!);
-		await waitFor(() => assert.equal(choices().length, 2));
+	const mac = await thisDevice(page);
+	await model(page.pi, page.person);
+	const garden = await project(page, "Garden", mac, await folder("garden"));
+	const there = {
+		projects: [{ id: "p-garden", name: "Garden", folder: "/Users/ana/work/garden" }],
+		server: "mini-pi",
+		root: "mini-root",
 	};
-	await add();
-	assert.deepEqual(choices(), [shop, "p-shop"]);
-	assert.match(document.querySelector('[data-new-in="p-shop"]')?.textContent ?? "", /vps.*\/srv\/shop/);
-	await page.user.click(document.querySelector('[data-new-in="p-shop"]')!);
-	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes("/p-shop")));
-	assert.deepEqual(makes(page), []);
-	closeModalRoute();
-	await add();
-	assert.deepEqual(choices(), ["p-shop", shop]);
-	await page.user.click(document.querySelector(`[data-new-in="${shop}"]`)!);
+	const { machine: mini, change } = await otherMachine(page, "studio-mini", { ...there, sessions: [] });
+	await otherMachine(page, "Attic", { sessions: [], projects: [{ id: "p-attic", name: "Garden tools" }] });
+	page.render(<Page />);
+	await waitFor(() => assert.deepEqual(inSection("projects").slice(0, 1), [garden]));
+
+	// Here: this Pi's own choice, its own composer.
+	await choose(page, "garden");
+	await waitFor(() => assert.equal(options().length, 3));
+	assert.match(options()[0]!, /^Garden$/);
+	assert.ok(
+		options().some((words) => words.startsWith("Garden · studio-mini") && words.includes("/Users/ana/work/garden")),
+	);
+	await pick(page, /^Garden$/);
+	await waitFor(() =>
+		assert.equal(document.querySelector("[data-coding-where]")?.getAttribute("data-coding-where"), garden),
+	);
+	const field = document.querySelector<HTMLElement>(
+		"[data-coding-start-composer] [contenteditable], [data-coding-start-composer] textarea",
+	);
+	await page.loaded();
+	await page.user.type(field!, "Fix the score");
+	await page.user.keyboard("{Enter}");
 	await waitFor(() => assert.equal(makes(page).length, 1));
-	assert.deepEqual(makes(page)[0]?.params, { workspace: shop });
+	assert.deepEqual(makes(page)[0]?.params, { workspace: garden });
+	const [own] = await waitFor(async () => {
+		const rows = await page.things.children(garden);
+		assert.equal(rows.length, 1);
+		return rows;
+	});
+	await waitFor(() => assert.deepEqual(inSection("projects").slice(0, 2), [garden, own!.workspace]));
+
+	// On the studio-mini: that Pi's start screen, in its project.
+	await choose(page, "studio-mini");
+	await pick(page, /^Garden · studio-mini/);
+	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes(`/${mini}/p-garden`)));
+	await waitFor(() => assert.equal(document.querySelector("[data-start-machine]")?.textContent, "studio-mini"));
+	assert.equal(makes(page).length, 1, "nothing is made in this Pi for it");
+	// What is made there, that Pi then lists: the test's machine says it.
+	await change({
+		...there,
+		sessions: [{ id: "r-garden", name: "New levels", parent: "p-garden", touchedAt: ago(-5) }],
+	});
+	await readAgain(mini);
+	await waitFor(() => assert.deepEqual(inSection("projects").slice(0, 3), [garden, "r-garden", own!.workspace]));
+	await waitFor(() =>
+		assert.deepEqual([labelOf("r-garden"), labelOf(own!.workspace)], ["studio-mini", "This device"]),
+	);
 	await page.loaded();
 });
 
-it("starts a chat on this device at once, and offers the others in the menu", async () => {
+it("offers what can't be opened now as such, and nothing in lists that are no choice of a project", async () => {
 	const page = await open();
-	const { mac, vps } = await world(page);
+	const { change } = await otherMachine(page, "Attic", {
+		sessions: [],
+		projects: [{ id: "p", name: "Garden" }],
+		root: "r",
+	});
 	page.render(<Page />);
-	const menu = await page.screen.findByRole("button", { name: "Menu of Chats" });
+	await waitFor(() => assert.deepEqual(inSection("projects"), ["p"]));
+	const attic = () => found().find(({ textContent }) => textContent?.startsWith("Garden · Attic"));
+	await choose(page, "");
+	await waitFor(() => assert.match(attic()?.textContent ?? "", /not signed in to Radius/));
+	assert.equal(attic()?.getAttribute("aria-disabled"), "true");
+	await change({ sessions: [], projects: [], why: "Connection timed out." });
+	window.dispatchEvent(new Event("focus"));
+	await waitFor(() => assert.match(attic()?.textContent ?? "", /Offline/));
+	// No project: the location page, whose groups are left as they are.
+	await pick(page, /^No project/);
+	await waitFor(() => assert.ok(options().some((words) => words.includes("Scratch folder"))));
+	assert.ok(attic() === undefined);
 	await page.loaded();
-	await page.user.click(menu);
-	await page.user.click(await page.screen.findByRole("menuitem", { name: "New chat on vps" }));
+});
+
+it("starts a chat on another machine from New, by its location", async () => {
+	const page = await open();
+	const { vps } = await world(page);
+	page.render(<Page />);
+	await waitFor(() => assert.ok(inSection("chats").includes("r-chat")));
+	await choose(page, "");
+	await pick(page, /^No project/);
+	await pick(page, /^vps/);
+	await pick(page, /Scratch folder/);
 	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes(`/${vps}/root`)));
 	assert.deepEqual(makes(page), []);
-	closeModalRoute();
 	await page.loaded();
-	await page.user.click(page.screen.getByRole("button", { name: "New chat" }));
-	await waitFor(() => assert.equal(makes(page).length, 1));
-	const [made] = makes(page);
-	assert.deepEqual(made?.params, { workspace: page.pi });
-	assert.deepEqual((made?.args[0] as { readonly input?: { readonly location?: unknown } }).input?.location, {
-		kind: "scratch",
-		machine: mac,
-	});
+});
+
+it("has no plus at Projects, Chats or a project, and keeps the machines in the menus", async () => {
+	const page = await open();
+	await world(page);
+	page.render(<Page />);
+	await waitFor(() => assert.ok(inSection("projects").includes("p-docs")));
+	const names = [...document.querySelectorAll("[data-sidebar-section] button")].map(
+		(each) => each.getAttribute("aria-label") ?? "",
+	);
+	assert.deepEqual(
+		names.filter((name) => /new/i.test(name)),
+		[],
+	);
+	await page.loaded();
+	await page.user.click(page.screen.getByRole("button", { name: "Menu of Chats" }));
+	await page.screen.findByRole("menuitem", { name: "Machines…" });
+	assert.equal(page.screen.getAllByRole("menuitem").length, 1);
+	await page.loaded();
+});
+
+it("offers a new project on this device from New", async () => {
+	const page = await open();
+	await world(page);
+	page.render(<Page />);
+	await waitFor(() => assert.ok(inSection("projects").includes("p-docs")));
+	await choose(page, "");
+	await pick(page, /^New project/);
+	// The app's own form, at the top of this Pi.
+	const form = await page.screen.findByRole("dialog", { name: /^New in/ });
+	await waitFor(() => assert.match(form.textContent ?? "", /Project.*Folder/));
 	await page.loaded();
 });

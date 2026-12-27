@@ -87,20 +87,29 @@ export function RemotePanel({ route, close }: ModalRouteProps<RemoteRoute>) {
 				) : project === undefined ? (
 					<StateNote>{t("notFound")}</StateNote>
 				) : (
-					<RemoteHost server={answer.server} startIn={folder}>
-						<div className={styles.start}>
-							<div className={styles.startPlace}>
-								<StartComposer
-									key={folder}
-									onStarted={(session) => {
-										route.replace({ kind: "session", root, machine, id: session });
-										void readAgain(machine);
-									}}
-									place={project as WorkspaceId}
-								/>
+					<>
+						{/* Its sentence names the project alone, which this device may have too. */}
+						{at === undefined ? null : (
+							<p className={styles.machine} data-start-machine={at}>
+								<ComputerIcon />
+								{at}
+							</p>
+						)}
+						<RemoteHost server={answer.server} startIn={folder}>
+							<div className={styles.start}>
+								<div className={styles.startPlace}>
+									<StartComposer
+										key={folder}
+										onStarted={(session) => {
+											route.replace({ kind: "session", root, machine, id: session });
+											void readAgain(machine);
+										}}
+										place={project as WorkspaceId}
+									/>
+								</div>
 							</div>
-						</div>
-					</RemoteHost>
+						</RemoteHost>
+					</>
 				)}
 			</CommandScopeProvider>
 		</section>

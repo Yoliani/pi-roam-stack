@@ -1,6 +1,7 @@
 // A new session belongs to the Pi of the machine it works on. The app's own controls would make one here that works on
 // another machine, which that machine's Pi then doesn't show; so where they choose a new session's location, a pick on
-// another machine opens that Pi's start screen instead (`remote-panel.tsx`). This device's picks are the app's own.
+// another machine opens that Pi's start screen instead (`remote-panel.tsx`). This device's picks are the app's own. Their
+// choice of a project offers the other machines' too (`other-projects.tsx`).
 //
 // The controls are the app's components, wrapped: their built-in implementations are read from the page's registry
 // first, and only once all are there are the wrappers contributed in their place. Without them nothing changes.
@@ -9,6 +10,7 @@ import { contribute, type FacetHost, type PiRoamPrincipal, type WorkspaceId } fr
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { LocationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import { Components, componentOf, navigate, useThings } from "@earendil-works/pi-roam/v1/web";
+import { CommandGroup } from "@earendil-works/pi-roam/v1/web/commands";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	LocationCommand,
@@ -19,6 +21,7 @@ import {
 	type LocationPickerProps,
 } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComponentType, createContext, use, useCallback, useEffect, useRef } from "react";
+import { type GroupProps, groupOver } from "./other-projects.tsx";
 import { machinesPlugin } from "./plugin.ts";
 import { Elsewhere } from "./remote-host.tsx";
 import { NO_PROJECT, RemotePlace, remoteRoute } from "./remote-route.ts";
@@ -40,11 +43,13 @@ export function newSessionsElsewhere(host: FacetHost<PiRoamPrincipal>): void {
 			const Page = builtIn<LocationPageProps>(LocationPage.name);
 			const Picker = builtIn<LocationPickerProps>(LocationPicker.name);
 			const Command = builtIn<LocationCommandProps>(LocationCommand.name);
-			if (Page === undefined || Picker === undefined || Command === undefined) return;
+			const Group = builtIn<GroupProps>(CommandGroup.name);
+			if (Page === undefined || Picker === undefined || Command === undefined || Group === undefined) return;
 			wrappers.set([
 				componentOf(LocationPage, pageOver(Page), { replaces: true }),
 				componentOf(LocationPicker, pickerOver(Picker), { replaces: true }),
 				componentOf(LocationCommand, commandOver(Command), { replaces: true }),
+				componentOf(CommandGroup, groupOver(Group), { replaces: true }),
 			]);
 		};
 		self.on(components, (now) => {
