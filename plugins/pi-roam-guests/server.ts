@@ -3,6 +3,7 @@
 
 import {
 	allow,
+	type Context,
 	constant,
 	contribute,
 	defineFacet,
@@ -13,7 +14,7 @@ import {
 	type SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
-import { PersonsRemoved, ServerRuntime, SessionAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { People, PersonsRemoved, ServerRuntime, SessionAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Callable, type Faced, GuestKind, Hub, MAY_NOTHING, NAME, Seats, WIDE } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -32,10 +33,16 @@ export default defineFacet((host, self) => {
 	contribute(host, guestsPlugin.id("open"), (part) => {
 		// Held, so that calls go out and the door is open without anybody looking.
 		const desk = part.get(Desk, {});
+		const runtime = part.registry(ServerRuntime);
+		const isGone = (person: PersonId, ctx: Context) =>
+			runtime.value.host.root(
+				async (root) => (await (await root.get(People, {})).named({ person }, root)) === null,
+				ctx,
+			);
 		// Its person was taken away by hand: the switches that need it are off with it.
 		part.contribute(PersonsRemoved, async (persons: readonly PersonId[], ctx) => {
 			for (const { guest, access, may } of desk.known.value.guests)
-				if (access !== null && persons.includes(access.person))
+				if (access !== null && persons.includes(access.person) && (await isGone(access.person, ctx)))
 					await desk.setMay(
 						{ guest, may: { ...may, ...Object.fromEntries(WIDE.map((each) => [each, false])) } },
 						ctx,

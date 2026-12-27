@@ -94,7 +94,7 @@ export async function dismiss({ guest, access }: Pick<Guest, "guest" | "access">
 }
 
 /** From the top, which also reaches an archived place's. */
-async function dropGroup(group: GroupId, root: GuestsContext): Promise<void> {
+export async function dropGroup(group: GroupId, root: GuestsContext): Promise<void> {
 	if ((await root.get(Group, { group }).catch(() => undefined)) === undefined) return;
 	const top = withTicks(await root.get(Workspace, { workspace: PI_WORKSPACE }), "share");
 	await top?.removeGroup({ group }, root);

@@ -42,8 +42,9 @@ import {
 	said,
 	seatFor,
 	seatOf,
+	unsaid,
 } from "../state.ts";
-import { admit, dismiss, isLive, livesIn, mayShare, placeOf } from "./access.ts";
+import { admit, dismiss, dropGroup, isLive, livesIn, mayShare, placeOf } from "./access.ts";
 import { openDoor } from "./door.ts";
 import type { Reply, Visit } from "./mcp.ts";
 import { type Hook, knock, publicUrl, ring } from "./reach.ts";
@@ -235,14 +236,21 @@ export function serveDesk(host: GuestsHost): void {
 				return { error: "This call is over: you were sent away, or it isn't yours. Don't try again" };
 			const { chat, turn } = seat;
 			if (!(await asRoot((root) => isLive(placeOf(chat), root), ctx))) return { error: "That chat is closed" };
-			// Counted first: two at once don't both take the last one.
+			// Counted first: two at once don't both take the last one. The first answer to its own agent's call gets a turn.
 			const counted = await change((draft) => {
 				const now = seatFor(draft, guest, pass);
-				return now === undefined ? "gone" : said(now, Date.now()) ? "yes" : "full";
+				if (now === undefined) return "gone";
+				const turn = now.asked && now.said === 0;
+				return said(now, Date.now()) ? (turn ? "turn" : "no turn") : "full";
 			}, ctx);
 			if (counted === "gone") return { error: "You were sent away" };
 			if (counted === "full") return { error: "Enough answers to this call. Wait until you are called again" };
-			await post(guest, chat, text, `${pass}:${turn}:${sha(text)}`, seat.asked && seat.said === 0, ctx);
+			try {
+				await post(guest, chat, text, `${pass}:${turn}:${sha(text)}`, counted === "turn", ctx);
+			} catch (error) {
+				await change((draft) => unsaid(draft, guest, pass, turn), ctx);
+				throw error;
+			}
 			return { text: "Your answer is in the chat" };
 		}
 		const post = (
@@ -279,8 +287,8 @@ export function serveDesk(host: GuestsHost): void {
 		async function followMove(id: ThingId, root: GuestsContext): Promise<Guest> {
 			const guest = known(id);
 			if (guest.access === null || (await livesIn(id, root)) === guest.access.place) return guest;
-			await dismiss(guest, root);
-			await edit(id, { access: null }, root);
+			// The person stays: only its role moves. Until the new one is there, it has none.
+			await dropGroup(guest.access.group, root);
 			const access = await admit(guest, root);
 			await edit(id, { access }, root);
 			return { ...guest, access };
@@ -323,7 +331,10 @@ export function serveDesk(host: GuestsHost): void {
 			shown({ address: step("running"), wake: step("waiting"), key: step("waiting") });
 			const addressWhy = await addressFails(address, now);
 			shown({ address: addressWhy === "none" ? step("ok") : step("failed", addressWhy), wake: step("running") });
-			const allowed = await change((draft) => countWake(guestOf(draft, guest)!, Date.now()), ctx);
+			const allowed = await change((draft) => {
+				const found = guestOf(draft, guest);
+				return found !== undefined && countWake(found, Date.now());
+			}, ctx);
 			now.stranger = false;
 			const wakeWhy = allowed ? await callOut(guest, now.pass, testText(now.pass), ctx) : "limit";
 			shown({ wake: wakeWhy === "none" ? step("ok") : step("failed", wakeWhy) });
@@ -349,7 +360,7 @@ export function serveDesk(host: GuestsHost): void {
 			// Cut off in the middle of a call: whether it arrived isn't known, so a person decides.
 			await change((draft) => {
 				for (const seat of draft.seats as Seat[])
-					if (seat.state === "calling") Object.assign(seat, { state: "failed", why: "network", at: Date.now() });
+					if (seat.state === "calling") Object.assign(seat, { state: "failed", why: "cut", at: Date.now() });
 			}, ctx);
 			void queueDoor();
 			try {

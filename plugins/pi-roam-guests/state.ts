@@ -201,6 +201,14 @@ export function said(seat: Seat, now: number): boolean {
 	return true;
 }
 
+/** Takes an answer back that didn't get into the chat, so that it can be sent again. */
+export function unsaid(state: State, guest: ThingId, pass: string, turn: number): void {
+	const seat = seatFor(state, guest, pass);
+	if (seat === undefined || seat.turn !== turn || seat.said === 0) return;
+	seat.said--;
+	if (seat.said === 0) seat.state = "working";
+}
+
 export function leave(state: State, guest: ThingId, chat: SessionId): void {
 	const seat = seatOf(state, guest, chat);
 	if (seat !== undefined) Object.assign(seat, { ...EMPTY, seen: seat.seen, streak: seat.streak });

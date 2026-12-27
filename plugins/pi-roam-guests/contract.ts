@@ -55,6 +55,7 @@ export const WIDE = ["chats", "start", "inbox"] as const;
 export const Why = oneOf(
 	"none",
 	"own",
+	"cut",
 	"noHook",
 	"private",
 	"network",

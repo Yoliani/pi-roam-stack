@@ -97,6 +97,7 @@ export const messages = guestsPlugin.messages({
 
 		whynone: "",
 		whyown: "Something went wrong in Pi. Try again, or set its routine anew.",
+		whycut: "Pi stopped in the middle of the call. It may have arrived.",
 		whynoHook: "Its routine isn't connected yet.",
 		whyprivate: "That isn't a public address.",
 		whynetwork: "No connection to its address.",
@@ -137,7 +138,7 @@ export const messages = guestsPlugin.messages({
 		connect: "Conecta tu Grok Bot",
 		stepAddress: "1. Una dirección pública",
 		addressNote: (port: number) =>
-			`Tu bot responde por una pequeña puerta en este dispositivo, el puerto ${port}. En los Ajustes de Pi, Redirección de puertos, abre ese puerto para cualquiera con el enlace y pega aquí el enlace público. También sirve Tailscale Funnel u otra dirección https.`,
+			`Tu bot responde por una pequeña puerta en este dispositivo, el puerto ${port}. En los ajustes de Pi, en Port forwards, reenvía ese puerto con “Anyone with the link” y pega aquí el enlace público. También sirve Tailscale Funnel u otra dirección https.`,
 		address: "Dirección pública",
 		port: "Puerto",
 		doorOpen: "La puerta está abierta en este dispositivo.",
@@ -209,6 +210,7 @@ export const messages = guestsPlugin.messages({
 
 		whynone: "",
 		whyown: "Algo falló en Pi. Inténtalo de nuevo o vuelve a poner su rutina.",
+		whycut: "Pi se detuvo en mitad de la llamada. Puede que haya llegado.",
 		whynoHook: "Su rutina aún no está conectada.",
 		whyprivate: "No es una dirección pública.",
 		whynetwork: "No hay conexión con su dirección.",

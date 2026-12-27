@@ -56,7 +56,7 @@ A guest is not a person in Pi and has no role. The last three switches need one:
 - Pi waits for no answer. After 10 minutes the chat says that none came; a later one still arrives.
 - Whether Grok really worked on a call shows only in Grok: its webhook answers that it took it, no more.
 - Pi must be running and its address reachable when the bot answers.
-- After a restart in the middle of a call, the chat says it wasn't reached. Look before you call again: it may have been.
+- If Pi stops in the middle of a call, the chat says so afterwards. The call may have arrived: wait a moment before you call again.
 
 ## What is reachable from outside
 
