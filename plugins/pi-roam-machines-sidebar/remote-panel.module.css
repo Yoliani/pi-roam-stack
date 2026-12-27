@@ -47,6 +47,24 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+/* Which machine a new session is for, over its start screen. */
+.machine {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.machine > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
 /* The start screen, as the coding app places its own: the field's middle about 40% down, growing downwards. */
 .start {
 	flex: 1;

@@ -433,7 +433,7 @@ const INFO = ["info"] as const;
 type Make = NonNullable<Held<typeof Workspace, readonly []>["can"]["make"]>;
 
 /** Starts a session in a project, by its name, its defaults and its Make. */
-export type NewInProject = (name: string, nearest: NearestDefaults, make: Make) => void;
+type NewInProject = (name: string, nearest: NearestDefaults, make: Make) => void;
 
 /** What starting a session reads of the rail's root: nothing, only what the reader may make there (its Make). */
 const NO_READ = [] as const;
@@ -449,14 +449,12 @@ export function Place({
 	model,
 	onNew,
 	statuses,
-	action,
 	children,
 }: {
-	readonly onNew: NewInProject;
+	/** What a "+" at its row's end does; left out: it has none. */
+	readonly onNew?: NewInProject;
 	/** What goes on in its sessions on other machines' Pis. */
 	readonly statuses?: readonly (RemoteStatus | undefined)[];
-	/** What stands at its row's end; left out: a "+" that starts a session there. */
-	readonly action?: ReactNode;
 	/** What it folds open to; left out: `sessions`. */
 	readonly children?: ReactNode;
 	readonly place: WorkspaceId;
@@ -489,12 +487,13 @@ export function Place({
 	// A place the reader only passes through has no fold: its sessions always show.
 	const shown = open || line === undefined || line.presence.kind === "inert";
 	return (
-		<div className={row === undefined ? undefined : styles.withAction} data-machine-place={place}>
+		<div
+			className={row === undefined ? undefined : onNew === undefined ? styles.project : styles.withAction}
+			data-machine-place={place}
+		>
 			{line === undefined ? null : <RailRowView model={model} row={line} />}
 			{shown ? null : <Inside rows={sessions} statuses={statuses} />}
-			{row === undefined ? null : action !== undefined ? (
-				action
-			) : (
+			{row === undefined || onNew === undefined ? null : (
 				<IconButton
 					aria-label={t("newIn", line?.name ?? row.name)}
 					className={styles.action}
@@ -611,7 +610,7 @@ function openingUnder(slot: string): RailModel["state"]["useOpening"] {
  * folders or a new scratch folder on it), then the session is made there and opens. With the commands plugin off, or
  * no default model to start it with, the app's start screen opens instead, with its Where at the place.
  */
-export function useNewSession(root: WorkspaceId) {
+function useNewSession(root: WorkspaceId) {
 	const { t } = useMessages(messages);
 	const openMenu = useOpenCommandMenu();
 	const links = useLinks();
@@ -622,7 +621,7 @@ export function useNewSession(root: WorkspaceId) {
 	const model = nearest.kind === "ready" ? (nearest.defaults?.model ?? null) : null;
 	const here = useThisDevice(root);
 	const elsewhere = useStartElsewhere(root);
-	const start = (choice: LocationChoice | null, make: Make | undefined) => {
+	const start = (choice: LocationChoice, make: Make | undefined) => {
 		if (make === undefined) return;
 		void action.run(async (ctx) => {
 			const { workspace } = await make.makeWorkspace(
@@ -650,18 +649,6 @@ export function useNewSession(root: WorkspaceId) {
 	};
 	return {
 		error: action.error,
-		/** A chat at once: where new sessions work, if that is on this device, else in a new empty folder of it. */
-		chat: (machine: MachineId) => {
-			const usual = choiceOf(nearest);
-			start(usual !== null && machineOf(usual) === machine ? usual : { kind: "scratch", machine }, make);
-		},
-		/** A session in a project at once, in the project's own folder. */
-		direct: ((_name, defaults, make) => {
-			const chosen = choiceOf(defaults);
-			if (chosen !== null && here !== undefined && machineOf(chosen) !== here)
-				elsewhere(machineOf(chosen), chosen.kind === "folder" ? chosen.location.folder : undefined);
-			else start(chosen, make);
-		}) satisfies NewInProject,
 		machine: (machine: MachineId, name: string) => pick(make, t("newOn", name), { kind: "scratch", machine }),
 		project: ((name, defaults, make) => {
 			const chosen = choiceOf(defaults);

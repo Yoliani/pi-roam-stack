@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1]
+
+- **New starts everything.** The **+** at Projects, at Chats and on each project is gone, and so is "New chat on …" in the
+  menu of Chats. Group by machine keeps its own.
+- New's choice of a project also lists the projects of your other machines, with the machine's name. Typing finds them. A
+  pick opens that machine's start screen in the project. One that can't be reached now is listed, but can't be picked.
+- The start screen of another machine says which machine it is.
+
 ## [0.4.0]
 
 - **Projects and Chats** in place of one group for each machine. A project of several machines is one row and folds open
