@@ -8,10 +8,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	AddIcon,
 	ErrorLine,
-	FolderIcon,
-	FolderOpenIcon,
 	KeyboardArrowDownIcon,
-	MoreHorizIcon,
 	navigate,
 	useMessages,
 	usePageSlot,
@@ -24,6 +21,8 @@ import { MachineLabel } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { Open } from "./open.ts";
+import { ProjectIcon } from "./project-icon.tsx";
+import { ProjectMenu } from "./project-menu.tsx";
 import type { RemoteProject, RemoteSession } from "./remote.ts";
 import { useRemoteList } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
@@ -151,14 +150,11 @@ export function Project({
 	slot,
 	current,
 	href,
-	onPlaces,
 	adds = true,
 	children,
 }: {
 	/** Whether a "+" at its row's end opens its start screen. */
 	readonly adds?: boolean;
-	/** Says where it lives. */
-	readonly onPlaces?: () => void;
 	readonly project: Pick<RemoteProject, "id" | "name">;
 	/** Its sessions, whose state a dot says while it is folded. */
 	readonly inside: readonly RemoteSession[];
@@ -181,7 +177,9 @@ export function Project({
 					hierarchy="tertiary"
 					onClick={() => setOpen(!open)}
 				>
-					<span className={styles.remoteFolderIcon}>{open ? <FolderOpenIcon /> : <FolderIcon />}</span>
+					<span className={styles.remoteFolderIcon}>
+						<ProjectIcon project={project.id} />
+					</span>
 					<span className={styles.chevron}>
 						<KeyboardArrowDownIcon />
 					</span>
@@ -191,18 +189,7 @@ export function Project({
 						<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />
 					)}
 				</OpenLink>
-				{onPlaces === undefined ? null : (
-					<IconButton
-						aria-label={`${t("projectPlaces")} ${project.name}`}
-						className={styles.remoteNew}
-						data-project-places={project.id}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={onPlaces}
-					>
-						<MoreHorizIcon />
-					</IconButton>
-				)}
+				<ProjectMenu project={project} />
 				{adds ? (
 					<IconButton
 						aria-label={t("newIn", project.name)}

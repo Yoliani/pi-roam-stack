@@ -1,0 +1,135 @@
+/* A project's look. A colour is a hue alone: its lightness is the theme's own for icons, so each reads as well as the
+ * other icons do, in light, dark and every theme. Its chroma stays under that of what says working, waiting or failed. */
+
+[data-project-tint="red"] {
+	--project-hue: 18;
+}
+
+[data-project-tint="orange"] {
+	--project-hue: 48;
+}
+
+[data-project-tint="yellow"] {
+	--project-hue: 85;
+}
+
+[data-project-tint="olive"] {
+	--project-hue: 118;
+}
+
+[data-project-tint="green"] {
+	--project-hue: 152;
+}
+
+[data-project-tint="teal"] {
+	--project-hue: 195;
+}
+
+[data-project-tint="blue"] {
+	--project-hue: 240;
+}
+
+[data-project-tint="indigo"] {
+	--project-hue: 275;
+}
+
+[data-project-tint="purple"] {
+	--project-hue: 310;
+}
+
+[data-project-tint="pink"] {
+	--project-hue: 350;
+}
+
+[data-project-tint] {
+	--project-tint: oklch(from var(--semantic-color-text-secondary) l 0.115 var(--project-hue));
+}
+
+.look {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--project-tint, inherit);
+	font-family: var(--semantic-font-family-ui, inherit);
+	font-size: 0.6875rem;
+	font-weight: 650;
+	line-height: 1;
+	letter-spacing: -0.02em;
+	white-space: nowrap;
+}
+
+.look > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.look[data-shape="emoji"] {
+	font-size: 0.9375rem;
+	font-weight: normal;
+	letter-spacing: normal;
+}
+
+/* A tile for the two that need one: letters, which else read as part of the name, and an emoji with a colour, which has
+ * colours of its own. Not behind every icon: a filled shape is what the statuses have. */
+.look:is([data-shape="letters"], [data-shape="emoji"][data-project-tint]) {
+	border-radius: 0.3125rem;
+	background: color-mix(in oklab, var(--project-tint, var(--semantic-color-text-secondary)) 16%, transparent);
+}
+
+/* Letters are text on a fill: nearer to the theme's own, so that they read at 4.5:1 on each. */
+.look[data-shape="letters"] {
+	color: color-mix(
+		in oklab,
+		var(--project-tint, var(--semantic-color-text-secondary)) 60%,
+		var(--semantic-color-text-primary)
+	);
+}
+
+.look[data-shape="emoji"][data-project-tint] {
+	font-size: 0.75rem;
+}
+
+/* Without hover Pi shows a row's fold in place of its icon. One the person chose stays, its fold small before it. */
+@media (hover: none) {
+	[data-coding-fold]:has([data-project-look]) > :first-child {
+		display: inline-flex;
+	}
+
+	[data-coding-fold]:has([data-project-look]) > :last-child {
+		position: absolute;
+		inset-inline-start: -0.625rem;
+		inline-size: 0.75rem;
+		block-size: 0.75rem;
+	}
+}
+
+/* The folder opens with its row, as Pi's own does. */
+.opened,
+button[aria-expanded="true"] .closed {
+	display: none;
+}
+
+button[aria-expanded="true"] .opened {
+	display: inline;
+}
+
+/* In the title bar, before its project's icon. */
+.mark {
+	--beside: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-x-small));
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* A desktop's bar has one icon's room there: the status stands before it, the project's icon where Pi's own mark does. */
+@media (width >= 48rem) {
+	.mark {
+		margin-inline: calc(-1 * var(--beside)) var(--semantic-dimension-space-gap-x-small);
+	}
+}

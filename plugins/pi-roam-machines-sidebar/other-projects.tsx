@@ -14,9 +14,10 @@ import { FolderIcon, navigate, useMessages, useWorkspace } from "@earendil-works
 import { CommandItem, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
-import { type ComponentType, type ReactNode, use } from "react";
+import { Children, type ComponentType, cloneElement, isValidElement, type ReactNode, use } from "react";
 import { messages } from "./messages.ts";
 import { useThisDevice } from "./new-elsewhere.tsx";
+import { iconOf } from "./project-icon.tsx";
 import { Elsewhere } from "./remote-host.tsx";
 import { otherPis, Reads, useRemoteLists } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
@@ -31,13 +32,24 @@ export function groupOver(BuiltIn: ComponentType<GroupProps>) {
 		const isPlaces = props.title.namespace === PLACES.namespace && props.title.key === PLACES.key;
 		return isPlaces ? (
 			<>
-				<BuiltIn {...props} />
+				<BuiltIn {...props}>{withIcons(props.children)}</BuiltIn>
 				<OtherProjects Group={BuiltIn} />
 			</>
 		) : (
 			<BuiltIn {...props} />
 		);
 	};
+}
+
+/**
+ * Pi's own choices with their projects' icons. Its list keys each by the place's id, which is all that says whose it is:
+ * should that change, they have the folder. The chosen one keeps its check mark.
+ */
+function withIcons(children: ReactNode): ReactNode {
+	return Children.map(children, (child) => {
+		if (!isValidElement<{ readonly icon?: ComponentType }>(child) || child.key === null) return child;
+		return child.props.icon === FolderIcon ? cloneElement(child, { icon: iconOf(child.key) }) : child;
+	});
 }
 
 const INFO = ["info"] as const;
@@ -80,7 +92,7 @@ function Projects({ Group, root }: { readonly Group: ComponentType<GroupProps>; 
 						<CommandItem
 							disabled={why !== undefined}
 							hint={why ?? project.folder}
-							icon={FolderIcon}
+							icon={iconOf(project.id)}
 							key={project.id}
 							onPick={() => open(machine, project.id)}
 							title={title}

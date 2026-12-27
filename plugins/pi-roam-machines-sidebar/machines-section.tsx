@@ -55,7 +55,7 @@ import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMe
 import { useAsking } from "./asked.tsx";
 import { Capped } from "./capped.tsx";
 import { groupByMachine, outside, type PlaceGroup } from "./grouping.ts";
-import { knownNow, tellKnown } from "./known.ts";
+import { KnowsJoined } from "./joined.ts";
 import { MachineActions } from "./machine-actions.ts";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
@@ -110,6 +110,7 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 	);
 	const devices = useThings(root, { kind: ThisDevice });
 	const thisDevice = devices.kind === "ready" ? (devices.rows[0]?.thing ?? null) : null;
+	const here = useThisDevice(root);
 	const fresh = useNewSession(root);
 	const elsewhere = useStartElsewhere(root);
 	const [at, setAt] = useState<Where>(NOWHERE);
@@ -133,7 +134,6 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 	}, [root, machines, sessions, rows, projects, at, thisDevice]);
 	const shows = [machines, sessions, projects].every(({ kind }) => kind === "ready" || kind === "loading");
 	useLayoutEffect(() => onShows(shows), [onShows, shows]);
-	useLayoutEffect(() => tellKnown({ ...knownNow(), grouped: true }), []);
 	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (projects.kind === "failed") return <ErrorLine text={projects.error} />;
@@ -147,6 +147,7 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 			{rows.map(({ row }) => (
 				<SessionWhere key={row} report={report} session={row} />
 			))}
+			<KnowsJoined grouped here={here} machines={machines.rows} model={model} projects={projects.rows} root={root} />
 			<ProjectsWhere projects={projects.rows} report={report} root={root} />
 			{grouped.groups.map(({ machine, places, loose }) => {
 				const row = machines.rows.find((each) => each.machine === machine);

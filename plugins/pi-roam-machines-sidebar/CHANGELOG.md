@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0]
+
+- **Icon and colour…** in a project's menu gives the project an icon, a colour, or both. There are 107 icons with a
+  search, and an emoji or one or two letters do as well. Ten colours, each as easy to read as the sidebar's other icons in
+  every theme. **Reset** brings the folder back.
+- A project on several machines has one look for all of them. Kept for each person, the same on each of their devices.
+- It shows in the sidebar, folded and open, grouped by machine and under All places, in New's choice of a project, and
+  before a session's title while the sidebar is out of view.
+- On a phone such a project keeps its icon, with its fold small before it.
+- A project of another machine's Pi has a menu on its **⋯** with both windows, also when grouped by machine.
+- Grouped by machine, **Machines and folders…** says where a project lives. Before, it found none after a reload.
+
 ## [0.4.1]
 
 - **New starts everything.** The **+** at Projects, at Chats and on each project is gone, and so is "New chat on …" in the

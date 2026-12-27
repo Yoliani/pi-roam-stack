@@ -1,6 +1,7 @@
 // What a person chose for their sidebar, kept on the server: the same on each of their devices.
 
 import { arr, bool, obj, str } from "@earendil-works/pi-roam/v1";
+import { MOST } from "./looks.ts";
 import { machinesPlugin } from "./plugin.ts";
 
 /** One group for each machine, as before 0.4.0, in place of Projects and Chats. */
@@ -21,5 +22,12 @@ export const AllPlaces = machinesPlugin.preference<boolean>("all-places", {
 export const Joined = machinesPlugin.preference<{ project: string; group: string }[]>("joined", {
 	version: 1,
 	schema: arr(obj({ project: str({ max: 100 }), group: str({ max: 100 }) }), { max: 1_000 }),
+	default: [],
+});
+
+/** The icons and colours the person gave their projects (`looks.ts`). What a later version adds to them stays valid here. */
+export const Looks = machinesPlugin.preference<{ project: string; icon: string; color: string }[]>("looks", {
+	version: 1,
+	schema: arr(obj({ project: str({ max: 100 }), icon: str({ max: 100 }), color: str({ max: 40 }) }), { max: MOST }),
 	default: [],
 });
