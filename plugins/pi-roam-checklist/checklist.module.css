@@ -1,0 +1,313 @@
+/* The line and the list. Elanor's tokens only. */
+
+/* In Pi's row above the message box: at its start while nothing else is there, else beside the subagents. */
+.line.line {
+	flex: 0 1 auto;
+	max-inline-size: 26rem;
+	min-inline-size: 0;
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px)) auto;
+}
+
+:has([data-subagents-bar]) ~ .line {
+	flex: 1 1 8rem;
+	max-inline-size: 20rem;
+	margin-inline: 0;
+	text-align: end;
+	pointer-events: none;
+}
+
+.line .chip {
+	max-inline-size: 100%;
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+	pointer-events: auto;
+}
+
+.chipFirst {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}
+
+.chipLast {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.chip:not([data-checklist-line="working"]) .chipLast {
+	color: var(--semantic-color-text-secondary);
+}
+
+.chipFirst::after {
+	content: "·" / "";
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+}
+
+.popup {
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: min(30rem, var(--available-width));
+	max-block-size: min(var(--available-height), 32rem);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.popup:focus {
+	outline: none;
+}
+
+.title {
+	font: var(--semantic-typography-ui-label);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.steps {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.step {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.mark {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0;
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.mark svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.circle {
+	box-sizing: border-box;
+	inline-size: calc(var(--semantic-dimension-size-icon) * 0.75);
+	block-size: calc(var(--semantic-dimension-size-icon) * 0.75);
+	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-icon-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+button.mark,
+button.words {
+	cursor: pointer;
+}
+
+.body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-small);
+}
+
+.words {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-small);
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+}
+
+.text,
+.note {
+	overflow-wrap: anywhere;
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.body > .text,
+.body > .note {
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+}
+
+:is([data-checklist-step="done"], [data-checklist-step="skipped"]) .text {
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-checklist-step="skipped"] .text {
+	text-decoration: line-through;
+}
+
+[data-checklist-step="doing"] .text {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+[data-checklist-step="blocked"] :is(.mark, .note) {
+	color: var(--semantic-color-text-warning);
+}
+
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.tools,
+.foot,
+.add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.save {
+	margin-inline-start: auto;
+}
+
+.add > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.foot {
+	justify-content: space-between;
+}
+
+.foot .end {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.quiet {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.earlier,
+.earlier details {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.earlier details {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.earlier summary {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	list-style: none;
+	cursor: pointer;
+}
+
+.earlier summary::-webkit-details-marker {
+	display: none;
+}
+
+.earlier summary svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.earlier[open] > summary svg,
+.earlier details[open] > summary svg {
+	rotate: 90deg;
+}
+
+.cut {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.said {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* A line in the transcript. */
+.changed {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+:is(.mark, .words, .earlier summary):focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+@media (hover: hover) {
+	:is(button.mark, .words, .earlier summary):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* Room for a finger. */
+@media (pointer: coarse) {
+	.mark,
+	.body,
+	.words,
+	.earlier summary {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.mark {
+		inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.tools > *,
+	.foot > button,
+	.add > button {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
