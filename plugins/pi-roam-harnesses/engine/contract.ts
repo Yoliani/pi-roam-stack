@@ -81,11 +81,12 @@ const FREE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 /** The harness keeps its own context and makes room in it itself. */
 const CONTEXT_WINDOW = 1_000_000;
 
-/** The harnesses as Pi's pickers list them. One that asks nothing says so in its name. */
+/** The harnesses as Pi's pickers list them. What one does without asking is in its name. */
 export const modelsOf = ({ unasked }: EngineSettings): ModelInfo[] =>
 	HARNESS_IDS.map((id) => {
-		const { title, unasked: does } = HARNESSES[id];
-		const warning = unasked.includes(id) && does === "nothing" ? " (asks nothing)" : "";
+		const { title, unasked: does, asksNothing } = HARNESSES[id];
+		const isOwn = unasked.includes(id);
+		const warning = isOwn && asksNothing ? " (asks nothing)" : does === "files" ? " (changes files unasked)" : "";
 		return {
 			model: id as string as ModelId,
 			name: `${title}, its own agent${warning}`,

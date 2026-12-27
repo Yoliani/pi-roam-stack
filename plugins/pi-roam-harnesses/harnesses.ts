@@ -21,8 +21,13 @@ export type Harness = {
 	readonly model?: string;
 	/** How it is started so that it asks before it acts: its mode, and variables of that one start. */
 	readonly asking: { readonly mode: string; readonly env?: Readonly<Record<string, string>> };
-	/** What it does by its own settings, when it isn't told to ask. */
-	readonly unasked?: "nothing";
+	/**
+	 * What it does without asking even so. No agent starts such a one: only people choose it, and its name says it.
+	 * Antigravity asks before commands, and changed files in its folder at once (seen with 1.6.4).
+	 */
+	readonly unasked?: "files";
+	/** By its own settings it asks nothing at all. */
+	readonly asksNothing?: true;
 };
 
 /**
@@ -73,7 +78,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		billing: "the providers you signed in to in OpenCode",
 		model: "opencode-go/deepseek-v4.1-flash",
 		asking: { mode: "build", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_ASKS) } },
-		unasked: "nothing",
+		asksNothing: true,
 	},
 	antigravity: {
 		id: "antigravity",
@@ -83,6 +88,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		login: "agy login",
 		billing: "your Google plan",
 		asking: { mode: "default" },
+		unasked: "files",
 	},
 };
 

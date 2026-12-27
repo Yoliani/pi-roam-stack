@@ -13,7 +13,11 @@ after(() => pi.close());
 
 const text = () => pi.browser.evaluate<string>("document.body.innerText");
 const shows = async (words: string) => {
-	while (!(await text()).includes(words)) await wait(50);
+	const until = Date.now() + 30_000;
+	while (!(await text()).includes(words)) {
+		if (Date.now() > until) throw new Error(`"${words}" doesn't show in:\n${await text()}`);
+		await wait(50);
+	}
 };
 const press = (words: string) =>
 	pi.browser.evaluate(
@@ -32,11 +36,13 @@ it("shows a harness's steps by what they did, never by our tool's name", async (
 	const session = await pi.start("Tidy the cart", pi.harness("claude-code"), `script:${JSON.stringify(steps)}`);
 	await pi.open(session);
 	await shows("All done.");
-	await shows("Took 2 steps");
+	await shows("Worked");
+	await shows("2 steps");
 	await pi.browser.evaluate(
-		`[...document.querySelectorAll("button")].find((one) => one.innerText.includes("Took 2 steps")).click()`,
+		`[...document.querySelectorAll("button")].find((one) => one.innerText.includes("Worked")).click()`,
 	);
 	await shows("Ran npm test");
+	await shows("8 passed");
 	await shows("Edit src/cart.ts");
 	assert.ok(!(await text()).includes("harness__step"));
 });

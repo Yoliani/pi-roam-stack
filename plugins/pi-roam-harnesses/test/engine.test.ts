@@ -93,7 +93,7 @@ it("goes on over a restart of Pi, and still reports each once", async () => {
 	const session = await sessionOn([
 		spawning([
 			{ name: "one", harness: "opencode", task: script([{ tool: tool("Build", "never") }]) },
-			{ name: "two", harness: "antigravity", task: script([{ say: "thinking" }, { hold: file("never") }]) },
+			{ name: "two", harness: "claude-code", task: script([{ say: "thinking" }, { hold: file("never") }]) },
 		]),
 		"Both started.",
 		"Noted.",
@@ -350,7 +350,7 @@ it("starts every harness so that it asks, and only an Admin changes that", async
 	assert.deepEqual(
 		row.models.map(({ name }) => name),
 		[
-			"Antigravity, its own agent",
+			"Antigravity, its own agent (changes files unasked)",
 			"Claude Code, its own agent",
 			"Codex, its own agent",
 			"OpenCode, its own agent (asks nothing)",
@@ -393,6 +393,24 @@ it("gives a harness the task alone, never a fork of the chat, and says so", asyn
 	await eventually(async () => (await reports(session)).length === 1);
 	assert.match((await reports(session))[0]!, /^copy failed: .*gets only a task, never your conversation/);
 	assert.deepEqual(await log(), []);
+});
+
+it("lets no agent start a harness that changes files unasked, until an Admin allows it", async () => {
+	const start = () =>
+		sessionOn([spawning([{ name: "gravity", harness: "antigravity", task: "hi" }]), "Started.", "Noted."]);
+	const refused = await start();
+	await send(refused, "Go.");
+	await eventually(async () => (await reports(refused)).length === 1);
+	assert.match(
+		(await reports(refused))[0]!,
+		/^gravity failed: .*changes files without asking, so an agent can't start it/,
+	);
+	assert.deepEqual(await log(), []);
+	await settingsAs(owner, (held, ctx) => held.rules!.setAsks({ harness: "antigravity", asks: false }, ctx));
+	const allowed = await start();
+	await send(allowed, "Go.");
+	await eventually(async () => (await reports(allowed)).length === 1);
+	assert.match((await reports(allowed))[0]!, /^gravity answered: heard: /);
 });
 
 it("tells an agent's harness who reads its answer, and takes no command of its own from an agent", async () => {

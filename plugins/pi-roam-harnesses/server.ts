@@ -127,12 +127,12 @@ export default defineFacet((host, self) => {
 		// Runs nothing, and says nothing of the disk: the folder is looked at when a prompt passed the device's check.
 		making: async ({ thing, by, input: { harness, machine, folder, model } }, ctx) => {
 			checkFull(folder);
-			// One an agent makes asks before it acts; here only a mode can say so, and a harness without one stays out.
+			// One an agent makes asks before it acts. Here only a mode can say so: a harness that needs more stays out.
 			const isAgents = by.kind === "agent";
-			const { title, asking } = HARNESSES[harness];
-			if (isAgents && asking.env !== undefined)
+			const { title, asking, unasked } = HARNESSES[harness];
+			if (isAgents && (asking.env !== undefined || unasked !== undefined))
 				throw forbidden(
-					`harnesses: ${title} would ask nothing in a conversation of its own; start it as a subagent with pi__subagents__tools__spawn, where it asks`,
+					`harnesses: ${title} wouldn't ask before it acts in a conversation of its own, so an agent can't start one. api("edgardo__harnesses__conversation") says which you can start as subagents`,
 					{ message: messages.message("agentAsksNothing", title) },
 				);
 			const elsewhere = machine === undefined || machine === (await thisDevice(ctx)) ? undefined : machine;

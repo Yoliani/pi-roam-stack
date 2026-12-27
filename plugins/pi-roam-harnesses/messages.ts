@@ -40,7 +40,7 @@ export const messages = harnessesPlugin.messages({
 		chooseHarness: "Work with another agent",
 		workWith: "Open beside this chat",
 		agentAsksNothing: (harness: string) =>
-			`An agent can't start ${harness} here, as it would ask nothing. It can start it as a subagent, where it asks.`,
+			`An agent can't start a conversation with ${harness}: it wouldn't ask before it acts.`,
 		// The harnesses as models
 		providerTitle: "Agent harnesses",
 		tickLook: "See its settings",
@@ -54,16 +54,19 @@ export const messages = harnessesPlugin.messages({
 		ownSettings: "By its own settings",
 		asksFirstNote: (harness: string) =>
 			`${harness} asks before it changes files or runs commands. Only people can answer.`,
-		ownSettingsNote: (harness: string) => `${harness} does what its own settings allow, as in a terminal.`,
-		ownNothingNote: (harness: string) => `${harness} then asks nothing: it runs commands and changes files at once.`,
+		asksCommandsNote: (harness: string) =>
+			`${harness} asks before it runs commands, but changes files in its folder without asking. So no agent can start it.`,
+		ownSettingsNote: (harness: string) =>
+			`${harness} does what its own settings allow, as in a terminal, also when an agent starts it.`,
+		ownNothingNote: (harness: string) =>
+			`${harness} then asks nothing: it runs commands and changes files at once, also when an agent starts it.`,
 		atOnce: "At work at once",
 		atOnceNote: "In one session. The others wait for a place. It counts from each one's next turn.",
 		stepRan: (command: string) => `Ran ${command}`,
 		stepRunning: (command: string) => `Running ${command}`,
 		stepDone: (what: string) => what,
 		stepUnnamed: "Worked",
-		stepsTaken: (count: number, place: "first" | "later") =>
-			`${place === "first" ? "Took" : "took"} ${count} ${count === 1 ? "step" : "steps"}`,
+		stepsTaken: (place: "first" | "later"): string => (place === "first" ? "Worked" : "worked"),
 	},
 	es: {
 		kindTitle: "Conversación con un agente externo",
@@ -102,7 +105,7 @@ export const messages = harnessesPlugin.messages({
 		chooseHarness: "Trabajar con otro agente",
 		workWith: "Abrir junto a este chat",
 		agentAsksNothing: (harness: string) =>
-			`Un agente no puede iniciar ${harness} aquí, porque no preguntaría nada. Puede iniciarlo como subagente, donde sí pregunta.`,
+			`Un agente no puede iniciar una conversación con ${harness}: no preguntaría antes de actuar.`,
 		providerTitle: "Agentes externos",
 		tickLook: "Ver sus ajustes",
 		tickRules: "Cambiar cómo se inician",
@@ -115,17 +118,18 @@ export const messages = harnessesPlugin.messages({
 		ownSettings: "Según su propia configuración",
 		asksFirstNote: (harness: string) =>
 			`${harness} pregunta antes de cambiar archivos o ejecutar comandos. Solo las personas pueden responder.`,
+		asksCommandsNote: (harness: string) =>
+			`${harness} pregunta antes de ejecutar comandos, pero cambia archivos de su carpeta sin preguntar. Por eso ningún agente lo puede iniciar.`,
 		ownSettingsNote: (harness: string) =>
-			`${harness} hace lo que permite su propia configuración, como en una terminal.`,
+			`${harness} hace lo que permite su propia configuración, como en una terminal, también cuando lo inicia un agente.`,
 		ownNothingNote: (harness: string) =>
-			`Entonces ${harness} no pregunta nada: ejecuta comandos y cambia archivos de inmediato.`,
+			`Entonces ${harness} no pregunta nada: ejecuta comandos y cambia archivos de inmediato, también cuando lo inicia un agente.`,
 		atOnce: "A la vez",
 		atOnceNote: "En una sesión. Los demás esperan un lugar. Vale desde el próximo turno de cada uno.",
 		stepRan: (command: string) => `Ejecutó ${command}`,
 		stepRunning: (command: string) => `Ejecutando ${command}`,
 		stepDone: (what: string) => what,
 		stepUnnamed: "Trabajó",
-		stepsTaken: (count: number, place: "first" | "later") =>
-			`${place === "first" ? "Dio" : "dio"} ${count} ${count === 1 ? "paso" : "pasos"}`,
+		stepsTaken: (place: "first" | "later"): string => (place === "first" ? "Trabajó" : "trabajó"),
 	},
 });

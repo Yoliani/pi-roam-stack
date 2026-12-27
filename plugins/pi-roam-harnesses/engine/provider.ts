@@ -245,7 +245,7 @@ class Engine {
 		try {
 			signal?.throwIfAborted();
 			if (turn?.unread !== true || news) {
-				if (stored.told === 0) this.#checkStart(title, messages, isSubagent);
+				if (stored.told === 0) this.#checkStart(harness, asks, messages, isSubagent);
 				// Nothing can be added to a turn under way: what was written meanwhile ends it at this step, and goes on in
 				// the next one of the same session.
 				const isSteered = turn?.unread === true;
@@ -306,8 +306,16 @@ class Engine {
 		}
 	}
 
-	/** Refuses a harness that would take over in the middle of an answer, or be told what a subagent did before it. */
-	#checkStart(title: string, messages: readonly Message[], isSubagent: boolean): void {
+	/**
+	 * Refuses a harness that would take over in the middle of an answer or be told what a subagent did before it, and one
+	 * an agent starts though it doesn't ask before everything it does.
+	 */
+	#checkStart(harness: HarnessId, asks: boolean, messages: readonly Message[], isSubagent: boolean): void {
+		const { title, unasked } = HARNESSES[harness];
+		if (asks && unasked !== undefined && (isSubagent || toldOf(messages, 0).isForAgent))
+			throw new Error(
+				`${title} changes files without asking, so an agent can't start it. A person can choose it as a session's model. An Admin can let agents start it: in Global's settings, Agent harnesses, By its own settings.`,
+			);
 		if (!endsInMessage(messages))
 			throw new Error(
 				`${title} can't take over in the middle of an answer. Send a message, and it goes on from there.`,

@@ -6,8 +6,9 @@
 //   { ask, always?, ends? }: ask before a command; `ends`: a "no" ends the turn, as with Codex and OpenCode
 //   { agent: [steps], title }: a subagent of its own, whose steps run while its call is open
 //   { mode }: change its mode by itself
+// Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const { env } = process;
@@ -149,11 +150,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			turn = id;
 			if (said === "crash") process.exit(3);
 			const script = /cut off/.test(said) ? null : /script:(\[.*\])/s.exec(said);
+			const known = env.FAKE_ACP_SCRIPTS ? JSON.parse(readFileSync(env.FAKE_ACP_SCRIPTS, "utf8")) : {};
+			const planned = Object.entries(known).find(([part]) => said.includes(part))?.[1];
 			const steps = /cut off/.test(said)
 				? [{ say: "resumed" }]
-				: script === null
-					? [{ say: `heard: ${said}` }]
-					: JSON.parse(script[1]);
+				: planned !== undefined
+					? planned
+					: script === null
+						? [{ say: `heard: ${said}` }]
+						: JSON.parse(script[1]);
 			return void run(steps).then(() => end("end_turn"));
 		}
 	}

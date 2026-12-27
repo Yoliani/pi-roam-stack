@@ -34,9 +34,10 @@ A harness asks before it changes files or runs commands. The question stands und
 - **Each answer counts once.** "Always allow" isn't offered: it would change the harness's own rules for good.
 - What can't be shown whole can only be refused.
 - Rules in the harness's own settings still count: a command you always allowed there runs without a question.
+- **Antigravity asks before commands, but changed files in its folder at once** when it was tried (1.6.4). So no agent can start it. You can, and its name in the picker says it.
 - OpenCode has no mode that asks. It gets rules for that one start, over its configuration, whose files stay as they are.
 
-**To change it:** the settings of the place Global, Agent harnesses. An Admin can let a harness start by its own settings, as in a terminal. OpenCode then asks nothing, and its name in the picker says so. **At work at once** says how many work at the same time in one session: 3 at first, the others wait and say so.
+**To change it:** the settings of the place Global, Agent harnesses. An Admin can let a harness start by its own settings, as in a terminal, also when an agent starts it. OpenCode then asks nothing, and its name in the picker says so. **At work at once** says how many work at the same time in one session: 3 at first, the others wait and say so.
 
 <img src="docs/settings.png" width="820" alt="The settings: how each harness starts, and how many work at once">
 
@@ -65,7 +66,7 @@ A place can switch the harnesses off for itself and what is below it, as any mod
 The older way: a conversation with a harness as a thing of its own beside a chat. Make a "Harness conversation", or press the button before the model in a session's composer. Model, effort and mode appear below its field once the harness first started.
 
 - Nothing reports to the agent that started one (`make`, `prompt`, `read`, `stop` in `api("edgardo__harnesses__conversation")`), its questions show only in its view, and a restart cuts its turn. Better start a session or a subagent.
-- It starts by the harness's own settings when you make it, and asks first when an agent does. An agent can't make one with OpenCode.
+- It starts by the harness's own settings when you make it, and asks first when an agent does. An agent can't make one with OpenCode or Antigravity.
 - Sending, stopping, approving and configuring need Use of its machine (Work, for agents). Only people approve and change settings.
 - The last 1,000 lines are kept here. Deleting one leaves the harness's own history in place. A process ends after five idle minutes.
 

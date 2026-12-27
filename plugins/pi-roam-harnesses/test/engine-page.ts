@@ -1,6 +1,6 @@
 // The coding app on a throwaway Pi whose harnesses are the stand-in (`fake-harness.mjs`), for the full-page tests and the
 // pictures: a project with made-up people and content.
-import { cp, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type SessionId,
 	sessionOf,
+	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -44,6 +45,10 @@ export async function openPi(viewport: Viewport) {
 	await mkdir(work);
 	const fake = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
 	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = fake;
+	const scripts: Record<string, readonly unknown[]> = {};
+	const plan = join(own, "scripts.json");
+	await writeFile(plan, "{}");
+	process.env.FAKE_ACP_SCRIPTS = plan;
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, plugin],
@@ -77,6 +82,7 @@ export async function openPi(viewport: Viewport) {
 	const isOffered = () =>
 		server.host.root(async (ctx) => {
 			const models = await ctx.get(SessionModels, { workspace: root, agents: "new" });
+			await until(models.complete, (isComplete) => isComplete, ctx);
 			return (await models.list!({}, ctx)).some(
 				({ provider, models: rows }) => provider === engines && rows.length > 0,
 			);
@@ -90,6 +96,11 @@ export async function openPi(viewport: Viewport) {
 		engines,
 		never: join(own, "never"),
 		model,
+		/** What a harness does at a prompt with `words` in it. */
+		plan: async (words: string, steps: readonly unknown[]) => {
+			scripts[words] = steps;
+			await writeFile(plan, JSON.stringify(scripts));
+		},
 		harness: (id: string) => ({ provider: engines, model: ids.model(id), thinking: "off" as const }),
 		/** A session in the project, and its first message. */
 		start: (name: string, chosen: Awaited<ReturnType<typeof model>>, text: string): Promise<SessionId> =>
@@ -122,6 +133,7 @@ export async function openPi(viewport: Viewport) {
 			),
 		close: async () => {
 			await page.close(context);
+			delete process.env.FAKE_ACP_SCRIPTS;
 			for (const id of HARNESS_IDS) delete process.env[commandVariable(id)];
 			await rm(own, { recursive: true, force: true });
 		},

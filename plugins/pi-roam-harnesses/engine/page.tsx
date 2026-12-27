@@ -47,13 +47,19 @@ function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessP
 			<RowHeading>{t("howStarts")}</RowHeading>
 			<RowList>
 				{HARNESS_IDS.map((id) => {
-					const { title, unasked: does } = HARNESSES[id];
+					const { title, unasked: does, asksNothing } = HARNESSES[id];
 					const asks = !unasked.includes(id);
 					return (
 						<PickRow
 							data={{ "data-harness-start": id }}
 							description={t(
-								asks ? "asksFirstNote" : does === "nothing" ? "ownNothingNote" : "ownSettingsNote",
+								asks
+									? does === "files"
+										? "asksCommandsNote"
+										: "asksFirstNote"
+									: asksNothing
+										? "ownNothingNote"
+										: "ownSettingsNote",
 								title,
 							)}
 							key={id}
@@ -117,7 +123,13 @@ const label = (args: CardArgs, isRunning: boolean): Label => {
 export const STEP_CARD: ToolCard = {
 	describe: ({ args }) => label(args, false),
 	running: ({ args }) => label(args, true),
-	summary: (count, place) => ({ message: messages.message("stepsTaken", count, place), count }),
+	// What came of it: the end of what it gave, else the file it was about.
+	description: ({ args, output, status }) => {
+		const lines = output.split("\n").filter((line) => line.trim() !== "");
+		return (status === "error" ? lines[0] : lines.at(-1)) ?? (stepOf(args).file || undefined);
+	},
+	// The run's line counts the steps itself.
+	summary: (count, place) => ({ message: messages.message("stepsTaken", place), count }),
 	file: ({ args }) => {
 		const { kind, file } = stepOf(args);
 		return file !== "" && (kind === "read" || kind === "edit") ? file : undefined;

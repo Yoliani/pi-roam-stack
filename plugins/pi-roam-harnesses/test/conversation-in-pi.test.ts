@@ -125,6 +125,6 @@ it("asks first when an agent made it, and an agent can't make one that would ask
 	assert.equal((await log()).find(({ method }) => method === "session/prompt")?.mode, "default");
 	await send(session, "And the other.");
 	await said(session, "Second.");
-	assert.match(JSON.stringify((await viewOf(session)).entries.at(-2)), /start it as a subagent/);
+	assert.match(JSON.stringify((await viewOf(session)).entries.at(-2)), /wouldn't ask before it acts/);
 	assert.equal((await log()).filter(({ method }) => method === "session/new").length, 1);
 });

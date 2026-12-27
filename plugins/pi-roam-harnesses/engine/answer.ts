@@ -13,6 +13,12 @@ import type { Step } from "./turn.ts";
 /** The longest title a step's line gets. */
 const TITLE_MAX = 300;
 
+/** A step's words. OpenCode names a change by its tool alone ("write"): its file tells which. */
+function titleOf(title: string, file: string): string {
+	const name = file.slice(file.lastIndexOf("/") + 1);
+	return (name === "" || /[\s/]/.test(title) ? title : `${title} ${name}`).slice(0, TITLE_MAX);
+}
+
 export class Answer {
 	readonly stream = createAssistantMessageEventStream();
 	readonly #message: AssistantMessage;
@@ -59,7 +65,7 @@ export class Answer {
 		this.#endBlock();
 		const partial = this.#message;
 		for (const { key, title, kind, file } of steps) {
-			const args = { step: key, harness, title: title.slice(0, TITLE_MAX), kind, file };
+			const args = { step: key, harness, title: titleOf(title, file), kind, file };
 			const toolCall = { type: "toolCall" as const, id: `step_${uuidv7()}`, name: STEP_TOOL, arguments: args };
 			const contentIndex = partial.content.push(toolCall) - 1;
 			this.stream.push({ type: "toolcall_start", contentIndex, partial });
