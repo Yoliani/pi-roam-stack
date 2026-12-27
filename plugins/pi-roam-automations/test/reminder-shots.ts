@@ -149,16 +149,12 @@ try {
 	await shot("4-due-dark");
 	await browser.colorScheme("light");
 
+	// An agent's message: a person's own is set without a card.
+	const planner = sessionOf(await make(SessionWorkspace, webshop, "Planner", { model }));
 	await server.host.root(async (ctx) => {
-		const said = {
-			text: "Remind me tomorrow at 9 to call the bank about the new card.",
-			author: { ...by, name: "Ana" },
-		};
-		// As in a session nobody can be sure a person began: an agent's.
-		const { AutomationStore } = await import("../store.ts");
-		const born = { run: "none" as never, session: desk, conversation: "1" as never, born: true, now: epochNow() };
-		await (await ctx.get(AutomationStore, {})).sending(born, ctx);
-		await (await ctx.get(SessionControl, { session: desk })).send({ ...said, requestId: "ask" }, ctx);
+		const author = { kind: "agent", session: planner, name: "Planner" } as const;
+		const text = "Remind Ana tomorrow at 9 to call the bank about the new card.";
+		await (await ctx.get(SessionControl, { session: desk })).send({ text, author, requestId: "ask" }, ctx);
 	}, context);
 	await page.open(`/at/w/${desk}?app=${CodingApp}`);
 	await there("[data-reminder-approve]:not([disabled])");

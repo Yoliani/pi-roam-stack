@@ -2,13 +2,14 @@
 // may set. The server's clock is moved on, never waited for, but in the one case about its timer.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { Request, RequestInbox, type SessionId, until } from "@earendil-works/pi-roam/v1";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { Request, RequestInbox, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { within } from "@earendil-works/pi-roam/v1/testing";
 import { AgentReminders, REMINDERS_MAX, type ReminderRow } from "../reminder.ts";
 import { ReminderStore } from "../reminder-store.ts";
 import { DAYS, nextTime, type ReminderWhen } from "../when.ts";
-import { clock, eventually, HOUR, MINUTE, script, type TestPi, testPi } from "./pi.ts";
+import { clock, eventually, fresh, HOUR, MINUTE, script, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
 beforeEach(async () => {
@@ -261,16 +262,37 @@ it("has an agent set one for the person who asks, whoever began the session, and
 	assert.equal((await asAgent(session, (own, ctx) => own.remind({ draft, asker: eve.person }, ctx))).set, null);
 });
 
-it("asks with a card where who asked isn't certain, and makes it the presser's, once, without waking the agent", async () => {
-	const ben = await pi.person("Ben", pi.place);
-	// Whether the Pi's owner began a session can't be told.
-	const model = await pi.model("Desk", [call("Call the bank"), "I asked you.", "Woken."]);
+/** A session made by `by`, no person. */
+const sessionBy = (by: object, model: object) =>
+	pi.asServer(async (ctx) => {
+		const made = { workspace: pi.place, name: "Desk", input: { model }, by } as never;
+		return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
+	});
+
+it("sets one at once in the owner's own session, and tells the agent what and when", async () => {
+	const model = await pi.model("Desk", [call("Call the bank"), "It is set."]);
 	const session = await pi.makeSession("Desk", { model });
 	await pi.say(session, "Remind me to call the bank");
+	await said(session, "It is set.");
+	const row = await only();
+	assert.deepEqual([row.text, row.due, row.from], ["Call the bank", false, { session, state: "here" }]);
+	assert.deepEqual(await waiting(), []);
+	assert.ok(row.when.kind === "once");
+	const answer = (await pi.transcript(session)).replaceAll("\\", "");
+	assert.match(answer, /"kind":\s*"set"/);
+	assert.match(answer, /"text":\s*"Call the bank"/);
+	assert.ok(answer.includes(`once on ${row.when.day} at ${row.when.time} (UTC)`));
+});
+
+it("asks with a card when a captain wrote last to its crew, and makes it the presser's, once, without waking the agent", async () => {
+	const ben = await pi.person("Ben", pi.place);
+	const model = await pi.model("Desk", [call("Call the bank"), "I asked you.", "Woken."]);
+	const captain = await pi.makeSession("Captain", {});
+	const session = await sessionBy({ kind: "agent", session: captain }, model);
+	await send(session, { kind: "agent", session: captain, name: "Captain" }, "Remind them to call the bank");
 	await said(session, "I asked you.");
 	assert.deepEqual(await pi.reminders(), []);
 	const [asked] = await waiting();
-	assert.deepEqual(await waiting(ben), [], "only the one who asked is asked");
 	const input = asked!.input as unknown as { draft: { text: string; when: ReminderWhen }; session: SessionId };
 	assert.equal(input.session, session);
 	const accept = (who: Who = pi.owner) =>
@@ -292,24 +314,34 @@ it("asks with a card where who asked isn't certain, and makes it the presser's, 
 	assert.doesNotMatch(await pi.transcript(session), /Woken/);
 });
 
-it("asks a person when an agent or a plugin asked, or an automation made the session", async () => {
-	const ben = await pi.person("Ben", pi.place);
+it("asks when a plugin wrote last, and sets it once a person did, in a session an automation started", async () => {
 	const model = await pi.model("Desk", [call("One"), "First.", call("Two"), "Second."]);
+	await pi.defaults(["Unused."]);
+	const automation = await pi.make({ target: { ...fresh(pi.place), model } as ReturnType<typeof fresh> });
+	await pi.runNow(automation);
+	// Its card asks a person, so the run waits.
+	const { session } = await eventually("the card", async () => {
+		const [run] = await pi.runs(automation);
+		return run?.state === "waiting" && run;
+	});
+	assert.deepEqual(await pi.reminders(), []);
+	assert.equal((await waiting()).length, 1);
+	await pi.say(session!, "Remind me too");
+	await said(session!, "Second.");
+	assert.equal((await only()).text, "Two");
+	assert.equal((await waiting()).length, 1);
+});
+
+it("asks those who may write there when the one who wrote last may not", async () => {
+	const [ben, vera] = [await pi.person("Ben", pi.place), await pi.person("Vera", pi.place, "viewer")];
+	const model = await pi.model("Desk", [call("Call the bank"), "I asked."]);
 	const session = await pi.makeSession("Desk", { model }, pi.place, ben);
-	await send(session, { kind: "agent", session: await pi.makeSession("Other", {}), name: "Other" }, "Remind Ben");
-	await said(session, "First.");
-	await send(session, { kind: "plugin", plugin: "acme.mail", name: "Mail" }, "Remind him again");
-	await said(session, "Second.");
-	assert.deepEqual(await pi.reminders(ben), []);
-	assert.equal((await waiting(ben)).length, 2);
-	await pi.store((store, ctx) =>
-		store.sending(
-			{ run: "none" as never, session, conversation: "1" as never, born: true, now: Date.now() as never },
-			ctx,
-		),
-	);
-	const draft = { text: "Three", when: once(HOUR) };
-	assert.equal((await asAgent(session, (own, ctx) => own.remind({ draft, asker: ben.person }, ctx))).set, null);
+	// As one whose role was taken back while the agent worked.
+	await send(session, { kind: "person", person: vera.person, name: "Vera" }, "Remind me to call the bank");
+	await said(session, "I asked.");
+	for (const who of [vera, ben, pi.owner]) assert.deepEqual(await pi.reminders(who), []);
+	assert.equal((await waiting(ben)).length, 1);
+	assert.deepEqual(await waiting(vera), []);
 });
 
 it("keeps coming when its session is archived or gone, and says so", async () => {

@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-automations",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Tasks that run by themselves: once, every so often, or on a clock in your time zone. Each run wakes a session you pick or starts a new one, with your rights, and its history says how it went. And reminders for you, which start no agent.",
 	"keywords": [
 		"pi-roam-plugin"

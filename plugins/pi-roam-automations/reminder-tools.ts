@@ -18,8 +18,9 @@ export function reminderTools(harness: { readonly value: OpenHarness | undefined
 			description:
 				'Reminds the PERSON who asks you: "remind me tomorrow at 9 to call the bank". Pi shows them `text` when it is due, ' +
 				"until they deal with it. It wakes no agent, you neither, and costs nothing: you don't hear of it again. To have " +
-				`yourself woken to do something, use ${toolName("schedule")}. Where it isn't certain who asked, they get a card to ` +
-				"accept it: the answer is then `proposed`; tell them so, and end your turn.",
+				`yourself woken to do something, use ${toolName("schedule")}. It is set at once when a person wrote to you last: ` +
+				"the answer is `set`; tell them its `text` and `when`. If an agent, an automation or a plugin wrote last, people " +
+				"get a card to accept it: the answer is `proposed`; say so, and end your turn.",
 			parameters: obj({
 				text: described(Text, 'What to remind them of, in their words and language, one line: "Call the bank".'),
 				when: described(
@@ -46,8 +47,8 @@ export function reminderTools(harness: { readonly value: OpenHarness | undefined
 				const input = { draft, session } as { draft: ReminderDraft; session: typeof session } & JsonValue;
 				const receipt = await raiseAsAgents(
 					ReminderProposal,
-					// The one who wrote last, if anybody: it is theirs, and nobody else's business.
-					{ input, why: "A reminder for you", ...(asker === undefined ? {} : { to: [asker] }) },
+					// To all who may write here: whoever wrote last, if a person, may not, so they couldn't answer.
+					{ input, why: "It reminds whoever accepts it" },
 					context,
 				);
 				return answered({ kind: "proposed", receipt });

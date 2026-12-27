@@ -350,7 +350,7 @@ export const messages = automationsPlugin.messages({
 		// The agents' tools.
 		toolsTitle: "Automations",
 		toolsNote:
-			"Agents can have themselves woken in their own session. Anything more, such as new sessions, they propose, and a person approves it.",
+			"Agents can have themselves woken in their own session. Anything more, such as new sessions, they propose, and a person approves it. A reminder for the person who wrote last they set at once.",
 		toolsHidden: "Disabled here: agents here and below set and propose no automations.",
 		tool: (name: string) => TOOLS_EN[name] ?? name,
 	},
@@ -560,7 +560,7 @@ export const messages = automationsPlugin.messages({
 
 		toolsTitle: "Automatizaciones",
 		toolsNote:
-			"Los agentes pueden hacer que se les despierte en su propia sesión. Lo que vaya más allá, como sesiones nuevas, lo proponen y una persona lo aprueba.",
+			"Los agentes pueden hacer que se les despierte en su propia sesión. Lo que vaya más allá, como sesiones nuevas, lo proponen y una persona lo aprueba. Un recordatorio para quien escribió el último lo ponen al momento.",
 		toolsHidden: "Desactivado aquí: los agentes de aquí hacia abajo no ponen ni proponen automatizaciones.",
 		tool: (name: string) => TOOLS_ES[name] ?? name,
 	},
