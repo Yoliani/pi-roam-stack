@@ -1,0 +1,40 @@
+.seat {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.failed {
+	color: var(--semantic-color-text-primary);
+}
+
+.hidden {
+	display: none;
+}
+
+.face {
+	block-size: 1.25em;
+	inline-size: 1.25em;
+	border-radius: 50%;
+	flex: none;
+	object-fit: cover;
+}
+
+.large {
+	block-size: 2em;
+	inline-size: 2em;
+}
+
+.post {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.said {
+	min-inline-size: 0;
+}
