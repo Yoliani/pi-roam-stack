@@ -19,7 +19,7 @@ import { featuredLine, Tile, Titled, useServiceWords } from "./parts.tsx";
 import type { Place } from "./places.ts";
 import styles from "./styles.module.css";
 
-export const SECTION = "connections";
+export const SECTION = "edgardo-connections";
 
 /** The accounts of each service together, in the order they came. */
 export function byService(connections: readonly Connection[]): readonly (readonly Connection[])[] {

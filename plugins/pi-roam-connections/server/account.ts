@@ -36,7 +36,6 @@ import { Alone } from "./alone.ts";
 import { type AccountRow, Book, PERSONAL, PlaceId, secretThing } from "./book.ts";
 import { callThrough } from "./calls.ts";
 import { readDraft } from "./draft.ts";
-import { Earlier } from "./earlier.ts";
 import { isFresh, SignInGone } from "./google.ts";
 import { Log } from "./log.ts";
 import { callTool, GoogleError, listTools, Unauthorized } from "./mcp.ts";
@@ -395,7 +394,6 @@ export function serveAccounts(host: FacetHost): void {
 		};
 		self.on(rows, follow);
 		self.onLive(async (context) => {
-			if (place !== PERSONAL) await (await context.get(Earlier, { thing: place })).takeIn({}, context);
 			live = context;
 			follow();
 			if (place === PERSONAL)

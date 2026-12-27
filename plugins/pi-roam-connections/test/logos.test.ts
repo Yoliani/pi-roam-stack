@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 
-const FOLDER = new URL("../plugins/connections/web/logos/", import.meta.url);
+const FOLDER = new URL("../web/logos/", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, FOLDER), "utf8");
 
 it("holds nothing that runs or loads something", () => {

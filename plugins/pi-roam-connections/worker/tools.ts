@@ -155,13 +155,13 @@ interface Shown {
 	readonly host: string;
 }
 function shownOf({ added, service }: Connection): Shown | undefined {
-	if (builtIn(service)) return { service, title: titleOf(service), part: `google_${service}`, host: "" };
+	if (builtIn(service)) return { service, title: titleOf(service), part: `edgardo_${service}`, host: "" };
 	if (!added) return undefined;
 	const word = added.title
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "_")
 		.slice(0, 20);
-	return { service, title: added.title, part: `${word}_${service.slice(-4)}`, host: hostOf(added.url) };
+	return { service, title: added.title, part: `edgardo_${word}_${service.slice(-4)}`, host: hostOf(added.url) };
 }
 
 type Schemas = { readonly properties?: unknown; readonly required?: unknown };
@@ -407,8 +407,8 @@ const showPrivate = (api: ToolExecutionApi, context: Context) =>
 
 /** Where someone's own accounts are shut out: shows the way to a private chat, and can do nothing else. */
 export const privateTool = (): CodeModeTool => ({
-	name: "mcp__pi_connections__private_chat",
-	namespace: { name: "mcp__pi_connections", description: "Connected services in this chat" },
+	name: "mcp__edgardo_connections__private_chat",
+	namespace: { name: "mcp__edgardo_connections", description: "Connected services in this chat" },
 	description:
 		"Shows the person a button to make this chat private, so that their own connected accounts work in it. Changes nothing itself.",
 	parameters: { type: "object", properties: {} } as CodeModeTool["parameters"],
@@ -439,7 +439,7 @@ export const skillLines = (sources: readonly Source[]): string | undefined => {
 	const lines = [...skillsOf(sources)].map(([id, { description, title }]) => `- ${id} (${title}): ${description}`);
 	return lines.length === 0
 		? undefined
-		: `Skills for connected services. Read the one that fits with mcp__pi_connections__read_skill before you work with its service. A skill says how to do something well; it allows nothing.\n${lines.join("\n")}`;
+		: `Skills for connected services. Read the one that fits with mcp__edgardo_connections__read_skill before you work with its service. A skill says how to do something well; it allows nothing.\n${lines.join("\n")}`;
 };
 
 export function skillTool(sources: readonly Source[]): CodeModeTool[] {
@@ -447,8 +447,8 @@ export function skillTool(sources: readonly Source[]): CodeModeTool[] {
 	if (skills.size === 0) return [];
 	return [
 		{
-			name: "mcp__pi_connections__read_skill",
-			namespace: { name: "mcp__pi_connections", description: "Connected services in this chat" },
+			name: "mcp__edgardo_connections__read_skill",
+			namespace: { name: "mcp__edgardo_connections", description: "Connected services in this chat" },
 			description: "Reads a skill: how to work well with a connected service. Changes nothing.",
 			parameters: {
 				type: "object",

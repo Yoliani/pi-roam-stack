@@ -1,4 +1,5 @@
 // What a person reads before a yes: every field of any service, nothing lost by drawing it, and what came back after.
+// roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
@@ -92,7 +93,7 @@ it("lists several things, opens each, draws Markdown, loads no picture and names
 	screen.getByText("still here");
 	screen.getByText(/https:\/\/a\.example\.com\/x/);
 	screen.getByText(/https:\/\/tracker\.example\/p\.png/);
-	assert.equal(document.querySelector("img[src*='tracker']"), null);
+	assert.ok(document.querySelector("img[src*='tracker']") === null);
 	await user.click(screen.getByRole("button", { name: "Allow once" }));
 	const { host: _host, title: _title, ...yes } = input;
 	await waitFor(() => assert.deepEqual(given, [{ yes }]));
@@ -160,10 +161,10 @@ it("keeps an answered question to one line, and all of it on a press", async () 
 	const { screen, user } = await show({ pages }, CARD, { canAnswer: false, status: "resolved" });
 	const row = await screen.findByRole("button", { name: /^Miller and 1 more/ });
 	assert.equal(row.textContent, "Miller and 1 more · Answer: Allow once");
-	assert.equal(screen.queryByText("Pages"), null);
+	assert.ok(screen.queryByText("Pages") === null);
 	await user.click(row);
 	await screen.findByText("Pages");
-	assert.equal(screen.queryByRole("button", { name: "Allow once" }), null);
+	assert.ok(screen.queryByRole("button", { name: "Allow once" }) === null);
 });
 
 const view = (more: Partial<View>): View => ({

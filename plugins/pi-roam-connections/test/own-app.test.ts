@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { CredentialInteraction } from "@earendil-works/pi-roam/v1/server/auth";
-import { RETURN_ADDRESS, readOwnApp } from "../plugins/connections/client.ts";
-import { AppGone, renewWithApp, runsOut, signInWithApp } from "../plugins/connections/server/own-app.ts";
+import { RETURN_ADDRESS, readOwnApp } from "../client.ts";
+import { AppGone, renewWithApp, runsOut, signInWithApp } from "../server/own-app.ts";
 import { FakeWeb } from "./fake-web.ts";
 
 const AUTH = "https://own-auth.example.com";

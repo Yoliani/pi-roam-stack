@@ -1,7 +1,6 @@
 // X and LinkedIn on a real server, both simulated: an app of one's own, and one post published after a yes to all of it.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -25,27 +24,21 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { AccountId } from "../plugins/connections/activity.ts";
-import type { Added } from "../plugins/connections/added.ts";
-import { RETURN_ADDRESS } from "../plugins/connections/client.ts";
-import {
-	type Connection,
-	type ConnectionsId,
-	ConnectionsKind,
-	Mine,
-	type SignInMethod,
-} from "../plugins/connections/contract.ts";
-import { countedByX, hasLink } from "../plugins/connections/count.ts";
-import type { Card, View } from "../plugins/connections/pack.ts";
-import { PACKS } from "../plugins/connections/packs/files.ts";
-import { cardOf, readPack } from "../plugins/connections/server/packs.ts";
-import { littleText, requestOf, restTools } from "../plugins/connections/server/rest.ts";
-import type { ServiceId } from "../plugins/connections/services.ts";
+import type { AccountId } from "../activity.ts";
+import type { Added } from "../added.ts";
+import { RETURN_ADDRESS } from "../client.ts";
+import { type Connection, type ConnectionsId, ConnectionsKind, Mine, type SignInMethod } from "../contract.ts";
+import { countedByX, hasLink } from "../count.ts";
+import type { Card, View } from "../pack.ts";
+import { PACKS } from "../packs/files.ts";
+import { cardOf, readPack } from "../server/packs.ts";
+import { littleText, requestOf, restTools } from "../server/rest.ts";
+import type { ServiceId } from "../services.ts";
 import { follow } from "./connect.ts";
 import { FakeWeb, tool } from "./fake-web.ts";
+import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
 
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 const x = PACKS.map(readPack).find(({ name }) => name === "x")!;
 const linkedin = PACKS.map(readPack).find(({ name }) => name === "linkedin")!;
 const POST = "publish-post";
@@ -226,7 +219,7 @@ describe("posting, on a real server", () => {
 		assert.equal(pages[0]!.searchParams.get("redirect_uri"), RETURN_ADDRESS);
 		assert.equal(pages[0]!.searchParams.get("client_id"), "my-app");
 		assert.deepEqual([one.sends, one.tools.map(({ name }) => name)], [false, [POST, "search_posts"]]);
-		const part = `mcp__x_${one.service.slice(-4)}`;
+		const part = `mcp__edgardo_x_${one.service.slice(-4)}`;
 		const code = (text: string) =>
 			`return await tools.${part}__publish_post(${JSON.stringify({ account: "X", text })});`;
 
@@ -257,7 +250,7 @@ describe("posting, on a real server", () => {
 			[["POST", '{"text":"Hello"}']],
 		);
 		const entries = await as((ctx) => entriesOf(session, ctx));
-		const { data } = entries.find(({ kind }) => kind === "wizards.connections.result") as unknown as { data: View };
+		const { data } = entries.find(({ kind }) => kind === "edgardo.connections.result") as unknown as { data: View };
 		assert.equal(data.items[0]!.link, "https://x.com/i/web/status/42");
 
 		assert.equal(await signIn("page", { account: one.account, service: one.service }), undefined);
@@ -280,7 +273,7 @@ describe("posting, on a real server", () => {
 		assert.equal(pages[0]!.searchParams.get("code_challenge"), null);
 		assert.deepEqual([one.sends, one.tools.map(({ name }) => name)], [undefined, [POST]]);
 
-		const code = `return await tools.mcp__linkedin_${one.service.slice(-4)}__publish_post({ account: "LinkedIn", text: "Neu: #Shop (Graz)", visibility: "everyone" });`;
+		const code = `return await tools.mcp__edgardo_linkedin_${one.service.slice(-4)}__publish_post({ account: "LinkedIn", text: "Neu: #Shop (Graz)", visibility: "everyone" });`;
 		const before = await chat(owner, false, code);
 		await says(owner, before);
 		await told(before, owner);
@@ -305,7 +298,7 @@ describe("posting, on a real server", () => {
 			[["202611", "urn:li:person:abc-1", "Neu: {hashtag|\\#|Shop} \\(Graz\\)", "PUBLIC"]],
 		);
 		const entries = await as((ctx) => entriesOf(session, ctx));
-		const { data } = entries.find(({ kind }) => kind === "wizards.connections.result") as unknown as { data: View };
+		const { data } = entries.find(({ kind }) => kind === "edgardo.connections.result") as unknown as { data: View };
 		assert.equal(data.items[0]!.link, "https://www.linkedin.com/feed/update/urn:li:share:77/");
 
 		const late = await chat(owner, false, code);
@@ -326,7 +319,7 @@ describe("posting, on a real server", () => {
 		await as(async (ctx) =>
 			(await ctx.get(Mine, {})).setToolRule({ account: id, tools: ["search_posts"], rule: "allow" }, ctx),
 		);
-		const part = `mcp__x_${service.slice(-4)}`;
+		const part = `mcp__edgardo_x_${service.slice(-4)}`;
 		const session = await chat(
 			owner,
 			false,
@@ -350,7 +343,7 @@ describe("posting, on a real server", () => {
 		assert.equal(await signIn("send", { account: id, service }), undefined);
 		await account(({ sends, status }) => sends === true && status === "connected");
 		web.rest = { "/2/tweets": { cut: true } };
-		const part = `mcp__x_${service.slice(-4)}`;
+		const part = `mcp__edgardo_x_${service.slice(-4)}`;
 		const session = await chat(
 			owner,
 			false,

@@ -1,7 +1,7 @@
 // What a person sees of a mail: all of it, or it can't be sent.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mailIn, mailOfDraft, textOf } from "../plugins/connections/mail.ts";
+import { mailIn, mailOfDraft, textOf } from "../mail.ts";
 
 const ME = "me@example.com";
 const MAIL = { to: ["a@example.com"], subject: "Hi", body: "Hello\n\nyou 👩‍💻" };

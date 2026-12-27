@@ -1,10 +1,11 @@
 // The question's card: the service's own answers as buttons, one press each, and what stays once one is given.
+// roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import type { ApprovalAnswer } from "../plugins/connections/requests.ts";
-import { QuestionForm } from "../plugins/connections/web/question-form.tsx";
+import type { ApprovalAnswer } from "../requests.ts";
+import { QuestionForm } from "../web/question-form.tsx";
 
 const params = (values: string[], names: string[]) => ({
 	mode: "form",
@@ -50,7 +51,7 @@ it("shows every answer as a button of one press, and loads no picture", async ()
 			["DENY_ONCE", "ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "DENY_ALWAYS"],
 		),
 	);
-	assert.equal(document.querySelector('img[src*="tracker.example"]'), null);
+	assert.ok(document.querySelector('img[src*="tracker.example"]') === null);
 });
 
 it("declines when only a lasting no is offered: that one has a button of its own", async () => {

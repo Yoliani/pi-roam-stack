@@ -21,24 +21,16 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type ConnectionsId, ConnectionsKind, type ServiceTool } from "../plugins/connections/contract.ts";
-import { type Card, type View, visible } from "../plugins/connections/pack.ts";
-import { PACKS } from "../plugins/connections/packs/files.ts";
-import {
-	byHost,
-	cardOf,
-	EXTENSION,
-	type PackFiles,
-	readPack,
-	under,
-	viewOf,
-} from "../plugins/connections/server/packs.ts";
+import { type ConnectionsId, ConnectionsKind, type ServiceTool } from "../contract.ts";
+import { type Card, type View, visible } from "../pack.ts";
+import { PACKS } from "../packs/files.ts";
+import { byHost, cardOf, EXTENSION, type PackFiles, readPack, under, viewOf } from "../server/packs.ts";
 import { connecting } from "./connect.ts";
 import { FakeGoogle } from "./fake-google.ts";
 import { FakeWeb, tool } from "./fake-web.ts";
+import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
 
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 const NOTION = "https://mcp.notion.com/mcp";
 
 const manifest = (ours: object = {}, more: object = {}) =>
@@ -71,7 +63,7 @@ const NOTES = { service: "added-1", title: "Notes", url: "https://open.example.c
 
 describe("a pack", () => {
 	it("is written into the plugin as it is in its folder", () => {
-		const at = `${ROOT}packs/`;
+		const at = fileURLToPath(new URL("../packs/", import.meta.url));
 		const folders = readdirSync(at, { withFileTypes: true }).filter((one) => one.isDirectory());
 		assert.equal(PACKS.length, folders.length);
 		for (const files of PACKS) {
@@ -120,9 +112,9 @@ describe("a pack", () => {
 		const row = (plugin: string, ...value: PackFiles[]) => ({ plugin, value });
 		const table = [
 			row("aaa.other", pack({}, { "mcp.json": servers(NOTION) }), { "plugin.json": "{" }, pack()),
-			row("wizards.connections", ...PACKS),
+			row("edgardo.connections", ...PACKS),
 		] as unknown as Parameters<typeof byHost>[0];
-		const packs = byHost(table, { report } as Parameters<typeof byHost>[1], "wizards.connections");
+		const packs = byHost(table, { report } as Parameters<typeof byHost>[1], "edgardo.connections");
 		assert.deepEqual(
 			[...packs].map(([host, { name }]) => [host, name]),
 			[
@@ -302,7 +294,7 @@ describe("Notion, on a real server", () => {
 	const create = (part: string, title: string) =>
 		`return await tools.${part}__notion_create_pages({ account: ${JSON.stringify(title)}, pages: ${JSON.stringify(pages)} });`;
 	const partOf = (one: { service: string; added?: { title: string } | undefined }) =>
-		`mcp__${one
+		`mcp__edgardo_${one
 			.added!.title.toLowerCase()
 			.replace(/[^a-z0-9]+/g, "_")
 			.slice(0, 20)}_${one.service.slice(-4)}`;
@@ -317,7 +309,7 @@ describe("Notion, on a real server", () => {
 		assert.equal(card.host, "mcp.notion.com");
 		await told(session);
 		const entries = await as(owner, (ctx) => entriesOf(session, ctx));
-		const shown = entries.find(({ kind }) => kind === "wizards.connections.result") as unknown as { data: View };
+		const shown = entries.find(({ kind }) => kind === "edgardo.connections.result") as unknown as { data: View };
 		assert.deepEqual(
 			shown.data.items.map(({ link, title }) => [title, link]),
 			[
@@ -350,7 +342,7 @@ describe("Notion, on a real server", () => {
 	});
 
 	it("gives agents the skill while the service can be used, and not without it", async () => {
-		const READ = `return await tools.mcp__pi_connections__read_skill({ skill: "notion:notion-pages" });`;
+		const READ = `return await tools.mcp__edgardo_connections__read_skill({ skill: "notion:notion-pages" });`;
 		const without = await reading(READ);
 		assert.doesNotMatch((await told(without)) ?? "", /Pages in Notion/);
 		await add();

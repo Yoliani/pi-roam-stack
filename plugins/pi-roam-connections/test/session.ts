@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
 
-export const READ = `return await tools.mcp__google_gmail__get_thread({ threadId: "t1" });`;
+export const READ = `return await tools.mcp__edgardo_gmail__get_thread({ threadId: "t1" });`;
 
 type Setup = { owner: PagePerson; place: WorkspaceId; t: TestServer };
 

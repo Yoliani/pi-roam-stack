@@ -2,7 +2,6 @@
 // connects and the agent calls. What happens when Google asks: approval.test.ts.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	Request,
@@ -23,12 +22,11 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { type ConnectionsId, ConnectionsKind } from "../plugins/connections/contract.ts";
-import { kindOf } from "../plugins/connections/services.ts";
+import { type ConnectionsId, ConnectionsKind } from "../contract.ts";
+import { kindOf } from "../services.ts";
 import { connecting } from "./connect.ts";
 import { CLIENT, FakeGoogle, question, text } from "./fake-google.ts";
-
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
+import { ROOT } from "./root.ts";
 
 let google: FakeGoogle;
 let t: TestServer;
@@ -67,7 +65,7 @@ const disconnect = async () => {
 	await as(owner, async (ctx) => (await edit(ctx)).disconnect({ account }, ctx));
 };
 
-const TOOL = "mcp__google_gmail__";
+const TOOL = "mcp__edgardo_gmail__";
 /** The agent runs `code`, then says "Done.". */
 function script(code: string) {
 	h.respond([
@@ -192,9 +190,9 @@ describe("a call", () => {
 			pack?.skills.map(({ id }) => id),
 			["gmail:gmail-search", "gmail:gmail-write"],
 		);
-		await script(`return await tools.mcp__pi_connections__read_skill({ skill: "gmail:gmail-write" });`);
+		await script(`return await tools.mcp__edgardo_connections__read_skill({ skill: "gmail:gmail-write" });`);
 		assert.match(JSON.stringify(h.results()[0]), /A draft is the normal way/);
-		await script(`return await tools.mcp__pi_connections__read_skill({ skill: "google-drive:drive-files" });`);
+		await script(`return await tools.mcp__edgardo_connections__read_skill({ skill: "google-drive:drive-files" });`);
 		assert.equal(h.results().at(-1)!.isError, true, "Drive isn't connected");
 		for (const { name } of tools) assert.ok(kindOf("gmail", name), `${name} is one of the tools agents may use`);
 		assert.equal(google.calls.length, 0);

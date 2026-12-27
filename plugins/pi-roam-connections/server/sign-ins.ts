@@ -18,7 +18,7 @@ import {
 import { type Attempt, AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { callerKey, Gives } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns, saveSignInCredential } from "@earendil-works/pi-roam/v1/server/auth";
-import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { AccountId } from "../activity.ts";
 import { Added } from "../added.ts";
 import type { Client } from "../client.ts";
@@ -27,10 +27,7 @@ import { CONNECT_FLOW, type ConnectionsId, ConnectionsKind, SignInMethod, SignIn
 import { connectionsPlugin } from "../plugin.ts";
 import { reasonIn, type SignInProblemKey, signInProblemOf } from "../problems.ts";
 import { builtIn, type ProviderId, SERVICES, ServiceId } from "../services.ts";
-import { decode } from "./account.ts";
 import { Book, PERSONAL, PlaceId, secretThing } from "./book.ts";
-import { isFresh } from "./google.ts";
-import { Log } from "./log.ts";
 import { packFor } from "./packs.ts";
 import { PROVIDERS } from "./providers.ts";
 import { dropSecrets, personalThing, runsPi } from "./secret.ts";
@@ -76,38 +73,6 @@ async function keepClient(provider: ProviderId, client: Client, person: PersonId
 		await dropSecrets(await (await ctx.get(Book, {})).setClient({ provider, person: whose, token }, ctx), ctx);
 	} finally {
 		value.fill(0);
-	}
-}
-
-/**
- * Accounts of an earlier version nobody was sure about: whoever signs in with the same address gets their rules. The old
- * sign-in only says which address it was, and goes.
- */
-async function claim(account: AccountId, service: ServiceId, address: string, ctx: Context): Promise<void> {
-	const known = builtIn(service);
-	if (!known) return;
-	const provider = PROVIDERS[SERVICES[known].provider];
-	const book = await ctx.get(Book, {});
-	const log = await ctx.get(Log, {});
-	const secrets = await ctx.get(Secrets, {});
-	const row = await book.read({ account }, ctx);
-	if (!row) return;
-	const all = (await book.accounts.all.page({}, 5000, ctx)).items;
-	for (const old of all.filter((one) => !one.claimed && one.service === service && one.token !== "")) {
-		try {
-			const thing = secretThing(old.place, await personalThing(ctx));
-			const kept = await withSecret(secrets, { thing, token: old.token }, decode, ctx);
-			const { access } = isFresh(kept) ? kept : await provider.renew(kept);
-			if ((await provider.account(known, access, ctx.abortSignal)).toLowerCase() !== address.toLowerCase()) continue;
-			await book.setRules({ account, rules: old.rules, toolRules: old.toolRules }, ctx);
-			const from = { connections: thing, service, from: old.account };
-			const to = { to: secretThing(row.place, await personalThing(ctx)), account, owner: row.owner };
-			await log.assign({ ...from, ...to } as Parameters<typeof log.assign>[0], ctx);
-			await dropSecrets(await book.remove({ account: old.account }, ctx), ctx);
-		} catch {
-			// It can't say whose it was: it stays off.
-			ctx.abortSignal?.throwIfAborted();
-		}
 	}
 }
 
@@ -174,7 +139,6 @@ async function keep(
 	await dropSecrets(kept.loose, ctx);
 	const known = builtIn(service);
 	if (known && client) await keepClient(SERVICES[known].provider, client, person, ctx);
-	await claim(kept.account, service, address, ctx);
 	if (sending) {
 		const row = await book.read({ account: kept.account }, ctx);
 		const ask = { rule: "ask", mark: "" } as const;

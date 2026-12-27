@@ -76,18 +76,6 @@ export const Log = connectionsPlugin.local("log", {
 		/** Calls to personal accounts that wait for an answer. */
 		waiting: method(obj({}), arr(obj({ line: CallId, session: str(), owner: str<PersonId | "">() }))),
 		clear: method(obj({ connections: str<ConnectionsId>() })),
-		/** Says whose account a service's lines are about, those from before accounts too. */
-		assign: method(
-			obj({
-				connections: str<ConnectionsId>(),
-				service: str(),
-				/** The account they named until now. */
-				from: str<AccountId | "">(),
-				to: str<ConnectionsId>(),
-				account: AccountId,
-				owner: str<PersonId | "">(),
-			}),
-		),
 		forgetAccount: method(obj({ account: AccountId })),
 		/** A session deleted for good: its lines stay, without saying which it was. */
 		forgetSession: method(obj({ session: str() })),
@@ -210,15 +198,6 @@ export function serveLog(host: FacetHost<PiRoamPrincipal>): void {
 			clear: ({ connections }, ctx) =>
 				self.tx(async (tx) => {
 					tx.deleteWhere(lines, (row) => eq(row.connections, connections));
-					return null;
-				}, ctx),
-			assign: ({ account, connections, from, owner, service, to }, ctx) =>
-				self.tx(async (tx) => {
-					tx.updateWhere(
-						lines,
-						(row) => and(eq(row.connections, connections), eq(row.service, service), eq(row.account, from)),
-						{ account, owner, connections: to },
-					);
 					return null;
 				}, ctx),
 			forgetAccount: ({ account }, ctx) =>

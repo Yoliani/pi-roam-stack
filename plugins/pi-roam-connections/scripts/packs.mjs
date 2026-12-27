@@ -1,9 +1,9 @@
-// Writes plugins/connections/packs/files.ts: every pack's files as text, since a plugin's server can't import a SKILL.md.
+// Writes packs/files.ts: every pack's files as text, since a plugin's server can't import a SKILL.md.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const at = fileURLToPath(new URL("../plugins/connections/packs/", import.meta.url));
+const at = fileURLToPath(new URL("../packs/", import.meta.url));
 const folders = readdirSync(at, { withFileTypes: true })
 	.filter((one) => one.isDirectory())
 	.map(({ name }) => name)

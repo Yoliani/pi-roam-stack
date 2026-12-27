@@ -54,7 +54,7 @@ export interface Connecting {
 
 const NONE: readonly Connection[] = [];
 /** The sign-in this window started: it is still this window's after a reload. */
-const KEY = "wizards.connections.sign-in";
+const KEY = "edgardo.connections.sign-in";
 const started = {
 	get: () => {
 		try {

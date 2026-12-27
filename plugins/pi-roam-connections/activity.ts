@@ -2,11 +2,11 @@
 import { type Brand, EpochMs, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
 import { DecidedBy, Rule } from "./rules.ts";
 
-export type CallId = Brand<string, "wizards.connections.call">;
+export type CallId = Brand<string, "edgardo.connections.call">;
 export const CallId = str<CallId>();
 
 /** One signed-in account of a service. */
-export type AccountId = Brand<string, "wizards.connections.account">;
+export type AccountId = Brand<string, "edgardo.connections.account">;
 export const AccountId = str<AccountId>();
 
 /**

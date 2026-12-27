@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	epochNow,
@@ -23,17 +22,16 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type AccountId, type CallId, KEPT_DAYS, KEPT_LINES, type Line } from "../plugins/connections/activity.ts";
-import { type CallArgs, Calls, type ConnectionsId, ConnectionsKind } from "../plugins/connections/contract.ts";
-import type { ConsentInput } from "../plugins/connections/requests.ts";
-import { decide, type Rule, type Rules, START_RULES, type WorkingKind } from "../plugins/connections/rules.ts";
-import { callThrough, type Settled, type Way } from "../plugins/connections/server/calls.ts";
-import { Log, type OpenLine } from "../plugins/connections/server/log.ts";
+import { type AccountId, type CallId, KEPT_DAYS, KEPT_LINES, type Line } from "../activity.ts";
+import { type CallArgs, Calls, type ConnectionsId, ConnectionsKind } from "../contract.ts";
+import type { ConsentInput } from "../requests.ts";
+import { decide, type Rule, type Rules, START_RULES, type WorkingKind } from "../rules.ts";
+import { callThrough, type Settled, type Way } from "../server/calls.ts";
+import { Log, type OpenLine } from "../server/log.ts";
 import { connecting } from "./connect.ts";
 import { FakeGoogle, question, text } from "./fake-google.ts";
+import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
-
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 
 describe("deciding", () => {
 	it("starts with reading and drafts allowed, and refuses what has no rule", () => {
@@ -278,9 +276,9 @@ describe("the one way", () => {
 		assert.deepEqual(outcomes(), ["changed", "unanswered", "done", "unclear"]);
 	});
 	it("is the only code that can call a service", () => {
-		const root = new URL("../plugins/connections/", import.meta.url);
+		const root = new URL("../", import.meta.url);
 		const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
-			(file) => /\.tsx?$/.test(file) && !file.startsWith("test/"),
+			(file) => /\.tsx?$/.test(file) && !/^(test|node_modules)\//.test(file),
 		);
 		const using = (what: RegExp) =>
 			files.filter((file) => what.test(readFileSync(new URL(file, root), "utf8"))).sort();

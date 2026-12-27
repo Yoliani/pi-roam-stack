@@ -127,8 +127,6 @@ export const Book = connectionsPlugin.local("book", {
 		remove: method(obj({ account: AccountId }), arr(Loose)),
 		/** To another place or person, with the secret it has there. Refused when that has the same one. */
 		move: method(obj({ account: AccountId, place: PlaceId, owner: Owner, token: str() }), arr(Loose)),
-		/** Takes in accounts of an earlier version, once. Answers those it didn't have yet. */
-		takeIn: method(arr(AccountRow), arr(AccountId)),
 		setClient: method(ClientRow, arr(Loose)),
 		forgetPerson: method(obj({ person: PersonId }), arr(Loose)),
 		clear: method(obj({ place: PlaceId })),
@@ -304,17 +302,6 @@ export function serveBook(host: FacetHost<PiRoamPrincipal>): void {
 							: row.toolRules;
 					tx.put(accounts, { ...row, place, owner, token, name, toolRules, standard: there.length === 0 });
 					return loose(row);
-				}, ctx),
-			takeIn: (rows, ctx) =>
-				self.tx(async (tx) => {
-					const taken: AccountId[] = [];
-					for (const row of rows) {
-						if (await tx.get(accounts, { account: row.account })) continue;
-						const others = row.claimed ? await beside(tx, row) : [];
-						tx.put(accounts, { ...row, standard: row.claimed && others.length === 0 });
-						taken.push(row.account);
-					}
-					return taken;
 				}, ctx),
 			setClient: (row, ctx) =>
 				self.tx(async (tx) => {

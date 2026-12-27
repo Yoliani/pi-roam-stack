@@ -55,4 +55,4 @@ export default defineFacet((_host, self) => {
 });
 
 const SHUT =
-	"Accounts people connected for themselves (mail, files or others) work only in a chat their owner is alone in, so not here: others can open this one. If you are asked for something that needs one, call mcp__pi_connections__private_chat once: it shows the person a button to make this chat private. Then say in one sentence that their own accounts only work in a private chat, and that others can no longer open it then.";
+	"Accounts people connected for themselves (mail, files or others) work only in a chat their owner is alone in, so not here: others can open this one. If you are asked for something that needs one, call mcp__edgardo_connections__private_chat once: it shows the person a button to make this chat private. Then say in one sentence that their own accounts only work in a private chat, and that others can no longer open it then.";

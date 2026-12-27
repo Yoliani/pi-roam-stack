@@ -1,4 +1,5 @@
 // The connections page, opened in two windows of one person, here twice on one page.
+// roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { BACKGROUND_CONTEXT, withTicks } from "@earendil-works/pi-roam/v1";
@@ -95,7 +96,7 @@ it("shows a person's own accounts and the place's on one page, whichever entry o
 	await row("Diary");
 	const only = first.getByRole("region", { name: "Only for you" });
 	within(only).getByRole("button", { name: /^Diary/ });
-	assert.equal(first.queryByRole("region", { name: "Shared with the team" }), null);
+	assert.ok(first.queryByRole("region", { name: "Shared with the team" }) === null);
 	const place = { workspace: page.team, thing: page.thing };
 	await page.host.root(async (ctx) => {
 		const held = withTicks(await ctx.get(ConnectionsKind.contract, place), "edit")!;
@@ -136,18 +137,18 @@ it("opens Google's page once the client's file is there, and only that window fo
 	assert.equal(go.disabled, true);
 	paste(field(), FILE);
 	await sheet.findByText("Client file read");
-	assert.equal(sheet.queryByText(/is for a website/), null);
+	assert.ok(sheet.queryByText(/is for a website/) === null);
 	assert.equal(opened.length, 0, "nothing opens before the press");
 	await page.user.click(go);
 
 	await waitFor(() => assert.match(opened[0]?.location.href ?? "", /^https:\/\/accounts\.google\.com\//));
 	assert.equal(opened.length, 1);
 	await first.findByText(/Go on in the Google window/);
-	assert.equal(second.queryByText(/Go on in/), null, "the other window doesn't take it up");
+	assert.ok(second.queryByText(/Go on in/) === null, "the other window doesn't take it up");
 	second.getByRole("button", { name: "Connect Gmail" });
 	await page.user.click(first.getByRole("button", { name: "Cancel" }));
 	await first.findByRole("button", { name: "Continue to Google" });
-	assert.equal(first.queryByRole("alert"), null, "cancelling isn't an error");
+	assert.ok(first.queryByRole("alert") === null, "cancelling isn't an error");
 });
 
 it("says why a sign-in didn't work, and clears it with the next try", async () => {
@@ -166,7 +167,7 @@ it("says why a sign-in didn't work, and clears it with the next try", async () =
 	await first.findByText("That wasn't the address of the last page.");
 	await page.user.click(first.getByRole("button", { name: "Try again" }));
 	await connect();
-	assert.equal(first.queryByText("That wasn't the address of the last page."), null);
+	assert.ok(first.queryByText("That wasn't the address of the last page.") === null);
 	await page.user.click(first.getByRole("button", { name: "Cancel" }));
 });
 
@@ -179,7 +180,7 @@ it("goes on after the window that started it is closed, and tells the one still 
 	await waitFor(() => assert.match(opened[0]?.location.href ?? "", /^https:\/\/accounts\.google\.com\//));
 	const { searchParams } = new URL(opened[0]!.location.href);
 	close();
-	await waitFor(() => assert.equal(page.screen.queryByRole("region", { name: "first" }), null));
+	await waitFor(() => assert.ok(page.screen.queryByRole("region", { name: "first" }) === null));
 	assert.equal(opened[0]!.closed, false, "the page at Google stays");
 	const back = new URL(searchParams.get("redirect_uri")!);
 	back.search = new URLSearchParams({ error: "access_denied", state: searchParams.get("state")! }).toString();

@@ -27,7 +27,7 @@ const FREE = new Set(["CC0-1.0", "MIT"]);
 const ALSO = { "notion.com": "notion", "githubcopilot.com": "github", "x.com": "x", "linkedin.com": "linkedin" };
 const FROM_GILBARBARA = { "monday.com": "monday-icon" };
 
-const WEB = join(import.meta.dirname, "../plugins/connections/web");
+const WEB = join(import.meta.dirname, "../web");
 const TO = join(WEB, "logos");
 
 async function text(url) {

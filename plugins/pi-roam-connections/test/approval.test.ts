@@ -2,7 +2,6 @@
 // against a fake Google.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, Request, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -13,12 +12,12 @@ import {
 	type TestServer,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type ConnectionsId, ConnectionsKind } from "../plugins/connections/contract.ts";
+import { type ConnectionsId, ConnectionsKind } from "../contract.ts";
 import { connecting } from "./connect.ts";
 import { FakeGoogle, question, text } from "./fake-google.ts";
+import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
 
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 const ALL = ["ALLOW_ONCE", "ALLOW_OWNER_ALWAYS", "DENY_ONCE"];
 
 let google: FakeGoogle;

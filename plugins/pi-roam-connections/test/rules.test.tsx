@@ -1,4 +1,5 @@
 // Pi's own question, and an account's rules and menu on its service's page.
+// roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
@@ -83,7 +84,7 @@ it("shows the whole call and its account as plain text, and says yes to exactly 
 	page.screen.getByText("**Hello** ![x](https://tracker.example/p.png)");
 	await page.user.click(page.screen.getByRole("button", { name: "Allow once" }));
 	await waitFor(() => assert.deepEqual(given, [{ yes: input }]));
-	assert.equal(document.querySelector('img[src*="tracker.example"]'), null);
+	assert.ok(document.querySelector('img[src*="tracker.example"]') === null);
 });
 
 it("shows a mail whole, and sends exactly that", async () => {
@@ -129,7 +130,7 @@ it("shows a mail whole, and sends exactly that", async () => {
 			at.scrollHeight <= at.clientHeight + 1 || getComputedStyle(at).overflowY === "visible",
 			"nothing is cut",
 		);
-	assert.equal(page.screen.queryByRole("button", { name: /show/i }), null);
+	assert.ok(page.screen.queryByRole("button", { name: /show/i }) === null);
 	page.screen.getByRole("button", { name: "Don't send" });
 	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
 	await waitFor(() => assert.deepEqual(given, [{ yes: input }]));
@@ -141,7 +142,7 @@ it("explains Google's question before sending is on, and never offers to always 
 		onSending: (one) => void sending.push(one.name),
 	});
 	const row = within(await screen.findByRole("group", { name: "Send mail" }));
-	assert.equal(row.queryByRole("button", { name: "Allow" }), null);
+	assert.ok(row.queryByRole("button", { name: "Allow" }) === null);
 	await user.click(row.getByRole("button", { name: "Ask first" }));
 	await page.screen.findByText("Google asks you once more");
 	assert.deepEqual([done, sending], [[], []], "nothing opens or changes before the press");
@@ -156,7 +157,7 @@ it("opens the default account, sums the others up, and changes one rule of one a
 	]);
 	const read = await screen.findByRole("group", { name: "Read mail" });
 	screen.getByRole("group", { name: "Write drafts" });
-	assert.equal(screen.queryByRole("group", { name: /delete/i }), null);
+	assert.ok(screen.queryByRole("group", { name: /delete/i }) === null);
 	const other = screen.getByRole("button", { name: /^ada@work\.example/ });
 	assert.match(other.textContent ?? "", /allowed/i);
 	await user.click(within(read).getByRole("button", { name: "Never" }));
@@ -242,7 +243,7 @@ it("offers Allow only for tools that just read", async () => {
 	screen.getByText(/Mixed/);
 	const others = within(screen.getByRole("group", { name: "Everything else" }));
 	assert.equal(others.getByRole("button", { name: "Ask first" }).getAttribute("aria-pressed"), "true");
-	assert.equal(others.queryByRole("button", { name: "Allow" }), null);
+	assert.ok(others.queryByRole("button", { name: "Allow" }) === null);
 	await user.click(others.getByRole("button", { name: "Never" }));
 	await waitFor(() =>
 		assert.deepEqual(done, [["setToolRule", { account: "Notes", tools: ["change"], rule: "never" }]]),

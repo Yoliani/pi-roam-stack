@@ -4,7 +4,6 @@ import dns from "node:dns";
 import https from "node:https";
 import { createServer } from "node:net";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type JsonValue,
@@ -26,28 +25,22 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { AccountId, Line } from "../plugins/connections/activity.ts";
-import { type Added, BEARER, type Found, isKeyHeader } from "../plugins/connections/added.ts";
-import { RETURN_ADDRESS, RETURN_PORT } from "../plugins/connections/client.ts";
-import {
-	type CallArgs,
-	type CallRound,
-	type ConnectionsId,
-	ConnectionsKind,
-	Mine,
-} from "../plugins/connections/contract.ts";
-import { readQuestion } from "../plugins/connections/question.ts";
-import { ApprovalRequest, ConsentRequest } from "../plugins/connections/requests.ts";
-import { decideTool, type Rule } from "../plugins/connections/rules.ts";
-import { idOf, lookAt } from "../plugins/connections/server/added.ts";
-import { search } from "../plugins/connections/server/directory.ts";
-import { isPublic, publicFetch, publicUrl } from "../plugins/connections/server/net.ts";
+import type { AccountId, Line } from "../activity.ts";
+import { type Added, BEARER, type Found, isKeyHeader } from "../added.ts";
+import { RETURN_ADDRESS, RETURN_PORT } from "../client.ts";
+import { type CallArgs, type CallRound, type ConnectionsId, ConnectionsKind, Mine } from "../contract.ts";
+import { readQuestion } from "../question.ts";
+import { ApprovalRequest, ConsentRequest } from "../requests.ts";
+import { decideTool, type Rule } from "../rules.ts";
+import { idOf, lookAt } from "../server/added.ts";
+import { search } from "../server/directory.ts";
+import { isPublic, publicFetch, publicUrl } from "../server/net.ts";
 import { connecting, follow } from "./connect.ts";
 import { FakeGoogle } from "./fake-google.ts";
 import { entry, FakeWeb, tool } from "./fake-web.ts";
+import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
 
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 const SIGN = "https://sign.example.com/mcp";
 const OPEN = "https://open.example.com/mcp";
 interface SignIn {
@@ -288,7 +281,7 @@ describe("added, on a real server", () => {
 	};
 	const call = (args: CallArgs): Promise<CallRound> =>
 		t.host.root(async (ctx) => {
-			const { Calls } = await import("../plugins/connections/contract.ts");
+			const { Calls } = await import("../contract.ts");
 			const by = { who: "server", id: "", session: "" } as const;
 			return (await ctx.get(Calls, { connections: thing })).call({ by, call: args }, ctx);
 		}, context);
@@ -355,7 +348,7 @@ describe("added, on a real server", () => {
 	it("asks before each call, shows whose tool it is, and passes the service's own question on", async () => {
 		const { service } = await add(OPEN, FOUND);
 		await statusIs(service, "connected");
-		const part = `open_${service.slice(-4)}`;
+		const part = `edgardo_open_${service.slice(-4)}`;
 		const session = await reading(`return await tools.mcp__${part}__change({ account: "Open", what: "x" });`);
 		const first = await asked();
 		assert.equal(web.calls.length, 0, "waits for the person");

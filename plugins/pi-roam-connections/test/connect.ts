@@ -12,9 +12,9 @@ import { type Attempt, CredentialSignIn } from "@earendil-works/pi-roam/v1/auth"
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { type PagePerson, type TestServer, within } from "@earendil-works/pi-roam/v1/testing";
-import type { AccountId } from "../plugins/connections/activity.ts";
-import { type ConnectionsId, ConnectionsKind, Mine, type SignInMethod } from "../plugins/connections/contract.ts";
-import type { ServiceId } from "../plugins/connections/services.ts";
+import type { AccountId } from "../activity.ts";
+import { type ConnectionsId, ConnectionsKind, Mine, type SignInMethod } from "../contract.ts";
+import type { ServiceId } from "../services.ts";
 import { CLIENT, clientFile, type FakeGoogle } from "./fake-google.ts";
 
 type Working = Extract<Attempt, { status: "working" }>;

@@ -1,19 +1,12 @@
 // A pack's own actions for a REST API: what they may say, the one request each becomes, and what comes back.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { CallId } from "../plugins/connections/activity.ts";
-import { decideTool } from "../plugins/connections/rules.ts";
-import { AddedCalls, Closed, listAdded, lookAtRest, ToolChanged } from "../plugins/connections/server/added.ts";
-import { mayReach, publicFetch } from "../plugins/connections/server/net.ts";
-import {
-	byHost,
-	EXTENSION,
-	type PackFiles,
-	packFor,
-	readPack,
-	servicesOf,
-} from "../plugins/connections/server/packs.ts";
-import { requestOf, restTools, restUrl } from "../plugins/connections/server/rest.ts";
+import type { CallId } from "../activity.ts";
+import { decideTool } from "../rules.ts";
+import { AddedCalls, Closed, listAdded, lookAtRest, ToolChanged } from "../server/added.ts";
+import { mayReach, publicFetch } from "../server/net.ts";
+import { byHost, EXTENSION, type PackFiles, packFor, readPack, servicesOf } from "../server/packs.ts";
+import { requestOf, restTools, restUrl } from "../server/rest.ts";
 import { FakeWeb } from "./fake-web.ts";
 
 const KEY = { name: "X-Key", before: "" };

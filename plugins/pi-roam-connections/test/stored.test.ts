@@ -23,13 +23,13 @@ import {
 	sqliteBackend,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
-import type { AccountId } from "../plugins/connections/activity.ts";
-import { Added, AddedV1, AddedV2 } from "../plugins/connections/added.ts";
-import { connectionsPlugin } from "../plugins/connections/plugin.ts";
-import { ApprovalRequest, ConsentRequest } from "../plugins/connections/requests.ts";
-import { Rule, ToolRule } from "../plugins/connections/rules.ts";
-import { AccountRow, AccountTableV1, Book, PERSONAL, serveBook } from "../plugins/connections/server/book.ts";
-import type { ServiceId } from "../plugins/connections/services.ts";
+import type { AccountId } from "../activity.ts";
+import { Added, AddedV1, AddedV2 } from "../added.ts";
+import { connectionsPlugin } from "../plugin.ts";
+import { ApprovalRequest, ConsentRequest } from "../requests.ts";
+import { Rule, ToolRule } from "../rules.ts";
+import { AccountRow, AccountTableV1, Book, PERSONAL, serveBook } from "../server/book.ts";
+import type { ServiceId } from "../services.ts";
 
 const OldBook = connectionsPlugin.local("book", {
 	version: 1,
@@ -59,7 +59,7 @@ async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host
 		onError: (error) => assert.fail(JSON.stringify(error)),
 	});
 	try {
-		await host.load([{ name: "wizards.connections", facet }], context);
+		await host.load([{ name: "edgardo.connections", facet }], context);
 		await work(host);
 	} finally {
 		await host.close(context);

@@ -2,7 +2,6 @@
 // a scripted model, against a fake Google. Nothing here may ever read from somebody's account for somebody else.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	AllPeople,
 	BACKGROUND_CONTEXT as context,
@@ -26,16 +25,15 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { AccountId, Line } from "../plugins/connections/activity.ts";
-import { type ConnectionsId, ConnectionsKind, Mine } from "../plugins/connections/contract.ts";
-import type { Rule, WorkingKind } from "../plugins/connections/rules.ts";
-import { Accounts } from "../plugins/connections/server/account.ts";
-import { Book, PERSONAL } from "../plugins/connections/server/book.ts";
+import type { AccountId, Line } from "../activity.ts";
+import { type ConnectionsId, ConnectionsKind, Mine } from "../contract.ts";
+import type { Rule, WorkingKind } from "../rules.ts";
+import { Accounts } from "../server/account.ts";
+import { Book, PERSONAL } from "../server/book.ts";
 import { connecting } from "./connect.ts";
 import { CLIENT, FakeGoogle, question, text } from "./fake-google.ts";
+import { ROOT } from "./root.ts";
 import { READ, sessions } from "./session.ts";
-
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 
 let google: FakeGoogle;
 let t: TestServer;
@@ -118,9 +116,9 @@ const tries = (session: SessionId, account: AccountId, authors?: string[], tool 
 		return round.kind === "refused" ? round.why : round.kind;
 	}, context);
 const DRAFT = (account: string) =>
-	`return await tools.mcp__google_gmail__create_draft({ account: ${JSON.stringify(account)}, to: "x" });`;
+	`return await tools.mcp__edgardo_gmail__create_draft({ account: ${JSON.stringify(account)}, to: "x" });`;
 const FROM = (account: string) =>
-	`return await tools.mcp__google_gmail__get_thread({ account: ${JSON.stringify(account)}, threadId: "t1" });`;
+	`return await tools.mcp__edgardo_gmail__get_thread({ account: ${JSON.stringify(account)}, threadId: "t1" });`;
 
 describe("a personal account", () => {
 	it("works in its owner's own chat, for nobody else's agent, and nobody else sees it", async () => {
@@ -163,14 +161,14 @@ describe("a personal account", () => {
 	it("shows the way to a private chat in one press, and is there once it is private", async () => {
 		await has(ada, "ada@example.com");
 		await person(t, { name: "Viv", in: [place], role: "viewer" }, context);
-		const session = await chat(ada, true, "return await tools.mcp__pi_connections__private_chat({});");
+		const session = await chat(ada, true, "return await tools.mcp__edgardo_connections__private_chat({});");
 		await says(ada, session);
 		assert.match(await told(session, ada), /sees the button/);
 		const kinds = await as(ada, async (ctx) => entriesOf(session, ctx));
 		assert.equal(kinds.filter(({ kind }) => /private$/.test(kind)).length, 1);
 		assert.doesNotMatch(JSON.stringify(kinds.filter(({ kind }) => /private$/.test(kind))), /ada/);
 		// Alone in it, there is nothing to offer.
-		const own = await chat(ada, false, "return tools.mcp__pi_connections__private_chat;");
+		const own = await chat(ada, false, "return tools.mcp__edgardo_connections__private_chat;");
 		await says(ada, own);
 		assert.match(await told(own, ada), /does not exist/);
 	});
@@ -282,7 +280,7 @@ describe("a personal account", () => {
 		await rule(ada, account, "send", "ask");
 		const args = { to: ["a@example.com"], subject: "Hi", body: "Words" };
 		const named = JSON.stringify({ account: "ada@example.com", ...args });
-		const SEND = `return await tools.mcp__google_gmail__send_message(${named});`;
+		const SEND = `return await tools.mcp__edgardo_gmail__send_message(${named});`;
 		await own(ada, "ada@example.com");
 		const session = await chat(ada, false, SEND);
 		await says(ada, session);
@@ -336,7 +334,7 @@ describe("several accounts", () => {
 			],
 		);
 		google.answers = [text("one"), text("two"), text("three")];
-		const bare = `return await tools.mcp__google_gmail__create_draft({ to: "x" });`;
+		const bare = `return await tools.mcp__edgardo_gmail__create_draft({ to: "x" });`;
 		const session = await chat(ada, false, READ, FROM("ada@work.example"), DRAFT("ada@work.example"), bare);
 		await says(ada, session);
 		assert.match(await told(session, ada), /default account, ada@example\.com/);

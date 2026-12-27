@@ -1,4 +1,5 @@
 // A service's logo: whose it is goes by where the server is, never by the name others gave it.
+// roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
@@ -24,7 +25,7 @@ it("gives a stranger's server called Linear a letter", async () => {
 	const page = await componentPage({ as: "editor" });
 	page.render(<Tile name="Linear" service="added-1" url="https://linear.app.example.com/mcp" />);
 	await page.screen.findByText("L");
-	assert.equal(document.querySelector("img, [data-logo]"), null);
+	assert.ok(document.querySelector("img, [data-logo]") === null);
 });
 
 it("knows a logo by its whole domain only", () => {

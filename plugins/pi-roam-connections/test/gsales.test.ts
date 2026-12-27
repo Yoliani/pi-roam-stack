@@ -1,7 +1,6 @@
 // gSales on a real server, with a simulated gSales: connected with an address and a key, read, and never changed.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type JsonValue,
@@ -22,18 +21,18 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { Added } from "../plugins/connections/added.ts";
-import { type ConnectionsId, ConnectionsKind, Mine } from "../plugins/connections/contract.ts";
-import type { Card, View } from "../plugins/connections/pack.ts";
-import { PACKS } from "../plugins/connections/packs/files.ts";
-import { readPack } from "../plugins/connections/server/packs.ts";
-import { requestOf } from "../plugins/connections/server/rest.ts";
+import type { Added } from "../added.ts";
+import { type ConnectionsId, ConnectionsKind, Mine } from "../contract.ts";
+import type { Card, View } from "../pack.ts";
+import { PACKS } from "../packs/files.ts";
+import { readPack } from "../server/packs.ts";
+import { requestOf } from "../server/rest.ts";
 import { connecting, follow } from "./connect.ts";
 import { FakeGoogle } from "./fake-google.ts";
 import { FakeWeb } from "./fake-web.ts";
+import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
 
-const ROOT = fileURLToPath(new URL("../plugins/connections/", import.meta.url));
 const gsales = PACKS.map(readPack).find(({ name }) => name === "gsales")!;
 const URL_ = "https://gsales.example.com/gsales3/api";
 const offer = (id: number, more: object = {}) => ({
@@ -170,7 +169,7 @@ describe("gSales, on a real server", () => {
 		assert.deepEqual([one.name, one.added?.header.name, one.pack?.name], ["gSales", "Authorization", "gsales"]);
 		assert.ok(one.tools.length === 11 && one.tools.every(({ reads }) => reads));
 
-		const part = `mcp__gsales_${added.service.slice(-4)}`;
+		const part = `mcp__edgardo_gsales_${added.service.slice(-4)}`;
 		const session = await reading(
 			`return await tools.${part}__list_offers({ account: "gSales", state: "open", created_from: "2026-11-01" });`,
 		);
@@ -190,7 +189,7 @@ describe("gSales, on a real server", () => {
 		});
 		assert.match((await told(session)) ?? "", /ang-1/);
 		const entries = await as(owner, (ctx) => entriesOf(session, ctx));
-		const { data } = entries.find(({ kind }) => kind === "wizards.connections.result") as unknown as { data: View };
+		const { data } = entries.find(({ kind }) => kind === "edgardo.connections.result") as unknown as { data: View };
 		assert.equal(data.view, "table");
 		const [first, second] = data.items;
 		assert.deepEqual(
