@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0] - 2026-12-27
+
+- **A harness's own models and effort in Pi's model picker**, on New and in a chat, and for subagents (`codex/<model>`). They are listed once the harness worked on this Pi: none is started just to be asked. The choices you have keep the harness's default model.
+- **Pictures** in a message reach the harness, as files did before.
+- **Its own commands under `/`**, once it started in the chat.
+- **Its context and its cost** are in Pi's figures under the message box. The cost is what the harness says, at list price, also where your plan covers it.
+- **A line under the message box** with its mode, how much of your plan's limits is used, and its plan, where the harness tells them.
+- **A message while it works** goes into its turn with Claude Code, Codex and OpenCode. Antigravity takes none: a message ends its turn at that step, and it goes on with it. The page says so.
+- Where you choose Claude Code, it says that its Remote Control may show the chat in your Claude account.
+
 ## [0.5.0] - 2026-12-27
 
 - **New lets you choose who works on it:** Pi, Claude Code, Codex, OpenCode or Antigravity, with their logos, right under the message box. One that isn't installed or signed in says what to do.

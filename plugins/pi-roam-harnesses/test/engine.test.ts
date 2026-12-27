@@ -348,7 +348,7 @@ it("starts every harness so that it asks, and only an Admin changes that", async
 	assert.deepEqual(await start("codex"), ["codex", "read-only", false]);
 	const row = (await offered(root)).find(({ provider }) => provider === engines)!;
 	assert.deepEqual(
-		row.models.map(({ name }) => name),
+		row.models.flatMap(({ model, name }) => (model.includes("/") ? [] : [name])),
 		[
 			"Antigravity, its own agent (changes files unasked)",
 			"Claude Code, its own agent",

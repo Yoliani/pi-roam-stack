@@ -1,0 +1,101 @@
+// What a harness tells of itself while it works in a conversation: its commands, its plan, what is used of its limits, its
+// mode, and whether it takes a message in the middle of a turn. Read in `reading.ts`, kept in the session's own store
+// (`now-doc.ts`), shown under the message box. Also what this Pi learned of the harnesses' own models.
+//
+// Models are learned when a harness starts for work: none is ever started to be asked.
+
+import {
+	arr,
+	int,
+	method,
+	num,
+	obj,
+	oneOf,
+	Server,
+	Session,
+	SessionId,
+	type Static,
+	str,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey, THINKING_LEVELS, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
+import { HARNESS_IDS } from "../harnesses.ts";
+import { harnessesPlugin } from "../plugin.ts";
+
+/** One of its commands, given as `/name`. */
+export const Command = obj({ name: str(), about: str() });
+export type Command = Static<typeof Command>;
+
+/** A limit of the person's plan: `used` in percent; `resetsAt` as an ISO date, `""`: not told. */
+export const Limit = obj({ name: str(), used: num(), resetsAt: str() });
+export type Limit = Static<typeof Limit>;
+
+export const PlanStep = obj({ text: str(), state: oneOf("todo", "doing", "done") });
+export type PlanStep = Static<typeof PlanStep>;
+
+export const Now = obj({
+	/** Whose this is; `""`: no harness worked here yet. */
+	harness: oneOf("", ...HARNESS_IDS),
+	commands: arr(Command),
+	limits: arr(Limit),
+	plan: arr(PlanStep),
+	/** The name of its mode; `""`: it has none. */
+	mode: str(),
+	/** Whether it takes a message in the middle of a turn. */
+	steers: oneOf("yes", "no"),
+});
+export type Now = Static<typeof Now>;
+export const NOTHING: Now = { harness: "", commands: [], limits: [], plan: [], mode: "", steers: "yes" };
+
+/** What the harness of a conversation told of itself, for who reads the chat. */
+export const HarnessNow = harnessesPlugin.remote("now", {
+	version: 1,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { now: Now },
+	ticks: { read: { gives: ["now"] } },
+});
+
+/** What this Pi knows of a harness's own models. */
+export const Known = obj({
+	models: arr(obj({ id: str(), name: str(), window: int({ min: 0 }), seen: int({ min: 0 }) })),
+	/** The efforts its models take, by Pi's names. */
+	efforts: arr(ThinkingLevel),
+	/** The size of its context with the model it takes by itself; 0: not told yet. */
+	window: int({ min: 0 }),
+});
+export type Known = Static<typeof Known>;
+export const UNKNOWN: Known = { models: [], efforts: [], window: 0 };
+
+export const Learn = method(obj({ harness: oneOf(...HARNESS_IDS), known: Known }));
+
+/** For the sessions' workers alone: what a harness told as it started. */
+export const HarnessModels = harnessesPlugin.remote("models", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { learn: Learn },
+});
+
+/** How long a model stays listed after a harness last told of it. */
+const LISTED_MS = 30 * 86_400_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * `before` with what was told `since`, on the day of `at`. Machines have different models, and Pi refuses a chat's model
+ * once it isn't listed: so one that wasn't told of again stays for a while. A model keeps the window it told once.
+ */
+export function learned(before: Known, since: Known, at: number): Known {
+	const seen = Math.floor(at / DAY_MS) * DAY_MS;
+	const windowOf = (id: string) => before.models.find((one) => one.id === id)?.window ?? 0;
+	const isTold = (id: string) => since.models.some((one) => one.id === id);
+	return {
+		models: [
+			...since.models.map((one) => ({ ...one, window: one.window || windowOf(one.id), seen })),
+			...before.models.filter((one) => !isTold(one.id) && seen - one.seen < LISTED_MS),
+		],
+		efforts: THINKING_LEVELS.filter((level) => before.efforts.includes(level) || since.efforts.includes(level)),
+		window: since.window || before.window,
+	};
+}

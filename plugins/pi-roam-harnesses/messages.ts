@@ -1,7 +1,10 @@
 // The plugin's texts people read.
 
+import { formatTime } from "@earendil-works/pi-roam/v1";
 import type { HarnessId } from "./harnesses.ts";
 import { harnessesPlugin } from "./plugin.ts";
+
+const WHEN: Intl.DateTimeFormatOptions = { weekday: "short", hour: "numeric", minute: "2-digit" };
 
 export const messages = harnessesPlugin.messages({
 	en: {
@@ -77,6 +80,16 @@ export const messages = harnessesPlugin.messages({
 		notSignedIn: (harness: string, machine: string, login: string) =>
 			`${harness} isn't signed in on ${machine}. Run ${login} in a terminal there, then look again.`,
 		notReadyOn: (harness: string, machines: string) => `${harness} isn't ready on: ${machines}.`,
+		remoteControl:
+			"Where your Claude Code turns on Remote Control at startup, it does so here too, and the chat may show in your Claude account.",
+		itsDefault: "Its default model",
+		itsCommands: "The harness's commands",
+		modeIs: (mode: string) => `Mode: ${mode}`,
+		limitUsed: (name: string, used: number) => `${name}: ${used}% used`,
+		limitResets: (at: number) => `resets ${formatTime(at, WHEN)}`,
+		planOf: (done: number, all: number) => `Plan: ${done} of ${all} done`,
+		takesNoMessage: (harness: string) =>
+			`${harness} takes no message while it works. One you send now ends its turn after this step, and it goes on with your message.`,
 		lookAgain: "Look again",
 		agentAsksNothing: (harness: string) =>
 			`An agent can't start a conversation with ${harness}: it wouldn't ask before it acts.`,
@@ -180,6 +193,16 @@ export const messages = harnessesPlugin.messages({
 		notSignedIn: (harness: string, machine: string, login: string) =>
 			`${harness} no tiene la sesión iniciada en ${machine}. Ejecuta ${login} en una terminal de esa máquina y vuelve a comprobar.`,
 		notReadyOn: (harness: string, machines: string) => `${harness} no está listo en: ${machines}.`,
+		remoteControl:
+			"Si tu Claude Code activa Remote Control al iniciar, aquí también lo hace, y el chat puede aparecer en tu cuenta de Claude.",
+		itsDefault: "Su modelo predeterminado",
+		itsCommands: "Comandos del agente",
+		modeIs: (mode: string) => `Modo: ${mode}`,
+		limitUsed: (name: string, used: number) => `${name}: ${used} % usado`,
+		limitResets: (at: number) => `se renueva ${formatTime(at, WHEN)}`,
+		planOf: (done: number, all: number) => `Plan: ${done} de ${all} hechos`,
+		takesNoMessage: (harness: string) =>
+			`${harness} no acepta mensajes mientras trabaja. Si envías uno ahora, su turno termina tras este paso y sigue con tu mensaje.`,
 		lookAgain: "Volver a comprobar",
 		agentAsksNothing: (harness: string) =>
 			`Un agente no puede iniciar una conversación con ${harness}: no preguntaría antes de actuar.`,

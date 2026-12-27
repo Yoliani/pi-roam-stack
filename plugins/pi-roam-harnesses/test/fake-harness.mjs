@@ -6,6 +6,9 @@
 //   { ask, always?, ends? }: ask before a command; `ends`: a "no" ends the turn, as with Codex and OpenCode
 //   { agent: [steps], title }: a subagent of its own, whose steps run while its call is open
 //   { mode }: change its mode by itself
+//   { tell }: a `session/update` as it is: its commands, its plan, what it used
+// It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
+// them. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -22,6 +25,15 @@ const until = async (file) => {
 };
 const text = (words) => [{ type: "content", content: { type: "text", text: words } }];
 let mode = env.FAKE_ACP_MODE ?? "auto";
+const chosen = { model: "default", effort: "medium" };
+const select = (id, category, values) => ({
+	id,
+	name: id,
+	category,
+	type: "select",
+	currentValue: chosen[id],
+	options: values.map((value) => ({ value, name: value === "default" ? "Default" : value.toUpperCase() })),
+});
 const configOptions = () =>
 	env.FAKE_ACP_MODE === "none"
 		? []
@@ -34,6 +46,8 @@ const configOptions = () =>
 					currentValue: mode,
 					options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
 				},
+				select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
+				...(chosen.model === "small" ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
 			];
 let turn;
 let calls = 0;
@@ -63,6 +77,7 @@ async function run(steps) {
 			update({ sessionUpdate: "current_mode_update", currentModeId: mode });
 			await wait(100);
 		}
+		if (step.tell !== undefined) update(step.tell);
 		if (step.fail !== undefined) {
 			const { fail: message, code = -32603, data } = step;
 			send({ id: turn, error: { code, message, ...(data === undefined ? {} : { data }) } });
@@ -127,12 +142,24 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		mode,
 		rules: env.OPENCODE_CONFIG_CONTENT !== undefined,
 		...(said === undefined ? {} : { text: said }),
+		...(params?.prompt?.some(({ type }) => type === "image") && {
+			pictures: params.prompt.filter(({ type }) => type === "image").map(({ mimeType }) => mimeType),
+		}),
+		...(method === "session/set_config_option" && { set: `${params.configId}=${params.value}` }),
 	});
 	switch (method) {
 		case "initialize":
 			return send({
 				id,
-				result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } },
+				result: {
+					protocolVersion: 1,
+					agentCapabilities: {
+						sessionCapabilities: { resume: {} },
+						promptCapabilities: { image: env.FAKE_ACP_NO_PICTURES === undefined },
+						...(env.FAKE_ACP_LIMITS && { quota: {} }),
+					},
+					...(env.FAKE_ACP_STEERS && { _meta: { steering: { supported: true } } }),
+				},
 			});
 		case "session/new":
 			if (env.FAKE_ACP_SIGNED_OUT) return send({ id, error: { code: -32000, message: "Authentication required" } });
@@ -142,8 +169,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		case "session/resume":
 			return send({ id, result: { configOptions: configOptions() } });
 		case "session/set_config_option":
-			mode = params.value;
+			if (params.configId === "mode") mode = params.value;
+			else chosen[params.configId] = params.value;
 			return send({ id, result: { configOptions: configOptions() } });
+		case "quota/status":
+			return send({ id, result: JSON.parse(env.FAKE_ACP_LIMITS) });
+		case "_session/steering":
+			if (turn !== undefined) say(`steered: ${said}`);
+			return send({ id, result: { outcome: turn === undefined ? "promptRequired" : "injected" } });
 		case "session/cancel":
 			return end("cancelled");
 		case "session/prompt": {

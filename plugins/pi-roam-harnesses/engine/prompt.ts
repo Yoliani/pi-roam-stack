@@ -2,7 +2,8 @@
 // Failed and stopped answers aren't among a request's messages, so its own last answer can't mark the place.
 
 import type { Message } from "@earendil-works/pi-roam/v1/worker";
-import { ENGINE_API } from "./contract.ts";
+import type { Json } from "../acp/acp.ts";
+import { ENGINE_API, harnessIn } from "./contract.ts";
 
 /** Told to a harness whose turn a restart cut: its own session still knows what it did. */
 export const CUT =
@@ -35,6 +36,8 @@ export type Told = {
 	readonly before: string;
 	/** What to answer now. */
 	readonly now: string;
+	/** The pictures in what to answer now, as ACP gives them. */
+	readonly pictures: readonly Json[];
 	/** Whether another agent or a plugin wrote any of it. */
 	readonly isForAgent: boolean;
 };
@@ -45,7 +48,7 @@ export function toldOf(messages: readonly Message[], told: number, harness: stri
 		(one) =>
 			one.timestamp > told &&
 			(one.role === "user" ||
-				(one.role === "assistant" && (told === 0 || one.api !== ENGINE_API || one.model !== harness))),
+				(one.role === "assistant" && (told === 0 || one.api !== ENGINE_API || harnessIn(one.model) !== harness))),
 	);
 	const last = since.findLastIndex(({ role }) => role !== "user");
 	const now = since.slice(last + 1).filter((one) => one.role === "user");
@@ -58,6 +61,13 @@ export function toldOf(messages: readonly Message[], told: number, harness: stri
 	return {
 		before: before.length === 0 ? "" : `What was said before you joined this conversation:\n${before.join("\n")}`,
 		now: now.map(saidIn).join("\n\n"),
+		pictures: now.flatMap(({ content }) =>
+			typeof content === "string"
+				? []
+				: content.flatMap((part) =>
+						part.type === "image" ? [{ type: "image", data: part.data, mimeType: part.mimeType }] : [],
+					),
+		),
 		isForAgent: now.some((one) => !isByPerson(one)),
 	};
 }

@@ -9,6 +9,7 @@ import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
 import { ENGINE_API } from "../engine/contract.ts";
 import { ask } from "../engine/here-server.ts";
+import { learned, UNKNOWN } from "../engine/now.ts";
 import { toldOf } from "../engine/prompt.ts";
 import { Slots } from "../engine/slots.ts";
 import { HarnessTurns } from "../engine/turn.ts";
@@ -97,9 +98,10 @@ it("tells a harness only what it wasn't told, and what another model said meanwh
 	assert.deepEqual(toldOf(all, 1, "codex"), {
 		before: "What was said before you joined this conversation:\nUser: two\nAssistant: Pi's",
 		now: "three",
+		pictures: [],
 		isForAgent: false,
 	});
-	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", isForAgent: false });
+	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", pictures: [], isForAgent: false });
 	assert.equal(toldOf([user("task", 1, "conversation")], 0, "codex").isForAgent, true);
 	// Back from another harness: what that one said is news, its own words aren't.
 	const back = [
@@ -136,4 +138,16 @@ it("tells whether each harness can work on a machine: there, with what it needs,
 	]);
 	rmSync(join(bin, "npx"));
 	assert.equal((await ask(there, folder))[0]?.is, "missing");
+});
+
+it("keeps a harness's model listed for a month after it was last told of", () => {
+	const day = 86_400_000;
+	const told = (...ids: string[]) => ({
+		...UNKNOWN,
+		models: ids.map((id) => ({ id, name: id, window: 0, seen: 0 })),
+	});
+	const first = learned(UNKNOWN, told("a", "b"), 100 * day);
+	const names = (at: number) => learned(first, told("a", "c"), at * day).models.map(({ id }) => id);
+	assert.deepEqual(names(129), ["a", "c", "b"]);
+	assert.deepEqual(names(130), ["a", "c"]);
 });

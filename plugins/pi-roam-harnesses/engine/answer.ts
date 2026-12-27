@@ -60,6 +60,13 @@ export class Answer {
 		this.said("text", this.#message.content.at(-1)?.type === "text" ? `\n\n${text}` : text);
 	}
 
+	/** What is used of the harness's context by now, and what it cost since the last answer, in dollars. */
+	used(context: number, cost: number): void {
+		const { usage } = this.#message;
+		usage.totalTokens = context;
+		usage.cost.total = cost;
+	}
+
 	/** Ends with calls of the step tool, one for each of `steps`. */
 	steps(steps: readonly Step[], harness: HarnessId): void {
 		this.#endBlock();
