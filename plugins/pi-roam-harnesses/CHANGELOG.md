@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-27
+
+- **New lets you choose who works on it:** Pi, Claude Code, Codex, OpenCode or Antigravity, with their logos, right under the message box. One that isn't installed or signed in says what to do.
+- **The button in a session's composer goes on with a harness, or back with Pi, in the same chat.** It says first what the other one is told and what it can't do. Before, it opened a separate conversation beside the chat. Those you have stay as they are, and **+** still makes one.
+- Pi's model picker and **Change model…** in a composer list Pi's models only. Forms, such as session defaults, still list the harnesses too.
+- Fixed: a harness you came back to wasn't told what another harness had said in between.
+
 ## [0.4.0] - 2026-12-27
 
 - **Harnesses as subagents.** Pi's agent starts Claude Code, Codex and OpenCode with its own subagent tools, several at once. They work beside it, report by themselves, take messages, stop, and go on after a restart of Pi.

@@ -51,7 +51,7 @@ export const Runs = harnessesPlugin.local("runs", {
 });
 
 /** Starts programs on machine `machine` as `workspace` reaches it, over Pi's own connection to it. */
-const launchOn =
+export const launchOn =
 	(
 		things: Parameters<typeof reachMachine>[0],
 		keep: () => MachineKeep,

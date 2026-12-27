@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { openPi, wait } from "./engine-page.ts";
+import { modelOf, openPi, sessionsIn, wait } from "./engine-page.ts";
 
 let pi: Awaited<ReturnType<typeof openPi>>;
 before(async () => {
-	pi = await openPi({ ...DESKTOP, width: 1440 });
+	// OpenCode isn't there.
+	pi = await openPi({ ...DESKTOP, width: 1440 }, { opencode: "no-such-program acp" });
 });
 after(() => pi.close());
 
@@ -65,4 +66,76 @@ it("lets an Admin change how a harness starts, and says that OpenCode then asks 
 	await shows("By its own settings");
 	await press("By its own settings");
 	await shows("OpenCode then asks nothing");
+});
+
+const choice = (id: string) => `[data-harness-choice="${id}"]`;
+const pressed = () =>
+	pi.browser.evaluate<string>(
+		`document.querySelector("[data-harness-choice][aria-pressed=true]").dataset.harnessChoice`,
+	);
+
+it("lets New start on a harness, which gets the first message in an ordinary session", async () => {
+	await pi.open(pi.home);
+	await pi.browser.wait(`document.querySelector('${choice("codex")}') !== null`);
+	assert.equal(await pressed(), "pi");
+	// Pi's own models are chosen without the harnesses among them.
+	await pi.browser.click(`[data-coding-start-composer] [data-composer-footer] button`);
+	await shows("Everyday");
+	assert.ok(!(await text()).includes("its own agent"));
+	await pi.browser.escape();
+	await pi.browser.wait(`document.querySelector('${choice("opencode")}').hasAttribute("data-missing")`);
+	await pi.browser.click(choice("opencode"));
+	await shows("OpenCode isn't installed on");
+	await pi.browser.click(choice("codex"));
+	await shows("asks before it changes files or runs commands");
+	assert.equal(await pressed(), "codex");
+	const before = await sessionsIn(pi);
+	await pi.browser.type("[data-coding-start-composer] [data-message]", "Count the shelves");
+	await pi.browser.enter();
+	await shows("heard: Count the shelves");
+	const made = (await sessionsIn(pi)).filter((one) => !before.includes(one));
+	assert.equal(made.length, 1);
+	assert.equal((await modelOf(pi, made[0]!))?.model, "codex");
+	await pi.browser.wait(`document.querySelector("[data-harness-is=codex]") !== null`);
+});
+
+it("goes back to Pi's model when Pi is picked again on New", async () => {
+	await pi.open(pi.home);
+	await pi.browser.wait(`document.querySelector('${choice("claude-code")}') !== null`);
+	const shown = () =>
+		pi.browser.evaluate<string>(
+			`document.querySelector("[data-coding-start-composer] [data-composer-footer]").innerText`,
+		);
+	const own = await shown();
+	await pi.browser.click(choice("claude-code"));
+	await pi.browser.wait(
+		`!document.querySelector("[data-coding-start-composer] [data-composer-footer]").innerText.includes("faux")`,
+	);
+	await pi.browser.click(choice("pi"));
+	await pi.browser.wait(
+		`document.querySelector("[data-coding-start-composer] [data-composer-footer]").innerText.includes("faux")`,
+	);
+	assert.equal(await shown(), own);
+});
+
+it("goes on with a harness in a chat with history once told what that does, and back", async () => {
+	const session = await pi.start("Switch", await pi.model(["I am Pi.", "Pi again."], "Switcher"), "Who are you?");
+	await pi.open(session);
+	await shows("I am Pi.");
+	await pi.browser.click("[data-harness-button]");
+	await pi.browser.click("[data-harness-pick=codex]");
+	await shows("It is told the messages and answers of this chat");
+	assert.notEqual((await modelOf(pi, session))?.model, "codex");
+	await press("Go on with Codex");
+	await pi.browser.wait(`document.querySelector("[data-harness-is=codex]") !== null`);
+	await pi.browser.type("[data-message]", "And you?");
+	await pi.browser.enter();
+	await shows("Assistant: I am Pi.");
+	await pi.browser.click("[data-harness-button]");
+	await pi.browser.click("[data-harness-pick=pi]");
+	await shows("It reads this whole chat, also what Codex said and did.");
+	await press("Go on with Pi");
+	await pi.browser.wait(`document.querySelector("[data-harness-is=pi]") !== null`);
+	assert.equal((await modelOf(pi, session))?.model, "faux-1");
+	assert.deepEqual(pi.browser.errors, []);
 });

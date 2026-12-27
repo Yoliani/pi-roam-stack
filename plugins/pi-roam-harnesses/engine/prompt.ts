@@ -39,12 +39,13 @@ export type Told = {
 	readonly isForAgent: boolean;
 };
 
-/** What of `messages` came after `told` (0: all of it, as to a harness that knows nothing). */
-export function toldOf(messages: readonly Message[], told: number): Told {
+/** What of `messages` came after `told` (0: all of it) and isn't of `harness` itself. */
+export function toldOf(messages: readonly Message[], told: number, harness: string): Told {
 	const since = messages.filter(
 		(one) =>
 			one.timestamp > told &&
-			(one.role === "user" || (one.role === "assistant" && (told === 0 || one.api !== ENGINE_API))),
+			(one.role === "user" ||
+				(one.role === "assistant" && (told === 0 || one.api !== ENGINE_API || one.model !== harness))),
 	);
 	const last = since.findLastIndex(({ role }) => role !== "user");
 	const now = since.slice(last + 1).filter((one) => one.role === "user");

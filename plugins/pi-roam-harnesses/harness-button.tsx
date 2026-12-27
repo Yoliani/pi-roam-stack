@@ -1,134 +1,236 @@
-// The harness button in a session's own composer, before Pi's model picker: Pi's mark, as Pi answers there, and a menu
-// of the harnesses. A pick makes a conversation with that harness in the session, on the machine and in the folder this
-// chat works in (its home folder when it works nowhere), and opens it beside the chat. Pi's own composer goes on writing to Pi.
+// The harness button in a session's composer, before Pi's model picker: the logo of who works here, Pi or a harness, and a
+// menu to go on with another. A chat with something in it says what that does before it does it (`Switch`). A subagent has
+// whom it was started with: only its logo shows.
 
-import { idOf, type SessionId } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	ConfirmSheet,
 	Menu,
 	PiMark,
 	useAction,
+	useHeld,
 	useMessages,
 	usePopup,
-	useThing,
-	useThings,
-	useWorkspace,
+	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useRef } from "react";
-import { ConversationKind } from "./contract.ts";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useNearestDefaults, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useRef, useState } from "react";
+import { choiceOf, harnessOf, piChoice, useProvider } from "./engine/on-page.ts";
 import { useFooterRoom } from "./footer-room.ts";
 import styles from "./harness-footer.module.css";
 import { HarnessLogo } from "./harness-footer.tsx";
 import { HARNESS_IDS, HARNESSES, type HarnessId } from "./harnesses.ts";
 import { messages } from "./messages.ts";
 
-const LOCATION = ["location", "settings", "main"] as const;
-const NO_READ = [] as const;
+const CHOICE = ["model", "name"] as const;
+const AGENT = ["conversations"] as const;
 
-/** Where a harness starts: a machine (none: This device) and a folder on it (`~`: its home folder). */
-export type Where = { readonly machine?: MachineId | undefined; readonly folder: string };
-
-const HOME: Where = { folder: "~" };
-
-/** Nothing outside a session: a new-session screen has no session to make the conversation in. */
-export function HarnessButton({ where }: ComposerButtonProps) {
-	return where.session === undefined ? null : <InSession conversation={where.conversation} session={where.session} />;
+/** Nothing outside a session: a start screen has the row under its message box. */
+export function HarnessButton({ where: { session, conversation } }: ComposerButtonProps) {
+	return session === undefined || conversation === undefined ? null : (
+		<InSession conversation={conversation} key={conversation} session={session} />
+	);
 }
 
-function InSession({
-	session,
-	conversation,
-}: {
-	readonly session: SessionId;
-	readonly conversation: ConversationKey | undefined;
-}) {
-	return <HarnessMenu session={session} where={useWhere(session, conversation)} />;
+function InSession({ session, conversation }: { readonly session: SessionId; readonly conversation: ConversationKey }) {
+	const provider = useProvider(session);
+	const choice = useHeld(ConversationChoice, { session, conversation }, CHOICE);
+	const agent = useSessionAgent(session, AGENT);
+	const models = useSessionModels(session, "own");
+	const nearest = useNearestDefaults(session);
+	const rows = models.kind === "ready" ? models.rows : undefined;
+	const model = choice.kind === "ready" ? choice.held.data.model : null;
+	const harness = harnessOf(model, provider);
+	// Pi's last model here, to go back to.
+	const [last, setLast] = useState<ModelChoice>();
+	useEffect(() => {
+		if (model !== null && harness === undefined) setLast(model);
+	}, [model, harness]);
+	const held = agent.kind === "ready" ? agent.held : undefined;
+	const configure = held?.can.configure;
+	const action = useAction(configure);
+	if (choice.kind !== "ready" || provider == null || held === undefined) return null;
+	const isOffered = rows?.some((row) => row.provider === provider && row.models.length > 0) === true;
+	const isSubagent = choice.held.data.name !== null;
+	if (harness === undefined && (isSubagent || !isOffered || configure === undefined)) return null;
+	const now = held.data.conversations.rows.find((row) => row.conversation === conversation);
+	const defaults = nearest.kind === "ready" ? nearest.defaults?.model : undefined;
+	const back = piChoice(rows, provider, last, defaults);
+	return (
+		<HarnessMenu
+			back={back === null ? undefined : (nameIn(rows, back) ?? back.model)}
+			harness={harness}
+			isBusy={now?.run.kind === "busy"}
+			isNew={now === undefined || now.lastActivityAt === 0}
+			onSwitch={
+				isSubagent || configure === undefined
+					? undefined
+					: async (to) => {
+							const next = to === undefined ? back : choiceOf(provider, to);
+							if (next === null) return undefined;
+							const result = await action.run((ctx) => configure.setModel({ conversation, model: next }, ctx));
+							return result.kind === "failed" ? result.error : undefined;
+						}
+			}
+		/>
+	);
 }
 
-/**
- * Where `session`'s `conversation` works: its own choice, else the main conversation's, else the session's; `undefined`
- * while it isn't known.
- */
-function useWhere(session: SessionId, conversation: ConversationKey | undefined): Where | undefined {
-	const agents = useThings(session, { kind: AgentKind });
-	const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
-	const own = nearest === undefined ? undefined : idOf(AgentKind, nearest);
-	const agent = useThing(AgentKind, session, own, LOCATION);
-	if (agents.kind === "loading" || agent.kind === "loading") return undefined;
-	if (agent.kind !== "ready") return HOME;
-	const { location, settings, main } = agent.held.data;
-	const ownOf = (key: ConversationKey | null | undefined) =>
-		settings.rows.find((row) => row.conversation === key)?.location;
-	const chosen = [ownOf(conversation), ownOf(main), location].find((one) => one !== undefined);
-	return chosen ?? HOME;
-}
+const nameIn = (rows: readonly ProviderRows[] | undefined, { provider, model }: ModelChoice) =>
+	rows?.find((row) => row.provider === provider)?.models.find((one) => one.model === model)?.name;
 
-/** The button and its menu; nothing can be picked until `where` is known. */
-export function HarnessMenu({ session, where }: { readonly session: SessionId; readonly where: Where | undefined }) {
+export type HarnessMenuProps = {
+	/** Who works here; none: Pi. */
+	readonly harness: HarnessId | undefined;
+	/** The model Pi goes on with; none is offered: no way back. */
+	readonly back: string | undefined;
+	readonly isBusy: boolean;
+	/** Nothing was said here yet. */
+	readonly isNew: boolean;
+	/** Goes on with a harness, or with Pi; answers why it didn't. None: it can't be changed here. */
+	readonly onSwitch: ((to: HarnessId | undefined) => Promise<string | undefined>) | undefined;
+};
+
+export function HarnessMenu({ harness, back, isBusy, isNew, onSwitch }: HarnessMenuProps) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
-	const side = useSessionSide();
-	const hold = useWorkspace(session, NO_READ);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const make = held?.can.make;
-	const action = useAction(held);
+	const sheet = useSheet();
 	const lead = useRef<HTMLSpanElement>(null);
-	const shown = side !== undefined && make !== undefined;
-	useFooterRoom(lead, "--footer-room-harnesses", shown);
-	if (side === undefined || make === undefined) return null;
-	const pick = (harness: HarnessId) => {
-		if (where === undefined) return;
-		void action.run(async (ctx) => {
-			const args = { kind: ConversationKind.name, name: HARNESSES[harness].title, input: { harness, ...where } };
-			side.open((await make.makeThing(args, ctx)).thing);
-		});
+	const [asked, setAsked] = useState<{
+		readonly from: HarnessId | undefined;
+		readonly to: HarnessId | undefined;
+		readonly back: string;
+	}>();
+	const [error, setError] = useState<string>();
+	useFooterRoom(lead, "--footer-room-harnesses");
+	const name = harness === undefined ? "Pi" : HARNESSES[harness].title;
+	const logo = harness === undefined ? <PiMark size={16} /> : <HarnessLogo harness={harness} />;
+	const change = async (to: HarnessId | undefined) => setError(await onSwitch?.(to));
+	const pick = (to: HarnessId | undefined) => {
+		setError(undefined);
+		if (to === harness) return;
+		if (isNew) return void change(to);
+		// As it is now: the sheet still shows for a moment once the switch is made.
+		setAsked({ from: harness, to, back: back ?? "" });
+		// After the menu's own step in the page's history has closed.
+		setTimeout(() => sheet.open("switch"));
 	};
 	return (
 		<>
 			<span className={styles.lead} ref={lead}>
-				<Menu.Root popup={popup}>
-					<Menu.Trigger
-						aria-label={t("chooseHarness")}
-						className={styles.lead}
-						data-harness-button=""
-						disabled={action.pending}
-						title={t("chooseHarness")}
-					>
-						<PiMark size={16} />
-					</Menu.Trigger>
-					<Menu.Portal>
-						<Menu.Positioner align="start" side="top">
-							<Menu.Popup>
-								<Menu.Group>
-									<Menu.GroupLabel>{t("workWith")}</Menu.GroupLabel>
-									{HARNESS_IDS.map((id) => (
-										<Menu.Item
-											data-harness-pick={id}
-											disabled={where === undefined}
-											icon={<HarnessLogo harness={id} />}
-											key={id}
-											onClick={() => pick(id)}
-										>
-											{HARNESSES[id].title}
-										</Menu.Item>
-									))}
-								</Menu.Group>
-							</Menu.Popup>
-						</Menu.Positioner>
-					</Menu.Portal>
-				</Menu.Root>
-				<span aria-hidden="true" className={styles.bar}>
-					|
-				</span>
+				{onSwitch === undefined ? (
+					<span className={styles.who} data-harness-is={harness ?? "pi"}>
+						{logo}
+						{name}
+					</span>
+				) : (
+					<Menu.Root popup={popup}>
+						<Menu.Trigger
+							aria-label={t("chooseHarness", name)}
+							className={harness === undefined ? styles.lead : styles.who}
+							data-harness-button=""
+							data-harness-is={harness ?? "pi"}
+							title={t("chooseHarness", name)}
+						>
+							{logo}
+							{harness === undefined ? null : <span className={styles.title}>{name}</span>}
+						</Menu.Trigger>
+						<Menu.Portal>
+							<Menu.Positioner align="start" side="top">
+								<Menu.Popup>
+									<Menu.Group>
+										<Menu.GroupLabel>{isBusy ? t("switchLater") : t("goOnWith")}</Menu.GroupLabel>
+										{[undefined, ...HARNESS_IDS].map((id) => (
+											<Menu.Item
+												data-harness-pick={id ?? "pi"}
+												disabled={id !== harness && (isBusy || (id === undefined && back === undefined))}
+												icon={id === undefined ? <PiMark size={16} /> : <HarnessLogo harness={id} />}
+												key={id ?? "pi"}
+												onClick={() => pick(id)}
+											>
+												{id === undefined ? "Pi" : HARNESSES[id].title}
+												{id === harness ? ` · ${t("worksHere")}` : ""}
+											</Menu.Item>
+										))}
+									</Menu.Group>
+								</Menu.Popup>
+							</Menu.Positioner>
+						</Menu.Portal>
+					</Menu.Root>
+				)}
+				{harness === undefined ? (
+					<span aria-hidden="true" className={styles.bar}>
+						|
+					</span>
+				) : null}
 			</span>
-			{action.error === undefined ? null : (
+			{error === undefined ? null : (
 				<span className={styles.refused} role="alert">
-					{action.error}
+					{error}
 				</span>
 			)}
+			{asked !== undefined && sheet.isOpen("switch") ? (
+				<Switch
+					back={asked.back}
+					from={asked.from}
+					onClose={() => sheet.close()}
+					onConfirm={async () => {
+						const why = await onSwitch?.(asked.to);
+						if (why !== undefined) throw new Error(why);
+					}}
+					to={asked.to}
+				/>
+			) : null}
 		</>
+	);
+}
+
+/** What going on with another does to a chat with something in it, said before it is done. */
+function Switch({
+	from,
+	to,
+	back,
+	onConfirm,
+	onClose,
+}: {
+	readonly from: HarnessId | undefined;
+	readonly to: HarnessId | undefined;
+	readonly back: string;
+	readonly onConfirm: () => Promise<void>;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const left = from === undefined ? "" : HARNESSES[from].title;
+	const lines =
+		to === undefined
+			? [t("toPiReads", back, left), t("toPiKeeps", left)]
+			: [
+					t("toHarnessTold", HARNESSES[to].title, t("plan", to)),
+					t("toHarnessTools", HARNESSES[to].title),
+					t(HARNESSES[to].unasked === "files" ? "startsUnasked" : "startsAsking", HARNESSES[to].title),
+					t("toHarnessBack"),
+				];
+	const name = to === undefined ? "Pi" : HARNESSES[to].title;
+	return (
+		<ConfirmSheet
+			act={t("goOn", name)}
+			danger={false}
+			data={{ "data-harness-switch": to ?? "pi" }}
+			onClose={onClose}
+			onConfirm={onConfirm}
+			text={
+				<span className={styles.lines}>
+					{lines.map((line) => (
+						<span key={line}>{line}</span>
+					))}
+				</span>
+			}
+			title={t("goOnTitle", name)}
+		/>
 	);
 }

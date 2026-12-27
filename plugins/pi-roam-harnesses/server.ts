@@ -21,6 +21,7 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { inHome } from "./acp/launch.ts";
 import { resting } from "./acp/run.ts";
 import { type Conversation, ConversationKind } from "./contract.ts";
+import { serveHere } from "./engine/here-server.ts";
 import { serveEngine } from "./engine/server.ts";
 import { HARNESSES } from "./harnesses.ts";
 import { messages } from "./messages.ts";
@@ -77,6 +78,7 @@ export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRuns(host);
 	serveEngine(host, self);
+	serveHere(host);
 	thingServer(host, ConversationKind, {
 		policy: { restrict: {} },
 		implement: ({ thing: conversation, workspace, caller, self }) => {

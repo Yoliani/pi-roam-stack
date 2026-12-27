@@ -15,6 +15,11 @@ export type Harness = {
 	readonly install: string;
 	/** What to run when it says it isn't signed in. */
 	readonly login: string;
+	/**
+	 * How it is told whether it can work on a machine: the program, another it needs, and a command that fails while
+	 * nobody is signed in (none: it works without a sign-in too).
+	 */
+	readonly check: { readonly program: string; readonly needs?: string; readonly signedIn?: string };
 	/** Whose plan or account its use counts against. */
 	readonly billing: string;
 	/** The model a new conversation starts with when its maker names none; the harness's own default when absent. */
@@ -56,6 +61,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		command: ["npx", "-y", "@agentclientprotocol/claude-agent-acp@0.119.2"],
 		install: "Claude Code (https://docs.anthropic.com/en/docs/claude-code) and Node's npx",
 		login: "claude auth login",
+		check: { program: "claude", needs: "npx", signedIn: "claude auth status" },
 		billing: "your Claude plan",
 		asking: { mode: "default" },
 	},
@@ -66,6 +72,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		command: ["npx", "-y", "@agentclientprotocol/codex-acp@2.18.0"],
 		install: "the Codex CLI (https://developers.openai.com/codex/cli) and Node's npx",
 		login: "codex login",
+		check: { program: "codex", needs: "npx", signedIn: "codex login status" },
 		billing: "your ChatGPT plan or OpenAI key",
 		asking: { mode: "read-only" },
 	},
@@ -75,6 +82,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		command: ["opencode", "acp"],
 		install: "OpenCode (https://opencode.ai)",
 		login: "opencode auth login",
+		check: { program: "opencode" },
 		billing: "the providers you signed in to in OpenCode",
 		model: "opencode-go/deepseek-v4.1-flash",
 		asking: { mode: "build", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_ASKS) } },
@@ -86,6 +94,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		command: ["agy", "acp"],
 		install: "the Antigravity CLI (https://antigravity.google/docs/getting-started)",
 		login: "agy login",
+		check: { program: "agy", signedIn: "agy models" },
 		billing: "your Google plan",
 		asking: { mode: "default" },
 		unasked: "files",

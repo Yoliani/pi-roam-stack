@@ -14,3 +14,72 @@
 .detail[data-compact] {
 	max-height: 14rem;
 }
+
+/* The start screen's row under the message box (`start-row.tsx`). */
+.slot {
+	inline-size: 100%;
+}
+
+.slot:empty {
+	display: none;
+}
+
+.start {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.choice {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-block-size: 32px;
+	padding: 0 10px;
+	border: var(--semantic-dimension-border-width-small) solid transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.choice:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.choice[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.choice[data-missing] > :first-child {
+	opacity: 0.4;
+}
+
+.says {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	max-inline-size: 36rem;
+	text-align: center;
+}
+
+.says p {
+	margin: 0;
+}
+
+@media (pointer: coarse) {
+	.choice {
+		min-block-size: 40px;
+	}
+}
