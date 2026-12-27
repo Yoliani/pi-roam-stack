@@ -1,0 +1,62 @@
+{
+	"version": 1,
+	"server": {
+		"url": "https://api.linkedin.com",
+		"headers": {
+			"Linkedin-Version": "202611",
+			"X-Restli-Protocol-Version": "2.0.0"
+		},
+		"me": {
+			"path": "/v2/userinfo",
+			"field": "sub"
+		}
+	},
+	"actions": {
+		"publish-post": {
+			"group": "send",
+			"method": "POST",
+			"path": "/rest/posts",
+			"title": "Publish a post on LinkedIn",
+			"description": "Publishes one post on the person's own profile. The person reads the whole text and says yes first. Text only: no pictures, no mentions, no company pages. #hashtags work, and a link in the text stays a plain link.",
+			"body": {
+				"author": "urn:li:person:{me}",
+				"distribution": {
+					"feedDistribution": "MAIN_FEED",
+					"targetEntities": [],
+					"thirdPartyDistributionChannels": []
+				},
+				"lifecycleState": "PUBLISHED",
+				"isReshareDisabledByAuthor": false
+			},
+			"inputs": {
+				"text": {
+					"in": "body",
+					"name": "commentary",
+					"type": "string",
+					"description": "The whole post as people will read it. Plain text with line breaks: LinkedIn shows no Markdown.",
+					"required": true,
+					"min": 1,
+					"max": 3000,
+					"format": "linkedin"
+				},
+				"visibility": {
+					"in": "body",
+					"type": "string",
+					"description": "Who sees it: everyone, or only the person's connections.",
+					"required": true,
+					"values": {
+						"everyone": "PUBLIC",
+						"connections": "CONNECTIONS"
+					}
+				}
+			},
+			"answer": {
+				"headers": {
+					"id": "x-restli-id"
+				},
+				"fields": ["id"],
+				"link": "https://www.linkedin.com/feed/update/{id}/"
+			}
+		}
+	}
+}

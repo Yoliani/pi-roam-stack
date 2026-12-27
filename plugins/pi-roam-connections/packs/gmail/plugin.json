@@ -1,0 +1,26 @@
+{
+	"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+	"name": "gmail",
+	"version": "1.0.0",
+	"description": "How to find, sum up and answer mail in Gmail.",
+	"license": "MIT",
+	"keywords": ["gmail", "mail"],
+	"extensions": {
+		"tech.wizards.connections": {
+			"title": "Gmail",
+			"links": ["mail.google.com"],
+			"prompts": [
+				{
+					"en": "Which clients wrote to me this week and still have no answer? List who, what they want and until when, and draft the three most urgent replies.",
+					"de": "Welche Kunden haben mir diese Woche geschrieben und noch keine Antwort? Liste auf, wer was bis wann will, und entwirf die drei dringendsten Antworten.",
+					"es": "¿Qué clientes me escribieron esta semana y aún no tienen respuesta? Anota quién, qué quiere y para cuándo, y redacta un borrador de las tres respuestas más urgentes."
+				},
+				{
+					"en": "Collect everything Brook & Sons and we agreed on by mail since October: scope, prices, dates. Name the mail for each point.",
+					"de": "Sammle, was wir mit Müller Bau seit Oktober per Mail vereinbart haben: Umfang, Preise, Termine. Nenn zu jedem Punkt die Mail.",
+					"es": "Reúne todo lo que acordamos por correo con Brook & Sons desde octubre: alcance, precios, fechas. Indica el correo de cada punto."
+				}
+			]
+		}
+	}
+}

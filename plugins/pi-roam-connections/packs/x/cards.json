@@ -1,0 +1,28 @@
+{
+	"version": 1,
+	"actions": {
+		"publish-post": {
+			"title": { "en": "Publish a post on X", "de": "Beitrag auf X veröffentlichen", "es": "Publicar en X" },
+			"names": ["text"],
+			"fields": [{ "path": "text", "label": { "en": "Post", "de": "Beitrag", "es": "Publicación" }, "as": "text" }],
+			"facts": [
+				{ "path": "text", "count": "x", "max": 280 },
+				{
+					"path": "text",
+					"words": { "en": "Costs $0.015 at X", "de": "Kostet bei X 0,015 $", "es": "Cuesta 0,015 $ en X" },
+					"withLink": {
+						"en": "Costs $0.20 at X, because of the link",
+						"de": "Kostet bei X 0,20 $, wegen des Links",
+						"es": "Cuesta 0,20 $ en X, por el enlace"
+					}
+				}
+			],
+			"result": {
+				"view": "record",
+				"heading": { "en": "Published on X", "de": "Auf X veröffentlicht", "es": "Publicado en X" },
+				"title": "text",
+				"link": "url"
+			}
+		}
+	}
+}
