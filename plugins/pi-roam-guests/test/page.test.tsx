@@ -38,10 +38,11 @@ function GuestPage({ guest, page }: { readonly guest: IdOf<typeof GuestKind>; re
 it("says where what it reads goes before a guest is made, and takes one word as its name", async () => {
 	const page = await componentPage({ as: "editor" });
 	const states: { kind: string }[] = [];
-	const props = { onState: (state: { kind: string }) => states.push(state) } as unknown;
+	const props = { onState: (state: { kind: string }) => void states.push(state) } as unknown;
 	page.render(createElement(MakeGuest, props as ComponentProps<typeof MakeGuest>));
 	await page.screen.findByText(/leaves your Pi and goes to xAI/);
 	const name = page.screen.getByRole("textbox", { name: /Name/ });
+	await page.loaded();
 	await page.user.type(name, "Grace Hopper");
 	await waitFor(() => assert.equal(states.at(-1)!.kind, "missing"));
 	await page.user.clear(name);
@@ -101,6 +102,7 @@ it("is connected in steps: a key shown once, a webhook never shown again, a test
 	const shown = await waitFor(() => document.querySelector("[data-guest-key]") ?? assert.fail("no key"));
 	assert.match(shown.textContent!, /^Bearer pi_guest_\S+$/);
 	page.render(null);
+	await waitFor(() => assert.ok(document.querySelector("[data-guest-key]") === null));
 	page.render(<GuestPage guest={guest} page={page} />);
 	await page.screen.findByRole("button", { name: "Replace the key" });
 	assert.ok(document.querySelector("[data-guest-key]") === null);
@@ -113,7 +115,7 @@ it("is connected in steps: a key shown once, a webhook never shown again, a test
 
 	await page.setLanguage("es");
 	await page.screen.findByText("Conecta tu Grok Bot");
-	await page.screen.findByText(/va a xAI/);
+	await page.screen.findByText(/^Lo que lee un invitado sale de tu Pi y va a xAI/);
 });
 
 it("may do nothing more at first; each switch is its own", async () => {

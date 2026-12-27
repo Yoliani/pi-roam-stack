@@ -1,9 +1,15 @@
 // Guests in the composer's `@` list, each with the word that what is written goes to xAI.
 
 import { Mention } from "@earendil-works/elanor-react";
-import type { FacetSelf, ThingId } from "@earendil-works/pi-roam/v1";
+import { collect, type FacetSelf, type ThingId } from "@earendil-works/pi-roam/v1";
 import { GroupIcon, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ChipProps, mentionType, type SourceProps } from "@earendil-works/pi-roam/v1/web/mentions";
+import {
+	type ChipProps,
+	type MentionTypeEntry,
+	type MentionTypePage,
+	MentionTypes,
+	type SourceProps,
+} from "@earendil-works/pi-roam/v1/web/mentions";
 import { useEffect } from "react";
 import { Callable, GuestMention } from "../contract.ts";
 import { messages } from "../messages.ts";
@@ -34,7 +40,8 @@ function Source({ query, base, report }: SourceProps<Subject>) {
 				label: name,
 				hint: [about, t("goesOut")].filter((each) => each !== "").join(" · "),
 				icon: () => <Face face={face} />,
-				score: typed === name.toLowerCase() ? 100 : 80,
+				// Nothing typed: after the chat's own agent. A name begun: before one that is only near.
+				score: typed === "" ? 1 : typed === name.toLowerCase() ? 100 : 90,
 			})),
 		});
 	}, [base, guests, loading, query, report, t]);
@@ -51,11 +58,15 @@ function Chip({ label, WithTooltip }: ChipProps<Subject>) {
 	);
 }
 
-export const mentionGuests = (self: FacetSelf) =>
-	mentionType(self, GuestMention, {
+/** Among the people and agents: in a group of its own further down, Enter would take a person whose name is near. */
+export function mentionGuests(self: FacetSelf): void {
+	const page: MentionTypePage<Subject> = {
 		title: messages.message("group"),
 		icon: GroupIcon,
 		source: Source,
 		chip: Chip,
 		describe: () => messages.message("aGuest"),
-	});
+	};
+	// Cast: the registry keeps every type without its subject's, as `mentionType` hands it over.
+	collect(self, MentionTypes, [{ type: GuestMention, page, group: "people" } as unknown as MentionTypeEntry]);
+}

@@ -8,6 +8,7 @@ import {
 	contribute,
 	defineFacet,
 	deny,
+	forbidden,
 	invalid,
 	type JsonValue,
 	type PersonId,
@@ -19,7 +20,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Callable, type Faced, GuestKind, Hub, MAY_NOTHING, NAME, Seats, WIDE } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type GuestsContext, guestsPlugin } from "./plugin.ts";
-import { keyOf, mayCall } from "./server/access.ts";
+import { keyOf, mayCall, mayShare } from "./server/access.ts";
 import { Desk, serveDesk } from "./server/desk.ts";
 import { type Guest, guestOf, seatOf } from "./state.ts";
 
@@ -63,6 +64,7 @@ export default defineFacet((host, self) => {
 		},
 		implement: ({ self, thing: guest }) => {
 			const desk = self.get(Desk, {});
+			const runtime = self.registry(ServerRuntime);
 			const show = <T extends JsonValue>(pick: (guest: Guest) => T, none: T) =>
 				self.derive([desk.known], ([known]) => {
 					const found = guestOf(known, guest);
@@ -90,7 +92,19 @@ export default defineFacet((host, self) => {
 					};
 					return desk.introduce({ guest, ...next }, ctx);
 				},
-				setMay: (may, ctx) => desk.setMay({ guest, may }, ctx),
+				setMay: async (may, ctx) => {
+					const now = guestOf(desk.known.value, guest)?.may ?? MAY_NOTHING;
+					// Asked as the person who calls, never as the server that carries it out.
+					const { principal } = ctx;
+					const { host } = runtime.value;
+					const allowed = () =>
+						host.root((root) => host.root((own) => mayShare(guest, root, own), root, { principal }), ctx);
+					if (WIDE.some((each) => may[each] && !now[each]) && !(await allowed()))
+						throw forbidden("guests: only who may share its project can give it more there", {
+							message: messages.message("mayNotShare"),
+						});
+					return desk.setMay({ guest, may }, ctx);
+				},
 				setHook: (hook, ctx) => desk.setHook({ guest, ...hook }, ctx),
 				setAddress: ({ address }, ctx) => desk.setAddress({ guest, address }, ctx),
 				setPort: ({ port }, ctx) => desk.setPort({ port }, ctx),

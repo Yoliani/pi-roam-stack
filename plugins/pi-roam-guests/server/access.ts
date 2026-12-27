@@ -55,12 +55,12 @@ export async function isLive(workspace: WorkspaceId, root: GuestsContext): Promi
 	return state !== undefined && !state.archived;
 }
 
-/** Whether the caller of `ctx` may give roles where the guest lives, which a wide switch does. */
-export async function mayShare(guest: ThingId, root: GuestsContext, ctx: GuestsContext): Promise<boolean> {
+/** Whether a caller may give roles where the guest lives, which a wide switch does: `own` is a context as them. */
+export async function mayShare(guest: ThingId, root: GuestsContext, own: GuestsContext): Promise<boolean> {
 	const workspace = await livesIn(guest, root);
 	if (workspace === undefined) return false;
-	const place = await ctx.get(Workspace, { workspace });
-	await until(place.state, () => true, ctx);
+	const place = await own.get(Workspace, { workspace });
+	await until(place.state, () => true, own);
 	return withTicks(place, "share") !== undefined;
 }
 

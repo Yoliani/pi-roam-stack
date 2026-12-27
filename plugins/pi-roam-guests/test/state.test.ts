@@ -117,6 +117,8 @@ it("takes a few answers per call, by the seat's own pass", () => {
 	const mine = seatFor(state, GRACE, pass)!;
 	for (let n = 0; n < ANSWERS_PER_CALL; n++) assert.equal(said(mine, 1), true);
 	assert.equal(said(mine, 1), false);
+	unsaid(state, GRACE, pass, 1);
+	assert.equal(said(mine, 1), true, "one that didn't get into the chat doesn't count");
 	hear([line(2, "person")], [[2, GRACE, ANN]]);
 	assert.equal(said(mine, 1), true, "a new call, new answers, the same pass");
 	leave(state, GRACE, CHAT);

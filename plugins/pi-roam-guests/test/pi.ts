@@ -21,7 +21,8 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
@@ -123,6 +124,8 @@ export async function testPi() {
 		(await server.client(who, context)).root(act, context);
 	const root = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 	const by = { kind: "person", person: owner.person } as const;
+	// Pi makes its vault as it starts; a secret before that is refused.
+	await vaultIn(server);
 
 	/** Runs `act` on a guest's settings as `who`. */
 	const guest = <T>(
@@ -250,6 +253,13 @@ export async function testPi() {
 		},
 	};
 }
+
+/** Waits for a new Pi's vault. */
+export const vaultIn = (server: Pick<TestServer, "host">) =>
+	server.host.root(async (ctx) => {
+		const { thing } = await ctx.get(OneThing, { kind: FileVaultKind.name });
+		await until(thing, (id) => id !== "", within("the vault", ctx));
+	}, context);
 
 /** A chat's main conversation. */
 async function conversationOf(session: SessionId, ctx: GuestsContext) {

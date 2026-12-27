@@ -14,7 +14,7 @@ Pi's own agent also gets your message and is told to leave the answer to the gue
 
 ## Connect a Grok Bot
 
-You need a paid plan with Grok Bot and its desktop app. Choose **+ → New… → Guest**, give it a name of one word, then open its settings. Making a guest needs Editor in that place; you are then the guest's Admin.
+You need a paid plan with Grok Bot and its desktop app. Choose **+ → New… → Guest** in the project it belongs to, give it a name of one word, then open its settings. Making a guest needs Editor in that place; you are then the guest's Admin.
 
 1. **A public address.** The bot answers through a small door on this device, port 8807, which xAI has to reach over https.
    - With Pi's own port forwards: **Settings → Port forwards → Forward a port**, port 8807, with **Anyone with the link**. This needs Pi's Radius sign-in and remote access. Copy the public link.
@@ -43,9 +43,9 @@ All of it is off at first, and each guest has its own switches. The server check
 | --- | --- |
 | **Read along** | After you called it, it gets everything said in that chat. Each message of yours is one more run |
 | **Agents may call it** | Pi's agent can call it with `@Name`, which sends its answer and the exchange before it to xAI. It gets a turn for the reply |
-| **Other chats** | It lists, reads and writes in the chats of its project that aren't private |
+| **Other chats** | It lists, reads and writes in the chats of its project that aren't private. **For a guest in Global, that is every such chat in your Pi** |
 | **Start chats** | It starts chats in its project. No agent works on its words until a person writes there |
-| **Answer your Inbox** | It answers agents' questions for you. Approvals and requests for access stay yours |
+| **Answer your Inbox** | It answers questions agents ask from then on, for you. Approvals and requests for access stay yours |
 
 A guest is not a person in Pi and has no role. The last three switches need one: Pi then makes it a person with the role Editor where its settings are, held by a group of its own. Only who may share that place can turn them on. Turning all three off removes the person and the group.
 

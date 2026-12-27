@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import {
 	arr,
 	bool,
-	forbidden,
 	int,
 	invalid,
 	method,
@@ -44,7 +43,7 @@ import {
 	seatOf,
 	unsaid,
 } from "../state.ts";
-import { admit, dismiss, dropGroup, isLive, livesIn, mayShare, placeOf } from "./access.ts";
+import { admit, dismiss, dropGroup, isLive, livesIn, placeOf } from "./access.ts";
 import { openDoor } from "./door.ts";
 import type { Reply, Visit } from "./mcp.ts";
 import { type Hook, knock, publicUrl, ring } from "./reach.ts";
@@ -77,6 +76,7 @@ export const Desk = guestsPlugin.local("desk", {
 		add: method(obj({ guest: ThingId, name: str() }), nul()),
 		remove: method(Which, nul()),
 		introduce: method(obj({ guest: ThingId, name: str(), about: str(), face: str() }), nul()),
+		/** Trusted: who may give it more was asked before (`server.ts`). */
 		setMay: method(obj({ guest: ThingId, may: May }), nul()),
 		setHook: method(obj({ guest: ThingId, url: str(), key: str() }), nul()),
 		setAddress: method(obj({ guest: ThingId, address: str() }), nul()),
@@ -403,11 +403,6 @@ export function serveDesk(host: GuestsHost): void {
 			setMay: ({ guest, may }, ctx) =>
 				inTurn(async () => {
 					const before = known(guest);
-					const more = WIDE.some((each) => may[each] && !before.may[each]);
-					if (more && !(await asRoot((root) => mayShare(guest, root, ctx), ctx)))
-						throw forbidden("guests: only who may share its project can give it more there", {
-							message: messages.message("mayNotShare"),
-						});
 					// Off is off at once; on only once the role is there.
 					if (!isWide(may)) {
 						await edit(guest, { may, access: null }, ctx);

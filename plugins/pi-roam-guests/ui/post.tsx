@@ -13,7 +13,7 @@ export function Post({ guest, text }: { readonly guest: ThingId; readonly text: 
 	const found = hold.kind === "ready" ? hold.held.data.guests.find((each) => each.guest === guest) : undefined;
 	return (
 		<div className={styles.post} data-guest-post>
-			<Face face={found?.face ?? ""} large />
+			{found === undefined || found.face === "" ? null : <Face face={found.face} large />}
 			<div className={styles.said}>
 				<Markdown text={text} components={imageLinks} breaks />
 			</div>

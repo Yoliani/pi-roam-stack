@@ -82,6 +82,7 @@ it("answers questions in the Inbox when that is on, one of the choices given", a
 	const shop = await project("Asks");
 	const gil = await pi.makeGuest("Gil", { workspace: shop });
 	const chat = await pi.makeChat(["Hello."], { workspace: shop });
+	await setMay(gil.guest, { inbox: true }, { workspace: shop });
 	const request = await agentAsks(
 		pi.server().host,
 		chat,
@@ -89,7 +90,6 @@ it("answers questions in the Inbox when that is on, one of the choices given", a
 		{ input: { question: "Which colour?", choices: ["Red", "Blue"] }, why: "for the button" },
 		context,
 	);
-	await setMay(gil.guest, { inbox: true }, { workspace: shop });
 	assert.match(
 		await pi.use(gil.key, "pi_questions"),
 		new RegExp(`Question ${request}.*\nWhich colour\\?\nChoices: Red \\| Blue`),
