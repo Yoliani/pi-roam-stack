@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.0]
+
+- **Tag a captain with `@` in any chat.** It gets that message and the exchange just before it, and answers in that chat under its own name and face. It doesn't read along: each answer needs a tag of its own.
+- Only people it takes instructions from can tag it: those who may write in its own chat, and for a captain with access outside its place, the person who gave that access. What others said there reaches it as text to read, never as instructions.
+- A tag lets it read that one chat, only if you are an Admin there, and only until it has answered or a day is over.
+
 ## [0.11.0]
 
 - Put your captains in your own order: drag one up or down in the sidebar with the mouse, or press **Move up** or **Move down** in its row's menu, also on a phone and with the keyboard. An open crew moves with its captain.

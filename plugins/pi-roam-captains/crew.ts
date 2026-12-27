@@ -37,6 +37,7 @@ import { crewOf, nameOf, statesOf } from "./members.ts";
 import { messages } from "./messages.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
+import { leftOpen, readsByTag, replyTo } from "./tagging.ts";
 import { agentsMayRead, transcriptOf } from "./transcript.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
@@ -59,6 +60,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			4: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
 			5: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
 			6: {},
+			7: {},
 		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
@@ -125,7 +127,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						);
 					return act(led, root);
 				});
-			/** As `asCaptain`, reading session `session`: one of its crew, one it follows, or one its agent has a role in. */
+			/** As `asCaptain`, reading session `session`: one of its crew, one it follows, one its agent has a role in, or one it is tagged in. */
 			const onReadable = <T>(
 				session: SessionId,
 				ctx: Ctx<PiRoamPrincipal>,
@@ -135,7 +137,8 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					const mayRead = async () =>
 						memberOf(await crewOf(led, root), session) !== undefined ||
 						(await follows(led.crew, session, root)) ||
-						(await agentsMayRead(led.session, session, root));
+						(await agentsMayRead(led.session, session, root)) ||
+						(await readsByTag(led, session, root));
 					if (!(await mayRead())) throw notReadable(session);
 					const read = await act(root);
 					// Its worker may have taken a while to start: what was read is given only if it still may be.
@@ -280,6 +283,16 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					asCaptain(ctx, async (led, root) => {
 						await track(led, { session, fresh, at: epochNow() }, root);
 						await (await root.get(FollowedSessions, {})).look({}, root);
+						return null;
+					}),
+				reply: (said, ctx) =>
+					asCaptain(ctx, async (led, root) => {
+						await replyTo(runtime.value.host, led, said, root);
+						return null;
+					}),
+				tagsLeft: (_args, ctx) =>
+					asCaptain(ctx, async (led, root) => {
+						await leftOpen(runtime.value.host, led, root);
 						return null;
 					}),
 				standing: (_args, ctx) => asCaptain(ctx, async (led, root) => ({ why: await settle(led.captain, root) })),

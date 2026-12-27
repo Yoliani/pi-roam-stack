@@ -49,6 +49,9 @@ export const About = str({ max: ABOUT_MAX });
 /** A message to a session, or a report of one. */
 export const Message = str({ min: 1, max: 100_000 });
 
+/** What a captain says in a chat it was tagged in. */
+export const Reply = str({ min: 1, max: 20_000 });
+
 const Name = str({ min: 1, max: 200 });
 
 /** A captain's own chat; `null` for the moment between its make and its chat's. */
@@ -500,7 +503,7 @@ export type AccessNow = Static<typeof AccessNow>;
  * Version 7: the captain's access outside its place, which only people give, change and take back; and the sessions it
  * starts there by that access.
  */
-export const CrewKind = CrewKindV6.evolve(
+export const CrewKindV7 = CrewKindV6.evolve(
 	(e) =>
 		e
 			/** Whether it was given some here, or some that ended may still be a role: then each tool call asks first. */
@@ -530,6 +533,16 @@ export const CrewKind = CrewKindV6.evolve(
 			wish: opt(obj({ person: str<PersonId>(), access: AccessWish })),
 		}),
 	},
+);
+
+/** Version 8: the captain's answers in chats it was tagged in. */
+export const CrewKind = CrewKindV7.evolve((e) =>
+	e
+		/** Answers a tag in its chat, once per call; with `more`, another answer follows and the tag stays open. */
+		.addMethod("reply", obj({ chat: SessionId, tag: int({ min: 1 }), text: Reply, more: bool(), call: Call }), nul())
+		/** The captain's run ended: the chats that wait for its answer hear so. */
+		.addMethod("tagsLeft", obj({}), nul())
+		.changeTick("work", { gives: [...WORK, "transcript", "standing", "track", "reply", "tagsLeft"] }),
 );
 
 /** A crew thing's id (see `CrewKind`). */

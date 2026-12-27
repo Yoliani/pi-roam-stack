@@ -212,6 +212,13 @@ export const messages = captainsPlugin.messages({
 		accessUnfinished: "What you chose as you made it isn't given yet.",
 		accessFinish: "Finish giving access",
 		accessByHand: "Someone gave this captain a role there under Share. Take that back first.",
+		taggedIn: (who: string, chat: string) => `${who} tagged it in ${chat}`,
+		tagNote: (name: string, why: "may" | "away" | "open") =>
+			({
+				may: `${name} doesn't answer here: only people it takes instructions from can tag it.`,
+				away: `${name} can't answer: it is archived or has no chat.`,
+				open: `${name} hasn't answered yet.`,
+			})[why],
 		captainSettings: "Captain settings…",
 		moveUp: "Move up",
 		moveDown: "Move down",
@@ -421,6 +428,13 @@ export const messages = captainsPlugin.messages({
 		accessUnfinished: "Lo que elegiste al crearlo todavía no está dado.",
 		accessFinish: "Terminar de dar acceso",
 		accessByHand: "Alguien dio a este capitán un rol allí desde Compartir. Quítalo antes.",
+		taggedIn: (who: string, chat: string) => `${who} lo mencionó en ${chat}`,
+		tagNote: (name: string, why: "may" | "away" | "open") =>
+			({
+				may: `${name} no responde aquí: solo pueden mencionarlo las personas de quienes recibe instrucciones.`,
+				away: `${name} no puede responder: está archivado o no tiene chat.`,
+				open: `${name} aún no ha respondido.`,
+			})[why],
 		captainSettings: "Ajustes del capitán…",
 		moveUp: "Subir",
 		moveDown: "Bajar",

@@ -35,6 +35,8 @@ import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-r
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	Composer,
+	ComposerParts,
+	EntryRenderers,
 	SessionComposer,
 	SessionParts,
 	type SessionSide,
@@ -76,10 +78,14 @@ const CHAT = [
 ];
 
 /** What the screen and its parts load with; the settings need more. The transcript would bring the real message box, so its list of views, which the crew's card joins (crew-card.test.tsx), is served for it. */
-const BUILT_INS = ["things", "coding", "preferences"];
+const BUILT_INS = ["things", "coding", "mentions", "preferences"];
 const TRANSCRIPT = {
 	name: "pi.transcript",
-	facet: defineFacet((host) => host.serve(SessionParts, { compose: () => [] })),
+	facet: defineFacet((host) => {
+		host.serve(SessionParts, { compose: () => [] });
+		host.serve(EntryRenderers, { compose: () => new Map() });
+		host.serve(ComposerParts, { compose: () => new Map() });
+	}),
 };
 
 /** A page and a captain "Storefront" in its Team, with its chat, not drawn yet. */

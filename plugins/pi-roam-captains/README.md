@@ -25,6 +25,29 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
 - **An agent can make a captain** where it has Editor: "make a captain for the docs on build-box".
 
+## Tag a captain in another chat
+
+Type `@` in any chat and pick a captain, next to the people. It gets that message and the two things said just before it, in its own chat, and answers where you asked, under its name and face. The chat's own agent leaves the question to it, and reads the answer with your next message.
+
+**It doesn't read along.** It hears a chat only when somebody tags it there, and each tag is one message for it. Its answer ends the tag; when the work takes longer it says so there, and may answer once more within a day.
+
+**Who may tag it:** people who may write in the captain's own chat (Participant there). If it has [access](#access-outside-its-place), only the person who gave it, also not an Admin above. The server decides, by who wrote the message. Anyone else gets one line in that chat, and the captain gets nothing. Agents can't tag: a captain that writes `@Data` has only written text, and an answer starts no run in the chat it goes to, so captains can't keep each other busy.
+
+**What it gets of that chat:**
+
+- The message that tags it, always.
+- The two things said before it. Not from a Private chat or project the captain isn't in, unless the person who tags it is an Admin there, who could let it in anyway.
+- More of that chat, if it looks: only where that person is an Admin of the chat, or the captain has a role there. It ends with its answer, after a day, or once that person is no Admin there or may no longer tag it.
+- No other chat, and no role: tagging gives nothing under Share.
+
+What others said there is marked as data. Only the words of people who may tag it can direct it.
+
+**Everyone in that chat reads its answer.** The captain is told to say nothing there that isn't for them. That is an instruction, not a lock: don't tag a captain that knows private things in a chat with others.
+
+**When no answer comes,** the chat says why: the person may not tag it, the captain or its chat is archived, or its run ended without an answer. A tag that came while it was archived isn't kept for later. A paused goal holds new sessions back, not an answer.
+
+The way a tag travels and what the chat's own agent is told follow [Bots](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/bots) by Igor Warzocha (MIT License). The code is this plugin's own.
+
 ## Sessions you ask for
 
 Name the project, and a captain with [access](#access-outside-its-place) there starts the session at once: an ordinary session, with the project's machine, folder and model unless you say others. Its first message comes from the captain, through Agent to agent, and the captain gets its reports for as long as its role reaches it.
@@ -165,7 +188,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `reply`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
 
 ## Develop
 
@@ -173,7 +196,8 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ```text
 contract.ts      the captain place and its crew thing
-captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it
+captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
+tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price

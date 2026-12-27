@@ -91,7 +91,7 @@ async function takeBack(row: AccessRow, root: Root): Promise<boolean> {
 }
 
 /** Whether `workspace` is archived now. */
-async function isArchived(workspace: WorkspaceId, root: Root): Promise<boolean> {
+export async function isArchived(workspace: WorkspaceId, root: Root): Promise<boolean> {
 	const found = await (await root.get(Things, {})).archivedOf({ workspaces: [workspace] }, root);
 	return found.some(({ archived }) => archived);
 }
