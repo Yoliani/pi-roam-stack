@@ -1,0 +1,6 @@
+{
+	"name": "test.models",
+	"version": "0.0.0",
+	"title": "Scripted models",
+	"description": "Models for the tests: they answer as a file says, and write down what they were sent."
+}
