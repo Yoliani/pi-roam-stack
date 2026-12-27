@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.council",
+	"version": "0.1.0",
+	"title": "Council",
+	"description": "Put a question to several models at once. They answer alone, read each other without names, and one of them sums up what they agree on and what stays disputed.",
+	"icon": "forum",
+	"requires": ["pi.harness", "pi.providers", "pi.sessions"]
+}

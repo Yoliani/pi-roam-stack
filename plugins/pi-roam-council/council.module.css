@@ -1,0 +1,464 @@
+/* The page: a column wide enough for answers side by side. It scrolls with the main area. */
+.page {
+	container-type: inline-size;
+	flex: 1;
+	min-block-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--pane-inset, var(--semantic-dimension-space-padding-large));
+}
+
+.column,
+.turn,
+.past,
+.members,
+.ask,
+.asked {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.column {
+	gap: var(--semantic-dimension-space-gap-x-large, 2rem);
+	max-inline-size: 68rem;
+	margin-inline: auto;
+}
+
+.turn {
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.asked {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.head,
+.membersHead,
+.outcomeHead,
+.acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.acts {
+	justify-content: flex-start;
+}
+
+.start {
+	align-self: flex-start;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.field {
+	inline-size: 100%;
+}
+
+/* A member's face: its letter in its colour, the same in every round and in the outcome. */
+.face {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: color-mix(in srgb, var(--member) 14%, transparent);
+	color: var(--member);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.face,
+.face[data-member="0"] {
+	--member: var(--semantic-color-text-message-sender-1);
+}
+.face[data-member="1"] {
+	--member: var(--semantic-color-text-message-sender-2);
+}
+.face[data-member="2"] {
+	--member: var(--semantic-color-text-message-sender-3);
+}
+.face[data-member="3"] {
+	--member: var(--semantic-color-text-message-sender-4);
+}
+.face[data-member="4"] {
+	--member: var(--semantic-color-text-message-sender-5);
+}
+.face[data-member="5"] {
+	--member: var(--semantic-color-text-message-sender-6);
+}
+
+/* The form */
+.form {
+	inline-size: 100%;
+}
+
+.seat {
+	inline-size: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.seatHead {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.seatName {
+	flex: 1;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+/* Who sits in it, above the question */
+.seats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.seatChip {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.seatWords,
+.who {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.model {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow-wrap: anywhere;
+}
+
+.askFoot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.rounds {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.takes {
+	flex: 1 1 14rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* What was discussed */
+.rows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rows > li + li {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:focus-visible,
+.rail:focus-visible,
+.railMore:focus-visible,
+.earlier > summary:focus-visible,
+.material > summary:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+@media (hover: hover) {
+	.row:hover,
+	.rail:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.rowTitle {
+	overflow: hidden;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rowState,
+.rowLine {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rowState[data-state="running"] {
+	color: var(--semantic-color-text-information);
+}
+
+.rowLine {
+	grid-column: 1 / -1;
+}
+
+/* A question */
+.question,
+.plain {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.material > summary,
+.earlier > summary {
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.material > .plain {
+	max-block-size: 20rem;
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	overflow-y: auto;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.earlier[open] > summary {
+	padding-block-end: var(--semantic-dimension-space-padding-medium);
+}
+
+.standing {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.standingWords {
+	flex: 1 1 14rem;
+	max-inline-size: none;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.pulse {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+	animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+	50% {
+		opacity: 0.25;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pulse {
+		animation: none;
+	}
+}
+
+/* The outcome stands out by its ground alone */
+.outcome {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-large, 0.75rem);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.answer {
+	max-inline-size: 46rem;
+	font: var(--semantic-typography-ui-primary);
+}
+
+.parts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+/* What stays open is what a reader must not miss. */
+.part[data-council-part="disputed"]:not([data-none]) {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+	border-inline-start: 0.1875rem solid var(--semantic-color-border-warning);
+}
+
+.said {
+	min-inline-size: 0;
+	-webkit-user-select: text;
+	user-select: text;
+	overflow-wrap: anywhere;
+}
+
+/* The members: side by side where there is room, one after another on a phone */
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large, 0.75rem);
+}
+
+.cardHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.who {
+	flex: 1 1 7rem;
+}
+
+.provider {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.position {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	-webkit-user-select: text;
+	user-select: text;
+	overflow-wrap: anywhere;
+}
+
+.reason {
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.missing {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.again {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* The sidebar's part, on the coding app's row grid (its `--rail-*` properties) */
+.railHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+}
+
+.railLabel {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.rail,
+.railMore {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-decoration: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.railMore {
+	display: block;
+	inline-size: 100%;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+}
+
+.rail svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.railName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.rail {
+		min-block-size: var(--semantic-dimension-size-large);
+		font: var(--semantic-typography-ui-primary);
+	}
+}
