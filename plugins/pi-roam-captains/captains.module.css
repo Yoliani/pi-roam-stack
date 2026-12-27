@@ -754,3 +754,110 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	overflow-wrap: anywhere;
 }
+
+/* The crew's card, a view of the chat's area: its groups, each session a tile. It follows its pane's own width. */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large);
+}
+
+.cardTitle {
+	margin: 0;
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.members {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.member {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: 2.5rem;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	border: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.member:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+}
+
+.member:focus-visible {
+	outline: 0.125rem solid var(--semantic-color-focus-ring);
+	outline-offset: 0.125rem;
+}
+
+.memberName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.memberEnd {
+	display: inline-flex;
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* Read whole: it is what the person is asked. */
+.memberAsks {
+	grid-column: 1 / -1;
+	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
+	overflow-wrap: anywhere;
+}
+
+.cardMore {
+	align-self: flex-start;
+	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-small));
+	padding-inline: 0;
+}
+
+.cardButton {
+	color: var(--semantic-color-text-secondary);
+}
+
+.cardButton[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+@media (width < 48rem) {
+	.member {
+		min-block-size: 3rem;
+	}
+}
+
+@media (forced-colors: active) {
+	.member {
+		border: var(--semantic-dimension-border-width-default) solid CanvasText;
+	}
+
+	.cardButton[aria-pressed="true"] {
+		outline: var(--semantic-dimension-border-width-default) solid Highlight;
+	}
+}

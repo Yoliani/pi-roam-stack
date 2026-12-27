@@ -73,3 +73,11 @@ export function crewByState(crew: readonly SessionRow[], asked: { has(session: W
 	const isDone = (row: SessionRow) => statusOf(row) === "idle" && !asked.has(row.workspace);
 	return { current: crew.filter((row) => !isDone(row)), done: crew.filter(isDone) };
 }
+
+/** The groups of the crew's card, in its order: `done` has the new answers first, `crew`'s order kept otherwise. */
+export function crewInGroups(crew: readonly SessionRow[], asked: { has(session: WorkspaceId): boolean }) {
+	const needsYou = crew.filter((row) => asked.has(row.workspace));
+	const rest = crew.filter((row) => !asked.has(row.workspace));
+	const of = (status: SessionStatus) => rest.filter((row) => statusOf(row) === status);
+	return { needsYou, failed: of("failed"), working: of("working"), done: [...of("unread"), ...of("idle")] };
+}

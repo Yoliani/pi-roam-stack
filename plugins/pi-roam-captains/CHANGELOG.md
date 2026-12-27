@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0]
+
+- **The crew beside a captain's chat.** Press **Crew** at the top of a captain's screen, behind the dots on a phone: a card opens beside the chat with who waits for you, what failed, what works and what is done. Each session is a link, with its question in full.
+- The card is a view of the chat like any other: size it, move it or close it. It is there again the next time, for each captain and device, until you close it. Nothing opens it by itself.
+- Your settings › Preferences turns the button and the card off, on all your devices.
+
 ## [0.9.2]
 
 - On a desktop the captain's header is one low row, too: about 100 px more for the chat. A press on the line under its name shows all of it, and "Things" stands in the header with its count.

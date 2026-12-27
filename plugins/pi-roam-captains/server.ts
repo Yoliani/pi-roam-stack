@@ -2,6 +2,7 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveRequestTypes, serveSelections } from "@earendil-works/pi-roam/v1/server";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveAccess } from "./access.ts";
 import { serveCaptain } from "./captain.ts";
@@ -9,6 +10,7 @@ import { serveCrew } from "./crew.ts";
 import { serveFollowed } from "./follow.ts";
 import { serveHeldReports } from "./held.ts";
 import { SessionOffer } from "./offer.ts";
+import { CrewCardOffered } from "./preferences.ts";
 import { AllCaptains } from "./selections.ts";
 import { CaptainStore, serveStore } from "./store.ts";
 
@@ -24,5 +26,6 @@ export default defineFacet((host, self) => {
 	serveHeldReports(host);
 	serveFollowed(host);
 	serveAccess(host);
+	self.contribute(Preferences, [CrewCardOffered]);
 	serveRequestTypes(self, [SessionOffer]);
 });

@@ -35,12 +35,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionFrame } from "@earendil-works/pi-roam/v1/web/coding";
 import type { SessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChosenAccess } from "./access-form.tsx";
 import { BudgetLine } from "./budget.tsx";
 import styles from "./captains.module.css";
 import { CaptainChat, ChatSide, OpenGoals } from "./composer.tsx";
 import { CrewKind, LIMIT_MAX } from "./contract.ts";
+import { CardButton, type CardNow, CardRow, CardTold } from "./crew-card.tsx";
 import { FacePicker } from "./face-picker.tsx";
 import { GoalButton, GoalSheet } from "./goal-sheet.tsx";
 import { openIn } from "./goals.ts";
@@ -53,6 +54,7 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	const crew = useCrewThing(workspace);
 	const narrow = useNarrowViewport();
 	const side = useRef<SessionSide>(undefined);
+	const [card, setCard] = useState<CardNow>();
 	const sheet = useSheet();
 	const openGoals = useCallback(() => sheet.open("goals"), [sheet]);
 	if (captain === undefined) return null;
@@ -87,7 +89,15 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 						</Text>
 					</div>
 					<GoalButton crew={crew} onOpen={openGoals} />
-					<More captain={workspace} chat={chat} crew={crew} line={line} name={captain.name} side={side} />
+					<More
+						captain={workspace}
+						card={card}
+						chat={chat}
+						crew={crew}
+						line={line}
+						name={captain.name}
+						side={side}
+					/>
 				</header>
 			) : (
 				<header className={styles.strip}>
@@ -97,6 +107,7 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 						<WholeLine line={line} />
 					</div>
 					<GoalButton crew={crew} onOpen={openGoals} />
+					<CardButton card={card} />
 					<CrewLimit crew={crew} />
 					<Documents captain={workspace} crew={crew} />
 					{chat === undefined ? null : <ThingsMenu chat={chat} side={side} />}
@@ -120,7 +131,9 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 					<ChatSide value={side}>
 						<CaptainChat value={captain}>
 							<OpenGoals value={crew?.can.edit === undefined ? undefined : openGoals}>
-								<SessionFrame session={captain.session} />
+								<CardTold value={setCard}>
+									<SessionFrame session={captain.session} />
+								</CardTold>
 							</OpenGoals>
 						</CaptainChat>
 					</ChatSide>
@@ -318,6 +331,7 @@ function useDocuments(captain: WorkspaceId, crew: HeldCrew["crew"]) {
 /** On a phone, behind one control: the whole line under the captain's name, its crew limit and its documents. */
 function More({
 	captain,
+	card,
 	crew,
 	chat,
 	side,
@@ -325,6 +339,7 @@ function More({
 	line,
 }: HeldCrew & {
 	readonly captain: WorkspaceId;
+	readonly card: CardNow | undefined;
 	readonly chat: SessionId | undefined;
 	readonly side: { readonly current: SessionSide | undefined };
 	readonly name: string;
@@ -352,6 +367,7 @@ function More({
 					<div className={styles.sheet}>
 						{line === "" ? null : <Text className={styles.about}>{line}</Text>}
 						<RowList>
+							<CardRow card={card} onChoose={sheet.close} />
 							{crew === undefined || edit === undefined ? null : (
 								<PickRow
 									data={{ "data-captain-limit": String(crew.data.limit) }}
