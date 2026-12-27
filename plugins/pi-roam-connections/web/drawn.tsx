@@ -16,7 +16,9 @@ import styles from "./styles.module.css";
 /** Words in the reader's language, else as they are. */
 export function useWords() {
 	const { t } = useMessages(messages);
-	return (words: Words) => visible((t("language") === "de" ? words.de : undefined) ?? words.en);
+	const language = t("language");
+	return (words: Words) =>
+		visible((language === "de" ? words.de : language === "es" ? words.es : undefined) ?? words.en);
 }
 
 const MARKS = /^(#{1,6} |[-*+] |\d+[.)] |> |```|\|.*\|)|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^)\n]+\)/m;
@@ -82,7 +84,7 @@ function ImageShown({ alt, src, title }: MarkdownImageProps) {
 		<span className={styles.target}>{`${t("picture")}: ${[alt, title].filter(Boolean).join(" · ")} ${src}`}</span>
 	);
 }
-const COMPONENTS: Partial<MarkdownComponents> = {
+export const COMPONENTS: Partial<MarkdownComponents> = {
 	link: LinkShown,
 	image: ImageShown,
 	images: ({ children }) => children,

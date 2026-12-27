@@ -3,7 +3,8 @@
 import { arr, bool, int, map, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
 /** Words people read. A service's own come in the one language it has. */
-export const Words = obj({ en: str({ min: 1, max: 200 }), de: opt(str({ min: 1, max: 200 })) });
+const Said = str({ min: 1, max: 200 });
+export const Words = obj({ en: Said, de: opt(Said), es: opt(Said) });
 export type Words = Static<typeof Words>;
 
 /** How a text is drawn; `number` and `amount` (of money) in the reader's way of writing them. Whatever it is, all of it is there. */

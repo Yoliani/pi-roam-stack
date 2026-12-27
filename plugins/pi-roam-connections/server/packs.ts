@@ -113,8 +113,12 @@ function factOf({ count, max, path, withLink, words }: Static<typeof Fact>, args
 	const long = counted(text, count);
 	return [
 		max === undefined
-			? { en: `${long} characters`, de: `${long} Zeichen` }
-			: { en: `${long} of ${max} characters`, de: `${long} von ${max} Zeichen` },
+			? { en: `${long} characters`, de: `${long} Zeichen`, es: `${long} caracteres` }
+			: {
+					en: `${long} of ${max} characters`,
+					de: `${long} von ${max} Zeichen`,
+					es: `${long} de ${max} caracteres`,
+				},
 	];
 }
 const Action = obj({

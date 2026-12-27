@@ -4,7 +4,8 @@
 		"publish-post": {
 			"title": {
 				"en": "Publish a post on LinkedIn",
-				"de": "Beitrag auf LinkedIn veröffentlichen"
+				"de": "Beitrag auf LinkedIn veröffentlichen",
+				"es": "Publicar en LinkedIn"
 			},
 			"names": ["text"],
 			"fields": [
@@ -12,7 +13,8 @@
 					"path": "text",
 					"label": {
 						"en": "Post",
-						"de": "Beitrag"
+						"de": "Beitrag",
+						"es": "Publicación"
 					},
 					"as": "text"
 				},
@@ -20,16 +22,19 @@
 					"path": "visibility",
 					"label": {
 						"en": "Who sees it",
-						"de": "Wer ihn sieht"
+						"de": "Wer ihn sieht",
+						"es": "Quién lo ve"
 					},
 					"values": {
 						"everyone": {
 							"en": "Everyone",
-							"de": "Alle"
+							"de": "Alle",
+							"es": "Cualquier persona"
 						},
 						"connections": {
 							"en": "Only your connections",
-							"de": "Nur deine Kontakte"
+							"de": "Nur deine Kontakte",
+							"es": "Solo tus contactos"
 						}
 					}
 				}
@@ -45,7 +50,8 @@
 				"view": "record",
 				"heading": {
 					"en": "Published on LinkedIn",
-					"de": "Auf LinkedIn veröffentlicht"
+					"de": "Auf LinkedIn veröffentlicht",
+					"es": "Publicado en LinkedIn"
 				},
 				"link": "url"
 			}

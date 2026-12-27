@@ -1,5 +1,7 @@
 # Connector packs
 
+> From [matthias/pi-roam-connections](https://github.com/matthias/pi-roam-connections/blob/8868877/docs/connector-packs.md), with this copy's paths and Spanish words. The key `tech.wizards.connections` in a `plugin.json` stays: it is the name of the format, so a pack without Spanish words works in both plugins.
+
 A connector pack makes a connected service better to work with: words for the approval card, a view for results, and skills that tell agents how to do good work there. It is a folder of data. It holds no script and no HTML.
 
 Without a pack a service works too: its card shows every field under a spoken name.
@@ -70,7 +72,7 @@ Any other file makes Pi refuse the pack. `plugin.json` and `mcp.json` follow the
 
 Without a pack Pi finds out by itself that a service wants an app, and shows the page without steps.
 
-Words for people are `{ "en": "…", "de": "…" }`; only `en` is needed.
+Words for people are `{ "en": "…", "de": "…", "es": "…" }`; only `en` is needed. `es` is this copy's: the original refuses a pack with it.
 
 ### mcp.json
 
@@ -112,7 +114,7 @@ The key is the tool's name as the service lists it. For each:
 | `title` | The card's heading: what will happen, with the service's name in it (without it, Pi puts the name in front) |
 | `names` | Where a thing's own name is, the first that is there. Used for lists and the answered card |
 | `fields` | Labels and order. `path` goes through lists without numbers: `pages.content` is the content of every page |
-| `fields[].as` | `markdown`, `date`, `link` and the others in `As` in `plugins/connections/pack.ts` |
+| `fields[].as` | `markdown`, `date`, `link` and the others in `As` in `pack.ts` |
 | `fields[].values` | Words for fixed values; the value itself stays beside them |
 | `fields[].minor` | `true` for a field nobody decides by, such as a sort order: it stands in one small line under the others |
 | `facts` | Up to 5 short lines under the fields. Each reads the text at `path`: `count` (`characters`, or `x` as X counts them) with `max` says how long it is; `words` stand as they are, `withLink` instead of them when the text has a link in it |
@@ -131,7 +133,7 @@ Frontmatter with `name` (the same as its folder) and `description` (what it is f
 
 ## Limits
 
-Pi enforces these; tests are in `test/packs.test.ts` and `plugins/connections/test/given.test.tsx`.
+Pi enforces these; tests are in `test/packs.test.ts` and `test/given.test.tsx`.
 
 - A pack can make rules stricter, never looser. A new action starts with **Ask first**.
 - It can name, order and format fields, not leave one out. A field it doesn't know is shown.
@@ -150,14 +152,14 @@ What they don't cover:
 ## Make one
 
 1. Connect the service in a test Pi, never with a real account first. Look at its tools and at what they answer.
-2. Copy `plugins/connections/packs/notion` and change it. Start with the two or three actions people meet most.
-3. Run `node scripts/packs.mjs`, which writes the folders into `packs/files.ts`, then `npm run check` and `npm test`.
+2. Copy `packs/notion` and change it. Start with the two or three actions people meet most.
+3. Run `npm run packs`, which writes the folders into `packs/files.ts`, then `npm run check` and `npm test`.
 4. Let an agent do a real task with it. Read every card: is it clear what will happen, without the details?
 
 From another plugin's server code, give the files as text:
 
 ```ts
-import { Packs } from "@getwizards/pi-roam-connections/contract.server";
+import { Packs } from "edgardo-connections/contract.server";
 
 self.contribute(Packs, [{ "plugin.json": "…", "mcp.json": "…", "cards.json": "…" }]);
 ```

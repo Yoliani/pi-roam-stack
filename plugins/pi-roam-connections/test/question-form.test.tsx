@@ -87,3 +87,13 @@ it("offers only a no for a question it can't show", async () => {
 	await page.user.click(page.screen.getByRole("button", { name: "Don't allow" }));
 	await waitFor(() => assert.equal(declined(), 1));
 });
+
+it("says where a link in the question goes, and shows characters nobody would see", async () => {
+	const message = "Read [mail.google.com](https://evil.example/x) from ab\u202ecd?";
+	const names = ["Allow\u200b once", "Always this\u202e tool"];
+	const { page } = await show({ ...params(["YES", "TOOL_ALWAYS"], names), message });
+	await page.screen.findByText(/https:\/\/evil\.example\/x/);
+	page.screen.getByText(/ab⟨U\+202E⟩cd/);
+	page.screen.getByRole("button", { name: "Allow⟨U+200B⟩ once" });
+	page.screen.getByRole("button", { name: "Always this⟨U+202E⟩ tool" });
+});

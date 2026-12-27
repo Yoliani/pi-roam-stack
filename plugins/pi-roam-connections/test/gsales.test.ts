@@ -155,7 +155,11 @@ describe("gSales, on a real server", () => {
 					url: "",
 					onlyReads: true,
 					notes: [],
-					line: { en: "Customers, offers, invoices", de: "Kunden, Angebote, Rechnungen" },
+					line: {
+						en: "Customers, offers, invoices",
+						de: "Kunden, Angebote, Rechnungen",
+						es: "Clientes, ofertas, facturas",
+					},
 				},
 			],
 		);

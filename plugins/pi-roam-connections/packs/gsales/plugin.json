@@ -8,19 +8,26 @@
 	"extensions": {
 		"tech.wizards.connections": {
 			"title": "gSales",
-			"line": { "en": "Customers, offers, invoices", "de": "Kunden, Angebote, Rechnungen" },
+			"line": {
+				"en": "Customers, offers, invoices",
+				"de": "Kunden, Angebote, Rechnungen",
+				"es": "Clientes, ofertas, facturas"
+			},
 			"prompts": [
 				{
 					"en": "Which offers from last month are still open? List them by amount, with the customer and how long each is still valid.",
-					"de": "Welche Angebote vom letzten Monat sind noch offen? Liste sie nach Betrag, mit Kunde und wie lange jedes noch gilt."
+					"de": "Welche Angebote vom letzten Monat sind noch offen? Liste sie nach Betrag, mit Kunde und wie lange jedes noch gilt.",
+					"es": "¿Qué ofertas del mes pasado siguen abiertas? Ordénalas por importe, con el cliente y hasta cuándo es válida cada una."
 				},
 				{
 					"en": "Which invoices are overdue, by customer? Draft a friendly reminder for the three oldest.",
-					"de": "Welche Rechnungen sind überfällig, nach Kunden? Entwirf für die drei ältesten eine freundliche Erinnerung."
+					"de": "Welche Rechnungen sind überfällig, nach Kunden? Entwirf für die drei ältesten eine freundliche Erinnerung.",
+					"es": "¿Qué facturas están vencidas, por cliente? Redacta un recordatorio amable para las tres más antiguas."
 				},
 				{
 					"en": "What did we bill our ten largest customers this year, and which of them have no open offer now?",
-					"de": "Was haben wir unseren zehn größten Kunden dieses Jahr verrechnet, und wer davon hat gerade kein offenes Angebot?"
+					"de": "Was haben wir unseren zehn größten Kunden dieses Jahr verrechnet, und wer davon hat gerade kein offenes Angebot?",
+					"es": "¿Cuánto facturamos este año a nuestros diez clientes más grandes y cuáles no tienen ahora ninguna oferta abierta?"
 				}
 			]
 		}

@@ -12,11 +12,13 @@
 			"prompts": [
 				{
 					"en": "Compare our last three website offers in Drive: scope, price, payment terms. Put it in a table and tell me what we should make the standard.",
-					"de": "Vergleiche unsere letzten drei Website-Angebote in Drive: Umfang, Preis, Zahlungsbedingungen. Mach eine Tabelle daraus und sag mir, was unser Standard werden soll."
+					"de": "Vergleiche unsere letzten drei Website-Angebote in Drive: Umfang, Preis, Zahlungsbedingungen. Mach eine Tabelle daraus und sag mir, was unser Standard werden soll.",
+					"es": "Compara nuestras tres últimas ofertas de sitios web en Drive: alcance, precio, condiciones de pago. Ponlo en una tabla y dime qué deberíamos adoptar como estándar."
 				},
 				{
 					"en": "Read the brief and the open comments for Brook & Sons in Drive and write a list of what we have to clear up before we start.",
-					"de": "Lies das Briefing und die offenen Kommentare zu Müller Bau in Drive und schreib eine Liste, was wir vor dem Start klären müssen."
+					"de": "Lies das Briefing und die offenen Kommentare zu Müller Bau in Drive und schreib eine Liste, was wir vor dem Start klären müssen.",
+					"es": "Lee en Drive el briefing y los comentarios abiertos de Brook & Sons y escribe una lista de lo que tenemos que aclarar antes de empezar."
 				}
 			]
 		}

@@ -262,6 +262,20 @@ describe("the one way", () => {
 		};
 		assert.deepEqual(await callThrough(way, by, blind, context), { kind: "refused", why: "unanswered" });
 
+		// The rule counts until the mail goes out, also while Pi still reads the draft.
+		const late = await begin();
+		let rule: Rule = "ask";
+		const slow: Way = {
+			...way,
+			rules: () => ({ gmail: { send: rule } }),
+			mail: async () => {
+				rule = "never";
+				return now;
+			},
+		};
+		assert.deepEqual(await callThrough(slow, by, late, context), { kind: "refused", why: "rule" });
+		assert.deepEqual([sent, outcomes().at(-1)], [[], "refused"]);
+
 		for (const result of [{}, { isError: true, content: [{ type: "text", text: "Deadline exceeded" }] }]) {
 			const once = await begin();
 			const send: Way["send"] = async (out) => {
@@ -273,7 +287,7 @@ describe("the one way", () => {
 			assert.deepEqual(await callThrough({ ...way, send }, by, once, context), { kind: "unclear" });
 			assert.equal(sent.length, before);
 		}
-		assert.deepEqual(outcomes(), ["changed", "unanswered", "done", "unclear"]);
+		assert.deepEqual(outcomes(), ["changed", "unanswered", "refused", "done", "unclear"]);
 	});
 	it("is the only code that can call a service", () => {
 		const root = new URL("../", import.meta.url);

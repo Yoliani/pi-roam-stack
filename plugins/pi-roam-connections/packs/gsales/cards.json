@@ -4,7 +4,8 @@
 		"list-invoices": {
 			"title": {
 				"en": "Search invoices in gSales",
-				"de": "Rechnungen in gSales suchen"
+				"de": "Rechnungen in gSales suchen",
+				"es": "Buscar facturas en gSales"
 			},
 			"names": ["number", "customer", "state"],
 			"fields": [
@@ -12,27 +13,32 @@
 					"path": "number",
 					"label": {
 						"en": "Number",
-						"de": "Nummer"
+						"de": "Nummer",
+						"es": "Número"
 					}
 				},
 				{
 					"path": "state",
 					"label": {
 						"en": "State",
-						"de": "Status"
+						"de": "Status",
+						"es": "Estado"
 					},
 					"values": {
 						"open": {
 							"en": "Open",
-							"de": "Offen"
+							"de": "Offen",
+							"es": "Abierto"
 						},
 						"paid": {
 							"en": "Paid",
-							"de": "Bezahlt"
+							"de": "Bezahlt",
+							"es": "Pagado"
 						},
 						"canceled": {
 							"en": "Canceled",
-							"de": "Storniert"
+							"de": "Storniert",
+							"es": "Anulado"
 						}
 					}
 				},
@@ -40,21 +46,24 @@
 					"path": "customer",
 					"label": {
 						"en": "Customer",
-						"de": "Kunde"
+						"de": "Kunde",
+						"es": "Cliente"
 					}
 				},
 				{
 					"path": "customer_id",
 					"label": {
 						"en": "Customer ID",
-						"de": "Kunden-ID"
+						"de": "Kunden-ID",
+						"es": "ID de cliente"
 					}
 				},
 				{
 					"path": "created_from",
 					"label": {
 						"en": "Made from",
-						"de": "Erstellt ab"
+						"de": "Erstellt ab",
+						"es": "Creado desde"
 					},
 					"as": "date"
 				},
@@ -62,7 +71,8 @@
 					"path": "created_before",
 					"label": {
 						"en": "Made before",
-						"de": "Erstellt vor"
+						"de": "Erstellt vor",
+						"es": "Creado antes de"
 					},
 					"as": "date"
 				},
@@ -70,7 +80,8 @@
 					"path": "due_before",
 					"label": {
 						"en": "Due before",
-						"de": "Fällig vor"
+						"de": "Fällig vor",
+						"es": "Vence antes de"
 					},
 					"as": "date"
 				},
@@ -78,24 +89,29 @@
 					"path": "sort",
 					"label": {
 						"en": "Sorted by",
-						"de": "Sortiert nach"
+						"de": "Sortiert nach",
+						"es": "Ordenado por"
 					},
 					"values": {
 						"created": {
 							"en": "Date made",
-							"de": "Erstellungsdatum"
+							"de": "Erstellungsdatum",
+							"es": "Fecha de creación"
 						},
 						"due": {
 							"en": "Due date",
-							"de": "Fälligkeit"
+							"de": "Fälligkeit",
+							"es": "Fecha de vencimiento"
 						},
 						"amount": {
 							"en": "Amount",
-							"de": "Betrag"
+							"de": "Betrag",
+							"es": "Importe"
 						},
 						"number": {
 							"en": "Number",
-							"de": "Nummer"
+							"de": "Nummer",
+							"es": "Número"
 						}
 					},
 					"minor": true
@@ -104,16 +120,19 @@
 					"path": "direction",
 					"label": {
 						"en": "Direction",
-						"de": "Richtung"
+						"de": "Richtung",
+						"es": "Orden"
 					},
 					"values": {
 						"up": {
 							"en": "Up",
-							"de": "Aufsteigend"
+							"de": "Aufsteigend",
+							"es": "Ascendente"
 						},
 						"down": {
 							"en": "Down",
-							"de": "Absteigend"
+							"de": "Absteigend",
+							"es": "Descendente"
 						}
 					},
 					"minor": true
@@ -122,7 +141,8 @@
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -131,7 +151,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Invoices in gSales",
-					"de": "Rechnungen in gSales"
+					"de": "Rechnungen in gSales",
+					"es": "Facturas en gSales"
 				},
 				"items": "items",
 				"title": "invoiceno",
@@ -140,21 +161,24 @@
 						"path": "customer_company",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "customer_lastname",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "created",
 						"label": {
 							"en": "Date",
-							"de": "Datum"
+							"de": "Datum",
+							"es": "Fecha"
 						},
 						"as": "date"
 					},
@@ -162,7 +186,8 @@
 						"path": "payable",
 						"label": {
 							"en": "Due",
-							"de": "Fällig"
+							"de": "Fällig",
+							"es": "Vence"
 						},
 						"as": "date"
 					},
@@ -170,20 +195,24 @@
 						"path": "status_id",
 						"label": {
 							"en": "State",
-							"de": "Status"
+							"de": "Status",
+							"es": "Estado"
 						},
 						"values": {
 							"0": {
 								"en": "Open",
-								"de": "Offen"
+								"de": "Offen",
+								"es": "Abierto"
 							},
 							"1": {
 								"en": "Paid",
-								"de": "Bezahlt"
+								"de": "Bezahlt",
+								"es": "Pagado"
 							},
 							"2": {
 								"en": "Canceled",
-								"de": "Storniert"
+								"de": "Storniert",
+								"es": "Anulado"
 							}
 						}
 					},
@@ -191,7 +220,8 @@
 						"path": "netamount",
 						"label": {
 							"en": "Net",
-							"de": "Netto"
+							"de": "Netto",
+							"es": "Neto"
 						},
 						"as": "amount"
 					},
@@ -199,7 +229,8 @@
 						"path": "amount",
 						"label": {
 							"en": "Gross",
-							"de": "Brutto"
+							"de": "Brutto",
+							"es": "Bruto"
 						},
 						"as": "amount"
 					},
@@ -207,7 +238,8 @@
 						"path": "curr_symbol",
 						"label": {
 							"en": "Currency",
-							"de": "Währung"
+							"de": "Währung",
+							"es": "Moneda"
 						}
 					}
 				]
@@ -216,7 +248,8 @@
 		"get-invoice": {
 			"title": {
 				"en": "Read an invoice in gSales",
-				"de": "Rechnung in gSales lesen"
+				"de": "Rechnung in gSales lesen",
+				"es": "Leer una factura en gSales"
 			},
 			"names": ["id"],
 			"fields": [
@@ -224,7 +257,8 @@
 					"path": "id",
 					"label": {
 						"en": "ID",
-						"de": "ID"
+						"de": "ID",
+						"es": "ID"
 					}
 				}
 			],
@@ -232,7 +266,8 @@
 				"view": "record",
 				"heading": {
 					"en": "Invoice in gSales",
-					"de": "Rechnung in gSales"
+					"de": "Rechnung in gSales",
+					"es": "Factura en gSales"
 				},
 				"title": "invoiceno",
 				"fields": [
@@ -240,21 +275,24 @@
 						"path": "customer_company",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "customer_lastname",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "created",
 						"label": {
 							"en": "Date",
-							"de": "Datum"
+							"de": "Datum",
+							"es": "Fecha"
 						},
 						"as": "date"
 					},
@@ -262,7 +300,8 @@
 						"path": "payable",
 						"label": {
 							"en": "Due",
-							"de": "Fällig"
+							"de": "Fällig",
+							"es": "Vence"
 						},
 						"as": "date"
 					},
@@ -270,20 +309,24 @@
 						"path": "status_id",
 						"label": {
 							"en": "State",
-							"de": "Status"
+							"de": "Status",
+							"es": "Estado"
 						},
 						"values": {
 							"0": {
 								"en": "Open",
-								"de": "Offen"
+								"de": "Offen",
+								"es": "Abierto"
 							},
 							"1": {
 								"en": "Paid",
-								"de": "Bezahlt"
+								"de": "Bezahlt",
+								"es": "Pagado"
 							},
 							"2": {
 								"en": "Canceled",
-								"de": "Storniert"
+								"de": "Storniert",
+								"es": "Anulado"
 							}
 						}
 					},
@@ -291,7 +334,8 @@
 						"path": "netamount",
 						"label": {
 							"en": "Net",
-							"de": "Netto"
+							"de": "Netto",
+							"es": "Neto"
 						},
 						"as": "amount"
 					},
@@ -299,7 +343,8 @@
 						"path": "amount",
 						"label": {
 							"en": "Gross",
-							"de": "Brutto"
+							"de": "Brutto",
+							"es": "Bruto"
 						},
 						"as": "amount"
 					},
@@ -307,7 +352,8 @@
 						"path": "curr_symbol",
 						"label": {
 							"en": "Currency",
-							"de": "Währung"
+							"de": "Währung",
+							"es": "Moneda"
 						}
 					}
 				]
@@ -316,7 +362,8 @@
 		"list-invoice-positions": {
 			"title": {
 				"en": "Read an invoice's positions in gSales",
-				"de": "Positionen einer Rechnung in gSales lesen"
+				"de": "Positionen einer Rechnung in gSales lesen",
+				"es": "Leer las líneas de una factura en gSales"
 			},
 			"names": ["invoice_id"],
 			"fields": [
@@ -324,14 +371,16 @@
 					"path": "invoice_id",
 					"label": {
 						"en": "Invoice ID",
-						"de": "Rechnungs-ID"
+						"de": "Rechnungs-ID",
+						"es": "ID de factura"
 					}
 				},
 				{
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -340,7 +389,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Positions of the invoice",
-					"de": "Positionen der Rechnung"
+					"de": "Positionen der Rechnung",
+					"es": "Líneas de la factura"
 				},
 				"items": "items",
 				"title": "pos_txt",
@@ -349,7 +399,8 @@
 						"path": "quantity",
 						"label": {
 							"en": "Quantity",
-							"de": "Menge"
+							"de": "Menge",
+							"es": "Cantidad"
 						},
 						"as": "number"
 					},
@@ -357,14 +408,16 @@
 						"path": "unit",
 						"label": {
 							"en": "Unit",
-							"de": "Einheit"
+							"de": "Einheit",
+							"es": "Unidad"
 						}
 					},
 					{
 						"path": "price",
 						"label": {
 							"en": "Price",
-							"de": "Preis"
+							"de": "Preis",
+							"es": "Precio"
 						},
 						"as": "amount"
 					},
@@ -372,7 +425,8 @@
 						"path": "discount",
 						"label": {
 							"en": "Discount %",
-							"de": "Rabatt %"
+							"de": "Rabatt %",
+							"es": "Descuento %"
 						},
 						"as": "number"
 					},
@@ -380,7 +434,8 @@
 						"path": "tax",
 						"label": {
 							"en": "Tax %",
-							"de": "Steuer %"
+							"de": "Steuer %",
+							"es": "Impuesto %"
 						},
 						"as": "number"
 					}
@@ -390,7 +445,8 @@
 		"list-offers": {
 			"title": {
 				"en": "Search offers in gSales",
-				"de": "Angebote in gSales suchen"
+				"de": "Angebote in gSales suchen",
+				"es": "Buscar ofertas en gSales"
 			},
 			"names": ["number", "customer", "state"],
 			"fields": [
@@ -398,31 +454,37 @@
 					"path": "number",
 					"label": {
 						"en": "Number",
-						"de": "Nummer"
+						"de": "Nummer",
+						"es": "Número"
 					}
 				},
 				{
 					"path": "state",
 					"label": {
 						"en": "State",
-						"de": "Status"
+						"de": "Status",
+						"es": "Estado"
 					},
 					"values": {
 						"open": {
 							"en": "Open",
-							"de": "Offen"
+							"de": "Offen",
+							"es": "Abierto"
 						},
 						"declined": {
 							"en": "Declined",
-							"de": "Abgelehnt"
+							"de": "Abgelehnt",
+							"es": "Rechazado"
 						},
 						"accepted": {
 							"en": "Accepted",
-							"de": "Angenommen"
+							"de": "Angenommen",
+							"es": "Aceptado"
 						},
 						"billed": {
 							"en": "Billed",
-							"de": "Verrechnet"
+							"de": "Verrechnet",
+							"es": "Facturado"
 						}
 					}
 				},
@@ -430,21 +492,24 @@
 					"path": "customer",
 					"label": {
 						"en": "Customer",
-						"de": "Kunde"
+						"de": "Kunde",
+						"es": "Cliente"
 					}
 				},
 				{
 					"path": "customer_id",
 					"label": {
 						"en": "Customer ID",
-						"de": "Kunden-ID"
+						"de": "Kunden-ID",
+						"es": "ID de cliente"
 					}
 				},
 				{
 					"path": "created_from",
 					"label": {
 						"en": "Made from",
-						"de": "Erstellt ab"
+						"de": "Erstellt ab",
+						"es": "Creado desde"
 					},
 					"as": "date"
 				},
@@ -452,7 +517,8 @@
 					"path": "created_before",
 					"label": {
 						"en": "Made before",
-						"de": "Erstellt vor"
+						"de": "Erstellt vor",
+						"es": "Creado antes de"
 					},
 					"as": "date"
 				},
@@ -460,7 +526,8 @@
 					"path": "valid_until_from",
 					"label": {
 						"en": "Valid on",
-						"de": "Gültig am"
+						"de": "Gültig am",
+						"es": "Válido el"
 					},
 					"as": "date"
 				},
@@ -468,24 +535,29 @@
 					"path": "sort",
 					"label": {
 						"en": "Sorted by",
-						"de": "Sortiert nach"
+						"de": "Sortiert nach",
+						"es": "Ordenado por"
 					},
 					"values": {
 						"created": {
 							"en": "Date made",
-							"de": "Erstellungsdatum"
+							"de": "Erstellungsdatum",
+							"es": "Fecha de creación"
 						},
 						"valid_until": {
 							"en": "Last valid day",
-							"de": "Letzter gültiger Tag"
+							"de": "Letzter gültiger Tag",
+							"es": "Último día de validez"
 						},
 						"amount": {
 							"en": "Amount",
-							"de": "Betrag"
+							"de": "Betrag",
+							"es": "Importe"
 						},
 						"number": {
 							"en": "Number",
-							"de": "Nummer"
+							"de": "Nummer",
+							"es": "Número"
 						}
 					},
 					"minor": true
@@ -494,16 +566,19 @@
 					"path": "direction",
 					"label": {
 						"en": "Direction",
-						"de": "Richtung"
+						"de": "Richtung",
+						"es": "Orden"
 					},
 					"values": {
 						"up": {
 							"en": "Up",
-							"de": "Aufsteigend"
+							"de": "Aufsteigend",
+							"es": "Ascendente"
 						},
 						"down": {
 							"en": "Down",
-							"de": "Absteigend"
+							"de": "Absteigend",
+							"es": "Descendente"
 						}
 					},
 					"minor": true
@@ -512,7 +587,8 @@
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -521,7 +597,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Offers in gSales",
-					"de": "Angebote in gSales"
+					"de": "Angebote in gSales",
+					"es": "Ofertas en gSales"
 				},
 				"items": "items",
 				"title": "invoiceno",
@@ -530,21 +607,24 @@
 						"path": "customer_company",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "customer_lastname",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "created",
 						"label": {
 							"en": "Date",
-							"de": "Datum"
+							"de": "Datum",
+							"es": "Fecha"
 						},
 						"as": "date"
 					},
@@ -552,7 +632,8 @@
 						"path": "validuntil",
 						"label": {
 							"en": "Valid until",
-							"de": "Gültig bis"
+							"de": "Gültig bis",
+							"es": "Válido hasta"
 						},
 						"as": "date"
 					},
@@ -560,24 +641,29 @@
 						"path": "status_id",
 						"label": {
 							"en": "State",
-							"de": "Status"
+							"de": "Status",
+							"es": "Estado"
 						},
 						"values": {
 							"0": {
 								"en": "Open",
-								"de": "Offen"
+								"de": "Offen",
+								"es": "Abierto"
 							},
 							"1": {
 								"en": "Declined",
-								"de": "Abgelehnt"
+								"de": "Abgelehnt",
+								"es": "Rechazado"
 							},
 							"2": {
 								"en": "Accepted",
-								"de": "Angenommen"
+								"de": "Angenommen",
+								"es": "Aceptado"
 							},
 							"3": {
 								"en": "Billed",
-								"de": "Verrechnet"
+								"de": "Verrechnet",
+								"es": "Facturado"
 							}
 						}
 					},
@@ -585,7 +671,8 @@
 						"path": "netamount",
 						"label": {
 							"en": "Net",
-							"de": "Netto"
+							"de": "Netto",
+							"es": "Neto"
 						},
 						"as": "amount"
 					},
@@ -593,7 +680,8 @@
 						"path": "amount",
 						"label": {
 							"en": "Gross",
-							"de": "Brutto"
+							"de": "Brutto",
+							"es": "Bruto"
 						},
 						"as": "amount"
 					},
@@ -601,7 +689,8 @@
 						"path": "curr_symbol",
 						"label": {
 							"en": "Currency",
-							"de": "Währung"
+							"de": "Währung",
+							"es": "Moneda"
 						}
 					}
 				]
@@ -610,7 +699,8 @@
 		"get-offer": {
 			"title": {
 				"en": "Read an offer in gSales",
-				"de": "Angebot in gSales lesen"
+				"de": "Angebot in gSales lesen",
+				"es": "Leer una oferta en gSales"
 			},
 			"names": ["id"],
 			"fields": [
@@ -618,7 +708,8 @@
 					"path": "id",
 					"label": {
 						"en": "ID",
-						"de": "ID"
+						"de": "ID",
+						"es": "ID"
 					}
 				}
 			],
@@ -626,7 +717,8 @@
 				"view": "record",
 				"heading": {
 					"en": "Offer in gSales",
-					"de": "Angebot in gSales"
+					"de": "Angebot in gSales",
+					"es": "Oferta en gSales"
 				},
 				"title": "invoiceno",
 				"fields": [
@@ -634,21 +726,24 @@
 						"path": "customer_company",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "customer_lastname",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "created",
 						"label": {
 							"en": "Date",
-							"de": "Datum"
+							"de": "Datum",
+							"es": "Fecha"
 						},
 						"as": "date"
 					},
@@ -656,7 +751,8 @@
 						"path": "validuntil",
 						"label": {
 							"en": "Valid until",
-							"de": "Gültig bis"
+							"de": "Gültig bis",
+							"es": "Válido hasta"
 						},
 						"as": "date"
 					},
@@ -664,24 +760,29 @@
 						"path": "status_id",
 						"label": {
 							"en": "State",
-							"de": "Status"
+							"de": "Status",
+							"es": "Estado"
 						},
 						"values": {
 							"0": {
 								"en": "Open",
-								"de": "Offen"
+								"de": "Offen",
+								"es": "Abierto"
 							},
 							"1": {
 								"en": "Declined",
-								"de": "Abgelehnt"
+								"de": "Abgelehnt",
+								"es": "Rechazado"
 							},
 							"2": {
 								"en": "Accepted",
-								"de": "Angenommen"
+								"de": "Angenommen",
+								"es": "Aceptado"
 							},
 							"3": {
 								"en": "Billed",
-								"de": "Verrechnet"
+								"de": "Verrechnet",
+								"es": "Facturado"
 							}
 						}
 					},
@@ -689,7 +790,8 @@
 						"path": "netamount",
 						"label": {
 							"en": "Net",
-							"de": "Netto"
+							"de": "Netto",
+							"es": "Neto"
 						},
 						"as": "amount"
 					},
@@ -697,7 +799,8 @@
 						"path": "amount",
 						"label": {
 							"en": "Gross",
-							"de": "Brutto"
+							"de": "Brutto",
+							"es": "Bruto"
 						},
 						"as": "amount"
 					},
@@ -705,7 +808,8 @@
 						"path": "curr_symbol",
 						"label": {
 							"en": "Currency",
-							"de": "Währung"
+							"de": "Währung",
+							"es": "Moneda"
 						}
 					}
 				]
@@ -714,7 +818,8 @@
 		"list-offer-positions": {
 			"title": {
 				"en": "Read an offer's positions in gSales",
-				"de": "Positionen eines Angebots in gSales lesen"
+				"de": "Positionen eines Angebots in gSales lesen",
+				"es": "Leer las líneas de una oferta en gSales"
 			},
 			"names": ["offer_id"],
 			"fields": [
@@ -722,14 +827,16 @@
 					"path": "offer_id",
 					"label": {
 						"en": "Offer ID",
-						"de": "Angebots-ID"
+						"de": "Angebots-ID",
+						"es": "ID de oferta"
 					}
 				},
 				{
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -738,7 +845,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Positions of the offer",
-					"de": "Positionen des Angebots"
+					"de": "Positionen des Angebots",
+					"es": "Líneas de la oferta"
 				},
 				"items": "items",
 				"title": "pos_txt",
@@ -747,7 +855,8 @@
 						"path": "quantity",
 						"label": {
 							"en": "Quantity",
-							"de": "Menge"
+							"de": "Menge",
+							"es": "Cantidad"
 						},
 						"as": "number"
 					},
@@ -755,14 +864,16 @@
 						"path": "unit",
 						"label": {
 							"en": "Unit",
-							"de": "Einheit"
+							"de": "Einheit",
+							"es": "Unidad"
 						}
 					},
 					{
 						"path": "price",
 						"label": {
 							"en": "Price",
-							"de": "Preis"
+							"de": "Preis",
+							"es": "Precio"
 						},
 						"as": "amount"
 					},
@@ -770,7 +881,8 @@
 						"path": "discount",
 						"label": {
 							"en": "Discount %",
-							"de": "Rabatt %"
+							"de": "Rabatt %",
+							"es": "Descuento %"
 						},
 						"as": "number"
 					},
@@ -778,7 +890,8 @@
 						"path": "tax",
 						"label": {
 							"en": "Tax %",
-							"de": "Steuer %"
+							"de": "Steuer %",
+							"es": "Impuesto %"
 						},
 						"as": "number"
 					}
@@ -788,7 +901,8 @@
 		"list-contracts": {
 			"title": {
 				"en": "Search contracts in gSales",
-				"de": "Verträge in gSales suchen"
+				"de": "Verträge in gSales suchen",
+				"es": "Buscar contratos en gSales"
 			},
 			"names": ["customer"],
 			"fields": [
@@ -796,16 +910,19 @@
 					"path": "active",
 					"label": {
 						"en": "Active",
-						"de": "Aktiv"
+						"de": "Aktiv",
+						"es": "Activo"
 					},
 					"values": {
 						"yes": {
 							"en": "Yes",
-							"de": "Ja"
+							"de": "Ja",
+							"es": "Sí"
 						},
 						"no": {
 							"en": "No",
-							"de": "Nein"
+							"de": "Nein",
+							"es": "No"
 						}
 					}
 				},
@@ -813,21 +930,24 @@
 					"path": "customer",
 					"label": {
 						"en": "Customer",
-						"de": "Kunde"
+						"de": "Kunde",
+						"es": "Cliente"
 					}
 				},
 				{
 					"path": "customer_id",
 					"label": {
 						"en": "Customer ID",
-						"de": "Kunden-ID"
+						"de": "Kunden-ID",
+						"es": "ID de cliente"
 					}
 				},
 				{
 					"path": "due_before",
 					"label": {
 						"en": "Due before",
-						"de": "Fällig vor"
+						"de": "Fällig vor",
+						"es": "Vence antes de"
 					},
 					"as": "date"
 				},
@@ -835,7 +955,8 @@
 					"path": "ends_from",
 					"label": {
 						"en": "Ends from",
-						"de": "Endet ab"
+						"de": "Endet ab",
+						"es": "Termina desde"
 					},
 					"as": "date"
 				},
@@ -843,7 +964,8 @@
 					"path": "ends_before",
 					"label": {
 						"en": "Ends before",
-						"de": "Endet vor"
+						"de": "Endet vor",
+						"es": "Termina antes de"
 					},
 					"as": "date"
 				},
@@ -851,20 +973,24 @@
 					"path": "sort",
 					"label": {
 						"en": "Sorted by",
-						"de": "Sortiert nach"
+						"de": "Sortiert nach",
+						"es": "Ordenado por"
 					},
 					"values": {
 						"due": {
 							"en": "Due date",
-							"de": "Fälligkeit"
+							"de": "Fälligkeit",
+							"es": "Fecha de vencimiento"
 						},
 						"ends": {
 							"en": "End",
-							"de": "Ende"
+							"de": "Ende",
+							"es": "Fin"
 						},
 						"amount": {
 							"en": "Amount",
-							"de": "Betrag"
+							"de": "Betrag",
+							"es": "Importe"
 						}
 					},
 					"minor": true
@@ -873,16 +999,19 @@
 					"path": "direction",
 					"label": {
 						"en": "Direction",
-						"de": "Richtung"
+						"de": "Richtung",
+						"es": "Orden"
 					},
 					"values": {
 						"up": {
 							"en": "Up",
-							"de": "Aufsteigend"
+							"de": "Aufsteigend",
+							"es": "Ascendente"
 						},
 						"down": {
 							"en": "Down",
-							"de": "Absteigend"
+							"de": "Absteigend",
+							"es": "Descendente"
 						}
 					},
 					"minor": true
@@ -891,7 +1020,8 @@
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -900,7 +1030,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Contracts in gSales",
-					"de": "Verträge in gSales"
+					"de": "Verträge in gSales",
+					"es": "Contratos en gSales"
 				},
 				"items": "items",
 				"title": "invoiceno",
@@ -909,21 +1040,24 @@
 						"path": "customer_company",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "customer_lastname",
 						"label": {
 							"en": "Customer",
-							"de": "Kunde"
+							"de": "Kunde",
+							"es": "Cliente"
 						}
 					},
 					{
 						"path": "duedate",
 						"label": {
 							"en": "Bills next",
-							"de": "Nächste Rechnung"
+							"de": "Nächste Rechnung",
+							"es": "Próxima factura"
 						},
 						"as": "date"
 					},
@@ -931,7 +1065,8 @@
 						"path": "interval",
 						"label": {
 							"en": "Every … months",
-							"de": "Alle … Monate"
+							"de": "Alle … Monate",
+							"es": "Cada … meses"
 						},
 						"as": "number"
 					},
@@ -939,7 +1074,8 @@
 						"path": "stop",
 						"label": {
 							"en": "Ends",
-							"de": "Endet"
+							"de": "Endet",
+							"es": "Termina"
 						},
 						"as": "date"
 					},
@@ -947,16 +1083,19 @@
 						"path": "active",
 						"label": {
 							"en": "Active",
-							"de": "Aktiv"
+							"de": "Aktiv",
+							"es": "Activo"
 						},
 						"values": {
 							"1": {
 								"en": "Yes",
-								"de": "Ja"
+								"de": "Ja",
+								"es": "Sí"
 							},
 							"0": {
 								"en": "No",
-								"de": "Nein"
+								"de": "Nein",
+								"es": "No"
 							}
 						}
 					},
@@ -964,7 +1103,8 @@
 						"path": "netamount",
 						"label": {
 							"en": "Net",
-							"de": "Netto"
+							"de": "Netto",
+							"es": "Neto"
 						},
 						"as": "amount"
 					}
@@ -974,7 +1114,8 @@
 		"list-contract-positions": {
 			"title": {
 				"en": "Read a contract's positions in gSales",
-				"de": "Positionen eines Vertrags in gSales lesen"
+				"de": "Positionen eines Vertrags in gSales lesen",
+				"es": "Leer las líneas de un contrato en gSales"
 			},
 			"names": ["contract_id"],
 			"fields": [
@@ -982,14 +1123,16 @@
 					"path": "contract_id",
 					"label": {
 						"en": "Contract ID",
-						"de": "Vertrags-ID"
+						"de": "Vertrags-ID",
+						"es": "ID de contrato"
 					}
 				},
 				{
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -998,7 +1141,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Positions of the contract",
-					"de": "Positionen des Vertrags"
+					"de": "Positionen des Vertrags",
+					"es": "Líneas del contrato"
 				},
 				"items": "items",
 				"title": "pos_txt",
@@ -1007,7 +1151,8 @@
 						"path": "quantity",
 						"label": {
 							"en": "Quantity",
-							"de": "Menge"
+							"de": "Menge",
+							"es": "Cantidad"
 						},
 						"as": "number"
 					},
@@ -1015,14 +1160,16 @@
 						"path": "unit",
 						"label": {
 							"en": "Unit",
-							"de": "Einheit"
+							"de": "Einheit",
+							"es": "Unidad"
 						}
 					},
 					{
 						"path": "price",
 						"label": {
 							"en": "Price",
-							"de": "Preis"
+							"de": "Preis",
+							"es": "Precio"
 						},
 						"as": "amount"
 					},
@@ -1030,7 +1177,8 @@
 						"path": "discount",
 						"label": {
 							"en": "Discount %",
-							"de": "Rabatt %"
+							"de": "Rabatt %",
+							"es": "Descuento %"
 						},
 						"as": "number"
 					},
@@ -1038,7 +1186,8 @@
 						"path": "tax",
 						"label": {
 							"en": "Tax %",
-							"de": "Steuer %"
+							"de": "Steuer %",
+							"es": "Impuesto %"
 						},
 						"as": "number"
 					}
@@ -1048,7 +1197,8 @@
 		"list-customers": {
 			"title": {
 				"en": "Search customers in gSales",
-				"de": "Kunden in gSales suchen"
+				"de": "Kunden in gSales suchen",
+				"es": "Buscar clientes en gSales"
 			},
 			"names": ["number", "company", "last_name"],
 			"fields": [
@@ -1056,35 +1206,40 @@
 					"path": "company",
 					"label": {
 						"en": "Company",
-						"de": "Firma"
+						"de": "Firma",
+						"es": "Empresa"
 					}
 				},
 				{
 					"path": "last_name",
 					"label": {
 						"en": "Last name",
-						"de": "Nachname"
+						"de": "Nachname",
+						"es": "Apellido"
 					}
 				},
 				{
 					"path": "number",
 					"label": {
 						"en": "Number",
-						"de": "Nummer"
+						"de": "Nummer",
+						"es": "Número"
 					}
 				},
 				{
 					"path": "city",
 					"label": {
 						"en": "City",
-						"de": "Ort"
+						"de": "Ort",
+						"es": "Ciudad"
 					}
 				},
 				{
 					"path": "created_from",
 					"label": {
 						"en": "Made from",
-						"de": "Erstellt ab"
+						"de": "Erstellt ab",
+						"es": "Creado desde"
 					},
 					"as": "date"
 				},
@@ -1092,7 +1247,8 @@
 					"path": "created_before",
 					"label": {
 						"en": "Made before",
-						"de": "Erstellt vor"
+						"de": "Erstellt vor",
+						"es": "Creado antes de"
 					},
 					"as": "date"
 				},
@@ -1100,20 +1256,24 @@
 					"path": "sort",
 					"label": {
 						"en": "Sorted by",
-						"de": "Sortiert nach"
+						"de": "Sortiert nach",
+						"es": "Ordenado por"
 					},
 					"values": {
 						"company": {
 							"en": "Company",
-							"de": "Firma"
+							"de": "Firma",
+							"es": "Empresa"
 						},
 						"created": {
 							"en": "Date made",
-							"de": "Erstellungsdatum"
+							"de": "Erstellungsdatum",
+							"es": "Fecha de creación"
 						},
 						"number": {
 							"en": "Number",
-							"de": "Nummer"
+							"de": "Nummer",
+							"es": "Número"
 						}
 					},
 					"minor": true
@@ -1122,16 +1282,19 @@
 					"path": "direction",
 					"label": {
 						"en": "Direction",
-						"de": "Richtung"
+						"de": "Richtung",
+						"es": "Orden"
 					},
 					"values": {
 						"up": {
 							"en": "Up",
-							"de": "Aufsteigend"
+							"de": "Aufsteigend",
+							"es": "Ascendente"
 						},
 						"down": {
 							"en": "Down",
-							"de": "Absteigend"
+							"de": "Absteigend",
+							"es": "Descendente"
 						}
 					},
 					"minor": true
@@ -1140,7 +1303,8 @@
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -1149,7 +1313,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Customers in gSales",
-					"de": "Kunden in gSales"
+					"de": "Kunden in gSales",
+					"es": "Clientes en gSales"
 				},
 				"items": "items",
 				"title": "company",
@@ -1158,35 +1323,40 @@
 						"path": "lastname",
 						"label": {
 							"en": "Last name",
-							"de": "Nachname"
+							"de": "Nachname",
+							"es": "Apellido"
 						}
 					},
 					{
 						"path": "customerno",
 						"label": {
 							"en": "Number",
-							"de": "Nummer"
+							"de": "Nummer",
+							"es": "Número"
 						}
 					},
 					{
 						"path": "city",
 						"label": {
 							"en": "City",
-							"de": "Ort"
+							"de": "Ort",
+							"es": "Ciudad"
 						}
 					},
 					{
 						"path": "email",
 						"label": {
 							"en": "Email",
-							"de": "E-Mail"
+							"de": "E-Mail",
+							"es": "Correo"
 						}
 					},
 					{
 						"path": "phone",
 						"label": {
 							"en": "Phone",
-							"de": "Telefon"
+							"de": "Telefon",
+							"es": "Teléfono"
 						}
 					}
 				]
@@ -1195,7 +1365,8 @@
 		"get-customer": {
 			"title": {
 				"en": "Read a customer in gSales",
-				"de": "Kunden in gSales lesen"
+				"de": "Kunden in gSales lesen",
+				"es": "Leer un cliente en gSales"
 			},
 			"names": ["id"],
 			"fields": [
@@ -1203,7 +1374,8 @@
 					"path": "id",
 					"label": {
 						"en": "ID",
-						"de": "ID"
+						"de": "ID",
+						"es": "ID"
 					}
 				}
 			],
@@ -1211,7 +1383,8 @@
 				"view": "record",
 				"heading": {
 					"en": "Customer in gSales",
-					"de": "Kunde in gSales"
+					"de": "Kunde in gSales",
+					"es": "Cliente en gSales"
 				},
 				"title": "company",
 				"fields": [
@@ -1219,56 +1392,64 @@
 						"path": "lastname",
 						"label": {
 							"en": "Last name",
-							"de": "Nachname"
+							"de": "Nachname",
+							"es": "Apellido"
 						}
 					},
 					{
 						"path": "customerno",
 						"label": {
 							"en": "Number",
-							"de": "Nummer"
+							"de": "Nummer",
+							"es": "Número"
 						}
 					},
 					{
 						"path": "city",
 						"label": {
 							"en": "City",
-							"de": "Ort"
+							"de": "Ort",
+							"es": "Ciudad"
 						}
 					},
 					{
 						"path": "email",
 						"label": {
 							"en": "Email",
-							"de": "E-Mail"
+							"de": "E-Mail",
+							"es": "Correo"
 						}
 					},
 					{
 						"path": "phone",
 						"label": {
 							"en": "Phone",
-							"de": "Telefon"
+							"de": "Telefon",
+							"es": "Teléfono"
 						}
 					},
 					{
 						"path": "address",
 						"label": {
 							"en": "Address",
-							"de": "Adresse"
+							"de": "Adresse",
+							"es": "Dirección"
 						}
 					},
 					{
 						"path": "zip",
 						"label": {
 							"en": "Postcode",
-							"de": "PLZ"
+							"de": "PLZ",
+							"es": "Código postal"
 						}
 					},
 					{
 						"path": "vatid",
 						"label": {
 							"en": "VAT ID",
-							"de": "UID"
+							"de": "UID",
+							"es": "NIF-IVA"
 						}
 					}
 				]
@@ -1277,7 +1458,8 @@
 		"list-articles": {
 			"title": {
 				"en": "Search articles in gSales",
-				"de": "Artikel in gSales suchen"
+				"de": "Artikel in gSales suchen",
+				"es": "Buscar artículos en gSales"
 			},
 			"names": ["number", "title"],
 			"fields": [
@@ -1285,30 +1467,35 @@
 					"path": "title",
 					"label": {
 						"en": "Title",
-						"de": "Titel"
+						"de": "Titel",
+						"es": "Título"
 					}
 				},
 				{
 					"path": "number",
 					"label": {
 						"en": "Number",
-						"de": "Nummer"
+						"de": "Nummer",
+						"es": "Número"
 					}
 				},
 				{
 					"path": "sort",
 					"label": {
 						"en": "Sorted by",
-						"de": "Sortiert nach"
+						"de": "Sortiert nach",
+						"es": "Ordenado por"
 					},
 					"values": {
 						"title": {
 							"en": "Title",
-							"de": "Titel"
+							"de": "Titel",
+							"es": "Título"
 						},
 						"price": {
 							"en": "Price",
-							"de": "Preis"
+							"de": "Preis",
+							"es": "Precio"
 						}
 					},
 					"minor": true
@@ -1317,16 +1504,19 @@
 					"path": "direction",
 					"label": {
 						"en": "Direction",
-						"de": "Richtung"
+						"de": "Richtung",
+						"es": "Orden"
 					},
 					"values": {
 						"up": {
 							"en": "Up",
-							"de": "Aufsteigend"
+							"de": "Aufsteigend",
+							"es": "Ascendente"
 						},
 						"down": {
 							"en": "Down",
-							"de": "Absteigend"
+							"de": "Absteigend",
+							"es": "Descendente"
 						}
 					},
 					"minor": true
@@ -1335,7 +1525,8 @@
 					"path": "page",
 					"label": {
 						"en": "Page",
-						"de": "Seite"
+						"de": "Seite",
+						"es": "Página"
 					},
 					"minor": true
 				}
@@ -1344,7 +1535,8 @@
 				"view": "table",
 				"heading": {
 					"en": "Articles in gSales",
-					"de": "Artikel in gSales"
+					"de": "Artikel in gSales",
+					"es": "Artículos en gSales"
 				},
 				"items": "items",
 				"title": "title",
@@ -1353,21 +1545,24 @@
 						"path": "artno",
 						"label": {
 							"en": "Number",
-							"de": "Nummer"
+							"de": "Nummer",
+							"es": "Número"
 						}
 					},
 					{
 						"path": "unit",
 						"label": {
 							"en": "Unit",
-							"de": "Einheit"
+							"de": "Einheit",
+							"es": "Unidad"
 						}
 					},
 					{
 						"path": "price",
 						"label": {
 							"en": "Price",
-							"de": "Preis"
+							"de": "Preis",
+							"es": "Precio"
 						},
 						"as": "amount"
 					},
@@ -1375,7 +1570,8 @@
 						"path": "tax",
 						"label": {
 							"en": "Tax %",
-							"de": "Steuer %"
+							"de": "Steuer %",
+							"es": "Impuesto %"
 						},
 						"as": "number"
 					}
