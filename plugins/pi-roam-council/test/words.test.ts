@@ -1,7 +1,7 @@
 // What is read out of a model's answer, what an estimate says, and the texts: no Pi is needed for these.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { Look, Setup } from "../contract.ts";
+import { isTextOnly, type Look, type Setup } from "../contract.ts";
 import { estimate } from "../estimate.ts";
 import { messages } from "../messages.ts";
 import { marked, readAnswer, readOutcome, TEXT_MAX } from "../prompts.ts";
@@ -54,4 +54,16 @@ it("counts the calls, and prices only those whose price is known", () => {
 	assert.ok(known.cost > 0.02 && known.cost < 0.04, String(known.cost));
 	const none = estimate(setup, { members: [look(null), look(null)], chair: look(null) }, 3, 0);
 	assert.deepEqual(none, { calls: 7, cost: 0, unpriced: 7 });
+});
+
+it("seats no model that is a whole agent with tools of its own", () => {
+	assert.deepEqual(
+		[
+			"pi.providers.anthropic",
+			"edgardo.claudecode.provider",
+			"edgardo.antigravity.provider",
+			"edgardo.harnesses.provider",
+		].map(isTextOnly),
+		[true, true, false, false],
+	);
 });
