@@ -94,7 +94,7 @@ export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | 
 }
 
 const INFO = ["info"] as const;
-const CREW = ["limit", "files"] as const;
+const CREW = ["limit", "files", "decisions"] as const;
 const NO_READ = [] as const;
 
 type Place = { readonly workspace: WorkspaceId };
@@ -171,7 +171,7 @@ function Settings({ workspace }: Place) {
 			</section>
 			{edit === undefined ? null : <AccessPart captain={captain} crew={crew} edit={edit} />}
 			{edit === undefined ? null : <Followed crew={crew} edit={edit} />}
-			<Documents files={crew.data.files} workspace={workspace} />
+			<Documents files={{ ...crew.data.files, decisions: crew.data.decisions }} workspace={workspace} />
 		</div>
 	);
 }
@@ -441,18 +441,18 @@ function Followed({ crew, edit }: { readonly crew: Owned; readonly edit: Edit })
 }
 
 /** The captain's documents as the window lists them: how it works, then its notes. */
-const OWN = ["rules", "crewRules", "plan"] as const;
+const OWN = ["rules", "crewRules", "plan", "decisions"] as const;
 
 /** Links to the captain's own documents: what a person changes how it works with. */
 function Documents({
 	workspace,
 	files,
-}: Place & { readonly files: Readonly<Record<(typeof OWN)[number], ThingId>> | null }) {
+}: Place & { readonly files: { readonly [file in (typeof OWN)[number]]?: ThingId | null } }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const things = useThings(workspace, { kind: DocumentKind, from: "here" });
 	const rows = things.kind === "ready" ? things.rows : [];
-	const own = OWN.map((file) => rows.find(({ thing }) => thing === files?.[file])).filter((row) => row !== undefined);
+	const own = OWN.map((file) => rows.find(({ thing }) => thing === files[file])).filter((row) => row !== undefined);
 	if (own.length === 0) return null;
 	return (
 		<section data-captain-settings-part="documents">

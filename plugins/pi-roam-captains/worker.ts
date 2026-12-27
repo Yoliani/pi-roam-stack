@@ -8,6 +8,7 @@ import {
 	defineFacet,
 	type PiRoamPrincipal,
 	type SessionId,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
@@ -27,12 +28,16 @@ import { captainsPlugin } from "./plugin.ts";
 import { Remind, reminderTools } from "./reminders.ts";
 import { Delivery, Report, reportHooks } from "./reports.ts";
 import { spendingHooks, spendingTeller, type Teller } from "./spending.ts";
+import { serveTagWorker, tagHooks } from "./tag-worker.ts";
 import { captainText, crewText } from "./texts.ts";
 import { crewTools, makeCaptain } from "./tools.ts";
 
 const TASKS = [Remind, Report, Delivery];
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	/** The captain whose own chat this session is. */
+	let own: WorkspaceId | undefined;
+	serveTagWorker(host, self, () => own);
 	// Registries are read from an object's `self`.
 	contribute(host, captainsPlugin.id("agent"), (self) => {
 		const { session, host: worker } = self.registry(WorkerRuntime).value;
@@ -50,6 +55,7 @@ export default defineFacet((host) => {
 			tools: ({ here }) => [makeCaptain(here)],
 		});
 		thingHarness(self, CrewKind, (things, { here, agent }) => {
+			own = undefined;
 			const crew = things.at(-1);
 			const read = crew === undefined ? undefined : withTicks(crew.ref, "read");
 			if (crew === undefined || read === undefined) return { tasks: TASKS };
@@ -68,13 +74,14 @@ export default defineFacet((host) => {
 					prompt: [crewSection(crew, captain)],
 				};
 			}
+			own = here.info.value.parent ?? undefined;
 			return {
 				tasks: TASKS,
 				again,
 				description:
 					"Your crew: start, message, read and stop its sessions; your goal and its progress; and reminders that wake you.",
 				tools: [...crewTools(crew.thing, here, agent), ...reminderTools(harness)],
-				hooks: guardHooks(crew),
+				hooks: [...guardHooks(crew), ...tagHooks(crew.thing, main, worker)],
 				prompt: [captainSection(crew)],
 			};
 		});
@@ -118,7 +125,7 @@ const readOf = (crew: Crew) => withTicks(crew.ref, "read");
 function captainSection(crew: Crew): PromptSection {
 	return withRules("captain", crew, "rules", (files) => {
 		const read = readOf(crew);
-		return captainText(files, read?.limit.value, read?.goals.value);
+		return captainText(files, read?.limit.value, read?.goals.value, read?.decisions.value ?? undefined);
 	});
 }
 

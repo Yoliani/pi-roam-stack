@@ -13,6 +13,7 @@ import { SessionOffer } from "./offer.ts";
 import { CaptainOrder, CrewCardOffered } from "./preferences.ts";
 import { AllCaptains } from "./selections.ts";
 import { CaptainStore, serveStore } from "./store.ts";
+import { serveTags } from "./tagging.ts";
 
 export default defineFacet((host, self) => {
 	serveStore(host);
@@ -26,6 +27,7 @@ export default defineFacet((host, self) => {
 	serveHeldReports(host);
 	serveFollowed(host);
 	serveAccess(host);
+	serveTags(host);
 	self.contribute(Preferences, [CrewCardOffered, CaptainOrder]);
 	serveRequestTypes(self, [SessionOffer]);
 });

@@ -20,6 +20,7 @@ import { OfferDescription, OfferForm } from "./offer-form.tsx";
 import { captainsPlugin } from "./plugin.ts";
 import { CrewCardOffered } from "./preferences.ts";
 import { CAPTAIN_ROWS, CaptainsSection } from "./rail.tsx";
+import { tagsOnPage } from "./tag-view.tsx";
 
 export default defineFacet((host, self) => {
 	captainComposer(host);
@@ -34,6 +35,7 @@ export default defineFacet((host, self) => {
 	// Kept while it is read again, as a session made is: what was picked, and made, stays known.
 	requestForm(self, SessionOffer, OfferForm, { description: OfferDescription, keepDraft: true });
 	self.contribute(SessionParts, [crewCardPart]);
+	tagsOnPage(self);
 	preferenceView(self, {
 		preference: CrewCardOffered,
 		group: messages.message("captains"),

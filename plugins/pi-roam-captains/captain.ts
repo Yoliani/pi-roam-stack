@@ -10,7 +10,9 @@ import {
 	contribute,
 	type FacetHost,
 	forbidden,
+	isChordError,
 	type PiRoamPrincipal,
+	reportError,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -43,6 +45,7 @@ import {
 import { endAll } from "./access.ts";
 import { Captain, type CaptainSummary, CrewKind, type Files } from "./contract.ts";
 import { onSession } from "./control.ts";
+import { decisionsOf } from "./decisions.ts";
 import { openIn } from "./goals.ts";
 import { nameOf, sessionsIn } from "./members.ts";
 import { messages } from "./messages.ts";
@@ -57,6 +60,20 @@ export function serveCaptain(host: FacetHost<PiRoamPrincipal>): void {
 	// A registry is read from an object's `self`.
 	contribute(host, captainsPlugin.id("server-host"), (self) => {
 		runtime = self.registry(ServerRuntime);
+	});
+	// Those from before 0.12.0 get their Decisions with the first start of this version.
+	contribute(host, captainsPlugin.id("decisions-made"), (self) => {
+		const store = self.get(CaptainStore, {});
+		self.onLive(async (ctx) => {
+			for (const captain of await store.withoutDecisions({}, ctx))
+				await runtime.value.host
+					.root((root) => decisionsOf(captain, CAPTAINS, root), ctx)
+					.catch((error) => {
+						// Archived, it gets them at the first start or decision after its restore.
+						if (!isChordError(error, "forbidden") && !isChordError(error, "gone"))
+							reportError(`captains: ${captain} has no Decisions yet`, error, ctx);
+					});
+		});
 	});
 	workspaceServer(host, Captain, {
 		making: async ({ parent, name, input, by }, ctx) => {
@@ -116,6 +133,7 @@ export function serveCaptain(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			const session = row.session === "" ? await chatOf(row, ctx) : row.session;
 			await store.setMade({ captain, session, files }, ctx);
+			await decisionsOf(captain, by, ctx);
 			await publish(captain, ctx);
 			if (row.greeted) return;
 			if (row.purpose.trim() !== "")
