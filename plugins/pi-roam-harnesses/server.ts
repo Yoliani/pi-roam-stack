@@ -21,6 +21,7 @@ import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/e
 import { inHome } from "./acp/launch.ts";
 import { resting } from "./acp/run.ts";
 import { type Conversation, ConversationKind } from "./contract.ts";
+import { serveEngines } from "./engine/server.ts";
 import { HARNESSES } from "./harnesses.ts";
 import { messages } from "./messages.ts";
 import { Runs, serveRuns } from "./runs.ts";
@@ -72,9 +73,10 @@ async function checkFolder(folder: string): Promise<void> {
 		});
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRuns(host);
+	serveEngines(host, self);
 	thingServer(host, ConversationKind, {
 		policy: { restrict: {} },
 		implement: ({ thing: conversation, workspace, caller, self }) => {

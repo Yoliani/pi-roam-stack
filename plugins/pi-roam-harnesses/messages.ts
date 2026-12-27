@@ -39,5 +39,6 @@ export const messages = harnessesPlugin.messages({
 		noneFound: "Nothing matches.",
 		chooseHarness: "Work with another agent",
 		workWith: "Open beside this chat",
+		questionTitle: "Answer a harness",
 	},
 });

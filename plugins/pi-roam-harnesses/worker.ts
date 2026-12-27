@@ -41,11 +41,13 @@ import {
 	PROMPT_MAX,
 	Status,
 } from "./contract.ts";
+import { serveEngineWorker } from "./engine/worker.ts";
 import { HARNESS_IDS, HARNESSES } from "./harnesses.ts";
 
 const LIST = HARNESS_IDS.map((id) => `\`${id}\` (${HARNESSES[id].title}, on ${HARNESSES[id].billing})`).join(", ");
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	serveEngineWorker(host, self);
 	thingTools(self, ConversationKind, {
 		description:
 			"Agent harnesses: hand a task to another coding agent (Claude Code, Codex, OpenCode or Antigravity, run on " +
