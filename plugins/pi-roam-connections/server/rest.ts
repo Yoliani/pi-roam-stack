@@ -16,13 +16,13 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
-import { type Added, hostOf, isKeyHeader, KeyHeader } from "../added.ts";
+import { type Added, isKeyHeader } from "../added.ts";
 import type { ServiceTool } from "../contract.ts";
 import { counted } from "../count.ts";
 import { isRecord } from "../json.ts";
 import { at } from "../pack.ts";
 import { plain } from "./directory.ts";
-import { type Near, publicFetch, publicUrl } from "./net.ts";
+import { publicFetch, publicUrl } from "./net.ts";
 
 const MOST_BYTES = 2 * 1024 * 1024;
 const MOST_ITEMS = 100;
@@ -86,18 +86,11 @@ export const Actions = obj({
 	version: lit(1),
 	server: obj({
 		/** The API's address. */
-		url: opt(str({ max: 2000 })),
-		/** For a service everybody has at an address of their own: the API's path there. */
-		path: opt(str({ max: 200 })),
-		key: opt(KeyHeader),
+		url: str({ max: 2000 }),
 		accept: opt(oneOf("application/json", "application/ld+json")),
 		headers: opt(map(str({ max: 200 }))),
-		/** The sign-in may do more than Pi does with it: only reading ever goes out. */
-		onlyReads: opt(bool()),
 		/** Where the service says who signed in: `{me}` in an action's fixed `body` becomes that. Also tells whether the sign-in works. */
 		me: opt(obj({ path: str({ min: 1, max: 300 }), field: str({ min: 1, max: 100 }) })),
-		/** A reading action that tells whether the key works. */
-		check: opt(str({ max: 64 })),
 	}),
 	actions: map(RestAction),
 });
@@ -110,24 +103,14 @@ const spots = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) 
 
 /** What is wrong with a pack's actions beyond their form, `undefined` for nothing. */
 export function wrongIn({ actions, server }: Rest): string | undefined {
-	const { check, headers = {}, key, me, onlyReads, path, url } = server;
-	if ((url === undefined) === (path === undefined)) return "server has either a url or a path";
-	if (path !== undefined && path !== "" && (!PATH.test(path) || dotted(path) || spots(path).length > 0))
-		return "server.path is a plain path";
-	if (url !== undefined) {
-		try {
-			if (publicUrl(url).search !== "") return "server.url has no query";
-		} catch {
-			return "server.url is a public https address";
-		}
+	const { headers = {}, me, url } = server;
+	try {
+		if (publicUrl(url).search !== "") return "server.url has no query";
+	} catch {
+		return "server.url is a public https address";
 	}
-	if (key && !isKeyHeader(key)) return "server.key is no header for a key";
 	for (const [name, value] of Object.entries(headers))
-		if (
-			!isKeyHeader({ name, before: value }) ||
-			/^authorization$/i.test(name) ||
-			name.toLowerCase() === key?.name.toLowerCase()
-		)
+		if (!isKeyHeader({ name, before: value }) || /^authorization$/i.test(name))
 			return `server.headers can't set ${name}`;
 	if (me && (!PATH.test(me.path) || dotted(me.path) || spots(me.path).length > 0))
 		return "server.me.path is a plain path";
@@ -138,7 +121,6 @@ export function wrongIn({ actions, server }: Rest): string | undefined {
 		if (!NAME.test(name)) return no("a name is letters, digits, - and _");
 		if ((method === "GET") !== (group === "read")) return no("GET is for reading, and only GET is");
 		if (method === "DELETE" && group !== "delete") return no("DELETE deletes");
-		if (onlyReads && group !== "read") return no("this server is only read");
 		if (!PATH.test(path) || dotted(path)) return no("the path is a plain one with {inputs} as whole parts");
 		const inPath = Object.keys(inputs).filter((one) => inputs[one]?.in === "path");
 		const wanted = spots(path);
@@ -158,35 +140,11 @@ export function wrongIn({ actions, server }: Rest): string | undefined {
 		if (answer?.link !== undefined && !/^(https:\/\/[a-z0-9.-]+)?\/(?!\/)[^\\\s]*$/.test(answer.link))
 			return no("a link is a path");
 	}
-	if (check !== undefined) {
-		const one = Object.hasOwn(actions, check) ? actions[check] : undefined;
-		if (one?.group !== "read" || Object.values(one.inputs ?? {}).some(({ required }) => required))
-			return "server.check is a reading action that needs nothing";
-	}
 	return undefined;
 }
 
-/** The API's address for a service, on the host the person confirmed and no other. */
-export function baseOf({ server }: Rest, { url }: Pick<Added, "url">): string {
-	const base = (server.url ?? url).replace(/\/$/, "");
-	if (hostOf(base) === "" || hostOf(base) !== hostOf(url) || !base.endsWith(server.path ?? ""))
-		throw new Error("connections: another host");
-	return base;
-}
-
-/** The address a service is kept under. Someone's own may lie in a folder; what a browser shows after that goes. */
-export function restUrl({ server }: Rest, text: string, near: boolean): string {
-	const { origin, pathname } = publicUrl(text, { near });
-	if (server.url !== undefined) return server.url.replace(/\/$/, "");
-	const { path = "" } = server;
-	const folder = pathname.replace(/\/[^/]*\.\w+(\/.*)?$/, "").replace(/\/+$/, "");
-	return `${origin}${path !== "" && folder.endsWith(path) ? folder.slice(0, -path.length) : folder}${path}`;
-}
-/** Where its pages are. */
-const homeOf = (rest: Rest, added: Pick<Added, "url">): string =>
-	rest.server.url === undefined
-		? baseOf(rest, added).slice(0, -(rest.server.path ?? "").length || undefined)
-		: new URL(rest.server.url).origin;
+/** The API's one address, whatever a page sent. */
+export const baseOf = ({ server }: Rest): string => server.url.replace(/\/$/, "");
 
 const schemaOf = ({ count, date, description, max, min, type, values }: Input): JsonValue => ({
 	type,
@@ -266,10 +224,9 @@ const withMe = (value: unknown, me: string): unknown =>
 const needsMe = ({ body }: RestAction) => JSON.stringify(body ?? {}).includes("{me}");
 
 /** The request for a call, from its inputs. Throws `WrongInput` for anything the pack doesn't name. */
-export function requestOf(rest: Rest, added: Pick<Added, "url">, tool: string, args: Record<string, unknown>, me = "") {
+export function requestOf(rest: Rest, tool: string, args: Record<string, unknown>, me = "") {
 	const action = Object.hasOwn(rest.actions, tool) ? rest.actions[tool] : undefined;
 	if (!action) throw new WrongInput("There is no such action");
-	if (rest.server.onlyReads && action.method !== "GET") throw new WrongInput("Only reading is possible there");
 	const inputs = action.inputs ?? {};
 	const extra = Object.keys(args).find((key) => !Object.hasOwn(inputs, key));
 	if (extra !== undefined) throw new WrongInput(`There is no input ${plain(extra, 60)}`);
@@ -307,7 +264,7 @@ export function requestOf(rest: Rest, added: Pick<Added, "url">, tool: string, a
 			into[last] = out;
 		}
 	}
-	const base = baseOf(rest, added);
+	const base = baseOf(rest);
 	const url = new URL(`${base}${action.path.replace(/\{(\w+)\}/g, (_all, key: string) => inPath.get(key) ?? "")}`);
 	url.search = query.toString();
 	return { action, url, body: action.method === "GET" || action.method === "DELETE" ? undefined : body };
@@ -345,7 +302,7 @@ const headersFor = (
 /** Who signed in, as the service names them; `""` when it doesn't say. */
 export async function whoIs(
 	rest: Rest,
-	added: Pick<Added, "url" | "header"> & Near,
+	added: Pick<Added, "header">,
 	key: string,
 	signal?: AbortSignal,
 ): Promise<string> {
@@ -353,9 +310,9 @@ export async function whoIs(
 	if (!me) return "";
 	const late = AbortSignal.timeout(ANSWER_MS);
 	const response = await publicFetch(
-		new URL(`${baseOf(rest, added)}${me.path}`),
+		new URL(`${baseOf(rest)}${me.path}`),
 		{ headers: headersFor(rest, added, key), signal: signal ? AbortSignal.any([signal, late]) : late },
-		{ near: added.near === true, stays: true },
+		{ stays: true },
 	);
 	const text = await textOf(response);
 	if (response.status === 401) throw new Refused();
@@ -371,7 +328,7 @@ export async function whoIs(
 /** Sends one call and answers as an MCP tool does. `key` is never in what comes back. */
 export async function sendRest(
 	rest: Rest,
-	added: Pick<Added, "url" | "title" | "header"> & Near,
+	added: Pick<Added, "title" | "header">,
 	key: string,
 	tool: string,
 	args: Record<string, unknown>,
@@ -379,11 +336,11 @@ export async function sendRest(
 ): Promise<Record<string, unknown>> {
 	let request: ReturnType<typeof requestOf>;
 	try {
-		request = requestOf(rest, added, tool, args);
+		request = requestOf(rest, tool, args);
 		if (needsMe(request.action)) {
 			const me = await whoIs(rest, added, key, signal);
 			if (me === "") return failed(`${added.title} didn't say whose account this is. Nothing was sent.`);
-			request = requestOf(rest, added, tool, args, me);
+			request = requestOf(rest, tool, args, me);
 		}
 	} catch (error) {
 		if (error instanceof WrongInput) return failed(`${error.message}. Nothing was sent.`);
@@ -407,7 +364,7 @@ export async function sendRest(
 				...(body ? { body: JSON.stringify(body) } : {}),
 				signal: signal ? AbortSignal.any([signal, late]) : late,
 			},
-			{ near: added.near === true, stays: true },
+			{ stays: true },
 		);
 		text = await textOf(response);
 	} catch (error) {
@@ -423,7 +380,7 @@ export async function sendRest(
 		return failed(`${title} answered ${response.status}${words ? `: ${words}` : ""}`);
 	}
 	if (text === undefined) return failed("The answer is too long. Ask for less at a time.");
-	return answerOf(action, text, homeOf(rest, added), response.headers);
+	return answerOf(action, text, new URL(rest.server.url).origin, response.headers);
 }
 
 /** The part of an answer that is passed on. */

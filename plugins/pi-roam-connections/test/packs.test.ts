@@ -120,7 +120,6 @@ describe("a pack", () => {
 			[
 				["gmailmcp.googleapis.com", "gmail"],
 				["drivemcp.googleapis.com", "google-drive"],
-				["pack gsales", "gsales"],
 				["api.linkedin.com", "linkedin"],
 				["pack linkedin", "linkedin"],
 				["mcp.notion.com", "notion"],

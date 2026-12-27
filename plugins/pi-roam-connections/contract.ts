@@ -26,6 +26,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import { About } from "./about.ts";
 import { AccountId, CallId, Line, Who } from "./activity.ts";
 import { Added, Found, Offer, PackService } from "./added.ts";
 import { Mail } from "./mail.ts";
@@ -101,13 +102,14 @@ export type ServiceRound = Static<typeof ServiceRound>;
  * and the `answers`, or without them when nobody answered. `refused`: nothing was done; `others`: a personal account is
  * for chats its owner is alone in; `account`: only reading goes to the default account, anything else names one.
  * `unclear`: nobody knows whether the mail went out; never send it again without a person. For a mail, `ask` has it as
- * it will go out, and for any other call the card that shows it: they belong into the `ConsentRequest`. `view`: the
+ * it will go out, for an added service's call the card that shows it, and for a read which mail or file it is, where
+ * that is known: they belong into the `ConsentRequest`. `view`: the
  * result as a person reads it, where the service's pack has one.
  */
 export const CallRound = union([
 	obj({ kind: lit("complete"), result: map(unknown()), view: opt(View) }),
 	obj({ ...INPUT, line: CallId }),
-	obj({ kind: lit("ask"), line: CallId, mail: opt(Mail), card: opt(Card) }),
+	obj({ kind: lit("ask"), line: CallId, mail: opt(Mail), card: opt(Card), about: opt(About) }),
 	obj({
 		kind: lit("refused"),
 		why: oneOf("rule", "declined", "unanswered", "others", "account", "changed"),

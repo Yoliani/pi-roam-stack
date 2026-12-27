@@ -92,5 +92,5 @@ it("has the packs' words for people in Spanish too", () => {
 	for (const files of PACKS)
 		for (const [path, text] of Object.entries(files)) if (path.endsWith(".json")) look(JSON.parse(text), path);
 	for (const service of SERVICE_IDS) look(ownCard(service)?.fields, service);
-	assert.ok(count > 200);
+	assert.ok(count > 100);
 });

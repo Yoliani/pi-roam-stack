@@ -5,6 +5,8 @@ description: How to find mails in Gmail, read conversations and sum them up with
 
 # Finding and reading mail
 
+The person may be asked before each search and each mail. Say in the chat first what you look for. Read the few mails that matter, not every hit. Search in the same chat before you read a mail: only then the question can say its subject.
+
 ## Searching
 
 - `search_threads` takes Gmail's own search words, not a sentence: `from:`, `to:`, `subject:`, `after:2026/12/01`, `before:2026/12/08`, `in:inbox`, `is:unread`, `has:attachment`, `label:`, `-` to leave out.

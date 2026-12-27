@@ -220,16 +220,14 @@ export function readPack(files: PackFiles): Pack {
 	if (wrong !== undefined) no(`actions.json: ${wrong}`);
 	const hosts =
 		rest && files["mcp.json"] === undefined
-			? rest.server.url === undefined
-				? []
-				: [hostOf(rest.server.url)]
+			? [hostOf(rest.server.url)]
 			: Object.values(json(files, "mcp.json", Servers).mcpServers).map(({ url }) =>
 					URL.parse(url)?.protocol === "https:" ? hostOf(url) : no("mcp.json: a server has an https address"),
 				);
 	if (hosts.length === 0 && !rest) no("mcp.json names no server");
 	const mcp =
 		files["mcp.json"] === undefined ? "" : Object.values(json(files, "mcp.json", Servers).mcpServers)[0]!.url;
-	if (files["mcp.json"] !== undefined && rest && !hosts.includes(hostOf(rest.server.url ?? "")))
+	if (files["mcp.json"] !== undefined && rest && !hosts.includes(hostOf(rest.server.url)))
 		no("actions.json: the server is another one than in mcp.json");
 	if (app) {
 		const plain = [app.console, app.authorize, app.token].every((url) => url === undefined || isPublic(url));
@@ -239,7 +237,6 @@ export function readPack(files: PackFiles): Pack {
 		const alone = mcp === "";
 		if (alone !== (app.authorize !== undefined) || alone !== (app.token !== undefined))
 			no("plugin.json: the app names where one signs in when there is no MCP server that does");
-		if (rest?.server.key) no("actions.json: a service has either a key or an app");
 	}
 	const { actions } = files["cards.json"] === undefined ? { actions: {} } : json(files, "cards.json", Cards);
 	const skills: Skill[] = [];
@@ -283,7 +280,6 @@ export const servicesOf = (packs: ReadonlyMap<string, Pack>): PackService[] =>
 			mcp: mcp !== "",
 			title,
 			url: mcp || (rest?.server.url ?? ""),
-			onlyReads: rest?.server.onlyReads === true,
 			notes: [...notes],
 			...(line ? { line } : {}),
 			...(app ? { app: { console: app.console, steps: [...app.steps], secret: app.secret } } : {}),

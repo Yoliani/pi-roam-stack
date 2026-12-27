@@ -239,8 +239,6 @@ function Pages({
 	const places = usePlaces();
 	const retry = useAction(manage);
 	const [words, setWords] = useState("");
-	/** The pack whose service was pressed on the first page. */
-	const [pack, setPack] = useState<string>();
 	const [offer, setOffer] = useState<Added>();
 	const [setup, setSetup] = useState<Wanted>();
 	const [keyFor, setKeyFor] = useState<Wanted & { readonly added: Added }>();
@@ -332,7 +330,6 @@ function Pages({
 					}}
 					onConnect={(service) => onPage({ kind: "connect", service })}
 					onWords={setWords}
-					open={pack}
 					services={connecting.services}
 					words={words}
 				/>
@@ -395,19 +392,13 @@ function Pages({
 				connections={connections}
 				here={here}
 				onAdd={(text) => {
-					setPack(undefined);
 					setWords(text);
 					onPage({ kind: "add" });
 				}}
 				onConnect={(service) => onPage({ kind: "connect", service })}
 				onLook={(one) => looking.look(one.url, foundOf(one))}
 				onOpen={toService}
-				onPack={(one) => {
-					if (one.url) return lookAtPack(looking, one);
-					setPack(one.pack);
-					setWords(one.title);
-					onPage({ kind: "add" });
-				}}
+				onPack={(one) => lookAtPack(looking, one)}
 				onSignIn={signIn}
 				places={places}
 				problem={

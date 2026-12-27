@@ -25,7 +25,7 @@ import { Log } from "./log.ts";
 import { publicUrl } from "./net.ts";
 import type { AddedCredential, OfApp } from "./oauth.ts";
 import { type Pack, packFor } from "./packs.ts";
-import { restUrl } from "./rest.ts";
+import { baseOf } from "./rest.ts";
 import { dropSecrets, personalThing } from "./secret.ts";
 import { problem, SignIns } from "./sign-ins.ts";
 
@@ -33,14 +33,12 @@ type Context = Ctx<PiRoamPrincipal>;
 
 /** An added service as Pi keeps it, whatever the page sent. */
 function checked(given: Added, packs: ReadonlyMap<string, Pack>): Added {
-	const { from, header, near, pack: name, signIn, title, url } = given;
+	const { from, header, pack: name, signIn, title, url } = given;
 	if (name !== undefined) {
 		const pack = packFor(packs, given);
 		const rest = pack?.rest;
-		// Only an address of one's own can be in one's own network, and only once the person confirmed it.
-		if (!pack || !rest || (near && rest.server.url !== undefined))
-			throw invalid("args", "connections: this can't be added");
-		const href = restUrl(rest, url, near === true);
+		if (!pack || !rest) throw invalid("args", "connections: this can't be added");
+		const href = baseOf(rest);
 		return {
 			service: idOf(href),
 			title: pack.title,
@@ -48,7 +46,6 @@ function checked(given: Added, packs: ReadonlyMap<string, Pack>): Added {
 			from: "",
 			...entryOf(pack),
 			pack: pack.name,
-			...(near ? { near } : {}),
 		};
 	}
 	const { href } = publicUrl(url);
@@ -152,7 +149,7 @@ export function managing(
 			}
 			const known = packFor(packs.value, { pack, url });
 			if (!known?.rest) throw invalid("args", "connections: no such service");
-			return lookAtRest(url, known, ctx.abortSignal);
+			return lookAtRest(known, known.rest, ctx.abortSignal);
 		},
 		add: async (given: Added, ctx: Context) => {
 			const added = checked(given, packs.value);

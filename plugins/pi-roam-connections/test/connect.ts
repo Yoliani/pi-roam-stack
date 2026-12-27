@@ -51,7 +51,13 @@ export async function follow(
 }
 
 /** Whose sign-in: into the shared list of the place, or `mine`, among the person's own. */
-export type On = { readonly who?: PagePerson; readonly mine?: boolean; readonly account?: AccountId };
+export type On = {
+	readonly who?: PagePerson;
+	readonly mine?: boolean;
+	readonly account?: AccountId;
+	/** Leaves a new account with the rules it starts with. Else reading is set to Allow, which most tests aren't about. */
+	readonly asItStarts?: boolean;
+};
 type Setup = { google: FakeGoogle; owner: PagePerson; place: WorkspaceId; t: TestServer; thing: ConnectionsId };
 
 export function connecting(now: () => Setup) {
@@ -86,7 +92,7 @@ export function connecting(now: () => Setup) {
 		secret = CLIENT.secret,
 		state?: string,
 		method: SignInMethod = "page",
-		{ account, mine, who = now().owner }: On = {},
+		{ account, asItStarts = false, mine, who = now().owner }: On = {},
 	) {
 		// A Pi started for the first time makes its vault a moment later.
 		await now().t.host.root(async (ctx) => {
@@ -94,6 +100,12 @@ export function connecting(now: () => Setup) {
 			await until(vault.thing, (id) => id !== "", within("the vault", ctx));
 		}, context);
 		const asked: string[] = [];
+		const there = () =>
+			as(who, async (ctx) => {
+				const { connections } = mine ? await ctx.get(Mine, {}) : await edit(ctx);
+				return connections.value.map(({ account }) => account);
+			});
+		const before = new Set(await there());
 		const failure = await as(who, async (ctx) => {
 			const held = mine ? await ctx.get(Mine, {}) : await edit(ctx);
 			const sign = await ctx.get(CredentialSignIn, {});
@@ -121,6 +133,13 @@ export function connecting(now: () => Setup) {
 			);
 			return stray ? "stray" : why;
 		});
+		if (failure === undefined && !asItStarts)
+			await as(who, async (ctx) => {
+				const held = mine ? await ctx.get(Mine, {}) : await edit(ctx);
+				const { signIn } = await ctx.get(Mine, {});
+				const fresh = signIn.value?.account;
+				if (fresh && !before.has(fresh)) await held.setRule({ account: fresh, kind: "read", rule: "allow" }, ctx);
+			});
 		return { asked, failure };
 	}
 

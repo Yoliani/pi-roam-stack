@@ -24,7 +24,7 @@ import { NotReached, publicFetch, publicUrl } from "./net.ts";
 import { PI_CLIENT, settingsOf } from "./oauth.ts";
 import { AppGone } from "./own-app.ts";
 import type { Pack } from "./packs.ts";
-import { baseOf, Refused, type Rest, restTools, restUrl, sendRest, whoIs } from "./rest.ts";
+import { baseOf, Refused, type Rest, restTools, sendRest, whoIs } from "./rest.ts";
 
 const MOST_TOOLS = 300;
 const MOST_ABOUT = 4000;
@@ -122,7 +122,7 @@ async function toolsOf(client: McpClient, signal?: AbortSignal): Promise<Service
 		return [tool];
 	});
 }
-/** What goes in the header of a pack's own action: the key, or the sign-in's token. */
+/** What goes in the header of a pack's own action: the sign-in's token, or the key of a server it goes with. */
 async function keyOf({ url }: Pick<Added, "url">, opens: Opens): Promise<string> {
 	if (!opens) return "";
 	if ("key" in opens) return opens.key;
@@ -160,9 +160,7 @@ export async function listAdded(
 	if (added.pack === undefined)
 		return withOwn(own, await connected(added, opens, (client) => toolsOf(client, signal)));
 	if (!rest) throw new Error("connections: its pack isn't there");
-	baseOf(rest, added);
 	if (rest.server.me) await orClosed(async () => whoIs(rest, added, await keyOf(added, opens), signal));
-	if (rest.server.check !== undefined) await callRest(rest, added, opens, rest.server.check, {}, signal);
 	return own;
 }
 const withOwn = (own: readonly ServiceTool[], tools: readonly ServiceTool[]): ServiceTool[] => [
@@ -171,42 +169,25 @@ const withOwn = (own: readonly ServiceTool[], tools: readonly ServiceTool[]): Se
 ];
 
 /** How one gets in at a service used through a pack's actions. */
-export const entryOf = ({ app, rest }: Pack): Pick<Added, "header" | "signIn"> => ({
-	signIn: app ? "app" : rest?.server.key ? "key" : "none",
-	header: rest?.server.key ?? BEARER,
+export const entryOf = ({ app }: Pack): Pick<Added, "header" | "signIn"> => ({
+	signIn: app ? "app" : "none",
+	header: BEARER,
 });
 
-/** A service used through a pack's actions: whether something answers at its address, asked without the key. */
-export async function lookAtRest(text: string, pack: Pack, context?: AbortSignal): Promise<Offer> {
-	const { name, rest, title } = pack;
+/** A service used through a pack's actions: whether something answers at its address, asked without a sign-in. */
+export async function lookAtRest(pack: Pack, rest: Rest, context?: AbortSignal): Promise<Offer> {
+	const { name, title } = pack;
 	const limit = AbortSignal.timeout(20_000);
 	const signal = context ? AbortSignal.any([context, limit]) : limit;
-	const offer = (url: string, unfit: Offer["unfit"], near = false): Offer => ({
-		added: {
-			service: idOf(url),
-			title,
-			url: url || "?",
-			from: "",
-			...entryOf(pack),
-			pack: name,
-			...(near ? { near } : {}),
-		},
-		unfit,
-	});
-	const given = rest?.server.url ?? (/^[a-z][a-z0-9+.-]*:/i.test(text.trim()) ? text : `https://${text.trim()}`);
-	let seen = "";
-	let unfit: Offer["unfit"] = "notReached";
-	for (const near of rest?.server.url === undefined ? [false, true] : [false])
-		try {
-			const url = rest ? restUrl(rest, given, near) : "";
-			seen = url;
-			await (await publicFetch(url, { headers: { accept: "application/json" }, signal }, { near })).body?.cancel();
-			return offer(url, "", near);
-		} catch (error) {
-			unfit = unfitOf(error);
-			if (unfit !== "notPublic") break;
-		}
-	return offer(seen || given.trim().slice(0, 2000), unfit === "notMcp" ? "notReached" : unfit);
+	const url = baseOf(rest);
+	const added = { service: idOf(url), title, url, from: "", ...entryOf(pack), pack: name };
+	try {
+		await (await publicFetch(url, { headers: { accept: "application/json" }, signal })).body?.cancel();
+		return { added, unfit: "" };
+	} catch (error) {
+		const unfit = unfitOf(error);
+		return { added, unfit: unfit === "notMcp" ? "notReached" : unfit };
+	}
 }
 
 /** The same address, the same service: adding one twice changes nothing. */

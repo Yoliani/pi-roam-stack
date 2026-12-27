@@ -125,26 +125,6 @@ it("says why a service can't be added, and when the directory is down", async ()
 	await screen.findByText(/only lets registered apps in/);
 });
 
-it("asks for the address of a service of one's own, and for a yes to a private one", async () => {
-	const url = "https://192.168.1.20/api";
-	const { looked, screen, started, user } = await pages({
-		offer: offer({ title: "Books", url, from: "", pack: "books", near: true }),
-		services: [{ pack: "books", mcp: false, title: "Books", url: "", onlyReads: true, notes: [] }],
-	});
-	await user.click(await screen.findByRole("button", { name: "Connect Books" }));
-	await user.type(screen.getByRole("textbox", { name: "Address of your Books" }), "192.168.1.20");
-	await user.click(screen.getByRole("button", { name: "Continue" }));
-	await screen.findByText("Connector pack books");
-	assert.deepEqual(looked, [{ url: "192.168.1.20", pack: "books" }]);
-	screen.getByText(/Pi only reads with it/);
-	await user.type(screen.getByLabelText("Key"), "test-key");
-	const go = screen.getByRole("button", { name: "Connect" }) as HTMLButtonElement;
-	assert.equal(go.disabled, true, "not before the person said it is theirs");
-	await user.click(screen.getByRole("checkbox", { name: /192\.168\.1\.20 is in my own network/ }));
-	await user.click(go);
-	await waitFor(() => assert.deepEqual(started, [["mine", "test-key"]]));
-});
-
 it("says how to register an app of one's own, with the address to enter there", async () => {
 	const url = "https://own.example.com/mcp";
 	const app = {
@@ -154,7 +134,7 @@ it("says how to register an app of one's own, with the address to enter there", 
 	};
 	const { screen, started, user } = await pages({
 		offer: offer({ title: "Own", url, from: "", signIn: "app" }),
-		services: [{ pack: "own", mcp: true, title: "Own", url, onlyReads: false, notes: [{ en: "Costs money" }], app }],
+		services: [{ pack: "own", mcp: true, title: "Own", url, notes: [{ en: "Costs money" }], app }],
 	});
 	await user.click(await screen.findByRole("button", { name: "Connect Own" }));
 	await screen.findByText("Create an app of the type Native App");

@@ -52,55 +52,30 @@ export function isPublic(address: string): boolean {
 	return family === 6 && open.check(address, "ipv6") && !closed.check(address, "ipv6");
 }
 
-/** Networks of one's own: at home, in an office, over a VPN. Never this computer itself, nor what hosts keep for themselves. */
-const own = new BlockList();
-for (const [net, prefix] of [
-	["10.0.0.0", 8],
-	["100.64.0.0", 10],
-	["172.16.0.0", 12],
-	["192.168.0.0", 16],
-] as const)
-	own.addSubnet(net, prefix, "ipv4");
-own.addSubnet("fc00::", 7, "ipv6");
-/** Addresses in there that clouds keep for the machine's own secrets. */
-const OWN_BUT = new Set(["100.100.100.200", "fd00:ec2::254", "fd20:ce::254"]);
-export const isNear = (address: string): boolean => {
-	const family = isIP(address);
-	return family !== 0 && !OWN_BUT.has(address) && own.check(address, family === 4 ? "ipv4" : "ipv6");
-};
-/** `near`: the person confirmed that this very host is in their own network. */
-export interface Near {
-	readonly near?: boolean;
-}
-export const mayReach = (address: string, { near = false }: Near = {}): boolean =>
-	isPublic(address) || (near && isNear(address));
-
 /** Refuses the name when any address it stands for may not be reached. */
-const lookupFor =
-	(to: Near): LookupFunction =>
-	(hostname, options, done) => {
-		dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-			if (error) return done(error, "", 4);
-			const [first] = addresses;
-			if (!first || !addresses.every(({ address }) => mayReach(address, to)))
-				return done(new NotReached("notPublic"), "", 4);
-			if (options.all) return (done as unknown as (error: null, all: typeof addresses) => void)(null, addresses);
-			done(null, first.address, first.family);
-		});
-	};
+const lookup: LookupFunction = (hostname, options, done) => {
+	dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+		if (error) return done(error, "", 4);
+		const [first] = addresses;
+		if (!first || !addresses.every(({ address }) => isPublic(address)))
+			return done(new NotReached("notPublic"), "", 4);
+		if (options.all) return (done as unknown as (error: null, all: typeof addresses) => void)(null, addresses);
+		done(null, first.address, first.family);
+	});
+};
 
 /** The address as Pi keeps it. */
-export function publicUrl(text: string, to: Near = {}): URL {
+export function publicUrl(text: string): URL {
 	const url = URL.parse(text.trim());
 	if (!url || url.username || url.password || /[{}]|%7[bd]/i.test(url.href)) throw new NotReached("wrongAddress");
 	if (url.protocol !== "https:") throw new NotReached("notHttps");
 	const host = url.hostname.replace(/^\[|\]$/g, "");
-	if (isIP(host) ? !mayReach(host, to) : !host.includes(".")) throw new NotReached("notPublic");
+	if (isIP(host) ? !isPublic(host) : !host.includes(".")) throw new NotReached("notPublic");
 	url.hash = "";
 	return url;
 }
 
-function once(url: URL, init: RequestInit, headers: Headers, to: Near): Promise<Response> {
+function once(url: URL, init: RequestInit, headers: Headers): Promise<Response> {
 	const { body, method = "GET", signal } = init;
 	if (body !== undefined && body !== null && typeof body !== "string" && !(body instanceof URLSearchParams))
 		return Promise.reject(new Error("connections: only text goes out"));
@@ -116,7 +91,7 @@ function once(url: URL, init: RequestInit, headers: Headers, to: Near): Promise<
 		{
 			method,
 			headers: Object.fromEntries(headers),
-			lookup: lookupFor(to),
+			lookup,
 			agent: false,
 			...(signal ? { signal } : {}),
 		},
@@ -160,17 +135,17 @@ function once(url: URL, init: RequestInit, headers: Headers, to: Near): Promise<
 export async function publicFetch(
 	input: string | URL,
 	init: RequestInit = {},
-	to: Near & { readonly stays?: boolean } = {},
+	{ stays = false }: { readonly stays?: boolean } = {},
 ): Promise<Response> {
-	let url = publicUrl(String(input), to);
+	let url = publicUrl(String(input));
 	for (let hop = 0; ; hop++) {
-		const response = await once(url, init, new Headers(init.headers), to);
+		const response = await once(url, init, new Headers(init.headers));
 		const where = response.headers.get("location");
 		if (response.status < 300 || response.status > 399 || response.status === 304 || !where) return response;
 		await response.body?.cancel();
 		const next = URL.parse(where, url);
 		const kept = (init.method ?? "GET") === "GET" || response.status === 307 || response.status === 308;
-		if (to.stays || hop >= MAX_REDIRECTS || next?.origin !== url.origin || !kept) throw new NotReached("notReached");
-		url = publicUrl(next.href, to);
+		if (stays || hop >= MAX_REDIRECTS || next?.origin !== url.origin || !kept) throw new NotReached("notReached");
+		url = publicUrl(next.href);
 	}
 }

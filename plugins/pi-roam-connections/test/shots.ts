@@ -13,7 +13,7 @@ import { type ConnectionsId, ConnectionsKind, Mine } from "../contract.ts";
 import { idOf } from "../server/added.ts";
 import { SECTION } from "../web/section.ts";
 import { connecting } from "./connect.ts";
-import { CLIENT, FakeGoogle } from "./fake-google.ts";
+import { CLIENT, FakeGoogle, text } from "./fake-google.ts";
 import { FakeWeb } from "./fake-web.ts";
 import { ROOT } from "./root.ts";
 import { sessions } from "./session.ts";
@@ -95,7 +95,7 @@ for (const [size, viewport, language] of [
 		const { chat, says } = sessions(setup);
 		const mine = async (address: string, service: "gmail" | "drive" = "gmail") => {
 			google.address = address;
-			const { failure } = await connect(service, CLIENT.secret, undefined, "page", { mine: true });
+			const { failure } = await connect(service, CLIENT.secret, undefined, "page", { mine: true, asItStarts: true });
 			assert.equal(failure, undefined);
 			return as(page.as, async (ctx) => {
 				const all = await until(
@@ -185,6 +185,29 @@ for (const [size, viewport, language] of [
 		await shot("5-send");
 		assert.equal(google.sent.length, 0, "nothing goes out before the yes");
 
+		const query = "from:maria@example.com after:2026/12/01";
+		const search = `return await tools.mcp__edgardo_gmail__search_threads(${JSON.stringify({ query })});`;
+		const read = `return await tools.mcp__edgardo_gmail__get_thread({ threadId: "t1" });`;
+		const one = {
+			id: "18f3c2a7d95e41b0",
+			subject: `Re: ${MAIL[language].subject}`,
+			sender: "maria@example.com",
+			date: "2026-12-22T09:30:00Z",
+		};
+		google.answers = [text(JSON.stringify({ threads: [{ id: "t1", messages: [one] }] })), text("The mail")];
+		const reading = await chat(page.as, false, search, read);
+		await says(page.as, reading);
+		await page.open(`/at/w/${reading}`);
+		await says_(query);
+		await shot("6-search");
+		await browser.evaluate(
+			`[...document.querySelectorAll("button")].find((each) => each.textContent === ${JSON.stringify(language === "es" ? "Permitir una vez" : "Allow once")}).click()`,
+		);
+		await says_("Done.");
+		await says(page.as, reading);
+		await says_(one.subject);
+		await shot("7-read");
+
 		const create = `mcp__edgardo_notion_${idOf(NOTION).slice(-4)}__notion_create_pages`;
 		const notes = await chat(
 			page.as,
@@ -194,7 +217,7 @@ for (const [size, viewport, language] of [
 		await says(page.as, notes);
 		await page.open(`/at/w/${notes}`);
 		await says_("Kick-off with Brook & Sons");
-		await shot("6-ask");
+		await shot("8-ask");
 		if (page.browser.errors.length > 0) wrong.push(`${size}: ${page.browser.errors.join("\n")}`);
 	} finally {
 		await page.close(context);

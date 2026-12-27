@@ -12,10 +12,9 @@ It needs Pi Roam 1.12 or newer. Before you connect your mail, read [What this do
 
 | Service | What agents can do | At first | The original's author tried it with |
 | --- | --- | --- | --- |
-| **Gmail** | Search and read mail, write drafts, send | Reading and drafts allowed, sending off | Real accounts |
-| **Google Drive** | Search and read files | Allowed | Real accounts |
+| **Gmail** | Search and read mail, write drafts, send | Reading asks first, drafts allowed, sending off | Real accounts |
+| **Google Drive** | Search and read files | Asks first | Real accounts |
 | **Notion** | Search, read, write and change pages | Asks first | Real accounts |
-| **gSales** | Read customers, offers, invoices, contracts and articles | Asks first | A simulated service only |
 | **X** | Search and read posts, publish a post | Reading asks first, posting off | A simulated service only |
 | **LinkedIn** | Publish a post on your own profile | Posting off | A simulated service only |
 
@@ -68,9 +67,10 @@ A service can have several accounts, each with its own sign-in, rules and activi
 
 ## Rules
 
-<img src="docs/rules.png" width="820" alt="The rules of a Gmail account: read mail and write drafts allowed, send mail after asking">
+<img src="docs/rules.png" width="820" alt="The rules of a Gmail account: read mail and send mail after asking, write drafts allowed">
 
-- **Gmail and Drive** have one rule per kind of action. Reading and drafts start as **Allow**. Sending starts as **Never** and can only be set to **Ask first**. Deleting and sharing aren't possible, whatever a rule says.
+- **Gmail and Drive** have one rule per kind of action. Reading starts as **Ask first**, drafts in Gmail as **Allow**. Sending starts as **Never** and can only be set to **Ask first**. Deleting and sharing aren't possible, whatever a rule says.
+- **Reading asks a lot:** a search and ten mails are eleven questions. If that is too much for an account, open the service in **Connections** and set **Read mail** or **Read files** to **Allow** there. The other accounts keep their rule. Before you do, read [what this doesn't protect](#what-this-doesnt-protect).
 - **Every tool of an added service** starts with **Ask first**. **Allow** can be chosen only for tools the service marks as read-only; Pi can't check that mark. When a tool's description, inputs or marks change, an allowed tool goes back to asking.
 - No model takes part in the decision, a missing rule means no, and so does anything that goes wrong before the call goes out.
 
@@ -82,7 +82,11 @@ Where a rule says **Ask first**, the agent stops and Pi shows what it is about t
 
 - The heading says what will happen. Below it stand the service, the account and, for an added service, its server.
 - Everything that goes out is listed field by field. **Show details** has the exact call.
+- **A search** shows its search words. **A mail or file** shows its subject or name, sender and date, as Google gave them in an earlier answer in the same chat. Without one the dialog says that it only has the ID.
+- For each read it says what your agent then sees. A search in Drive also gives it pieces of the files' text, up to 5,000 characters of each.
 - **Allow once** counts for this one call. **Don't allow** stops it, and the agent is told.
+
+<img src="docs/read.png" width="820" alt="The question before a conversation is read: its subject, sender and date, what the agent sees, and where to change the rule">
 
 **Google may ask a question too**, for example before an agent reads mail from outside your organization. The card says that it comes from Google. Some of its answers last: **Always** is kept at Google, not in Pi. When Google holds results back, you and the agent are told.
 
@@ -103,21 +107,21 @@ Open Gmail in **Connections** and set **Send mail** to **Ask first** for the acc
 Press **Add a service** and search, or give the address of an MCP server. Pi looks at the server and shows its real address, where the entry comes from and what sign-in it takes. Only then can it be added.
 
 - The search goes to [integrations.sh](https://integrations.sh), a public directory, which sees your words and your Pi's address. Pi asks it only while someone searches or looks at a result, and doesn't check its entries.
-- Pi connects over https to public addresses only. It refuses private networks, also when a public name points there, and redirects to another host. The one exception is a service with an address of your own, such as gSales.
+- Pi connects over https to public addresses only. It refuses private networks, also when a public name points there, and redirects to another host.
 - Keys and sign-ins are kept in Pi's Secrets and go to that server alone, or to the sign-in page's own server.
 - An app of your own gets the return address `http://127.0.0.1:21837/callback`. If your browser is on another computer than Pi, that last page doesn't load; paste its address into Pi.
 - Logos come with the plugin, so nobody learns which services you use.
 - A service may ask a person something while its call is out. That call waits up to 15 minutes and doesn't survive a restart of Pi.
 - Not supported: services with only an API or a command-line tool.
 
-**Connector packs** are data files that give a service its words on the card, a view of its results and skills for agents. They can make rules stricter, never looser, and can't hide a field. Notion, gSales, X, LinkedIn, Gmail and Drive have one. [How to write one](docs/connector-packs.md).
+**Connector packs** are data files that give a service its words on the card, a view of its results and skills for agents. They can make rules stricter, never looser, and can't hide a field. Notion, X, LinkedIn, Gmail and Drive have one. [How to write one](docs/connector-packs.md).
 
 **X** and **LinkedIn** need an app of your own there, and X charges for reading too. Before each post you see its text and its length. LinkedIn ends the sign-in after 60 days.
 
 ## What this doesn't protect
 
 - **Agents with a command line can get around all of this.** They run commands as you, and such a command can read Pi's stored data and the vault's key beside it, so also the saved sign-ins. The macOS Keychain doesn't change that. The rules hold for the tools of this plugin.
-- **A mail or file can carry instructions for your agent.** Agents are told to treat such text as data. That lowers the risk; it doesn't rule it out. Reading is allowed at first, and an agent that also has a command line, a browser or another service set to Allow can carry what it read out of Pi. Set reading to **Ask first** where that matters, or use mail in chats whose agents have few other tools.
+- **A mail or file can carry instructions for your agent.** Agents are told to treat such text as data. That lowers the risk; it doesn't rule it out. Once you set reading to Allow, nobody looks at what is read, and an agent that also has a command line, a browser or another service set to Allow can carry what it read out of Pi. Leave reading at **Ask first** where that matters, or use mail in chats whose agents have few other tools.
 - What an agent read stands in the chat, and goes to the model's provider.
 - Admins of the whole Pi can open every chat. Mail shown in a chat stays visible to whoever joins it later.
 - A plugin runs with access to all of your Pi's data, this one too.
@@ -139,11 +143,13 @@ Use Secrets for a key a command needs, Pi's MCP servers for a tool without risk 
 
 - **Names, so both can run in one Pi:** the plugin is `edgardo.connections`, its tools begin with `mcp__edgardo_`, and its page is a section of its own in the settings. With both installed there are two entries called Connections. Nothing moves from one to the other.
 - **The return address** has port 21837 instead of 21847, because two programs can't listen on one port. Services compare the address letter by letter, so an app you registered for the original needs this one added.
+- **Reading asks first.** In the original, agents read mail and files without a question from the start. The question here also says which mail or file it is about, what the agent then sees, and where to change the rule.
+- **gSales was taken out**, and with it all that only it used: services at an address of your own, with a key from their pack. So private networks are never reached, without exception.
 - **Spanish** beside English and German, also in the connector packs.
 - **Three fixes**, each with a test: sending set to Never counts until the mail goes out; a service's own question shows where links go and unseen characters; Drive's text is named as data too.
 - **Left out:** taking over the sign-ins of versions before accounts (they lie under the original's name, so there can be none here), and the original's release tools, website and pictures.
 
-Everything else is as it was, its rules exactly as strict. [What we found and left as it is](docs/review.md#left-as-it-is).
+Everything else is as it was, its rules at least as strict. [What we found and left as it is](docs/review.md#left-as-it-is).
 
 ## For other plugins
 
@@ -159,7 +165,7 @@ const round = await calls.call({ by, call: { service: "gmail", tool: "search_thr
 - Check first that whoever you act for may use this connections thing. `Calls` can't know.
 - `limits` can only narrow the rules; a kind it doesn't name is refused. The kind of every added service's tool is `tool`.
 - `complete` has the result, `refused` says why nothing was done. `unclear` means nobody knows whether a mail went out: never send it again without asking a person.
-- `ask` means a person has to allow it: raise a `ConsentRequest` (`edgardo-connections/requests`) with the service, the account's name as `account`, the tool, arguments, `line` and the round's `card` and `mail`, then send the same call with `line` and the request's id as `approval`.
+- `ask` means a person has to allow it: raise a `ConsentRequest` (`edgardo-connections/requests`) with the service, the account's name as `account`, the tool, arguments, `line` and the round's `card`, `mail` and `about`, then send the same call with `line` and the request's id as `approval`.
 - `input` means the service asks something: send the same call with `line` and `answers`, or without `answers` when nobody answered.
 
 ## Development
@@ -180,7 +186,8 @@ The tests use a fake Google, a fake directory and fake servers (`test/fake-googl
 
 | File | What is in it |
 | --- | --- |
-| `rules.ts` | What agents may do, and the one place that decides it |
+| `rules.ts` | What agents may do, what an account starts with, and the one place that decides it |
+| `about.ts`, `server/known.ts` | Which mail or file a question is about |
 | `server/calls.ts` | The one way a call reaches a service |
 | `server/alone.ts`, `worker/authors.ts` | Whose chat it is, and who wrote in it |
 | `server/book.ts`, `server/secret.ts`, `server/log.ts` | The accounts, their sign-ins in Pi's Secrets, the log |

@@ -10,8 +10,10 @@ import {
 	type RequestId,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
+import type { About } from "../about.ts";
 import type { AccountId, CallId, Line, Outcome } from "../activity.ts";
 import type { CallArgs, Caller, CallRound, ConnectionsId, ServiceRound } from "../contract.ts";
+import { isRecord } from "../json.ts";
 import type { Mail } from "../mail.ts";
 import type { Card } from "../pack.ts";
 import { same } from "../requests.ts";
@@ -63,6 +65,8 @@ export interface Way {
 	mail(call: CallArgs, read: Read, context: Context): Promise<Mail>;
 	/** How a person is shown a call of an added service. */
 	card(call: CallArgs): Card | undefined;
+	/** Which mail or file a call to a built-in service is about, as far as it is known. */
+	about(call: CallArgs): About | undefined;
 	/** Lets go of a call that waits at the service for an answer that won't come. */
 	drop(line: CallId): void;
 }
@@ -91,12 +95,27 @@ const isYes = (
 	account: string,
 	mail?: Mail,
 	card?: Card,
+	about?: About,
 ): boolean => {
 	if (settled.kind !== "resolved") return false;
-	const whole = { service, account, tool, arguments: args, line, ...(mail ? { mail } : {}) };
+	const whole = {
+		service,
+		account,
+		tool,
+		arguments: args,
+		line,
+		...(mail ? { mail } : {}),
+		...(about ? { about } : {}),
+	};
 	return [{ yes: whole }, ...(card ? [{ yes: { ...whole, card } }] : [])].some(
 		(yes) => same(settled.result) === same(yes),
 	);
+};
+
+/** What the answered question said the call is about: the fingerprint tells whether it came from here. */
+const toldIn = (settled: Settled): About | undefined => {
+	const yes = settled.kind === "resolved" && isRecord(settled.result) ? settled.result.yes : undefined;
+	return isRecord(yes) ? (yes.about as About | undefined) : undefined;
 };
 
 const OTHERS: Decision = { rule: "never", by: "others" };
@@ -107,11 +126,14 @@ const fingerprint = (line: CallId, by: Caller, account: AccountId, { arguments: 
 		.update(same([line, by.who, by.id, by.session, account, service, tool, args]))
 		.digest("hex");
 
-/** The call's fingerprint with the mail's behind it: a draft can change while a person thinks. */
-const stamped = (call: string, line: CallId, mail: Mail | undefined) =>
-	mail
+/**
+ * The call's fingerprint with that of what was shown with it behind: a draft can change while a person thinks, and what
+ * Pi knows of a mail is gone after a restart.
+ */
+const stamped = (call: string, line: CallId, shown: Mail | About | undefined) =>
+	shown
 		? `${call}.${createHash("sha256")
-				.update(same([line, mail]))
+				.update(same([line, shown]))
 				.digest("hex")}`
 		: call;
 
@@ -157,6 +179,7 @@ export async function callThrough(way: Way, by: Caller, call: CallArgs, context:
 				: { rule: "never", by: "pi" };
 	let decision: Decision = mine ? ruled() : OTHERS;
 	let mail: Mail | undefined;
+	let about: About | undefined;
 	/** Writes how far the call is. A line that isn't where it should be stops the call. */
 	const mark = async (to: Outcome, approved = known?.approved ?? false) => {
 		if (known) {
@@ -184,7 +207,7 @@ export async function callThrough(way: Way, by: Caller, call: CallArgs, context:
 				...row,
 				connections: way.connections,
 				owner: way.owner,
-				call: open ? stamped(print, line, mail) : "",
+				call: open ? stamped(print, line, mail ?? about) : "",
 				approved,
 			},
 			context,
@@ -236,7 +259,10 @@ export async function callThrough(way: Way, by: Caller, call: CallArgs, context:
 	}
 	let approved = known?.approved ?? false;
 	const card = added ? way.card(call) : undefined;
-	const shown = { ...(mail ? { mail } : {}), ...(card ? { card } : {}) };
+	// A question that is out keeps the name it was asked with.
+	const named = mail || added ? undefined : way.about(call);
+	if (!known || known.call === stamped(print, line, named)) about = named;
+	const shown = { ...(mail ? { mail } : {}), ...(card ? { card } : {}), ...(about ? { about } : {}) };
 	if (decision.rule === "ask" && !approved) {
 		if (!call.approval) {
 			if (known?.outcome !== "asked") await mark("asked");
@@ -244,7 +270,9 @@ export async function callThrough(way: Way, by: Caller, call: CallArgs, context:
 		}
 		const settled = await way.settled(call.approval, context);
 		if (settled.kind === "open") return { kind: "ask", line, ...shown };
-		if (!isYes(settled, line, call, way.name, mail, card) || !isFrom(settled, way.owner)) {
+		if (!mail && !added) about = toldIn(settled);
+		const asShown = known?.call === stamped(print, line, mail ?? about);
+		if (!asShown || !isYes(settled, line, call, way.name, mail, card, about) || !isFrom(settled, way.owner)) {
 			const why = settled.kind === "declined" ? "declined" : "unanswered";
 			await mark(why);
 			return { kind: "refused", why };

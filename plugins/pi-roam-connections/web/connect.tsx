@@ -1,5 +1,5 @@
 // Connecting one account: who may use it comes first, then the service's own sign-in.
-import { Button, Checkbox, CopyButton, Input, Radio } from "@earendil-works/elanor-react";
+import { Button, CopyButton, Input, Radio } from "@earendil-works/elanor-react";
 import { OpenInNewIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import { type Added, type AppHelp, hostOf } from "../added.ts";
@@ -49,8 +49,6 @@ export function ConnectPage({
 	const words = useServiceWords();
 	const heading = useId();
 	const already = useId();
-	const nearId = useId();
-	const onlyReads = connecting.services?.some(({ onlyReads, pack }) => onlyReads && pack === added?.pack);
 	const open = (places ?? []).filter(({ mayShare }) => mayShare);
 	const is = (wanted: Wanted) => wanted.service === service && (!wanted.again || added !== undefined);
 	const failed = connecting.problem && is(connecting.problem) ? connecting.problem : undefined;
@@ -58,8 +56,6 @@ export function ConnectPage({
 	const [chosen, setChosen] = useState<Place>();
 	const [key, setKey] = useState("");
 	const [app, setApp] = useState(NO_APP);
-	/** The person's word that the address is in their own network. */
-	const [near, setNear] = useState(false);
 	const { by, title } = words(service, added);
 	const place = chosen ?? open.find(({ workspace }) => workspace === start) ?? open[0];
 	const at = !shared ? MINE : place ? atPlace(place, t("sharedName")) : undefined;
@@ -83,8 +79,7 @@ export function ConnectPage({
 	const secret = app.secret.trim();
 	/** An account that is there has its app already. */
 	const appGiven = id !== "" ? help?.secret !== "needed" || secret !== "" : renewed !== undefined && secret === "";
-	const ready =
-		at && (added?.near !== true || near) && (signIn !== "key" || key.trim() !== "") && (signIn !== "app" || appGiven);
+	const ready = at && (signIn !== "key" || key.trim() !== "") && (signIn !== "app" || appGiven);
 	const connect = () => {
 		if (!at || !ready) return;
 		onConnect({
@@ -122,17 +117,6 @@ export function ConnectPage({
 						<li key={note.en}>{say(note)}</li>
 					))}
 				</ul>
-			) : null}
-			{added?.near ? (
-				<label className={styles.choice} htmlFor={nearId}>
-					<Checkbox.Root checked={near} disabled={busy} id={nearId} onCheckedChange={(on) => setNear(on === true)}>
-						<Checkbox.Indicator />
-					</Checkbox.Root>
-					<span className={styles.words}>
-						<span>{t("nearTitle", hostOf(added.url))}</span>
-						<span className={styles.quiet}>{t("nearLine")}</span>
-					</span>
-				</label>
 			) : null}
 			<section className={styles.section}>
 				<h4 id={heading}>{t("whoMayUse")}</h4>
@@ -188,7 +172,6 @@ export function ConnectPage({
 						type="password"
 						value={key}
 					/>
-					{onlyReads ? <p>{t("onlyReads", title)}</p> : null}
 					<p className={styles.quiet}>{t("keyLine", added?.header.name ?? "")}</p>
 				</div>
 			) : null}

@@ -71,14 +71,11 @@ async function windows() {
 	return { page: Object.assign(page, { thing }), first, second, close: () => show(false) };
 }
 
-it("offers what a pack brings on the first page, and asks for an address of one's own at once", async () => {
-	const { first, page } = await windows();
-	const connect = await first.findByRole("button", { name: "Connect gSales" });
-	first.getByText("Customers, offers, invoices");
-	first.getByRole("button", { name: "Connect LinkedIn" });
+it("offers what a pack brings on the first page", async () => {
+	const { first } = await windows();
+	await first.findByRole("button", { name: "Connect LinkedIn" });
+	first.getByText("Posts on your profile");
 	first.getByRole("button", { name: "Connect X" });
-	await page.user.click(connect);
-	await first.findByRole("textbox", { name: "Address of your gSales" });
 });
 
 it("shows a person's own accounts and the place's on one page, whichever entry of the place it is opened on", async () => {

@@ -7,6 +7,8 @@ description: How to find the right file in Google Drive, read it and answer from
 
 Pi only reads in Drive. It can't create, change, move or share a file.
 
+The person may be asked before each search and each file. Say in the chat first what you look for, and open the few files that matter. Search in the same chat before you read a file: only then the question can say its name.
+
 ## Finding the right one
 
 - `search_files` takes a query, not a sentence: `title contains 'Brook & Sons'`, `fullText contains 'payment terms'`, `modifiedTime > '2026-10-01T00:00:00Z'`, `'<folder id>' in ancestors`. Join them with `and`, `or` and `not`.

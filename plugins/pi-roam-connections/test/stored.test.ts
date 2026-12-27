@@ -125,11 +125,11 @@ it("changes no stored shape without a new version", () => {
 	};
 	assert.deepEqual(kept, {
 		"added, version 1": "5d98525711f1",
-		"added, version 2": "d3af431c71d9",
-		"added, version 3": "a4fba8052318",
+		"added, version 2": "46c05e9e7978",
+		"added, version 3": "49221d9395ce",
 		"rule, version 1": "b379813b40de",
 		"tool rule, version 1": "340ac69ed836",
 		"approval, version 3": "a2cae52f47b1",
-		"consent, version 8": "cc4cf5693bb8",
+		"consent, version 8": "00aef408e80c",
 	});
 });

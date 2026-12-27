@@ -199,7 +199,7 @@ export function Overview({
 					{offered.map((one) => (
 						<Offered
 							key={one.pack}
-							line={one.line ? say(one.line) : t(one.url ? "withOwnApp" : "ownAddressLine")}
+							line={one.line ? say(one.line) : t("withOwnApp")}
 							onConnect={() => onPack(one)}
 							service=""
 							title={one.title}

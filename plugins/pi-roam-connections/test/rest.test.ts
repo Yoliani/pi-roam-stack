@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import type { CallId } from "../activity.ts";
 import { decideTool } from "../rules.ts";
 import { AddedCalls, Closed, listAdded, lookAtRest, ToolChanged } from "../server/added.ts";
-import { mayReach, publicFetch } from "../server/net.ts";
 import { byHost, EXTENSION, type PackFiles, packFor, readPack, servicesOf } from "../server/packs.ts";
-import { requestOf, restTools, restUrl } from "../server/rest.ts";
+import { baseOf, requestOf, restTools } from "../server/rest.ts";
 import { FakeWeb } from "./fake-web.ts";
 
 const KEY = { name: "X-Key", before: "" };
@@ -63,7 +62,7 @@ const files = (actions: object = ACTIONS, server: object = {}, more: PackFiles =
 		description: "Books",
 		extensions: { [EXTENSION]: { title: "Books" } },
 	}),
-	"actions.json": JSON.stringify({ version: 1, server: { path: "/api", key: KEY, ...server }, actions }),
+	"actions.json": JSON.stringify({ version: 1, server: { url: "https://books.example.com/api", ...server }, actions }),
 	...more,
 });
 const wrong = (actions: object, server?: object, more?: PackFiles) => {
@@ -78,7 +77,7 @@ const one = (change: object) => ({ one: { ...ACTIONS["get-book"], ...change } })
 const books = readPack(files());
 const at = { service: "added-1", title: "Books", from: "", signIn: "key", header: KEY, pack: "books" } as const;
 const added = { ...at, url: "https://books.example.com/api" };
-const request = (tool: string, args: Record<string, unknown>) => requestOf(books.rest!, added, tool, args);
+const request = (tool: string, args: Record<string, unknown>) => requestOf(books.rest!, tool, args);
 
 describe("a pack's actions", () => {
 	it("are data within limits: only GET reads, and nothing steers the request", () => {
@@ -87,23 +86,20 @@ describe("a pack's actions", () => {
 		assert.match(wrong(one({ method: "POST" })), /GET is for reading/);
 		assert.match(wrong(one({ group: "write" })), /GET is for reading/);
 		assert.match(wrong({ one: { ...ACTIONS["drop-note"], group: "write" } }), /DELETE deletes/);
-		assert.match(wrong(ACTIONS, { onlyReads: true }), /only read/);
 		for (const path of ["/../x/{id}", "//evil/{id}", "/a?b={id}", "/a{id}", "/%2e/{id}", "{id}", "/{id}/{id}"])
 			assert.match(wrong(one({ path })), /path/, path);
 		assert.match(wrong(one({ path: "/books" })), /path inputs/);
-		assert.match(wrong(ACTIONS, { url: "https://a.example.com" }), /either/);
-		assert.match(wrong(ACTIONS, { path: "/../x" }), /plain path/);
-		assert.match(wrong(ACTIONS, { path: undefined, url: "http://a.example.com" }), /public https/);
-		assert.match(wrong(ACTIONS, { path: undefined, url: "https://10.0.0.1" }), /public https/);
-		assert.match(wrong(ACTIONS, { key: { name: "Host", before: "" } }), /no header/);
-		for (const name of ["Authorization", "x-key", "Host", "Content-Length"])
+		for (const url of ["http://a.example.com", "https://10.0.0.1", "https://192.168.1.20/api", "https://127.0.0.1"])
+			assert.match(wrong(ACTIONS, { url }), /public https/, url);
+		assert.match(wrong(ACTIONS, { url: undefined }), /url/, "no address of one's own");
+		assert.match(wrong(ACTIONS, { path: "/api" }), /unknown field/);
+		for (const name of ["Authorization", "Host", "Content-Length"])
 			assert.match(wrong(ACTIONS, { headers: { [name]: "x" } }), /can't set/, name);
-		assert.match(wrong(ACTIONS, { check: "get-book" }), /needs nothing/);
 		assert.match(wrong(ACTIONS, { me: { path: "/../me", field: "id" } }), /server\.me\.path/);
 		assert.match(wrong(one({ method: "POST", group: "write", body: { by: "{me}" } })), /needs server\.me/);
 		assert.match(wrong(one({ surprise: true })), /surprise/);
 		const mcp = JSON.stringify({ mcpServers: { a: { type: "streamable-http", url: "https://a.example.com/mcp" } } });
-		const url = (host: string) => ({ path: undefined, url: `https://${host}/v2` });
+		const url = (host: string) => ({ url: `https://${host}/v2` });
 		assert.equal(wrong(ACTIONS, url("a.example.com"), { "mcp.json": mcp }), "");
 		assert.match(wrong(ACTIONS, url("b.example.com"), { "mcp.json": mcp }), /another one/);
 	});
@@ -111,10 +107,10 @@ describe("a pack's actions", () => {
 	it("are found by the pack's name, beside packs found by their host", () => {
 		const packs = byHost([{ plugin: "a", value: [files()] }] as never, { report: () => {} }, "a");
 		assert.deepEqual(servicesOf(packs), [
-			{ pack: "books", mcp: false, title: "Books", url: "", onlyReads: false, notes: [] },
+			{ pack: "books", mcp: false, title: "Books", url: "https://books.example.com/api", notes: [] },
 		]);
 		assert.equal(packFor(packs, added)?.name, "books");
-		assert.equal(packFor(packs, { url: added.url }), undefined, "its host alone says nothing");
+		assert.equal(packFor(packs, { url: added.url })?.name, "books");
 	});
 
 	it("become tools: reading asks, sending is off at first, deleting never happens", () => {
@@ -163,8 +159,6 @@ describe("a request", () => {
 		assert.throws(() => request("list-books", { from: "2026-02-31" }), /a day/);
 		assert.throws(() => request("post-note", { text: "x".repeat(21) }), /characters/);
 		assert.throws(() => request("toString", {}), /no such action/);
-		const fixed = readPack(files(ACTIONS, { path: undefined, url: "https://a.example.com" })).rest!;
-		assert.throws(() => requestOf(fixed, added, "check", {}), /another host/);
 	});
 });
 
@@ -194,46 +188,16 @@ describe("the way there", () => {
 	});
 	afterEach(() => web.uninstall());
 
-	it("reaches a private address only for the host a person confirmed, and never this computer", async () => {
-		for (const address of ["10.1.2.3", "172.16.0.1", "192.168.1.20", "100.64.0.1", "fd12::1"]) {
-			assert.equal(mayReach(address), false, address);
-			assert.equal(mayReach(address, { near: true }), true, address);
-		}
-		for (const address of [
-			"127.0.0.1",
-			"0.0.0.0",
-			"169.254.169.254",
-			"::1",
-			"fe80::1",
-			"::ffff:127.0.0.1",
-			"224.0.0.1",
-			"100.100.100.200",
-			"fd00:ec2::254",
-		])
-			assert.equal(mayReach(address, { near: true }), false, address);
-		await assert.rejects(publicFetch("https://192.168.1.20/api"), { unfit: "notPublic" });
-		await assert.rejects(publicFetch("https://127.0.0.1/", {}, { near: true }), { unfit: "notPublic" });
-		const near = await lookAtRest("192.168.1.20", books);
-		assert.deepEqual([near.unfit, near.added.near, near.added.url], ["", true, "https://192.168.1.20/api"]);
-		const open = await lookAtRest("https://books.example.com/index.php?x=1", books);
-		assert.deepEqual([open.unfit, open.added.near, open.added.url], ["", undefined, added.url]);
-		for (const [given, kept] of [
-			["https://a.example.com/shop/", "/shop/api"],
-			["https://a.example.com/shop/api", "/shop/api"],
-			["https://a.example.com/shop/index.php?p=1", "/shop/api"],
-			["https://a.example.com/api/", "/api"],
-		] as const)
-			assert.equal(restUrl(books.rest!, given, false), `https://a.example.com${kept}`);
-		assert.equal(
-			web.hits.every(({ headers }) => headers["x-key"] === undefined),
-			true,
-			"looking shows no key",
-		);
-		assert.equal((await lookAtRest("http://books.example.com", books)).unfit, "notHttps");
+	it("goes to the pack's one public address, whatever the page sent, and looks without a sign-in", async () => {
+		assert.equal(baseOf(books.rest!), added.url);
+		assert.equal(request("check", {}).url.href, "https://books.example.com/api/taxes");
+		const { added: found, unfit } = await lookAtRest(books, books.rest!);
+		assert.deepEqual([unfit, found.url, found.pack, "near" in found], ["", added.url, "books", false]);
+		assert.ok(web.hits.length > 0 && web.hits.every(({ headers }) => headers["x-key"] === undefined));
 	});
 
-	it("says at once whether the key works", async () => {
-		const checking = readPack(files(ACTIONS, { check: "check" })).rest;
+	it("says at once whether the sign-in works", async () => {
+		const checking = readPack(files(ACTIONS, { me: { path: "/taxes", field: "id" } })).rest;
 		assert.equal((await listAdded(added, { key: web.key }, checking)).length, 5);
 		await assert.rejects(listAdded(added, { key: "wrong" }, checking), Closed);
 	});

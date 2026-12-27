@@ -22,8 +22,11 @@ export const rulesFor = (kind: WorkingKind): readonly Rule[] =>
 export const Rules = map(map(Rule));
 export type Rules = Static<typeof Rules>;
 
-const START = { read: "allow", draft: "allow", send: "never", delete: "never" } as const;
-export const START_RULES: Rules = { gmail: START, drive: START };
+/** What a new account starts with. Drive has nothing but reading. */
+export const START_RULES: Rules = {
+	gmail: { read: "ask", draft: "allow", send: "never", delete: "never" },
+	drive: { read: "ask" },
+};
 
 /**
  * What decided: Pi itself, the connection's rule, the caller's own narrower one, that there was no rule, that the tool

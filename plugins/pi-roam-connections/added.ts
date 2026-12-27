@@ -30,8 +30,6 @@ export const AddedV1 = obj(V1);
 const PACKED = {
 	/** The pack whose actions it is used with, for a service without an MCP server. */
 	pack: opt(str({ min: 1, max: 64 })),
-	/** The person confirmed that this very host is in their own network. */
-	near: opt(bool()),
 };
 /** As version 2 kept it: before one could bring an app. */
 export const AddedV2 = obj({ ...V1, ...PACKED });
@@ -86,10 +84,8 @@ export const PackService = obj({
 	title: str(),
 	/** What it is for, in a few words. */
 	line: opt(Words),
-	/** Its address, `""` when everybody has one of their own. */
+	/** Its address. */
 	url: str(),
-	/** The sign-in may do more, but Pi only reads with it. */
-	onlyReads: bool(),
 });
 export type PackService = Static<typeof PackService>;
 

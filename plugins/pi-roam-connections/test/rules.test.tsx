@@ -7,7 +7,7 @@ import { waitFor, within } from "@testing-library/dom";
 import type { AccountId, CallId, Line } from "../activity.ts";
 import { BEARER } from "../added.ts";
 import type { Connection, ServiceTool } from "../contract.ts";
-import { ConsentForm } from "../web/consent-form.tsx";
+import { ConsentDescription, ConsentForm } from "../web/consent-form.tsx";
 import type { Manage } from "../web/places.ts";
 import { ServicePage } from "../web/service.tsx";
 import type { Connecting } from "../web/use-connect.ts";
@@ -252,4 +252,70 @@ it("offers Allow only for tools that just read", async () => {
 	await waitFor(() =>
 		assert.deepEqual(done.at(-1), ["setToolRule", { account: "Notes", tools: ["find", "list"], rule: "allow" }]),
 	);
+});
+
+/** The question for a read, as a person gets it. */
+async function question(input: object) {
+	const page = await componentPage({ as: "editor" });
+	const given: unknown[] = [];
+	const props = {
+		input: { account: "ada@example.com", line: "l1", ...input },
+		canAnswer: true,
+		pending: false,
+		failed: false,
+		answer: async (value: unknown) => void given.push(value),
+		decline: async () => {},
+	} as unknown as Parameters<typeof ConsentForm>[0];
+	page.render(
+		<>
+			<h3>
+				<ConsentDescription input={props.input} />
+			</h3>
+			<ConsentForm {...props} />
+		</>,
+	);
+	return { given, input: props.input, screen: page.screen, user: page.user };
+}
+
+it("says what a search looks for, what the agent gets, and where to change the rule", async () => {
+	const { screen } = await question({
+		service: "gmail",
+		tool: "search_threads",
+		arguments: { query: "from:maria@example.com", pageSize: 10 },
+	});
+	await screen.findByRole("heading", { name: "Search mail in Gmail" });
+	screen.getByText("from:maria@example.com");
+	screen.getByText(/^Your agent sees who wrote each mail found/);
+	screen.getByText("Pi asks before each read. To change that, open Connections, Gmail, Read mail.");
+});
+
+it("says when a search has no words", async () => {
+	const { screen } = await question({ service: "drive", tool: "search_files", arguments: {} });
+	await screen.findByRole("heading", { name: "Search files in Google Drive" });
+	screen.getByText(/^No search words: all of them count\. Your agent sees the name of each file found and/);
+	screen.getByText(/Google Drive, Read files\.$/);
+});
+
+it("names the mail it would read, and says yes to that name", async () => {
+	const about = { field: "threadId", title: "Offer\u202e", from: "maria@example.com", date: "2026-12-02T09:00:00Z" };
+	const read = { service: "gmail", tool: "get_thread", arguments: { threadId: "t1" } };
+	const { given, input, screen, user } = await question({ ...read, about });
+	await screen.findByRole("heading", { name: "Read a whole conversation in Gmail" });
+	screen.getByText("Offer⟨U+202E⟩");
+	screen.getByText("maria@example.com");
+	screen.getByText("t1");
+	screen.getByText("Your agent sees every mail in it, whole.");
+	await user.click(screen.getByRole("button", { name: "Allow once" }));
+	await waitFor(() => assert.deepEqual(given, [{ yes: input }]));
+});
+
+it("says when it only has the ID", async () => {
+	const { screen } = await question({ service: "drive", tool: "read_file_content", arguments: { fileId: "f1" } });
+	await screen.findByText("Pi only has the ID here, not what it is called.");
+	screen.getByText("f1");
+});
+
+it("says beside the rule for reading how many questions it means", async () => {
+	const { screen } = await shown([account("ada@example.com", { standard: true, rules: { ...RULES, read: "ask" } })]);
+	await screen.findByText(/^One question for each search and each mail/);
 });

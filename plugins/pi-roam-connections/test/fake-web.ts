@@ -194,17 +194,12 @@ export class FakeWeb {
 					return json({ error: "invalid_client" }, 401);
 				return this.#token(form, json);
 			}
-			case "192.168.1.20":
 			case "books.example.com": {
 				const { body: answer = {}, cut, headers, status } = this.rest[pathname] ?? { status: 404 };
 				if (cut) return void request.socket.destroy();
 				if (pathname !== "/api" && request.headers["x-key"] !== this.key) return json({}, 401);
 				if (typeof answer === "string") return void response.writeHead(status ?? 200, headers).end(answer);
 				return json(answer, status, headers);
-			}
-			case "gsales.example.com": {
-				const { body: answer = {}, status } = this.rest[pathname] ?? { status: 404 };
-				return request.headers.authorization === this.key ? json(answer, status) : json({}, 401);
 			}
 			case "away.example.com":
 				return void response.writeHead(307, { location: "https://open.example.com/mcp" }).end();

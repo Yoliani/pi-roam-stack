@@ -1,6 +1,6 @@
 # Connector packs
 
-> From [matthias/pi-roam-connections](https://github.com/matthias/pi-roam-connections/blob/8868877/docs/connector-packs.md), with this copy's paths and Spanish words. The key `tech.wizards.connections` in a `plugin.json` stays: it is the name of the format, so a pack without Spanish words works in both plugins.
+> From [matthias/pi-roam-connections](https://github.com/matthias/pi-roam-connections/blob/8868877/docs/connector-packs.md), with this copy's paths and Spanish words. The key `tech.wizards.connections` in a `plugin.json` stays: it is the name of the format, so a pack without Spanish words works in both plugins. One for a service at an address of a person's own, or with a key in `actions.json`, works only in the original.
 
 A connector pack makes a connected service better to work with: words for the approval card, a view for results, and skills that tell agents how to do good work there. It is a folder of data. It holds no script and no HTML.
 
@@ -171,7 +171,7 @@ For a service with an API but no MCP server, or whose server lacks an action. `a
 ```json
 {
 	"version": 1,
-	"server": { "path": "/api", "key": { "name": "Authorization", "before": "" }, "onlyReads": true, "check": "list-taxes" },
+	"server": { "url": "https://api.example.com" },
 	"actions": {
 		"list-invoices": {
 			"group": "read",
@@ -198,10 +198,7 @@ For a service with an API but no MCP server, or whose server lacks an action. `a
 
 | Part | What it says |
 |---|---|
-| `server.url` or `server.path` | One fixed address, or the API's path where everybody has an address of their own. The person then types theirs. |
-| `server.key` | The header the key goes in, and what stands before it there. Left out: no key. |
-| `server.onlyReads` | The key may do more than Pi does with it. Nothing but `GET` ever goes out, and the connect page says so. |
-| `server.check` | A reading action without required inputs. It runs while connecting, so a wrong key shows at once. |
+| `server.url` | Its one address: public, over https. |
 | `server.me` | Where the service says who signed in: a `path` to `GET` and the `field` with the ID. `{me}` in an action's fixed `body` becomes that ID; a `{me}` in an input stays text. Pi also asks it while connecting. |
 | `server.accept`, `server.headers` | The `Accept` header, and fixed ones such as a version. |
 | `group` | `read`, `write`, `send` (goes out to others) or `delete`. |
@@ -214,7 +211,7 @@ What holds, whatever a pack says:
 - `GET` reads, and only `GET` does. `write` asks each time. `send` is off until the person switches it on, then asks each time, and works only from a personal account, never from a shared one. `delete` never runs.
 - A call goes to the one host the person confirmed, over https. Redirects aren't followed. Nobody but Pi's server sees the key.
 - Inputs are checked before anything goes out. They can't change the host, leave the path or add a header, and one the pack doesn't name is refused.
-- A private address (10.x, 172.16–31.x, 192.168.x, 100.64–127.x, fd…) works only for a service with an address of one's own, and only after the person confirmed that very host. This computer itself and link-local addresses never work. The server needs a certificate Pi's computer trusts.
+- The address is a public one. A private network is never reached, also when a public name points there.
 - An answer has at most 2 MB, passes on 100 things and 200,000 characters. Beyond that the agent is told to ask for less.
 - When a call that changes something breaks off, the agent hears that nobody knows whether it went through, and not to repeat it.
 

@@ -37,6 +37,7 @@ import { type AccountRow, Book, PERSONAL, PlaceId, secretThing } from "./book.ts
 import { callThrough } from "./calls.ts";
 import { readDraft } from "./draft.ts";
 import { isFresh, SignInGone } from "./google.ts";
+import { Known } from "./known.ts";
 import { Log } from "./log.ts";
 import { callTool, GoogleError, listTools, Unauthorized } from "./mcp.ts";
 import type { AddedCredential } from "./oauth.ts";
@@ -99,6 +100,7 @@ export function serveAccounts(host: FacetHost): void {
 			place === PERSONAL ? tools : tools.filter(({ group }) => group !== "send");
 		const addedCalls = new AddedCalls();
 		const openCalls = new OpenCalls();
+		const names = new Known();
 		const statuses = self.writable<{ readonly [account: AccountId]: Status }>({});
 		/** The sign-in in use, read from Secrets once. A renewal waits for the one before it. */
 		const open = new Map<AccountId, { readonly token: string; credential: Promise<Credential> }>();
@@ -493,6 +495,7 @@ export function serveAccounts(host: FacetHost): void {
 							const tool = statusOf(account)?.tools.find((one) => one.name === name);
 							return row.added && tool ? cardOf(row.added, packOf(row), tool, args) : undefined;
 						},
+						about: ({ arguments: args }) => (builtIn(service) ? names.of(by.session, args) : undefined),
 						drop: (line) => addedCalls.drop(line),
 					},
 					by,
@@ -502,6 +505,8 @@ export function serveAccounts(host: FacetHost): void {
 				if (round.kind === "ask" || round.kind === "input") {
 					if (owner !== "" && live) openCalls.watch(round.line, by.session as SessionId, owner, live);
 				} else if (call.line) openCalls.over(call.line);
+				if (round.kind === "complete" && !row.added)
+					names.learn(by.session, call.tool, call.arguments, round.result);
 				const view =
 					round.kind === "complete" && row.added
 						? viewOf(row.added, packOf(row), call.tool, round.result)

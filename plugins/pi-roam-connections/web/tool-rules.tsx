@@ -91,7 +91,13 @@ export function BuiltInRules({
 					<RuleRow
 						choices={rulesFor(kind)}
 						key={kind}
-						line={kind === "send" ? t("sendCard") : undefined}
+						line={
+							kind === "send"
+								? t("sendCard")
+								: kind === "read" && rules.read === "ask"
+									? t(service === "gmail" ? "readEachMail" : "readEachFile")
+									: undefined
+						}
 						name={t(names[kind])}
 						of={manage}
 						onPick={pick(kind)}
@@ -195,7 +201,7 @@ export function AddedRules({
 					</div>
 				</div>
 			) : null}
-			{reading.length > 0 ? <p className={styles.quiet}>{t(added?.pack ? "piReads" : "itsWord")}</p> : null}
+			{reading.length > 0 ? <p className={styles.quiet}>{t("itsWord")}</p> : null}
 			<Collapsible.Root>
 				<Collapsible.Trigger className={styles.advanced}>
 					{t("eachTool")} <ExpandMoreIcon />

@@ -29,6 +29,9 @@ const MADE = [
 	"list_shared_drives",
 	"get_shared_drive_metadata",
 ] as const;
+export type Made = (typeof MADE)[number];
+/** A tool that comes with the plugin, whose name has words. */
+export const madeOf = (tool: string): Made | undefined => MADE.find((one) => one === tool);
 
 const SHORT = {
 	asked: "outAsked",
@@ -112,7 +115,7 @@ function ActivityLine({
 	const { at, by, id, kind, outcome, rule, tool, who } = line;
 	// Nobody knows of a mail that never got an end.
 	const broken = kind === "send" && outcome === "running";
-	const made = MADE.find((one) => one === tool);
+	const made = madeOf(tool);
 	const mine = who === "person" && me?.kind === "person" && me.person === id;
 	const caller = who === "person" ? t(mine ? "you" : "person") : t(who === "server" ? "pi" : who);
 	const why =

@@ -10,7 +10,7 @@ import {
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type Added, BEARER, FEATURED, type Found, hostOf, type PackService, type Unfit } from "../added.ts";
 import { messages } from "../messages.ts";
 import { SERVICE_IDS, SERVICES, type ServiceId } from "../services.ts";
@@ -71,7 +71,6 @@ export function AddPage({
 	onBack,
 	onConnect,
 	onWords,
-	open,
 	services = [],
 	words,
 }: {
@@ -80,8 +79,6 @@ export function AddPage({
 	readonly onBack: () => void;
 	readonly onConnect: (service: ServiceId) => void;
 	readonly onWords: (words: string) => void;
-	/** The pack whose service was pressed: its address is asked for at once. */
-	readonly open?: string | undefined;
 	/** Those used through a pack's actions. */
 	readonly services?: readonly PackService[];
 	readonly words: string;
@@ -149,7 +146,16 @@ export function AddPage({
 						))}
 						{featured.map((one) => hit(foundOf(one), `${hostOf(one.url)} · ${t("onItsPage")}`))}
 						{packed.map((one) => (
-							<OwnAddress key={one.pack} looking={looking} one={one} open={one.pack === open} />
+							<Hit
+								failed={looking.failed?.at === one.url ? t(looking.failed.why) : undefined}
+								key={one.pack}
+								line={one.app ? `${hostOf(one.url)} · ${t("withOwnApp")}` : hostOf(one.url)}
+								name={one.title}
+								onConnect={() => lookAtPack(looking, one)}
+								pending={looking.at === one.url}
+								service=""
+								url={one.url}
+							/>
 						))}
 						{usable.map((one) => hit(one, hostOf(one.url)))}
 					</ul>
@@ -225,61 +231,8 @@ export function AddPage({
 export const lookAtPack = (looking: Look, { mcp, pack, url }: PackService) =>
 	looking.look(url, undefined, mcp ? undefined : pack);
 
-/** A service used through a pack's actions. Where everybody has an address of their own, it is asked for first. */
-function OwnAddress({
-	looking,
-	one,
-	open,
-}: {
-	readonly looking: Look;
-	readonly one: PackService;
-	readonly open: boolean;
-}) {
-	const { t } = useMessages(messages);
-	const { app, pack, title, url } = one;
-	const [asked, setAsked] = useState(open);
-	const [address, setAddress] = useState("");
-	const at = url || address;
-	const failed = at !== "" && looking.failed?.at === at ? t(looking.failed.why) : undefined;
-	return (
-		<Hit
-			failed={failed}
-			line={!url ? t("ownAddressLine") : app ? `${hostOf(url)} · ${t("withOwnApp")}` : hostOf(url)}
-			name={title}
-			onConnect={() => (url ? lookAtPack(looking, one) : setAsked(true))}
-			pending={at !== "" && looking.at === at}
-			service=""
-			url={url}
-		>
-			{asked ? (
-				<form
-					className={styles.paste}
-					onSubmit={(event) => {
-						event.preventDefault();
-						looking.look(address, undefined, pack);
-					}}
-				>
-					<Input
-						aria-label={t("ownAddress", title)}
-						autoComplete="off"
-						autoFocus
-						inputMode="url"
-						onChange={(event) => setAddress(event.currentTarget.value)}
-						placeholder={`https://${pack}.example.com`}
-						value={address}
-					/>
-					<Button disabled={address.trim() === ""} hierarchy="secondary" type="submit">
-						{t("pasteSend")}
-					</Button>
-				</form>
-			) : null}
-		</Hit>
-	);
-}
-
 function Hit({
 	about,
-	children,
 	failed,
 	line,
 	name,
@@ -289,7 +242,6 @@ function Hit({
 	url,
 }: {
 	readonly about?: string;
-	readonly children?: ReactNode;
 	readonly failed?: string | undefined;
 	readonly line: string;
 	readonly name: string;
@@ -315,7 +267,6 @@ function Hit({
 					</Button>
 				) : null}
 			</div>
-			{children}
 			{failed ? <ErrorLine text={failed} /> : null}
 		</li>
 	);

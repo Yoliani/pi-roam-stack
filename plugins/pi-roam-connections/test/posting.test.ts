@@ -75,7 +75,7 @@ describe("the X pack", () => {
 			facts("Hello example.com")?.map(({ en }) => en),
 			["29 of 280 characters", "Costs $0.20 at X, because of the link"],
 		);
-		const request = (text: string) => requestOf(x.rest!, { url: "https://api.x.com/mcp" }, POST, { text });
+		const request = (text: string) => requestOf(x.rest!, POST, { text });
 		assert.deepEqual(request("a".repeat(280)).body, { text: "a".repeat(280) });
 		assert.throws(() => request("a".repeat(281)), /1 to 280 characters, and this one 281/);
 		assert.throws(() => request("🎉".repeat(141)), /this one 282/);
@@ -84,7 +84,6 @@ describe("the X pack", () => {
 });
 
 describe("the LinkedIn pack", () => {
-	const added = { url: "https://api.linkedin.com" };
 	it("writes a text so that LinkedIn shows what the person read", () => {
 		assert.equal(
 			littleText("Ab 9. Jänner: 3 + 4 = 7, 100 % & mehr!\nNeu"),
@@ -108,14 +107,14 @@ describe("the LinkedIn pack", () => {
 
 	it("puts the author in by itself, and only there", () => {
 		const args = { text: "Von {me}", visibility: "connections" };
-		const { body, url } = requestOf(linkedin.rest!, added, POST, args, "abc-1");
+		const { body, url } = requestOf(linkedin.rest!, POST, args, "abc-1");
 		assert.equal(url.href, "https://api.linkedin.com/rest/posts");
 		assert.deepEqual(
 			[body?.author, body?.commentary, body?.visibility],
 			["urn:li:person:abc-1", "Von \\{me\\}", "CONNECTIONS"],
 		);
-		assert.throws(() => requestOf(linkedin.rest!, added, POST, { ...args, author: "x" }), /no input author/);
-		assert.throws(() => requestOf(linkedin.rest!, added, POST, { text: "a" }), /visibility is missing/);
+		assert.throws(() => requestOf(linkedin.rest!, POST, { ...args, author: "x" }), /no input author/);
+		assert.throws(() => requestOf(linkedin.rest!, POST, { text: "a" }), /visibility is missing/);
 	});
 });
 
