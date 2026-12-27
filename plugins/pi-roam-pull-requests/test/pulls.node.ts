@@ -16,6 +16,8 @@ export type Told = {
 	readonly sha?: string;
 	readonly file?: string;
 	readonly state?: "OPEN" | "MERGED";
+	/** Whether its repository is private; left out, GitHub doesn't say. */
+	readonly isPrivate?: boolean;
 };
 
 /** From now on GitHub has these pull requests. */
@@ -27,7 +29,7 @@ export async function github(pulls: readonly Told[]): Promise<void> {
 	await rename(`${at}.new`, at);
 }
 
-function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts", state = "OPEN" }: Told) {
+function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts", state = "OPEN", isPrivate }: Told) {
 	const check = {
 		__typename: "CheckRun",
 		name: "test",
@@ -51,7 +53,7 @@ function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts"
 		headRefOid: sha,
 		createdAt: "2026-01-01T00:00:00Z",
 		author: { login: "ana" },
-		repository: { name: "shop", owner: { login: "acme" } },
+		repository: { name: "shop", owner: { login: "acme" }, isPrivate },
 		commits: { totalCount: 1, ...rollup({ state: passing ? "SUCCESS" : "FAILURE" }) },
 		checks: rollup({ contexts: { nodes: [check] } }),
 		files: [{ filename: file, status: "added", additions: 1, deletions: 0 }],

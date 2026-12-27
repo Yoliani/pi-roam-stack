@@ -242,6 +242,8 @@
 
 .tools {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-inline-start: auto;
@@ -251,6 +253,11 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* The quieter of the two ways out. */
+.outside[data-pull-diffshub] {
+	color: var(--semantic-color-text-secondary);
 }
 
 .outside svg {

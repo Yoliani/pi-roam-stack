@@ -45,7 +45,7 @@ import { ChecksDot, PullGlyph } from "./marks.tsx";
 import { messages } from "./messages.ts";
 import styles from "./pulls.module.css";
 import { type PullsReader, useRead } from "./read.ts";
-import { keyOf, pullsIn } from "./refs.ts";
+import { diffsHubOf, keyOf, pullsIn } from "./refs.ts";
 import { workOn } from "./work.ts";
 
 /** How often the tab reads its pull request again while seen: sooner while checks run. */
@@ -175,6 +175,7 @@ function Pull({
 	const { value: detail, error } = useRead(String(turn), (ctx) => pulls.detail({ ref: pullRef }, ctx));
 	const unlink = useAction();
 	const running = detail?.checks === "pending";
+	const diffsHub = detail === undefined ? undefined : diffsHubOf(detail.ref, detail.public);
 	useEffect(() => {
 		const again = () => {
 			if (document.visibilityState === "visible") setTurn((was) => was + 1);
@@ -230,6 +231,19 @@ function Pull({
 						>
 							<RefreshIcon />
 						</IconButton>
+						{diffsHub === undefined ? null : (
+							<Link
+								className={styles.outside}
+								data-pull-diffshub=""
+								href={diffsHub}
+								rel="noreferrer"
+								target="_blank"
+								variant="inherit"
+							>
+								{t("openDiffsHub")}
+								<OpenInNewIcon />
+							</Link>
+						)}
 						<Link className={styles.outside} href={detail.url} rel="noreferrer" target="_blank">
 							{t("openOutside")}
 							<OpenInNewIcon />

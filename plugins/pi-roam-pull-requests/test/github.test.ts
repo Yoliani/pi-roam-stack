@@ -7,7 +7,7 @@ import { type Found, findPulls, readPull } from "../github.ts";
 import { linkable, lookUp, lookupKey, pullsOf } from "../look-up.ts";
 import { madeBy } from "../made.ts";
 import { readPatch } from "../patch.ts";
-import { type Checkout, checkoutOf, pullsIn, repoOf } from "../refs.ts";
+import { type Checkout, checkoutOf, diffsHubOf, pullsIn, repoOf } from "../refs.ts";
 import { Remembered } from "../remembered.ts";
 import { pullRoute } from "../route.ts";
 import { statusOf, worstOf } from "../status.ts";
@@ -177,6 +177,26 @@ it("reads a pull request's checks, reviews and conversation in order", async () 
 	);
 	assert.equal(detail.said[0]?.replies.length, 1);
 	assert.equal(detail.saidBefore, 8);
+});
+
+it("names DiffsHub's address only for a repository on github.com that GitHub says is public", async () => {
+	const read = async (repository: object) => {
+		const pull = raw(2, { createdAt: "", repository: { name: "shop", owner: { login: "acme" }, ...repository } });
+		return (await readPull(answering({ repository: { pullRequest: pull } }), { ...shop, number: 2 }))?.public;
+	};
+	assert.deepEqual(
+		[
+			await read({ isPrivate: false }),
+			await read({ isPrivate: true }),
+			await read({}),
+			await read({ isPrivate: null }),
+		],
+		[true, false, undefined, undefined],
+	);
+	const ref = { ...shop, number: 2 };
+	assert.equal(diffsHubOf(ref, true), "https://diffshub.com/acme/shop/pull/2");
+	for (const known of [false, undefined]) assert.equal(diffsHubOf(ref, known), undefined);
+	assert.equal(diffsHubOf({ ...ref, host: "git.acme.dev" }, true), undefined);
 });
 
 it("numbers a patch's lines on both sides", () => {

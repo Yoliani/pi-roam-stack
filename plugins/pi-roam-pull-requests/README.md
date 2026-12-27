@@ -4,7 +4,7 @@ The GitHub pull request of each session, in Pi Roam: its status in the sidebar a
 
 - **Under the message box** stands its number and status, such as `#123 Waiting for review`. A press opens the tab. With several, `+2` lists them all; it turns red when another has failed checks or conflicts, yellow when changes are requested.
 - **The badge** says its number, its state (open, draft, merged, closed) and its checks (passed, failed, running; conflicts show as failed). `+1` means the session has more than one. A click opens the tab. The Machines sidebar (`edgardo.machines`) draws it under each session's name.
-- **The tab** has the description, checks, reviews and conversation, and the changed files with their diffs. It is also in a session's "+" menu. It reads again every minute, every 20 seconds while checks run, and on Refresh. **Ask the agent** writes failing checks, conflicts or open review threads in the message box; you send it.
+- **The tab** has the description, checks, reviews and conversation, and the changed files with their diffs. It is also in a session's "+" menu. It reads again every minute, every 20 seconds while checks run, and on Refresh. **Open in DiffsHub**, beside the link to GitHub, shows the diff on [diffshub.com](https://diffshub.com) in a new browser tab; it is there only for public repositories on github.com. **Ask the agent** writes failing checks, conflicts or open review threads in the message box; you send it.
 
 - **Watch** in the tab has news on the pull request wake the session's agent, also with no page open. See [Watch](#watch).
 

@@ -78,6 +78,27 @@ it("reads the files again once a new commit is there", async () => {
 	await page.loaded();
 });
 
+it("leads to DiffsHub only while the repository is known to be public", async () => {
+	const page = await open();
+	await github([{ ...CART, isPrivate: true }]);
+	const session = await sessionWith(page.team, { linked: [12] });
+	page.render(<Pane conversation={main} route={here(ref)} session={session} />);
+	const link = () => page.screen.queryByRole("link", { name: "Open in DiffsHub" });
+	await page.screen.findByRole("link", { name: "GitHub" });
+	assert.ok(link() === null, "private");
+	await github([{ ...CART, title: "Public now", isPrivate: false }]);
+	look();
+	await page.screen.findByText("Public now");
+	assert.equal(link()?.getAttribute("href"), "https://diffshub.com/acme/shop/pull/12");
+	assert.equal(link()?.getAttribute("target"), "_blank");
+	assert.equal(link()?.getAttribute("rel"), "noreferrer");
+	await github([{ ...CART, title: "Not said" }]);
+	look();
+	await page.screen.findByText("Not said");
+	assert.ok(link() === null, "not known");
+	await page.loaded();
+});
+
 it("turns the watch of a pull request on and off, and offers none once it is merged", async () => {
 	const page = await open();
 	await github([CART]);
