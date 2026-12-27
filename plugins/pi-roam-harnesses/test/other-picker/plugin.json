@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.stand-in",
+	"version": "1.0.0",
+	"title": "Another picker",
+	"description": "Another plugin's model picker in place of Pi's: for this plugin's page tests.",
+	"requires": ["pi.providers"]
+}

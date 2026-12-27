@@ -1,9 +1,10 @@
 // The start screen's choice of who works: Pi or a harness, each with its logo, in a row right under the message box.
 //
 // The row stands in a composer part of ours (`StartSlot`), but only the model picker is given the new session's model to
-// change. So Pi's picker is wrapped (`pickers`), drawn as it is, and the row is drawn from there into the slot. Where a
+// change. So the picker that shows is wrapped (`pickers`), drawn as it is, and the row is drawn from there into the slot. Where a
 // harness works, its own agent is the choice and Pi's models are out of place: the picker is gone until Pi is chosen.
-// Another plugin's picker in this one's place would leave the slot empty and the harnesses among the models.
+// Where another plugin's picker comes before ours in Pi's order (its folder's name), the slot stays empty and the
+// harnesses stand among its models.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
@@ -38,28 +39,53 @@ export function StartSlot({ where }: ComposerButtonProps) {
 
 type Entries = ReturnType<typeof componentOf>[];
 
-/** Contributes the wrappers of Pi's model picker and model commands, once those are there. */
+/**
+ * Contributes the wrappers of the model picker and the model commands that would show without them: Pi's own, or those
+ * of another plugin that replaces them too. Readers of the registry see only the one that wins, so whenever its value
+ * changed by somebody else (a plugin came, went or was switched), ours are taken out, what stands there is read, and
+ * they are put back over it, in one step that nobody sees. Pi still reports the two replacements in the console.
+ * Two plugins that both did this would answer each other without end: no other one here does.
+ */
 export function pickers(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, harnessesPlugin.id("pickers"), (self) => {
 		const components = self.registry(Components);
 		const wrappers = self.writable<Entries>([]);
 		self.contribute(Components, wrappers);
-		const wrap = (now: typeof components.value) => {
-			if (wrappers.value.length > 0) return;
+		// Kept while what they wrap stays: a new component would draw every picker anew.
+		const pickerOf = once(pickerOver);
+		const commandsOf = once(commandsOver);
+		// The registry's value as we left it: the same object until some contribution changes.
+		let left: typeof components.value | undefined;
+		const wrap = () => {
+			if (components.value === left) return;
+			wrappers.set([]);
+			const under = components.value;
 			// Casts: a token's own entry takes the token's props.
-			const Picker = now.get(ModelPicker.name)?.value.component as ComponentType<ModelPickerProps> | undefined;
-			const Commands = now.get(ModelCommands.name)?.value.component as ComponentType<ModelCommandsProps> | undefined;
-			if (Picker === undefined || Commands === undefined) return;
-			wrappers.set([
-				componentOf(ModelPicker, pickerOver(Picker), { replaces: true }),
-				componentOf(ModelCommands, commandsOver(Commands), { replaces: true }),
-			]);
+			const Picker = under.get(ModelPicker.name)?.value.component as ComponentType<ModelPickerProps> | undefined;
+			const Commands = under.get(ModelCommands.name)?.value.component as
+				| ComponentType<ModelCommandsProps>
+				| undefined;
+			if (Picker !== undefined && Commands !== undefined)
+				wrappers.set([
+					componentOf(ModelPicker, pickerOf(Picker), { replaces: true }),
+					componentOf(ModelCommands, commandsOf(Commands), { replaces: true }),
+				]);
+			left = components.value;
 		};
 		self.on(components, (now) => {
-			if (now.kind === "value") wrap(now.value);
+			if (now.kind === "value") wrap();
 		});
-		self.onLive(async () => wrap(components.value));
+		self.onLive(async () => wrap());
 	});
+}
+
+/** `make`, giving the same answer while it is asked for the same component. */
+function once<P>(make: (over: ComponentType<P>) => ComponentType<P>) {
+	let last: { readonly over: ComponentType<P>; readonly made: ComponentType<P> } | undefined;
+	return (over: ComponentType<P>) => {
+		if (last?.over !== over) last = { over, made: make(over) };
+		return last.made;
+	};
 }
 
 type OverComposer = ModelPickerProps & {

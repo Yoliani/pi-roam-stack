@@ -38,6 +38,7 @@ To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_
   - **Back to a harness:** it still knows its part and is told what was said meanwhile, also by another harness.
 - A subagent keeps the one it was started with.
 - **Change model…** in the command menu offers Pi's models only.
+- **Beside another plugin with a model picker of its own**, that picker shows where Pi is chosen, on New and in a chat, and the row works. Pi then reports in the browser's console that two plugins replace the picker; nothing is broken. Pi goes by the folders' names: where the other plugin's comes before this one's, the row isn't there and the harnesses stand among the models.
 
 ## It asks first
 
