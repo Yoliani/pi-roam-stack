@@ -31,6 +31,7 @@ To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_
 
 - **On New** a harness that isn't installed or signed in is dimmed. Pick it to read what to do; **Look again** asks the machine anew. Pi asks each machine with the harnesses' own commands (`claude auth status`, `codex login status`, `agy models`) and reads only whether they succeed. OpenCode works without a sign-in too, so only whether it is installed is told.
 - Pi doesn't tell a plugin which machine you picked on New. So the row goes by the machine the project usually works on, and names every other one where the harness isn't ready.
+- The message box still says "Message Pi…" with a harness picked, on New and in a chat: a plugin can't change those words without getting in the way of others that do.
 - **In a chat**, a switch counts from your next message, and not while an answer is being written.
   - **To a harness:** it is told the messages and answers so far, not what tools gave. That text goes to its company. Pi's skills, subagents, checklist and other plugins aren't there.
   - **To Pi:** it reads the whole chat, also what the harness said and did.
