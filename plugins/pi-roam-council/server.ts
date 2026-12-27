@@ -21,6 +21,7 @@ import {
 	type CouncilId,
 	CouncilKind,
 	type DiscussionId,
+	isTextOnly,
 	type Look,
 	type Member,
 	Setup,
@@ -92,7 +93,7 @@ export default defineFacet((host) => {
 				put: async ({ question, material = "", rounds, discussion }, ctx) => {
 					if (question.trim() === "")
 						throw invalid("args", "council: there is no question", {
-							message: messages.message("missing", "question"),
+							message: messages.message("noQuestion"),
 						});
 					if (discussion !== undefined) await own(discussion, ctx);
 					const { members, chair, waitSeconds, rounds: usual } = setup.value.value;
@@ -180,7 +181,7 @@ const sat = (model: ModelChoice, role: string, { name, provider, kind }: Look): 
 function checkChair({ members, chair }: Setup): void {
 	if (chair.kind === "model" || chair.member < members.length) return;
 	throw invalid("args", "council: who sums up is none of its members", {
-		message: messages.message("missing", "chair"),
+		message: messages.message("needChair"),
 	});
 }
 
@@ -196,8 +197,8 @@ async function looks(council: CouncilId, choices: readonly ModelChoice[], root: 
 			const row = rows.find((each) => each.provider === provider);
 			const info = row?.models.find((each) => each.model === model);
 			const kind = (await things.kindOf({ thing: provider }, root)) ?? ("" as KindName);
-			if (row === undefined || info === undefined)
-				return { name: model, provider: row?.name ?? "", kind, there: false, price: null };
+			if (row === undefined || info === undefined || !isTextOnly(kind))
+				return { name: info?.name ?? model, provider: row?.name ?? "", kind, there: false, price: null };
 			const { input, output } = info.cost;
 			const price = input === 0 && output === 0 ? null : { input, output };
 			return { name: info.name, provider: row.name, kind, there: true, price };

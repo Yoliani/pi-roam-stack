@@ -1,0 +1,9 @@
+# Changelog
+
+## [0.1.0] - 2026-12-27
+
+- First version. Councils of 2 to 6 models, each with its thinking level and, if you like, a part of its own.
+- A discussion in 1 to 3 rounds: all answer alone, then read each other without names, and one of them sums up what they agree on, what stays disputed and what would settle it.
+- Follow-ups, Stop, and asking a member again that gave no answer.
+- How many model calls a question makes and roughly what it costs before you start, and what it did cost after.
+- Agents can put a question to your council when you ask for it.

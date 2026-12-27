@@ -1,22 +1,24 @@
 // A throwaway Pi with this plugin and the scripted models: the real server in this process, its session workers
 // processes of their own.
 
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type KindName,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	sessionOf,
 	type ThingId,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { type ProviderId, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -42,7 +44,15 @@ type Council = Reference<typeof CouncilKind.contract>;
 export async function testPi() {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "council-")));
 	const plugin = await pluginCopy(resolve(import.meta.dirname, ".."), await mkdtemp(join(folder, "plugin-")));
-	const plugins = [plugin, MODELS, TEST_MODEL_PROVIDER];
+	// The scripted models again, under the name of the provider whose models keep tools of their own.
+	const tooled = join(folder, "tooled");
+	await cp(MODELS, tooled, { recursive: true });
+	for (const name of await readdir(tooled)) {
+		const text = await readFile(join(tooled, name), "utf8");
+		const renamed = text.replaceAll("test.models", "edgardo.antigravity").replace('"scripted", {', '"provider", {');
+		await writeFile(join(tooled, name), renamed);
+	}
+	const plugins = [plugin, MODELS, tooled, TEST_MODEL_PROVIDER];
 	const say = (rules: readonly Rule[]) => writeFile(join(folder, "rules.json"), JSON.stringify(rules));
 	await say([]);
 	let server: TestServer = await testServer({ plugins }, context);
@@ -78,6 +88,22 @@ export async function testPi() {
 		as,
 		say,
 		server: () => server,
+		/** The provider that offers model `id`, once Pi lists it. */
+		providerOf: (id: string) =>
+			asServer(async (ctx) => {
+				const list = await ctx.get(SessionModels, { workspace: root, agents: "new" });
+				await until(list.complete, (complete) => complete, ctx);
+				return (await list.list!({}, ctx)).find(({ models }) => models.some(({ model }) => model === id));
+			}),
+		withTools: async () => {
+			const provider = await asServer(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const kind = "edgardo.antigravity.provider" as KindName;
+				const made = { kind, workspace: root, name: "Tooled", input: { folder }, by };
+				return (await things.make(made, ctx)).thing as ProviderId;
+			});
+			return { provider, model: "heron" };
+		},
 		/** What the models were sent, oldest first. */
 		calls: async (event: Logged["event"] = "asked"): Promise<Logged[]> => {
 			const text = await readFile(join(folder, "calls.jsonl"), "utf8").catch(() => "");

@@ -115,8 +115,9 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 							session = made;
 							return store.room({ discussion, room: made }, alive);
 						},
-						context,
+						alive,
 					);
+					signal.throwIfAborted();
 					await room.ready(
 						[...turn.members, turn.chair].map(({ model }) => model),
 						context,
@@ -160,8 +161,8 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 				});
 			} finally {
 				if (session !== undefined && alive.abortSignal?.aborted !== true) {
-					await closeRoom(runtime.value.host, session, alive);
-					await store.left({ discussion, room: session }, alive);
+					if (await closeRoom(runtime.value.host, session, alive))
+						await store.left({ discussion, room: session }, alive);
 				}
 			}
 		};
@@ -190,8 +191,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			swept.resolve();
 			for (const { discussion, room } of left) {
 				if (room === "") continue;
-				await closeRoom(runtime.value.host, room, ctx);
-				await store.left({ discussion, room }, ctx);
+				if (await closeRoom(runtime.value.host, room, ctx)) await store.left({ discussion, room }, ctx);
 			}
 			await untilAborted(ctx).finally(() => {
 				life = undefined;

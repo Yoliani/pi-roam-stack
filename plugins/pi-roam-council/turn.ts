@@ -63,6 +63,10 @@ export function spentIn(turn: Turn): { readonly cost: number; readonly unpriced:
 	const made = [...turn.answers, ...(turn.outcome === null ? [] : [turn.outcome])];
 	return {
 		cost: made.reduce((sum, { cost }) => sum + cost, turn.spentBefore),
-		unpriced: made.some(({ state, cost }) => state === "done" && cost === 0),
+		// One that was cut off may be charged, too: nobody says how much.
+		unpriced:
+			turn.state === "stopped" ||
+			turn.state === "interrupted" ||
+			made.some(({ state, why, cost }) => cost === 0 && (state === "done" || why === "slow")),
 	};
 }

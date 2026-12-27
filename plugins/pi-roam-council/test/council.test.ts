@@ -1,6 +1,8 @@
 // A discussion from its question to its outcome, on a real server with scripted models: who is told what, and when.
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
 import { callsLeft, spentIn } from "../turn.ts";
@@ -277,6 +279,67 @@ it("refuses a question while a member's model can't be used there, before any ca
 		[true, false],
 	);
 	await assert.rejects(pi.put(council, "Still?"), /can't be used here any more/);
+	assert.equal((await pi.calls()).length, 0);
+});
+
+it("calls models of an endpoint with connection settings of its own", async () => {
+	const http = createServer((request, response) => {
+		request.resume().on("end", () => {
+			const chunk = (delta: object, finish: string | null) =>
+				`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+			response.writeHead(200, { "content-type": "text/event-stream" });
+			response.end(
+				`${chunk({ role: "assistant", content: "POSITION: From the endpoint." }, null)}${chunk({}, "stop")}data: [DONE]\n\n`,
+			);
+		});
+	});
+	await new Promise<void>((done) => http.listen(0, "127.0.0.1", done));
+	try {
+		const baseUrl = `http://127.0.0.1:${(http.address() as AddressInfo).port}/v1`;
+		const local = { baseUrl, api: "openai-completions", apiKey: "none", models: [{ id: "local" }] };
+		await writeFile(join(pi.server().dataDir, "models.json"), JSON.stringify({ providers: { local } }));
+		const from = await eventually(async () => (await pi.providerOf("local"))?.provider);
+		const council = await pi.council({
+			members: [
+				{ model: pi.model("local", from), role: "" },
+				{ model: pi.model("heron"), role: "" },
+			],
+			rounds: 1,
+		});
+		const turn = await pi.ended(council, await pi.put(council, "Local?"));
+		assert.deepEqual(
+			[turn.state, turn.answers[0]!.position],
+			["done", "From the endpoint."],
+			turn.answers[0]!.detail,
+		);
+	} finally {
+		http.close();
+	}
+});
+
+it("lets no model in that keeps tools of its own", async () => {
+	const { provider, model } = await pi.withTools();
+	const council = await pi.council({
+		members: [
+			{ model: pi.model("larch"), role: "" },
+			{ model: pi.model(model, provider), role: "" },
+		],
+	});
+	const look = await pi.on(council, (held, ctx) => held.look!({}, ctx));
+	assert.deepEqual(
+		look.members.map(({ there }) => there),
+		[true, false],
+	);
+	await assert.rejects(pi.put(council, "With tools?"), /can't be used here/);
+	assert.equal((await pi.calls()).length, 0);
+});
+
+it("leaves no session behind when stopped before the models are ready", async () => {
+	const council = await pi.council();
+	const discussion = await pi.put(council, "Never mind");
+	await pi.on(council, (held, ctx) => held.stop!({ discussion }, ctx));
+	assert.equal((await pi.turns(council, discussion))[0]!.state, "stopped");
+	assert.ok(!(await pi.sessions()).some((name) => name.startsWith("Council")));
 	assert.equal((await pi.calls()).length, 0);
 });
 

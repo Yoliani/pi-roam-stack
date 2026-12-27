@@ -45,6 +45,7 @@ export async function openRoom(
 	place: WorkspaceId,
 	name: string,
 	kept: (session: SessionId) => Promise<unknown>,
+	/** The Pi's life: a Stop doesn't end the make, or nobody would know which session to remove. */
 	context: Context,
 ): Promise<Calls> {
 	const session = await host.root(async (root) => {
@@ -132,8 +133,8 @@ async function onRoom<T>(
 
 const roomAt = (session: SessionId, root: Root) => root.get(Room, { session });
 
-/** Removes session `session`, also when it is gone already. */
-export async function closeRoom(host: Host, session: SessionId, context: Context): Promise<void> {
+/** Removes session `session`, if it is still there; `false`: it could not. */
+export async function closeRoom(host: Host, session: SessionId, context: Context): Promise<boolean> {
 	const workspace = session as string as WorkspaceId;
 	try {
 		await host.root(async (root) => {
@@ -144,7 +145,9 @@ export async function closeRoom(host: Host, session: SessionId, context: Context
 			const place = withTicks(await root.get(Workspace, { workspace: parent }), "move");
 			await place?.removeWorkspace({ workspace }, root);
 		}, context);
+		return true;
 	} catch (error) {
 		reportError(`council: the session ${session} of a discussion was not removed`, error, context);
+		return false;
 	}
 }

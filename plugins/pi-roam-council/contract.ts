@@ -73,7 +73,7 @@ const SAT = {
 export const Member = obj(SAT);
 export type Member = Static<typeof Member>;
 
-/** A seat's model as Pi knows it now. `there`: the council's place offers it. */
+/** A seat's model as Pi knows it now. `there`: the council's place offers it, for text alone. */
 export const Look = obj({ name: str(), provider: str(), kind: KindName, there: bool(), price: Price });
 export type Look = Static<typeof Look>;
 
@@ -197,6 +197,15 @@ export const CouncilId = str<CouncilId>();
 
 /** The council's own view. */
 export const CouncilView = councilPlugin.view("council");
+
+/**
+ * Model providers whose models can't be asked for text alone. Antigravity runs a loop of its own for each request, in
+ * which its web search and the commands a person allowed in its settings work, whatever Pi says.
+ */
+const WITH_TOOLS: readonly string[] = ["edgardo.antigravity.provider"];
+
+/** Whether models of provider kind `kind` may sit in a council: only those that get text and nothing else. */
+export const isTextOnly = (kind: string): boolean => !WITH_TOOLS.includes(kind);
 
 /** A member's letter, which stands for it before the others and in the outcome. */
 export const letterOf = (member: number): string => String.fromCharCode(65 + member);
