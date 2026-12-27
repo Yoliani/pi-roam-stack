@@ -29,6 +29,8 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 
 Type `@` in any chat and pick a captain, next to the people. It gets that message and the two things said just before it, in its own chat, and answers where you asked, under its name and face. The chat's own agent leaves the question to it, and reads the answer with your next message.
 
+**Pick it under People and agents.** A captain stands twice in the `@` list: there, with its face, and under Workspaces, as the place it is. Only the first tags it. The second names its place to the chat's own agent and tells the captain nothing; its chip has a folder and no `@`. A name typed without picking it from the list tags nobody either.
+
 **It doesn't read along.** It hears a chat only when somebody tags it there, and each tag is one message for it. Its answer ends the tag; when the work takes longer it says so there, and may answer once more within a day.
 
 **Who may tag it:** people who may write in the captain's own chat (Participant there). If it has [access](#access-outside-its-place), only the person who gave it, also not an Admin above. The server decides, by who wrote the message. Anyone else gets one line in that chat, and the captain gets nothing. Agents can't tag: a captain that writes `@Data` has only written text, and an answer starts no run in the chat it goes to, so captains can't keep each other busy.
@@ -44,6 +46,8 @@ What others said there is marked as data. Only the words of people who may tag i
 
 **Everyone in that chat reads its answer.** The captain is told to say nothing there that isn't for them. That is an instruction, not a lock: don't tag a captain that knows private things in a chat with others.
 
+**Everyone who can read the captain's chat reads what a tag brought there:** the message, what was said before it, and the names of that chat and its place. That can be people who have no role in the chat it came from.
+
 **When no answer comes,** the chat says why: the person may not tag it, the captain or its chat is archived, or its run ended without an answer. A tag that came while it was archived isn't kept for later. A paused goal holds new sessions back, not an answer.
 
 The way a tag travels and what the chat's own agent is told follow [Bots](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/bots) by Igor Warzocha (MIT License). The code is this plugin's own.
@@ -56,6 +60,7 @@ When you decide something that will matter again, the captain writes it in its *
 - **Only what a person decided** goes there. That is an instruction to the captain; nothing checks it.
 - **A decision that changed** is a new line that says what it was before. Of two, the later one holds.
 - **The link** starts with this Pi's public address. Without one it starts with the address of the machine Pi runs on, so it opens only there.
+- **It shows the names of chats**, also to people who can read the captain's documents but not those chats. The link opens only for who may read the chat.
 - **Deleted, it stays deleted**: the captain then keeps no decisions.
 - A captain that is archived while this version starts gets the page with its first decision after it is restored, or at the next start.
 
