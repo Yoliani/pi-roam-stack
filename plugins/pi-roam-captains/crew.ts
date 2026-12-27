@@ -15,8 +15,9 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
+	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { People, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { accessNow, endAll, give, settle } from "./access.ts";
 import { publish, renewChat } from "./captain.ts";
@@ -29,19 +30,21 @@ import {
 	type Outcome,
 	type Role,
 } from "./contract.ts";
-import { onSession } from "./control.ts";
+import { onSession, withSession } from "./control.ts";
 import { decide, lookUp } from "./decisions.ts";
 import { FollowedSessions, follow, followedBy, follows, track } from "./follow.ts";
 import { wrongIn } from "./goals.ts";
 import { HeldReports, tell } from "./held.ts";
-import { crewOf, nameOf, statesOf } from "./members.ts";
+import { crewOf, nameOf, sessionsIn, statesOf } from "./members.ts";
 import { messages } from "./messages.ts";
 import { CAPTAINS } from "./plugin.ts";
 import { isQuiet, REST_LEAST } from "./quiet.ts";
+import { hasRule, isDirected, learn, unlearn } from "./rules.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
 import { leftOpen, readsByTag, replyTo, wasTagged } from "./tagging.ts";
 import { agentsMayRead, transcriptOf } from "./transcript.ts";
+import { CaptainChat } from "./turns.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
 const ANSWER_ENTRIES = 40;
@@ -330,6 +333,25 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						return null;
 					});
 				},
+				learn: (asked, ctx) => asActing(ctx, (led, root) => learn(runtime.value.host, led, asked, root)),
+				directed: ({ people }, ctx) => asCaptain(ctx, (led, root) => isDirected(led, people, root)),
+				hasRule: (asked, ctx) =>
+					asServer(ctx, async (root) => hasRule(await ledBy(store, thing, root), asked, root)),
+				unlearn: (asked, ctx) =>
+					asServer(ctx, async (root) => {
+						if (caller.kind !== "person") throw forbidden("captains: only a person takes back a rule");
+						const led = await ledBy(store, thing, root);
+						if (!(await unlearn(led, asked, root))) return false;
+						// Away, it reads its Rules when it is back.
+						if (!(await sessionsIn(led.captain, root)).some(({ session }) => session === led.session))
+							return true;
+						const who = (await (await root.get(People, {})).named({ person: caller.person }, root))?.name ?? "";
+						const news = { ...asked, who, request: `rule-back:${uuidv7()}` };
+						await withSession(runtime.value.host, CaptainChat, { session: led.session }, root, (chat, own) =>
+							chat.tookBack(news, own),
+						);
+						return true;
+					}),
 				lookUp: ({ about }, ctx) => asCaptain(ctx, (led, root) => lookUp(led.captain, about, CAPTAINS, root)),
 				reply: (said, ctx) =>
 					asActing(ctx, async (led, root) => {

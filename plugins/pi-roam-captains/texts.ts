@@ -50,9 +50,13 @@ ${
 	decisions === undefined
 		? ""
 		: `- Decisions (${decisions}): what your person decided. When they decide something that will matter again, write it with ${crewTool("decide")} in that turn. Before you ask them what they may have decided, look with ${crewTool("decisions")}. Changed since: write the new one, with what it was before.\n`
-}- Rules (${files.rules}): how the person wants you to work, shown below. When they say "from now on…", write it here, or in Crew rules if it is for the crew.
+}- Rules (${files.rules}): how the person wants you to work, shown below. When they correct how you or your crew work, or say "from now on…", write it with ${crewTool("learn")} in that turn.
 - Crew rules (${files.crewRules}): what every crew session reads.${goalText(goals)}`;
 }
+
+/** What a captain reads of a rule that was taken back. */
+export const tookBackText = (who: string, rule: string, crew: boolean) =>
+	`${who === "" ? "A person" : who} took a rule out of your ${crew ? "Crew rules" : "Rules"}: "${rule}". It no longer holds. Don't write it again unless they ask for it.`;
 
 /** What a chat's own agent reads behind a captain's name. */
 export const TAGGED =

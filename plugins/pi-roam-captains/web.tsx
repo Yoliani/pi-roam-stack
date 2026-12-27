@@ -20,8 +20,8 @@ import { OfferDescription, OfferForm } from "./offer-form.tsx";
 import { captainsPlugin } from "./plugin.ts";
 import { CrewCardOffered } from "./preferences.ts";
 import { CAPTAIN_ROWS, CaptainsSection } from "./rail.tsx";
-import { QuietLine, tagsOnPage } from "./tag-view.tsx";
-import { QuietTurn } from "./turns.ts";
+import { LearnedLine, QuietLine, TakenBackLine, tagsOnPage } from "./tag-view.tsx";
+import { LearnedRule, QuietTurn, RuleTakenBack } from "./turns.ts";
 
 export default defineFacet((host, self) => {
 	captainComposer(host);
@@ -38,6 +38,8 @@ export default defineFacet((host, self) => {
 	self.contribute(SessionParts, [crewCardPart]);
 	tagsOnPage(self);
 	entryRenderer(self, QuietTurn, QuietLine);
+	entryRenderer(self, LearnedRule, ({ entry }) => <LearnedLine {...entry.data} />);
+	entryRenderer(self, RuleTakenBack, ({ entry }) => <TakenBackLine {...entry.data} />);
 	preferenceView(self, {
 		preference: CrewCardOffered,
 		group: messages.message("captains"),

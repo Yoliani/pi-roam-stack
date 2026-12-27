@@ -22,7 +22,7 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Reports come by themselves.** Each time a crew session ends a run, its answer goes to the captain as a message and wakes it. Those that come close together come as one message: a report waits until none came for 2 seconds, at most 10. A run that failed or was stopped, and an answer that ends with a question mark, go at once, with what came before them.
 - **Reminders** wake the captain later, every so many minutes, or on a clock: "every weekday at nine, look at the open PRs". One on a clock keeps its local hour when the clocks change. Say your time zone if this Pi runs in another: the captain sets it with the reminder. Times missed while this Pi was off come as one.
 - **Its chat** can be archived like any session: its screen then says so and restores it. Until then the captain rests, and its crew's reports are kept for it. If the chat was deleted or moved out of its place, its screen starts a new one (it takes Editor): the crew, documents, face and limit stay; the old conversation and its reminders don't come along, but the new one gets the reports that came since, so the captain starts on them right away.
-- **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Decisions* (see [Decisions](#decisions)), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat, or edit them yourself.
+- **Documents**, linked at the top of its screen (others left in its place are behind "More"): *Plan* (its own notes), *Decisions* (see [Decisions](#decisions)), *Rules* (how you want it to work) and *Crew rules* (what every crew session reads in each request). Say "from now on…" in the chat (see [Rules it learns](#rules-it-learns)), or edit them yourself.
 - **An agent can make a captain** where it has Editor: "make a captain for the docs on build-box".
 
 ## Tag a captain in another chat
@@ -78,6 +78,17 @@ A long chat makes every answer dearer. So once nobody has needed a captain for a
 - **Nothing is deleted.** The whole chat stays, and the captain can search it. Reminders, goals, documents and reports don't live in its context.
 
 What it decides to note is a model's work: something it leaves out of its Plan and its note is still in the chat, but no longer before its eyes.
+
+## Rules it learns
+
+Correct how a captain works, or say "from now on…", and it writes that as one short rule in its **Rules**, or in **Crew rules** if it is for the crew. Its chat then shows one line with the rule in its exact words, such as *Noted in Rules: "Write to me in Spanish"*.
+
+- **Take back**, beside that line, removes just that rule. What you wrote there yourself stays. It takes Editor at the captain. The captain is told, and the server refuses a rule like it until you write again after that. If somebody changed the line since, it stays, and you edit it in the document.
+- **Whose words count:** yours, in the captain's own chat, or those of others who may write there. While it has [access](#access-outside-its-place), only those of the person who gave it. The captain has to quote the words, and the server looks for them in the messages people typed there, among about the newest 500 entries. A report, a tagged chat, a file, a page or a comment on a document is no correction.
+- **Its documents too:** Rules and Crew rules don't change through the captain's document tools in a run in which none of those people wrote, and never in its quiet turn.
+- **Not twice:** the server doesn't write a rule whose words stand there already. One that shares at least half of its words with another is held back once: the captain is shown that one and decides.
+
+**What stays the model's judgement:** whether what you said is a correction or only about this piece of work, how it puts it, and whether two rules without common words say the same. That is why the chat shows each one. What a captain does with its folder's own files, or a crew session with Crew rules, isn't covered by this.
 
 ## Sessions you ask for
 
@@ -219,7 +230,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `reply`, `decide`, `decisions`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `reply`, `decide`, `decisions`, `learn`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
 
 ## Develop
 
@@ -229,6 +240,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
 rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
+learn.ts         a rule from a correction: the captain's tool, and what keeps its rules from other words; rules.ts the same on the server; rule-text.ts the page as text
 decisions.ts     the Decisions page: how a line gets in and is found
 tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role

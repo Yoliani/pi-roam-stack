@@ -31,10 +31,11 @@ import {
 import { getThingWith, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { type CrewId, CrewKind } from "./contract.ts";
-import { captainsPlugin } from "./plugin.ts";
+import { CAPTAINS, captainsPlugin } from "./plugin.ts";
 import { tagsIn } from "./spoken.ts";
 import { CaptainMention, CaptainPost, TaggedChat, TagNote, Tags } from "./tag.ts";
-import { TAGGED, TAGGED_ITSELF } from "./texts.ts";
+import { TAGGED, TAGGED_ITSELF, tookBackText } from "./texts.ts";
+import { CaptainChat, RuleTakenBack } from "./turns.ts";
 
 /** How many entries back a worker that starts looks: the message that started it is among them. */
 const WINDOW = 20;
@@ -85,22 +86,26 @@ export function serveTagWorker(
 		});
 	});
 	host.serve(
+		CaptainChat,
+		(_params, _principal, _admitted, self) => {
+			const write = writerOf(self);
+			return {
+				tookBack: ({ who, rule, crew, request }, ctx) => {
+					const { content } = inputDraft({ ...CAPTAINS, name: "Rules" }, tookBackText(who, rule, crew), []);
+					const model = [{ role: "user" as const, content, timestamp: epochNow() }];
+					return write(request, { kind: RuleTakenBack.kind, data: { who, rule, crew }, model }, ctx);
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "server" ? allow({}) : deny("captains: only the server writes here")),
+		},
+	);
+	host.serve(
 		TaggedChat,
 		(_params, _principal, _admitted, self) => {
-			const harness = self.registry(SessionHarness);
-			const settings = self.registry(SessionSettings);
-			const write = async (requestId: string, entry: Entry["entry"], ctx: Context) => {
-				const open = (await until(harness, (now) => now !== undefined, ctx))!;
-				const set = await until(settings, (now) => now?.known === true, ctx);
-				if (set?.known !== true) throw new Error("captains: this chat has no conversation");
-				const main = (await open.durable.conversation(conversationId(set.main), ctx))!;
-				await open.ready(ctx);
-				await main.commit(async (tx) => {
-					if ((await tx.submissionByRequest(main.id, requestId)) !== undefined) return;
-					await main.admit(tx, { type: "write", requestId, entry });
-				}, ctx);
-				return null;
-			};
+			const write = writerOf(self);
 			return {
 				post: ({ captain, session, name, face, text, request }, ctx) => {
 					const author = { kind: "agent", session, name } as const;
@@ -121,6 +126,26 @@ export function serveTagWorker(
 				constant(principal.kind === "server" ? allow({}) : deny("captains: only the server writes here")),
 		},
 	);
+}
+
+type Registries = Pick<Parameters<Parameters<typeof contribute>[2]>[0], "registry">;
+
+/** What writes an entry into the session's main conversation, each request once, and starts no run. */
+function writerOf(self: Registries) {
+	const harness = self.registry(SessionHarness);
+	const settings = self.registry(SessionSettings);
+	return async (requestId: string, entry: Entry["entry"], ctx: Context) => {
+		const open = (await until(harness, (now) => now !== undefined, ctx))!;
+		const set = await until(settings, (now) => now?.known === true, ctx);
+		if (set?.known !== true) throw new Error("captains: this chat has no conversation");
+		const main = (await open.durable.conversation(conversationId(set.main), ctx))!;
+		await open.ready(ctx);
+		await main.commit(async (tx) => {
+			if ((await tx.submissionByRequest(main.id, requestId)) !== undefined) return;
+			await main.admit(tx, { type: "write", requestId, entry });
+		}, ctx);
+		return null;
+	};
 }
 
 /** Tells the server of each entry of `main` that tags a captain, until `context` ends. */

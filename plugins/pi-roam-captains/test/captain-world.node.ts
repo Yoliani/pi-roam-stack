@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { agentAsks, caseServer, ids, owner, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { Captain, type CaptainInput, type CaptainSummary, type GoalTerms } from "../contract.ts";
@@ -156,4 +157,30 @@ export async function followed(captain: WorkspaceId, session: SessionId): Promis
 		const at = epochNow();
 		await store.follow({ session, crew, captain, person, at, answeredAt: at, endedAt: at }, ctx);
 	}, context);
+}
+
+type Page = {
+	readText(args: object, ctx: unknown): Promise<{ markdown: string }>;
+	writeText(args: { markdown: string }, ctx: unknown): Promise<unknown>;
+};
+
+/** `act` on the Crew rules of captain `captain`. */
+const onCrewRules = <T>(captain: WorkspaceId, act: (page: Page, ctx: unknown) => Promise<T>) =>
+	caseServer().host.root(async (ctx) => {
+		const { files } = (await (await ctx.get(CaptainStore, {})).of({ captain }, ctx))!;
+		const at = { workspace: captain, thing: files!.crewRules };
+		return act((await ctx.get(DocumentKind.contract, at)) as Page, ctx);
+	}, context);
+
+/** The Crew rules of captain `captain` as they are now. */
+export async function crewRules(captain: WorkspaceId): Promise<string> {
+	return onCrewRules(captain, async (page, ctx) => (await page.readText({}, ctx)).markdown);
+}
+
+/** Captain `captain` has `rule` in its Crew rules, as it writes one it learned. */
+export async function learned(captain: WorkspaceId, rule: string): Promise<void> {
+	await onCrewRules(captain, async (page, ctx) => {
+		const { markdown } = await page.readText({}, ctx);
+		await page.writeText({ markdown: `${markdown}- ${rule}\n` }, ctx);
+	});
 }

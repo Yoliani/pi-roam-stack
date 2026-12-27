@@ -51,7 +51,7 @@ const POSTS_MAX = 10;
  * Whether person `person`'s words direct captain `led`: they may write in its chat, and while it has access outside its
  * place they are the one who gave it. An Admin above could write there too, but must not act through that access.
  */
-async function maySteer(person: PersonId, led: Led, root: Root): Promise<boolean> {
+export async function maySteer(person: PersonId, led: Led, root: Root): Promise<boolean> {
 	const callerKey = callerKeyOf({ kind: "person", person });
 	const access = await root.get(SessionAccess, { session: led.session, callerKey });
 	if ((await until(access.answer, () => true, root))?.ticks.includes("send") !== true) return false;

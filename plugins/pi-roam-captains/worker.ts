@@ -25,6 +25,7 @@ import {
 	workspaceTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Captain, type CrewId, CrewKind, type Files } from "./contract.ts";
+import { learnTool, rulesHook } from "./learn.ts";
 import { captainsPlugin } from "./plugin.ts";
 import { Remind, reminderTools } from "./reminders.ts";
 import { Delivery, Report, reportHooks } from "./reports.ts";
@@ -90,6 +91,7 @@ export default defineFacet((host, self) => {
 					...crewTools(crew.thing, here, agent),
 					...reminderTools(harness),
 					...(read.restAfter.value > 0 ? [restedTool(harness)] : []),
+					learnTool(crew.thing, () => own, harness),
 				],
 				hooks: [
 					...guardHooks(crew),
@@ -101,6 +103,11 @@ export default defineFacet((host, self) => {
 						isOn: () => (readOf(crew)?.restAfter.value ?? 0) > 0,
 						resting: () => readOf(crew)?.resting.value === true,
 						plan: () => readOf(crew)?.files.value?.plan,
+					}),
+					// After what a quiet turn refuses, which says more.
+					rulesHook(crew.thing, () => {
+						const files = readOf(crew)?.files.value;
+						return files ? [files.rules, files.crewRules] : [];
 					}),
 				],
 				prompt: [captainSection(crew)],

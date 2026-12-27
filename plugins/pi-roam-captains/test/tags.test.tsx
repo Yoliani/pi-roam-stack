@@ -11,8 +11,8 @@ import { waitFor } from "@testing-library/dom";
 import { type ComponentType, useState } from "react";
 import { faceUrl } from "../faces.ts";
 import { CaptainMention, CaptainPost, FromChat, TagNote } from "../tag.ts";
-import { QuietTurn } from "../turns.ts";
-import { makeCaptain } from "./captain-world.node.ts";
+import { LearnedRule, QuietTurn, RuleTakenBack } from "../turns.ts";
+import { crewRules, learned, makeCaptain } from "./captain-world.node.ts";
 
 type Found = {
 	readonly query: string;
@@ -62,6 +62,33 @@ function Drawn({ entry }: { readonly entry: { readonly kind: string; readonly da
 	const Render = useRegistry(EntryRenderers)?.get(entry.kind)?.value.component;
 	return Render === undefined ? null : <Render {...({ entry } as never)} />;
 }
+
+for (const as of ["editor", "viewer"] as const)
+	it(`shows a rule the captain learned in its exact words, ${as === "editor" ? "with a way to take it back" : "and a reader nothing to change"}`, async () => {
+		const page = await componentPage({ as });
+		const { captain } = await makeCaptain(page.team);
+		await learned(captain, "Write **short** reports");
+		const data = { captain, rule: "Write **short** reports", crew: true };
+		page.render(<Drawn entry={{ kind: LearnedRule.kind, data }} />);
+		const line = () => document.querySelector('[data-captain-learned="crew"]')?.textContent ?? "";
+		await waitFor(() => assert.match(line(), /Noted in Crew rules: “Write \*\*short\*\* reports”/));
+		await page.loaded();
+		const button = () => page.screen.queryByRole("button", { name: "Take back" });
+		if (as === "viewer") return assert.ok(button() === null);
+		await waitFor(() => assert.ok(button() !== null));
+		await page.user.click(button()!);
+		await waitFor(() => assert.ok(button() === null));
+		assert.doesNotMatch(await crewRules(captain), /short/);
+		assert.match(await crewRules(captain), /worktree/, "the others stay");
+		// One that isn't there any more offers nothing.
+		page.render(null);
+		page.render(<Drawn entry={{ kind: LearnedRule.kind, data }} />);
+		await waitFor(() => assert.match(line(), /Noted/));
+		await page.loaded();
+		assert.ok(button() === null);
+		page.render(<Drawn entry={{ kind: RuleTakenBack.kind, data: { who: "Ana", rule: "Be brief", crew: false } }} />);
+		await waitFor(() => assert.ok(page.screen.queryByText("Ana took back: “Be brief”") !== null));
+	});
 
 it("draws a captain's answer with its face, loading no picture it names, and says why there is none", async () => {
 	const page = await componentPage({ as: "participant" });
