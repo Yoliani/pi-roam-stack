@@ -8,8 +8,9 @@
 //   { mode }: change its mode by itself
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
-// them. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
+// them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
+// FAKE_ACP_SLOW names a file it waits for before it opens a session.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -162,6 +163,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 				},
 			});
 		case "session/new":
+			if (env.FAKE_ACP_SLOW && !existsSync(env.FAKE_ACP_SLOW)) {
+				const timer = setInterval(() => {
+					if (!existsSync(env.FAKE_ACP_SLOW)) return;
+					clearInterval(timer);
+					send({ id, result: { sessionId: "s1", configOptions: configOptions() } });
+				}, 20);
+				return;
+			}
 			if (env.FAKE_ACP_SIGNED_OUT) return send({ id, error: { code: -32000, message: "Authentication required" } });
 			// As Claude's adapter says something of its own before any prompt.
 			if (env.FAKE_ACP_NOTICE) say(env.FAKE_ACP_NOTICE);
@@ -174,9 +183,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return send({ id, result: { configOptions: configOptions() } });
 		case "quota/status":
 			return send({ id, result: JSON.parse(env.FAKE_ACP_LIMITS) });
-		case "_session/steering":
+		case "_session/steering": {
+			if (env.FAKE_ACP_STEERS === "refuses") return send({ id, result: { outcome: "failed" } });
 			if (turn !== undefined) say(`steered: ${said}`);
-			return send({ id, result: { outcome: turn === undefined ? "promptRequired" : "injected" } });
+			if (env.FAKE_ACP_STEERS === "silent") return;
+			const outcome = turn === undefined ? "promptRequired" : "injected";
+			return void wait(env.FAKE_ACP_STEERS === "late" ? 7_000 : 0).then(() => send({ id, result: { outcome } }));
+		}
 		case "session/cancel":
 			return end("cancelled");
 		case "session/prompt": {

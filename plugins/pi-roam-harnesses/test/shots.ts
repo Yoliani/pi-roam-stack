@@ -85,7 +85,7 @@ try {
 	];
 	const wish = "Is legacyTotal in the cart still used? If not, take it out.";
 	await pi.plan(wish, steps);
-	const own = await pi.start("Tidy the cart", pi.harness("codex"), wish);
+	const own = await pi.start("Tidy the cart", pi.harness("claude-code"), wish);
 	await wait(7_000);
 	await pi.open(main);
 	await wait(3_000);

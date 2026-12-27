@@ -6,7 +6,7 @@
 // shown so far may have to let another be seen: a harness's own subagent works on while its commands ask. Such a step is
 // passed, and told once more, as a new one, when it is over or asks itself.
 
-import { AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
+import { AcpError, AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
 import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
@@ -51,6 +51,14 @@ export type TurnEvent =
 	| { readonly kind: "done"; readonly reason: string }
 	| { readonly kind: "failed"; readonly error: Error };
 
+/** A message given in the middle of a turn; `since`: what the harness had been told until then. */
+type Given = {
+	readonly since: number;
+	readonly prompt: readonly Json[];
+	is: "taken" | "left" | "unsure";
+	told: Promise<void>;
+};
+
 /** The longest question a person is asked: what can't be read whole can't be allowed. */
 export const DETAIL_MAX = 60_000;
 /** The most of a step's output that is kept. */
@@ -64,8 +72,10 @@ const TOLD_MS = 250;
 const WORDLESS_MS = 2_000;
 /** How long a step is shown before one that started meanwhile may be seen. */
 const SHOWN_MS = 10_000;
-/** How long a harness may take to say whether it took a message in the middle of a turn. */
-const STEER_MS = 15_000;
+/** How long a harness's word is waited for that it took a message in the middle of a turn. */
+const STEER_MS = 5_000;
+/** The same for a turn that is stopped: nobody should wait for that. */
+const SOON_MS = 500;
 /** How often what only time decides is looked at. */
 const LOOK_MS = 100;
 
@@ -96,6 +106,7 @@ export class HarnessTurns {
 	readonly #newest = new Map<string, Step>();
 	readonly #steps = new Map<string, Step>();
 	readonly #wakes = new Set<() => void>();
+	#given: Given[] = [];
 	#ended: Promise<void> = Promise.resolve();
 	#over: () => void = () => {};
 	/** Its settings as it last told them, and what it says it can do. */
@@ -256,27 +267,53 @@ export class HarnessTurns {
 	}
 
 	/**
-	 * Gives it `prompt` in the middle of its turn. Answers whether it took it: when not, its turn was just over, or it
-	 * can't.
+	 * Gives it `prompt` in the middle of its turn, and waits a moment for its word that it took it. The turn is never cut
+	 * for it: one it didn't take is `left` for after the turn, and one it said nothing of is `unsure`.
 	 */
-	async steer(prompt: readonly Json[]): Promise<boolean> {
-		const process = this.#process;
-		if (!this.#running || !this.#can.steers || process === undefined) return false;
+	async steer(prompt: readonly Json[], since: number): Promise<void> {
 		const params = { sessionId: this.#session, prompt, _meta: { steering: { idleBehavior: "promptRequired" } } };
+		const given: Given = { since, prompt, is: "unsure", told: Promise.resolve() };
+		given.told = (this.#process?.request("_session/steering", params) ?? Promise.resolve({} as Json)).then(
+			(answer) => {
+				given.is = answer.outcome === "injected" ? "taken" : "left";
+			},
+			(error: unknown) => {
+				// Its process going says nothing of what it took.
+				if (error instanceof AcpError) given.is = "left";
+			},
+		);
+		this.#given.push(given);
+		await this.#toldOf(given);
+	}
+
+	#toldOf({ told }: Given, wait = STEER_MS): Promise<void> {
 		let late: NodeJS.Timeout | undefined;
-		const answer = await Promise.race([
-			process.request("_session/steering", params).catch(() => ({}) as Json),
-			new Promise<Json>((resolve) => {
-				late = setTimeout(() => resolve({}), STEER_MS);
-			}),
-		]);
-		clearTimeout(late);
-		return answer.outcome === "injected";
+		const time = new Promise<void>((resolve) => {
+			late = setTimeout(resolve, wait);
+		});
+		return Promise.race([told, time]).finally(() => clearTimeout(late));
+	}
+
+	/** What it had been told before the first message it didn't take; `undefined`: it left none, or didn't say yet. */
+	async toldUntil(): Promise<number | undefined> {
+		await Promise.all(this.#given.map((one) => this.#toldOf(one, SOON_MS)));
+		return this.#given.find(({ is }) => is === "left")?.since;
+	}
+
+	/** After a turn: what it was given in it and didn't take, and whether it said nothing of something. */
+	async givenBack(): Promise<{ readonly left: readonly Json[]; readonly isUnsure: boolean }> {
+		const given = this.#given.splice(0);
+		await Promise.all(given.map((one) => this.#toldOf(one)));
+		return {
+			left: given.flatMap(({ is, prompt }) => (is === "left" ? prompt : [])),
+			isUnsure: given.some(({ is }) => is === "unsure"),
+		};
 	}
 
 	/** Starts a turn; `over` hears its end. */
 	start(said: string | readonly Json[], over: () => void): void {
 		this.#events = [];
+		this.#given = [];
 		this.#newest.clear();
 		this.#steps.clear();
 		this.#running = true;
@@ -319,6 +356,7 @@ export class HarnessTurns {
 	/** Asks the harness to end the turn under way and waits until it did; one that doesn't is ended itself. */
 	async cancel(): Promise<void> {
 		if (!this.#running) return;
+		if (this.#cancelled) return this.#ended;
 		this.#cancelled = true;
 		for (const step of this.#newest.values()) step.question?.settle(undefined);
 		this.#process?.notify("session/cancel", { sessionId: this.#session });

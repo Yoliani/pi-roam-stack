@@ -43,7 +43,7 @@ To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_
 
 ## In a chat with a harness
 
-<img src="docs/session.png" width="820" alt="A chat on Codex: its commands under the slash, its model, context and cost under the message box, and a line with its mode, its limits and its plan">
+<img src="docs/session.png" width="820" alt="A chat on Claude Code: its commands under the slash, its model, context and cost under the message box, and a line with its mode, its limits and its plan">
 
 Everything here is what the harness tells. What it doesn't tell isn't shown.
 
@@ -87,7 +87,11 @@ A place can switch the harnesses off for itself and what is below it, as any mod
 
 ## Limits
 
-- A message you send while it works reaches it after the step that runs. A harness that says it can takes it into its turn (Claude Code, Codex, OpenCode 2.5). Antigravity 1.6 doesn't: it ends its turn there and goes on in a new one, and the chat says so while it works.
+- **A message you send while it works** reaches it after the step that runs. A harness that says it can takes it into its turn (Claude Code, Codex, OpenCode 2.5). Antigravity 1.6 doesn't: it ends its turn there and goes on in a new one, and the chat says so while it works.
+  - It is given once and never cuts the turn. If the harness doesn't take it, it gets it when the turn is over, or with your next message if you stop the turn.
+  - If the harness never says whether it took it, the chat tells you, and it isn't sent again by itself: look whether the answer covers it. Do the same if Pi restarts or the harness ends at that very moment.
+  - A picture for a harness that takes none leaves out that one message; the chat says so, and the work goes on.
+- **A captain** (Captains plugin) can have harnesses in its crew, but its own chat should stay on Pi: a harness has none of the tools that start and lead a crew.
 - What a harness told on one machine, such as its models, may be older than what it has now: it is learned anew each time it works.
 - Questions with fields to fill in, which some harnesses can ask, aren't offered to them.
 - A turn cut by a restart goes on in the harness's own session, which looks first at what is done. A question from before is asked again.

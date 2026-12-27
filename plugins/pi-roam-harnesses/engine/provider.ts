@@ -10,6 +10,7 @@ import {
 	contribute,
 	type defineFacet,
 	type FacetHost,
+	isChordError,
 	type PiRoamPrincipal,
 	type RegistryValue,
 	reportError,
@@ -252,18 +253,24 @@ class Engine {
 				sessions[harness] = { ...(sessions[harness] ?? NEW_SESSION), ...change };
 			}, BACKGROUND_CONTEXT);
 		const newest = Math.max(stored.told, ...messages.map(({ timestamp }) => timestamp));
-		const news = messages.some(({ role, timestamp }) => role === "user" && timestamp > stored.told);
+		const news = isNewIn(messages, stored.told);
 		// Stopped while it starts: nothing to ask it, its process goes.
 		const abort = () => void (turn?.running === true ? turn.cancel() : turn?.close());
 		signal?.addEventListener("abort", abort, { once: true });
 		try {
 			signal?.throwIfAborted();
-			const isTaken =
-				news &&
-				turn?.running === true &&
-				(await turn.steer(promptOf(toldOf(messages, stored.told, harness), title, turn)));
-			if (isTaken) await keep({ told: newest });
-			else if (turn?.unread !== true || news) {
+			// In the middle of a turn a picture it can't take leaves out that one message; the work goes on.
+			const fitting =
+				turn?.running !== true || turn.takesPictures
+					? messages
+					: messages.filter((one) => one.timestamp <= stored.told || !hasPictures(one));
+			const isNews = fitting.length === messages.length ? news : isNewIn(fitting, stored.told);
+			if (fitting.length < messages.length)
+				out.note(`${title} takes no pictures, so it wasn't given that message. Send it again without them.\n\n`);
+			if (turn?.running === true && (turn.steers || !isNews)) {
+				if (isNews) await turn.steer(promptOf(toldOf(fitting, stored.told, harness), title, turn), stored.told);
+				if (news) await keep({ told: newest });
+			} else if (turn?.unread !== true || isNews) {
 				if (stored.told === 0) this.#checkStart(harness, asks, messages, isSubagent);
 				// One that takes nothing in the middle of a turn: what was written meanwhile ends it at this step, and goes
 				// on in the next one of the same session.
@@ -289,7 +296,7 @@ class Engine {
 					const opened = await turn.open(stored.session);
 					signal?.throwIfAborted();
 					await this.#choose(turn, conversation, ownModel, options?.reasoning);
-					const told = toldOf(messages, opened.fresh ? 0 : stored.told, harness);
+					const told = toldOf(fitting, opened.fresh ? 0 : stored.told, harness);
 					const isCut = stored.isOpen && !isSteered;
 					await keep({ session: opened.session, told: newest, isOpen: true });
 					const prompt = promptOf(told, title, turn, [
@@ -313,17 +320,41 @@ class Engine {
 				if (under.usage !== undefined) out.used(under.usage.used, await this.#spent(under, conversation));
 				if (event.kind === "step") return out.steps([event.step, ...under.together()], harness);
 				if (event.kind === "failed") throw event.error;
+				if (event.reason === "cancelled") {
+					await this.#endTurn(under, keep);
+					out.note(endOf(title, event.reason, under));
+					return out.done("stop");
+				}
+				const { left, isUnsure } = await under.givenBack();
+				if (left.length > 0) {
+					await this.#slots.take(conversation, settings.atOnce, signal);
+					under.start(left, () => this.#slots.give(conversation));
+					continue;
+				}
+				if (isUnsure)
+					out.note(
+						`${title} didn't say whether it took what you wrote while it worked. If its answer leaves it out, send it again.`,
+					);
 				await keep({ isOpen: false });
 				if (event.reason !== "end_turn") out.note(endOf(title, event.reason, under));
 				return out.done(event.reason === "max_tokens" ? "length" : "stop");
 			}
 		} catch (error) {
 			// Stopped or failed is over for good: the next message starts a turn of its own.
-			if (!this.#isEnding) await keep({ isOpen: false });
+			if (!this.#isEnding) await this.#endTurn(turn, keep);
 			throw error;
 		} finally {
 			signal?.removeEventListener("abort", abort);
 		}
+	}
+
+	/** The turn is over early: a message given in it that the harness didn't take is told again with the next one. */
+	async #endTurn(
+		turn: HarnessTurns | undefined,
+		keep: (change: Partial<typeof NEW_SESSION>) => Promise<unknown>,
+	): Promise<void> {
+		const told = await turn?.toldUntil();
+		await keep({ isOpen: false, ...(told !== undefined && { told }) });
 	}
 
 	/** Keeps what `turn`'s harness tells of itself for the page, and tells the server of its models. */
@@ -377,7 +408,9 @@ class Engine {
 		chord(async (ctx) => (await ctx.get(HarnessModels, {})).learn({ harness, known: now }, ctx), context).catch(
 			(error: unknown) => {
 				this.#learned.delete(harness);
-				if (!this.#isEnding) reportError("harnesses: its models", error, BACKGROUND_CONTEXT);
+				// The session is over: the next one tells it.
+				const isOver = this.#isEnding || (isChordError(error) && error.code === "released");
+				if (!isOver) reportError("harnesses: its models", error, BACKGROUND_CONTEXT);
 			},
 		);
 	}
@@ -475,6 +508,12 @@ class Engine {
 		return new HarnessTurns(harness, asks, env.cwd, launch);
 	}
 }
+
+const isNewIn = (messages: readonly Message[], told: number) =>
+	messages.some(({ role, timestamp }) => role === "user" && timestamp > told);
+
+const hasPictures = ({ role, content }: Message): boolean =>
+	role === "user" && Array.isArray(content) && content.some((part) => part.type === "image");
 
 /** What a harness is given: `before`, then the words and the pictures of what was told now. */
 function promptOf(told: Told, title: string, turn: HarnessTurns, before: readonly string[] = []): Json[] {

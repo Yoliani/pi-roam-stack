@@ -109,29 +109,80 @@ it("lists a harness's own models once it worked, and answers with the one chosen
 	await eventually(async () => (await harnessRow()).length === 7);
 });
 
-it("puts a message into a turn under way, where the harness takes one", async () => {
-	process.env.FAKE_ACP_STEERS = "1";
+/** Writes to the session while it works: it reaches the harness at its next step. */
+const steer = (session: SessionId, ...parts: unknown[]) =>
+	as(owner, async (ctx) =>
+		withTicks(await mainOf(session, ctx), "send")!.submit(
+			{ parts: parts as string[], whenBusy: "steer", requestId: uuidv7() },
+			ctx,
+		),
+	);
+const methods = async () => (await log()).map(({ method }) => method);
+const count = async (method: string) => (await methods()).filter((one) => one === method).length;
+
+/** A session on Codex that works on after a step in which "Also the docs." was written. */
+async function steered(): Promise<SessionId> {
 	const session = await makeSession(on("codex"));
 	await send(session, script([{ tool: tool("Step", "go") }, { hold: file("on") }, { say: " All done." }]));
 	await prompted(1);
-	await as(owner, async (ctx) => {
-		await withTicks(await mainOf(session, ctx), "send")!.submit(
-			{ parts: ["Also the docs."], whenBusy: "steer", requestId: uuidv7() },
-			ctx,
-		);
-	});
+	await steer(session, "Also the docs.");
 	await writeFile(file("go"), "");
-	await eventually(async () => (await log()).some(({ method }) => method === "_session/steering"));
+	await eventually(async () => (await count("_session/steering")) === 1);
+	return session;
+}
+
+it("puts a message into a turn under way, where the harness takes one", async () => {
+	process.env.FAKE_ACP_STEERS = "1";
+	const session = await steered();
 	await writeFile(file("on"), "");
 	await said(session, "steered: Also the docs. All done.");
-	const methods = (await log()).map(({ method }) => method);
-	assert.ok(!methods.includes("session/cancel"), "its turn went on");
-	assert.equal(methods.filter((method) => method === "session/prompt").length, 1);
+	assert.equal(await count("session/cancel"), 0, "its turn went on");
+	assert.equal(await count("session/prompt"), 1);
 	assert.deepEqual(stepsOf(await viewOf(session)), [["Step", "ok", false]]);
 	// Told once: the next message brings nothing of it again.
 	await send(session, "next");
 	await said(session, "heard: next");
 	assert.equal((await now(session, ({ harness }) => harness !== "")).steers, "yes");
+});
+
+it("neither cuts the turn nor tells it twice when the harness says late that it took a message", async () => {
+	process.env.FAKE_ACP_STEERS = "late";
+	const session = await steered();
+	// Past the time its word is waited for.
+	await new Promise((resolve) => setTimeout(resolve, 6_000));
+	await writeFile(file("on"), "");
+	await said(session, "steered: Also the docs. All done.");
+	assert.deepEqual([await count("session/cancel"), await count("session/prompt")], [0, 1]);
+	await send(session, "next");
+	await said(session, "heard: next");
+});
+
+it("gives a message the harness didn't take once its turn is over, and cuts nothing", async () => {
+	process.env.FAKE_ACP_STEERS = "refuses";
+	const session = await steered();
+	await writeFile(file("on"), "");
+	await said(session, " All done.heard: Also the docs.");
+	assert.deepEqual([await count("session/cancel"), await count("session/prompt")], [0, 2]);
+});
+
+it("tells a message the harness didn't take with the next one, when its turn is stopped", async () => {
+	process.env.FAKE_ACP_STEERS = "refuses";
+	const session = await steered();
+	await as(owner, async (ctx) => withTicks(await mainOf(session, ctx), "stop")!.abort(ctx));
+	await eventually(async () => (await count("session/cancel")) === 1);
+	await send(session, "And the tests.");
+	await said(session, "heard: Also the docs.\n\nAnd the tests.");
+});
+
+it("says so when the harness never tells whether it took a message, and doesn't send it again", async () => {
+	process.env.FAKE_ACP_STEERS = "silent";
+	const session = await steered();
+	await writeFile(file("on"), "");
+	await said(
+		session,
+		"steered: Also the docs. All done.\n\nCodex didn't say whether it took what you wrote while it worked. If its answer leaves it out, send it again.",
+	);
+	assert.deepEqual([await count("session/cancel"), await count("session/prompt")], [0, 1]);
 });
 
 it("says that a harness takes no message in the middle of a turn", async () => {
@@ -231,16 +282,49 @@ it("counts its context and its cost as Pi's own figures", async () => {
 /** A picture of one point. */
 const DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-it("gives a harness the pictures and files of a message, and says so where it takes no pictures", async () => {
-	await writeFile(file("dot.png"), Buffer.from(DOT, "base64"));
-	await writeFile(file("notes.txt"), "Shelf 7");
+/** Mentions of files in the session's folder. */
+async function mentions() {
 	const machine = await thisDevice();
-	const mention = (name: string) => ({
+	return (name: string) => ({
 		kind: "mention",
 		type: "pi.files.file",
 		subject: { machine, path: file(name) },
 		label: name,
 	});
+}
+
+it("goes on with its work when a picture it can't take is sent meanwhile", async () => {
+	await writeFile(file("dot.png"), Buffer.from(DOT, "base64"));
+	const mention = await mentions();
+	process.env.FAKE_ACP_NO_PICTURES = "1";
+	for (const steers of [undefined, "1"]) {
+		if (steers !== undefined) process.env.FAKE_ACP_STEERS = steers;
+		const [go, onward] = [`go${steers}`, `on${steers}`];
+		const before = await count("session/prompt");
+		const session = await makeSession(on("codex"));
+		await send(session, script([{ tool: tool("Step", go) }, { hold: file(onward) }, { say: "All done." }]));
+		await prompted(before + 1);
+		await steer(session, "Look at ", mention("dot.png"));
+		await writeFile(file(go), "");
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		await writeFile(file(onward), "");
+		await said(
+			session,
+			"Codex takes no pictures, so it wasn't given that message. Send it again without them.\n\nAll done.",
+		);
+		assert.deepEqual(errorsOf(await viewOf(session)), []);
+		assert.equal(await count("session/cancel"), 0);
+		assert.equal(await count("session/prompt"), before + 1);
+		// It is over with: the next message is given alone.
+		await send(session, "next");
+		await said(session, "heard: next");
+	}
+});
+
+it("gives a harness the pictures and files of a message, and says so where it takes no pictures", async () => {
+	await writeFile(file("dot.png"), Buffer.from(DOT, "base64"));
+	await writeFile(file("notes.txt"), "Shelf 7");
+	const mention = await mentions();
 	const ask = (session: SessionId, name: string) =>
 		as(owner, async (ctx) =>
 			withTicks(await mainOf(session, ctx), "send")!.submit(
