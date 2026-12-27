@@ -6,18 +6,17 @@ import { readFile } from "node:fs/promises";
 import { afterEach, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	idOf,
 	Question,
+	Request,
 	type SessionId,
-	ThingsList,
-	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
-import { AgentConversation, AgentKind, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { agentAsks, callAnswer } from "@earendil-works/pi-roam/v1/testing";
 import { CrewKindV9, REST_AFTER } from "../contract.ts";
 import { CaptainStore } from "../store.ts";
@@ -25,6 +24,8 @@ import { CaptainMention } from "../tag.ts";
 import { eventually, onCrew, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
+/** The provider of the captain's first model. */
+let provider: Awaited<ReturnType<TestPi["model"]>>["provider"];
 let captain: WorkspaceId;
 let chat: SessionId;
 afterEach(() => pi.close());
@@ -51,7 +52,9 @@ async function begin(answers: string[], minute = 60_000) {
 		"rest.ts": await file("rest.ts", "LITTLE = 30_000", "LITTLE = 0"),
 		"schedule.ts": await file("schedule.ts", "MINUTE = 60_000", `MINUTE = ${minute}`),
 	});
-	captain = await pi.makeCaptain("Web", { location: pi.at(), model: await pi.model("Captain", answers) });
+	const model = await pi.model("Captain", answers);
+	provider = model.provider;
+	captain = await pi.makeCaptain("Web", { location: pi.at(), model });
 	chat = await eventually("the captain's chat", async () => (await pi.summaryOf(captain))?.session);
 }
 const store = <T>(act: (store: Store, ctx: Parameters<Parameters<TestPi["asServer"]>[0]>[0]) => Promise<T>) =>
@@ -117,12 +120,7 @@ return out.join();`);
 		rested("Ana owes me a colour."),
 		"x",
 	]);
-	await pi.asServer(async (ctx) => {
-		const list = await ctx.get(ThingsList, { workspace: chat, kind: AgentKind.name, from: "" });
-		const [agent] = (await until(list.list, ({ rows }) => rows.length > 0, ctx)).rows;
-		const held = await ctx.get(AgentKind.contract, { workspace: chat, thing: idOf(AgentKind, agent!)! });
-		await withTicks(held, "configure")!.setModel({ conversation: ROOT_MAIN, model }, ctx);
-	});
+	await giveModel(model);
 	await restAfter(1_500);
 	await say("Not blue");
 	const all = await said(FRESH);
@@ -282,6 +280,84 @@ it("keeps its context for a message that waits for the end of its quiet turn", a
 	assert.equal(times(all, "came in the middle"), 1);
 	assert.doesNotMatch(all, new RegExp(FRESH));
 	assert.ok((await names()).includes("Needed"));
+	await said(FRESH);
+});
+
+for (const how of ["fails", "is stopped"] as const)
+	it(`keeps its context when its quiet turn ${how}, tries again only once it was needed, and has its rights back`, async () => {
+		const hold = how === "fails" ? [] : [HOLD];
+		await begin(["Noted.", ...hold, START, "Dealt with it.", rested("All done."), "Later."]);
+		await restAfter(1_500);
+		await say("Hello");
+		await said("Noted.");
+		if (how === "fails")
+			await pi.asServer(async (ctx) => (await ctx.get(Things, {})).remove({ thing: provider }, ctx));
+		await said(QUIET);
+		if (how === "is stopped") {
+			await inTurn();
+			await pi.asServer(async (ctx) => (await ctx.get(SessionControl, { session: chat })).stop({}, ctx));
+		}
+		const ended = how === "fails" ? "failed" : "stopped";
+		await eventually("its end", async () => (await stateOf()) === ended);
+		await pause(4_000);
+		assert.equal(times(await pi.transcript(chat), QUIET), 1, "it isn't tried again");
+		assert.doesNotMatch(await pi.transcript(chat), new RegExp(FRESH));
+		// As a server has it that heard nothing of the end.
+		const { crew } = await row();
+		await store((s, ctx) => s.setResting({ crew, on: true }, ctx));
+		if (how === "fails") {
+			// The crew's default model went with the provider.
+			const asked = JSON.stringify({ name: "Needed", brief: "Do it.", model: await pi.model("Crew", ["ok"]) });
+			const start = script(`return await tools.edgardo__captains__crew__start(${asked});`);
+			await giveModel(await pi.model("Back", ["Noted.", start, "Dealt with it.", rested("All done."), "Later."]));
+		}
+		await say("I need you");
+		const all = await said("Dealt with it.");
+		assert.doesNotMatch(all, new RegExp(FRESH), "its context is the one before");
+		assert.ok((await names()).includes("Needed"), "it directs its crew again");
+		assert.equal((await row()).resting, false);
+		await said(FRESH);
+		assert.equal(times(await pi.transcript(chat), QUIET), 2);
+	});
+
+/** How the captain's chat stands. */
+const stateOf = () =>
+	pi.asServer(async (ctx) => {
+		const [facts] = await (await ctx.get(Things, {})).factsOf({ rows: [chat] }, ctx);
+		return (facts?.summary as { readonly run: string } | null)?.run;
+	});
+const giveModel = (model: Parameters<TestPi["setModel"]>[1]) => pi.setModel(chat, model);
+
+it("waits while a subagent of its own works", async () => {
+	await begin(["placeholder"]);
+	const own = await pi.model("Sub", [callAnswer("bash", { command: "sleep 6" }), "Looked."]);
+	const asked = JSON.stringify({ name: "Look", task: "Look around", model: own });
+	const spawn = script(`return await tools.pi__subagents__tools__spawn(${asked});`);
+	await giveModel(await pi.model("Again", [spawn, "Handed out.", "Heard.", rested("All done."), "Later."]));
+	await restAfter(1_000);
+	await say("Hello");
+	await said("Handed out.");
+	await pause(3_500);
+	assert.doesNotMatch(await pi.transcript(chat), new RegExp(QUIET));
+	const all = await said(QUIET);
+	assert.ok(all.indexOf("Heard.") > 0 && all.indexOf("Heard.") < all.indexOf(QUIET), "its report comes first");
+	await said(FRESH);
+});
+
+it("waits while its own question stands in the Inbox", async () => {
+	await begin(["Noted.", "Seen.", rested("Nothing open."), "Again."]);
+	const input = { question: "Merge it?" };
+	const request = await agentAsks(pi.server().host, chat, Question, { input, why: "x" }, context);
+	await restAfter(1_000);
+	await say("Hello");
+	await said("Noted.");
+	await pause(3_500);
+	assert.doesNotMatch(await pi.transcript(chat), new RegExp(QUIET));
+	const link = await pi.server().client(pi.owner, context);
+	await link.root(async (ctx) => {
+		await withTicks(await ctx.get(Request, { request }), "respond")!.decline({ why: "Not now" }, ctx);
+	}, context);
+	await said(QUIET);
 	await said(FRESH);
 });
 

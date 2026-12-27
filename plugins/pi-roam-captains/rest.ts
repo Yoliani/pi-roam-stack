@@ -174,7 +174,24 @@ const isQuiet = (entries: readonly EntryRecord[]) => entries.some(QuietTurn.is) 
 async function entriesFrom(first: EntryId, api: Pick<HookApi, "entries">, context: Context): Promise<EntryRecord[]> {
 	const from = { minEntryId: first, order: "ascending" } as const;
 	const start = (await api.entries(from, 5, undefined, context)).items;
-	return start.some(QuietTurn.is) ? [...(await api.entries(from, LOOK, undefined, context)).items] : [...start];
+	return start.some(QuietTurn.is) ? runFrom(first, api, context) : [...start];
+}
+
+/** All entries of the run that began with `first`: what came late in a long one counts as what came early. */
+export async function runFrom(
+	first: EntryId,
+	api: Pick<HookApi, "entries">,
+	context: Context,
+	page = LOOK,
+): Promise<EntryRecord[]> {
+	const found: EntryRecord[] = [];
+	let cursor: Parameters<HookApi["entries"]>[2];
+	do {
+		const { items, next } = await api.entries({ minEntryId: first, order: "ascending" }, page, cursor, context);
+		found.push(...items);
+		cursor = next;
+	} while (cursor !== undefined);
+	return found;
 }
 
 /** What the captain's own agent may call in a quiet turn: to read, its Plan, and what was decided. */

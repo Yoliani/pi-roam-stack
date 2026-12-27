@@ -21,10 +21,12 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	AgentConversation,
 	AgentKind,
+	ROOT_MAIN,
 	type SessionControl,
 	SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
@@ -106,6 +108,14 @@ export async function testPi(old: Readonly<Record<string, string>> = {}, used?: 
 			model: ids.model("faux-1"),
 			thinking: "off" as const,
 		}),
+		/** Gives the main conversation of session `session` another model, or none. */
+		setModel: (session: SessionId, model: ModelChoice | null) =>
+			asServer(async (ctx) => {
+				const list = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+				const [agent] = (await until(list.list, ({ rows }) => rows.length > 0, within("the agent", ctx))).rows;
+				const held = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, agent!)! });
+				await withTicks(held, "configure")!.setModel({ conversation: ROOT_MAIN, model }, ctx);
+			}),
 		makeCaptain: (name: string, input: CaptainInput) =>
 			asServer(async (ctx) => {
 				const things = await ctx.get(Things, {});
