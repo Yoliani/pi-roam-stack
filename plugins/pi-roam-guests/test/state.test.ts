@@ -17,6 +17,7 @@ import {
 	said,
 	seatFor,
 	seatOf,
+	unsaid,
 	WAKES_PER_HOUR,
 } from "../state.ts";
 
