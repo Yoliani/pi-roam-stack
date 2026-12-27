@@ -23,7 +23,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Generative UI](plugins/pi-roam-genui/README.md) | Agents answer with tables, forms, choices and a panel you can use, drawn in the chat |
 | [Pi Roam Live Voice](plugins/pi-roam-live-voice/README.md) | Talk to Pi or dictate with OpenAI, Grok or Gemini; a forgotten call hangs up by itself |
 | [Tidy](plugins/pi-roam-tidy/README.md) | Archive finished sessions from a list, by a rule or when an agent proposes it, and get them back |
-| [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar's projects and sessions, grouped by machine |
+| [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar as projects and chats from every machine, the same project on several machines as one |
 | [API](plugins/pi-roam-api/README.md) | Work with sessions from scripts: a small HTTP API with keys you make, limit and revoke, and a command-line client |
 
 ## Install

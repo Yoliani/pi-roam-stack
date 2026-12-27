@@ -1,0 +1,57 @@
+/* The window that says where a project lives. */
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.places {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.place {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	min-block-size: 3.25rem;
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.place + .place {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.where {
+	display: flex;
+	flex: 1 1 14rem;
+	flex-direction: column;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.machines .where {
+	flex-basis: 7rem;
+}
+
+.acts {
+	flex-wrap: wrap;
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+@media (width < 48rem) {
+	.acts > * {
+		min-block-size: 2.75rem;
+	}
+}

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0]
+
+- **Projects and Chats** in place of one group for each machine. A project of several machines is one row and folds open
+  to its sessions from all of them. Every session in no project is a chat, from any machine, the newest first.
+- A session on another machine than this device says which, in a small label under its name.
+- The same project is told by its git remote, else by its name. **Machines and folders…** in its menu says where it lives,
+  puts one apart that is another project, and joins two that are the same. Kept for each person.
+- **All places** is gone. A switch in your Preferences, under Sidebar, brings it back.
+- **Group by machine**, there too, keeps the sidebar as it was.
+- **"12 older"** at the end of each list holds the sessions settled for longer and the archived ones, of every machine. A
+  press on an archived one restores and opens it, in the Pi it is of. One that can't be restored from here says so.
+- **+** on a project of several places asks for the machine and folder, the last used first. With one place, and for a
+  chat, the session starts at once. **⋯** at Chats starts one on another machine.
+- **Machines…** in the menus of Projects and Chats has each machine's settings, a new project there, and what other
+  plugins add to a machine.
+- A project's documents stand above its sessions. Pi's layers button at the sidebar's foot hides them.
+- An offline machine's sessions stay listed, marked so, also after a reload. The server keeps their names, times and
+  folders for that, until the machine is removed.
+- A machine that can't be read says so in a line below, and holds nothing else up.
+- Hundreds of sessions cost little: only the rows you see are drawn.
+
 ## [0.3.2]
 
 - Other plugins can add items to a machine's "+". With the Tidy plugin it offers **Archive finished sessions…** for what

@@ -42,6 +42,7 @@ import {
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { useOpenCommandMenu } from "@earendil-works/pi-roam/v1/web/commands";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
 	LocationPage,
 	type LocationPreset,
@@ -54,28 +55,45 @@ import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMe
 import { useAsking } from "./asked.tsx";
 import { Capped } from "./capped.tsx";
 import { groupByMachine, outside, type PlaceGroup } from "./grouping.ts";
+import { knownNow, tellKnown } from "./known.ts";
 import { MachineActions } from "./machine-actions.ts";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { machineOf, useStartElsewhere, useThisDevice } from "./new-elsewhere.tsx";
 import { NewProjectHere, NewProjectThere } from "./new-project.tsx";
 import { Open, web } from "./open.ts";
+import { AllPlaces, ByMachine } from "./preferences.ts";
+import type { RemoteSession } from "./remote.ts";
 import { RemoteMachineSessions } from "./remote-section.tsx";
+import { Sections } from "./sections.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
 /** `onShows`: whether the machines show or are about to, `false` where they can't. One function for the page's life. */
-type MachinesProps = SectionProps & { readonly onShows: (shows: boolean) => void };
+type MachinesProps = SectionProps & {
+	readonly onShows: (shows: boolean) => void;
+	/** Whether Projects and Chats show, with the archived in them. */
+	readonly onSections: (shows: boolean) => void;
+};
 type SessionRow = SelectionRow<WorkspaceId>;
 type PlaceRow = RailRow & { readonly kind: "workspace" };
 type Where = ReadonlyMap<WorkspaceId, MachineId | null>;
+type RemoteStatus = NonNullable<RemoteSession["status"]>;
 type Report = (workspace: WorkspaceId, machine: MachineId | null) => void;
 
-/** Whether the usual tree shows below the machines. */
+/** Whether the usual tree shows below, where the person wants it (`AllPlaces`). */
 const PlacesShown = web.pageSlot<boolean>("places", { initial: false, stored: { version: 1, schema: bool() } });
 
-/** The section: the machines, once their list and both lists of what runs on them are in. */
-export function MachinesSection({ root, model, onShows }: MachinesProps) {
+/** The section: Projects and Chats, or a group for each machine for who prefers that. */
+export function MachinesSection(props: MachinesProps) {
+	const [byMachine] = usePreference(ByMachine);
+	const { onSections } = props;
+	useLayoutEffect(() => onSections(!byMachine), [onSections, byMachine]);
+	return byMachine ? <ByMachineSection {...props} /> : <Sections {...props} />;
+}
+
+/** One group for each machine: the machines, once their list and both lists of what runs on them are in. */
+export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "onSections">) {
 	const { t } = useMessages(messages);
 	const screen = { workspace: root, screen: CodingApp };
 	const machines = useMachines(root);
@@ -115,6 +133,7 @@ export function MachinesSection({ root, model, onShows }: MachinesProps) {
 	}, [root, machines, sessions, rows, projects, at, thisDevice]);
 	const shows = [machines, sessions, projects].every(({ kind }) => kind === "ready" || kind === "loading");
 	useLayoutEffect(() => onShows(shows), [onShows, shows]);
+	useLayoutEffect(() => tellKnown({ ...knownNow(), grouped: true }), []);
 	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (projects.kind === "failed") return <ErrorLine text={projects.error} />;
@@ -162,10 +181,12 @@ export function MachinesSection({ root, model, onShows }: MachinesProps) {
 	);
 }
 
-/** The line above the usual tree: shows or hides it. The stylesheet hides the tree while this says folded. */
+/** The line above the usual tree, for who wants it: shows or hides it. The stylesheet hides the tree unless this says open. */
 export function PlacesSwitch({ root }: SectionProps) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = usePageSlot(PlacesShown, root);
+	const [wanted] = usePreference(AllPlaces);
+	if (!wanted) return <div data-machines-places="off" />;
 	return (
 		<div data-machines-places={open ? "open" : "folded"}>
 			<FoldLine onToggle={setOpen} open={open} title={t("allPlaces")} />
@@ -412,7 +433,7 @@ const INFO = ["info"] as const;
 type Make = NonNullable<Held<typeof Workspace, readonly []>["can"]["make"]>;
 
 /** Starts a session in a project, by its name, its defaults and its Make. */
-type NewInProject = (name: string, nearest: NearestDefaults, make: Make) => void;
+export type NewInProject = (name: string, nearest: NearestDefaults, make: Make) => void;
 
 /** What starting a session reads of the rail's root: nothing, only what the reader may make there (its Make). */
 const NO_READ = [] as const;
@@ -420,15 +441,24 @@ const NO_READ = [] as const;
 const INERT = { kind: "inert" } as const;
 
 /** A project (or another place holding sessions) under a machine, and while open its sessions there. */
-function Place({
+export function Place({
 	place,
 	row,
 	sessions,
 	slot,
 	model,
 	onNew,
+	statuses,
+	action,
+	children,
 }: {
 	readonly onNew: NewInProject;
+	/** What goes on in its sessions on other machines' Pis. */
+	readonly statuses?: readonly (RemoteStatus | undefined)[];
+	/** What stands at its row's end; left out: a "+" that starts a session there. */
+	readonly action?: ReactNode;
+	/** What it folds open to; left out: `sessions`. */
+	readonly children?: ReactNode;
 	readonly place: WorkspaceId;
 	readonly row: SessionRow | undefined;
 	readonly sessions: readonly SessionRow[];
@@ -461,8 +491,10 @@ function Place({
 	return (
 		<div className={row === undefined ? undefined : styles.withAction} data-machine-place={place}>
 			{line === undefined ? null : <RailRowView model={model} row={line} />}
-			{shown ? null : <Inside rows={sessions} />}
-			{row === undefined ? null : (
+			{shown ? null : <Inside rows={sessions} statuses={statuses} />}
+			{row === undefined ? null : action !== undefined ? (
+				action
+			) : (
 				<IconButton
 					aria-label={t("newIn", line?.name ?? row.name)}
 					className={styles.action}
@@ -475,18 +507,20 @@ function Place({
 					<AddIcon />
 				</IconButton>
 			)}
-			{shown ? (
+			{!shown ? null : children !== undefined ? (
+				children
+			) : (
 				<div style={depth(1)}>
 					<Sessions model={model} rows={sessions} />
 					{sessions.length === 0 ? <div className={styles.note}>{t("empty")}</div> : null}
 				</div>
-			) : null}
+			)}
 		</div>
 	);
 }
 
 /** The coding app's mark on a session the person pinned: it stands in Pinned, so not here as well. */
-const PINNED = "pi.coding.pinned";
+export const PINNED = "pi.coding.pinned";
 
 function Sessions({ rows, model }: { readonly rows: readonly SessionRow[]; readonly model: RailModel }) {
 	const unpinned = rows.filter((row) => row.marks[PINNED] !== true);
@@ -502,9 +536,15 @@ function Sessions({ rows, model }: { readonly rows: readonly SessionRow[]; reado
 }
 
 /** What goes on in a folded place: a session waiting for the person, else one failed, working or newly answered. */
-function Inside({ rows }: { readonly rows: readonly SessionRow[] }) {
+function Inside({
+	rows,
+	statuses = [],
+}: {
+	readonly rows: readonly SessionRow[];
+	readonly statuses?: readonly (RemoteStatus | undefined)[] | undefined;
+}) {
 	const { t } = useMessages(messages);
-	const marks = new Set(rows.map(markOf));
+	const marks = new Set<string | undefined>([...rows.map(markOf), ...statuses]);
 	const asking = useAsking();
 	const status = rows.some(({ row }) => asking.has(row))
 		? "asks"
@@ -513,7 +553,7 @@ function Inside({ rows }: { readonly rows: readonly SessionRow[] }) {
 	return <span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />;
 }
 
-function Session({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
+export function Session({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
 	const line = useMemo(() => railRowOf(row), [row]);
 	return (
 		<div data-machine-session={row.row}>
@@ -523,7 +563,7 @@ function Session({ row, model }: { readonly row: SessionRow; readonly model: Rai
 }
 
 /** A list's row as the sidebar's row view takes it. */
-function railRowOf(row: SessionRow): PlaceRow {
+export function railRowOf(row: SessionRow): PlaceRow {
 	const { touchedAt, attention, summary, marks } = row;
 	return {
 		kind: "workspace",
@@ -540,7 +580,7 @@ function railRowOf(row: SessionRow): PlaceRow {
  * The sidebar's model for the rows under one machine: the usual one, but a project's fold is this machine's own (a
  * project may show under several), and a session has none (its things open in the usual tree).
  */
-function useMachineModel(model: RailModel, slot: string): RailModel {
+export function useMachineModel(model: RailModel, slot: string): RailModel {
 	const host = useHost();
 	return useMemo(
 		() => ({
@@ -571,7 +611,7 @@ function openingUnder(slot: string): RailModel["state"]["useOpening"] {
  * folders or a new scratch folder on it), then the session is made there and opens. With the commands plugin off, or
  * no default model to start it with, the app's start screen opens instead, with its Where at the place.
  */
-function useNewSession(root: WorkspaceId) {
+export function useNewSession(root: WorkspaceId) {
 	const { t } = useMessages(messages);
 	const openMenu = useOpenCommandMenu();
 	const links = useLinks();
@@ -582,7 +622,7 @@ function useNewSession(root: WorkspaceId) {
 	const model = nearest.kind === "ready" ? (nearest.defaults?.model ?? null) : null;
 	const here = useThisDevice(root);
 	const elsewhere = useStartElsewhere(root);
-	const start = (choice: LocationChoice, make: Make | undefined) => {
+	const start = (choice: LocationChoice | null, make: Make | undefined) => {
 		if (make === undefined) return;
 		void action.run(async (ctx) => {
 			const { workspace } = await make.makeWorkspace(
@@ -610,6 +650,18 @@ function useNewSession(root: WorkspaceId) {
 	};
 	return {
 		error: action.error,
+		/** A chat at once: where new sessions work, if that is on this device, else in a new empty folder of it. */
+		chat: (machine: MachineId) => {
+			const usual = choiceOf(nearest);
+			start(usual !== null && machineOf(usual) === machine ? usual : { kind: "scratch", machine }, make);
+		},
+		/** A session in a project at once, in the project's own folder. */
+		direct: ((_name, defaults, make) => {
+			const chosen = choiceOf(defaults);
+			if (chosen !== null && here !== undefined && machineOf(chosen) !== here)
+				elsewhere(machineOf(chosen), chosen.kind === "folder" ? chosen.location.folder : undefined);
+			else start(chosen, make);
+		}) satisfies NewInProject,
 		machine: (machine: MachineId, name: string) => pick(make, t("newOn", name), { kind: "scratch", machine }),
 		project: ((name, defaults, make) => {
 			const chosen = choiceOf(defaults);
@@ -643,7 +695,7 @@ function choiceOf(defaults: NearestDefaults): LocationChoice | null {
 }
 
 /** Loads a list's next page, while it has one. */
-function More({ list }: { readonly list: Extract<PagedHold<SessionRow>, { readonly kind: "ready" }> }) {
+export function More({ list }: { readonly list: Extract<PagedHold<SessionRow>, { readonly kind: "ready" }> }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	if (!list.moreAfter) return null;
@@ -689,7 +741,7 @@ function FoldLine({
 }
 
 /** The rows inside stand `level` steps in: the coding app's rows indent by this property. */
-function depth(level: number): CSSProperties {
+export function depth(level: number): CSSProperties {
 	// A custom property: CSSProperties has no field for it.
 	return { "--rail-depth": level } as CSSProperties;
 }

@@ -1,0 +1,362 @@
+// Pictures of the sidebar on a throwaway Pi with two more machines of the test's own: `npm run shots -- [folder]`.
+// Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
+// plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
+// Spanish, MANY=1 measures about 300 sessions on four machines instead.
+import { existsSync } from "node:fs";
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import {
+	BACKGROUND_CONTEXT as context,
+	epochOf,
+	idOf,
+	Person,
+	sessionOf,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { makeThing, makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
+import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { DESKTOP, ids, openPage, owner, PHONE, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import type { RemoteAnswer } from "../remote.ts";
+import { OtherMachine } from "./other-machine/contract.ts";
+
+// No picture says who or where its maker is.
+process.env.TZ = "Europe/Madrid";
+const HERE = resolve(import.meta.dirname, "..");
+const folder = resolve(process.argv[2] ?? "/tmp/pi-roam-machines-sidebar");
+await mkdir(folder, { recursive: true });
+const copies = await mkdtemp(join(tmpdir(), "machines-plugins-"));
+const work = await realpath(await mkdtemp(join(tmpdir(), "machines-work-")));
+const plugins: string[] = [];
+const beside = ["captains", "tidy"].map((name) => resolve(HERE, `../pi-roam-${name}`));
+const more = process.env.ALONGSIDE ? [resolve(process.env.ALONGSIDE)] : [];
+for (const from of [HERE, ...beside, ...more, join(HERE, "test/other-machine")]) {
+	if (!existsSync(from)) continue;
+	const to = join(copies, basename(from));
+	await cp(await realpath(from), to, {
+		recursive: true,
+		filter: (path) => !/\/(node_modules|docs|\.git)$/.test(path) && path !== join(HERE, "test"),
+	});
+	plugins.push(to);
+}
+// Whatever hangs, this ends.
+setTimeout(() => {
+	console.error("shots: not done within 3 minutes");
+	process.exit(1);
+}, 180_000).unref();
+const page = await openPage(
+	{
+		plugins: [TEST_MODEL_PROVIDER, ...plugins],
+		as: async (server, ctx) => {
+			const me = await owner(server, ctx);
+			const link = await server.client(me, ctx);
+			// A made-up name: the owner has this computer's.
+			await link.root(async (own) => {
+				const self = withTicks(await own.get(Person, { person: me.person }), "rename");
+				await self!.renamePerson({ name: "Ana" }, own);
+			}, ctx);
+			return { ...me, name: "Ana" };
+		},
+		viewport: { ...DESKTOP, width: 1280 },
+		colorScheme: "dark",
+		allowWarnings: "pictures only",
+		idleMs: 60_000,
+	},
+	context,
+);
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+try {
+	const { server, browser } = page;
+	const there = async (what: string) => {
+		const end = Date.now() + 30_000;
+		while (Date.now() < end) {
+			if ((await browser.evaluate(`Boolean(${what})`)) === true) return;
+			await wait(150);
+		}
+		const words = await browser.evaluate("document.body.innerText.slice(0, 900)");
+		throw new Error(`not within 30 s: ${what}\nThe page: ${words}\n${browser.errors.join("\n").slice(0, 2_000)}`);
+	};
+	const shows = (selector: string) => there(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+	const suffix = [process.env.SPANISH && "es", process.env.STRENGTH && `look-${process.env.STRENGTH}`].filter(Boolean);
+	const shot = async (name: string) => {
+		await wait(900);
+		await browser.screenshot(join(folder, `${[name, ...suffix].join("-")}.png`));
+	};
+	const by = { kind: "person", person: page.as.person } as const;
+	const HOUR = 3_600_000;
+	const root = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	const here = await server.host.root(
+		async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId,
+		context,
+	);
+	const machine = (name: string, answer: RemoteAnswer) =>
+		server.host.root(async (ctx) => {
+			const input = { pi: JSON.stringify(answer) };
+			const things = await ctx.get(Things, {});
+			const { thing } = await makeThing(things, OtherMachine, { workspace: root, name, input, by }, ctx);
+			return idOf(Machine, { thing, kind: OtherMachine.name, implements: Machine.name })!;
+		}, context);
+	const project = async (name: string, repo?: string) => {
+		const at = join(work, name);
+		await mkdir(join(at, ".git"), { recursive: true });
+		if (repo !== undefined) await writeFile(join(at, ".git/config"), `[remote "origin"]\n\turl = ${repo}\n`);
+		return server.host.root(async (ctx) => {
+			const made = { workspace: root, name, input: { folder: ids.folder(at) }, by };
+			return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
+		}, context);
+	};
+	const session = (workspace: WorkspaceId, name: string, hours: number, state = "", on: MachineId = here) =>
+		server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const real = Date.now;
+			const touchedAt = epochOf(real() - hours * HOUR);
+			Date.now = () => touchedAt;
+			const input = { model: null, location: { kind: "scratch", machine: on } } as const;
+			const row = await makeWorkspace(things, SessionWorkspace, { workspace, name, input, by }, ctx)
+				.then(({ workspace: at }) => at)
+				.finally(() => {
+					Date.now = real;
+				});
+			if (state !== "") {
+				const run = state === "failed" ? "failed" : "idle";
+				const answeredAt = state === "unread" ? touchedAt : epochOf(0);
+				const summary = { run, busy: 0, answeredAt, main: ROOT_MAIN } as const;
+				const attention = state === "failed" ? "failed" : "none";
+				await setRowFacts(things, SessionWorkspace, { row, touchedAt, attention, summary }, ctx);
+			}
+			return sessionOf(row);
+		}, context);
+	const far = (id: string, name: string, hours: number, parent?: string, status?: "working" | "failed") => ({
+		id,
+		name,
+		touchedAt: String(Date.now() - hours * HOUR),
+		...(parent === undefined ? {} : { parent }),
+		...(status === undefined ? {} : { status }),
+	});
+	if (process.env.MANY) {
+		const list = (name: string, count: number) =>
+			Array.from({ length: count }, (_, index) =>
+				far(
+					`${name}-${index}`,
+					`${name} session ${index}`,
+					index / 3,
+					index % 3 === 0 ? undefined : `${name}-p${index % 5}`,
+				),
+			);
+		for (const [name, count] of [
+			["alpha", 60],
+			["beta", 50],
+			["gamma", 40],
+		] as const)
+			await machine(name, {
+				sessions: list(name, count),
+				projects: Array.from({ length: 5 }, (_, index) => ({ id: `${name}-p${index}`, name: `Project ${index}` })),
+			});
+		const own: WorkspaceId[] = [root];
+		for (let index = 0; index < 5; index++) own.push(await project(`Project ${index}`));
+		for (let index = 0; index < 150; index++)
+			await session(own[index % own.length]!, `Own session ${index}`, index / 2);
+		const measure = async (what: string) => {
+			await page.open(`/at/w/${root}?app=${CodingApp}`);
+			await there(`document.querySelector("[data-machines-ready]") !== null`);
+			await there(`document.querySelectorAll("[data-remote-session]").length > 5`);
+			const now = await browser.evaluate(`Math.round(performance.now())`);
+			await wait(1_500);
+			const more = await browser.evaluate(
+				`JSON.stringify({ nodes: document.querySelector("[data-machines-ready]").querySelectorAll("*").length, rows: document.querySelectorAll("[data-machine-session], [data-remote-session]").length, heap: Math.round(performance.memory.usedJSHeapSize / 1e6) })`,
+			);
+			console.log(`${what}: all lists shown after ${now} ms, ${more}`);
+		};
+		await measure("warm-up");
+		await measure("projects and chats");
+		await server.host.root(
+			async (ctx) =>
+				(await ctx.get(MyPreferences, { key: "edgardo.machines.by-machine" as never })).set(
+					{ version: 1, value: true },
+					ctx,
+				),
+			context,
+			{ principal: page.as },
+		);
+		await measure("grouped by machine, as before");
+		process.exit(0);
+	}
+	const vps = await machine("ovh-vps", {
+		sessions: [
+			far("v1", "Deploy the new checkout", 0.1, "vp", "working"),
+			far("v2", "Nightly backups fail", 5, "vp"),
+			far("v3", "Certificates run out in May", 3),
+			far("v4", "Clean the old logs", 30),
+		],
+		projects: [
+			{ id: "vp", name: "webshop", folder: "/srv/webshop", repo: "h.io/ana/webshop" },
+			{ id: "vq", name: "status-page", folder: "/srv/status", repo: "h.io/ana/status" },
+		],
+		archived: [{ id: "va", name: "Move the mail server", archivedAt: String(Date.now() - 90 * HOUR) }],
+		server: "pi-vps",
+		root: "root-vps",
+	});
+	await machine("studio", {
+		sessions: [far("s1", "Pictures for the spring sale", 7, "sp"), far("s2", "Try the new font", 26)],
+		projects: [{ id: "sp", name: "webshop", folder: "/Users/ana/webshop", repo: "h.io/ana/webshop" }],
+		server: "pi-studio",
+		root: "root-studio",
+	});
+	await machine("old-laptop", { sessions: [], projects: [], why: "Connection timed out." });
+	const shop = await project("webshop", "git@h.io:ana/webshop.git");
+	const docs = await project("docs");
+	await session(shop, "Keep the cart after sign-in", 1, "unread");
+	await session(shop, "Prices with two currencies", 28);
+	for (const [index, name] of ["Search: typos", "Refund button", "Order mails", "Slow pages", "Test data"].entries())
+		await session(shop, name, 50 + index * 24);
+	await session(docs, "Rewrite the setup guide", 9);
+	await session(root, "What is new in the last release", 0.3);
+	await session(root, "Why is the build slow", 2, "failed");
+	await session(root, "Disk space", 4, "", vps);
+	for (const [index, name] of ["Names for the app", "Compare two hosts", "A letter", "Trip in June"].entries())
+		await session(root, name, 40 + index * 20);
+
+	const archive = (workspace: WorkspaceId, parent: WorkspaceId) =>
+		server.host.root(async (ctx) => {
+			const place = withTicks(await ctx.get(Workspace, { workspace: parent }), "move")!;
+			await place.archiveWorkspace({ workspace, archived: true }, ctx);
+		}, context);
+	const prefer = (key: string, value: unknown) =>
+		server.host.root(
+			async (ctx) => (await ctx.get(MyPreferences, { key: key as never })).set({ version: 1, value }, ctx),
+			context,
+			{ principal: page.as },
+		);
+	const away = [await session(shop, "Try the image service", 300), await session(root, "Old questions", 400)] as const;
+	await wait(500);
+	await archive(away[0] as string as WorkspaceId, shop);
+	await archive(away[1] as string as WorkspaceId, root);
+	await server.host.root(
+		async (ctx) =>
+			makeThing(
+				await ctx.get(Things, {}),
+				DocumentKind,
+				{ workspace: docs, name: "Style guide", input: {}, by },
+				ctx,
+			),
+		context,
+	);
+	if (process.env.CHECK)
+		await server.host.root(async (ctx) => {
+			const made = { workspace: root, name: "Style of the house", input: {}, by };
+			return makeThing(await ctx.get(Things, {}), DocumentKind, made, ctx);
+		}, context);
+	if (process.env.SPANISH) await prefer("pi.chrome.language", "es");
+	if (process.env.STRENGTH)
+		await prefer("edgardo.look.tint", { hue: "theme", strength: Number(process.env.STRENGTH) });
+	const home = `/at/w/${root}?app=${CodingApp}`;
+	if (process.env.CHECK) {
+		// Where what "All places" showed is found without it.
+		await page.open(home);
+		await shows(`[data-machine-place="${docs}"]`);
+		await browser.evaluate(`document.querySelector("[data-command-menu-button]").click()`);
+		await shows("[role=dialog] input");
+		await browser.type("[role=dialog] input", "Style");
+		await wait(1_500);
+		console.log(
+			"search:",
+			await browser.evaluate(`document.querySelector("[role=dialog]").innerText.replaceAll("\\n", " | ")`),
+		);
+		await page.open(home);
+		await shows(`[data-machine-place="${docs}"]`);
+		await browser.evaluate(
+			`document.querySelector('[data-machine-place="${docs}"] a').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 170 }))`,
+		);
+		await shows("[role=menuitem]");
+		console.log(
+			"menu:",
+			await browser.evaluate(
+				`[...document.querySelectorAll("[role=menuitem]")].map((e) => e.innerText).join(" | ")`,
+			),
+		);
+		await browser.evaluate(
+			`[...document.querySelectorAll("[role=menuitem]")].find((e) => e.innerText === "Settings").click()`,
+		);
+		await wait(1_500);
+		console.log(
+			"settings:",
+			await browser.evaluate(
+				`(document.querySelector("main") ?? document.body).innerText.slice(0, 700).replaceAll("\\n", " | ")`,
+			),
+		);
+		console.log("settings has it:", await browser.evaluate(`document.body.innerText.includes("Style guide")`));
+		await browser.screenshot(join(folder, "check-settings.png"));
+		await page.open(home);
+		await shows("[data-coding-rail-foot]");
+		await browser.evaluate(`[...document.querySelectorAll("[data-coding-rail-foot] :is(a, button)")].at(-1).click()`);
+		await wait(2_000);
+		await browser.screenshot(join(folder, "check-global.png"));
+		console.log(
+			"global settings has it:",
+			await browser.evaluate(`document.body.innerText.includes("Style of the house")`),
+		);
+		await page.open(`/at/w/${docs}?app=${CodingApp}`);
+		await shows("[data-command-menu-button]");
+		await browser.evaluate(`document.querySelector("[data-command-menu-button]").click()`);
+		await shows("[role=dialog] input");
+		await browser.type("[role=dialog] input", "Style");
+		await wait(3_000);
+		console.log(
+			"search in project:",
+			await browser.evaluate(`document.querySelector("[role=dialog]").innerText.replaceAll("\\n", " | ")`),
+		);
+		process.exit(0);
+	}
+	await page.open(home);
+	await shows('[data-remote-session="v1"]');
+	await shows("[data-machine-away]");
+	await there(`document.querySelectorAll('[data-sidebar-section="projects"] [data-remote-project]').length === 1`);
+	await shot("sidebar");
+	await browser.evaluate(
+		`[...document.querySelectorAll('[data-sidebar-section="chats"] [data-older-list] > button')].at(-1).click()`,
+	);
+	await shows("[data-archived]");
+	await browser.evaluate(`document.querySelector("[data-older-action]")?.scrollIntoView({ block: "end" })`);
+	await shot("older");
+	await page.open(home);
+	await shows('[data-remote-session="v1"]');
+	await browser.click(`button[data-place-new="${shop}"]`);
+	await shows("[data-new-in]");
+	await shot("new-in");
+	await page.open(home);
+	await shows('[data-remote-session="v1"]');
+	await browser.click('[data-section-menu="chats"]');
+	await shows("[data-section-action]");
+	await shot("menu-chats");
+	await page.open(`${home}&modal=edgardo.machines.machines`);
+	await shows("[data-machine-row]");
+	await shot("machines");
+	await page.open(home);
+	await shows('[data-remote-session="v1"]');
+	await browser.colorScheme("light");
+	await shot("sidebar-light");
+	await page.open(`${home}&modal=edgardo.machines.project/${shop}`);
+	await shows("[data-project-member]");
+	await shot("project");
+	await browser.colorScheme("dark");
+	await browser.size({ ...PHONE, width: 402, height: 874 });
+	await shot("project-phone");
+	await page.open(home);
+	await browser.click("[data-coding-rail-open]");
+	await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
+	await shot("sidebar-phone");
+	await page.open(`${home}&modal=pi.chrome.me/preferences`);
+	await shows("[data-machines-preference]");
+	await browser.evaluate(`document.querySelector("[data-machines-preference]").scrollIntoView({ block: "center" })`);
+	await shot("preferences-phone");
+} finally {
+	await page.close(context);
+	await rm(copies, { recursive: true, force: true });
+	await rm(work, { recursive: true, force: true });
+}

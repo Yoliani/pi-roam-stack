@@ -1,0 +1,25 @@
+// What a person chose for their sidebar, kept on the server: the same on each of their devices.
+
+import { arr, bool, obj, str } from "@earendil-works/pi-roam/v1";
+import { machinesPlugin } from "./plugin.ts";
+
+/** One group for each machine, as before 0.4.0, in place of Projects and Chats. */
+export const ByMachine = machinesPlugin.preference<boolean>("by-machine", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+/** Whether the usual tree of places stands below, behind "All places". */
+export const AllPlaces = machinesPlugin.preference<boolean>("all-places", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+/** Which projects are one, where the person said so (`joining.ts`). */
+export const Joined = machinesPlugin.preference<{ project: string; group: string }[]>("joined", {
+	version: 1,
+	schema: arr(obj({ project: str({ max: 100 }), group: str({ max: 100 }) }), { max: 1_000 }),
+	default: [],
+});

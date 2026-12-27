@@ -9,7 +9,7 @@ import { type RemoteAnswer, RemoteSessions } from "./remote.ts";
 /** A machine's Pi as read: its last good answer (none yet: still reading, or never read) and why the last read failed. */
 type RemoteList = { readonly answer?: RemoteAnswer; readonly error?: string | undefined };
 
-const lists = new Map<MachineId, RemoteList>();
+let lists: ReadonlyMap<MachineId, RemoteList> = new Map();
 const readers = new Set<() => void>();
 const NONE: RemoteList = {};
 /** How often a list with a session at work is read again. */
@@ -21,9 +21,12 @@ function subscribe(reader: () => void): () => void {
 }
 
 function keep(machine: MachineId, list: RemoteList): void {
-	lists.set(machine, list);
+	lists = new Map(lists).set(machine, list);
 	for (const reader of readers) reader();
 }
+
+/** What every machine's Pi has, as far as it was read. */
+export const useRemoteLists = (): ReadonlyMap<MachineId, RemoteList> => useSyncExternalStore(subscribe, () => lists);
 
 /** The read under way of each list, for everything that shows it: whether it was answered. */
 const reading = new Map<MachineId, Promise<boolean>>();
@@ -49,6 +52,15 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 		for (let out = reading.get(machine); out !== undefined && !anew; out = reading.get(machine))
 			// Another's connection may have ended with its read: then this one reads itself.
 			if (await out) return;
+		// Never read on this page: what it had last shows at once, whether it answers now or not.
+		if (!lists.has(machine))
+			void action
+				.overlap((ctx) => held.plain.last({}, ctx))
+				.then((result) => {
+					const now = lists.get(machine);
+					if (result.kind === "done" && result.value !== null && now?.answer === undefined)
+						keep(machine, { ...now, answer: result.value });
+				});
 		const mine = action.overlap((ctx) => held.plain.list({}, ctx));
 		const answered = mine.then(({ kind }) => kind === "done");
 		reading.set(machine, answered);
@@ -88,4 +100,11 @@ export function useRemoteList(root: WorkspaceId, machine: MachineId): RemoteList
 		};
 	}, [held, machine]);
 	return hold.kind === "failed" ? { ...list, error: hold.error } : list;
+}
+
+/** Forgets what this page read, as a reload does. */
+export function forgetLists(): void {
+	lists = new Map();
+	reading.clear();
+	for (const reader of readers) reader();
 }

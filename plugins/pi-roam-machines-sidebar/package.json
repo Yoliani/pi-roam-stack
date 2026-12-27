@@ -1,6 +1,11 @@
 {
 	"name": "edgardo-machines",
-	"version": "0.3.2",
+	"version": "0.4.0",
+	"description": "The coding app's sidebar as projects and chats, from every machine: the same project on several machines is one, and folds open to its sessions wherever they run. Grouping by machine and the usual tree of places are a preference away.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "MIT",
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"
@@ -19,6 +24,7 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
+		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts"
 	}
 }

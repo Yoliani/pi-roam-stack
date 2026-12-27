@@ -1,4 +1,4 @@
-// The plugin in the real coding app's sidebar, on a real server with a second machine of the test's own
+// The plugin's group for each machine, a preference, in the real coding app's sidebar, on a real server with a second machine of the test's own
 // (`other-machine/`): machines fold open to their projects and sessions, and "All places" brings the usual tree back.
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { PageView, useHostedRoute, usePageView } from "@earendil-works/pi-roam/v
 import { closeModalRoute, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor, within } from "@testing-library/dom";
 import { look } from "./look.ts";
-import { folder } from "./world.node.ts";
+import { folder, prefer } from "./world.node.ts";
 import { CODING, otherMachine, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
 const REMOTE = "remote-1";
@@ -52,6 +52,8 @@ const press = (page: ComponentPage, selector: string) => {
 /** The sidebar with the project Shop and its session on This device, a loose session and another Pi on ovh-vps. */
 async function opened() {
 	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look] });
+	await prefer(page.person, "edgardo.machines.by-machine", true);
+	await prefer(page.person, "edgardo.machines.all-places", true);
 	const mac = await thisDevice(page);
 	const { machine: vps } = await otherMachine(page, "ovh-vps", {
 		sessions: [

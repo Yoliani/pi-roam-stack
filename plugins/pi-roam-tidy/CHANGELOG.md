@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2]
+
+- With the Machines sidebar 0.4.0, whose lists end in "12 older" with the archived sessions among them, the row "24 done" goes. **Rule and history** is at the end of each of those lists and in the menus of Projects and Chats.
+- **Archive finished sessions…** is in that sidebar's menu of Chats too.
+
 ## [0.1.1]
 
 - A session in which the [Shell](../pi-roam-shell/README.md) plugin has a command running in the background counts as working and stays. While Shell doesn't answer, no session counts as finished.

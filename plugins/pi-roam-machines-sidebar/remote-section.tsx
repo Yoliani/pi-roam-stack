@@ -11,6 +11,7 @@ import {
 	FolderIcon,
 	FolderOpenIcon,
 	KeyboardArrowDownIcon,
+	MoreHorizIcon,
 	navigate,
 	useMessages,
 	usePageSlot,
@@ -19,12 +20,14 @@ import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1
 import { SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { Capped } from "./capped.tsx";
+import { MachineLabel } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { Open } from "./open.ts";
 import type { RemoteProject, RemoteSession } from "./remote.ts";
 import { useRemoteList } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
+import { Status } from "./session-row.tsx";
 
 /** The other Pi's sessions and projects under one machine; `slot` keeps its projects' folds. */
 export function RemoteMachineSessions({
@@ -100,6 +103,35 @@ export function RemoteMachineSessions({
 	);
 }
 
+/** A session of another machine's Pi among this one's: its name and time, and under it what goes on and where. */
+export function RemoteRow({
+	session,
+	machine,
+	href,
+	current,
+	level,
+}: {
+	readonly session: RemoteSession;
+	readonly machine: MachineId;
+	readonly href: string;
+	readonly current: boolean;
+	readonly level: number;
+}) {
+	return (
+		<div className={styles.remoteSession} data-remote-session={session.id} data-current={current ? "" : undefined}>
+			<div className={styles.remoteRow} style={depth(level)}>
+				<OpenLink current={current} href={href} name={session.name}>
+					{session.touchedAt === undefined ? null : <TimeAgo at={Number(session.touchedAt) as EpochMs} />}
+				</OpenLink>
+			</div>
+			<div className={styles.detail}>
+				{session.status === undefined ? null : <Status of={session.status} />}
+				<MachineLabel machine={machine} />
+			</div>
+		</div>
+	);
+}
+
 /** The place of the rows while the other Pi is asked for them. */
 function Reading() {
 	const { t } = useMessages(messages);
@@ -113,15 +145,21 @@ function Reading() {
 }
 
 /** A project of the other Pi: a folder whose icon folds it and whose name opens it, and while open `children`. */
-function Project({
+export function Project({
 	project,
 	inside,
 	slot,
 	current,
 	href,
+	onPlaces,
+	action,
 	children,
 }: {
-	readonly project: RemoteProject;
+	/** What stands at its row's end; left out: a "+" that opens its start screen. */
+	readonly action?: ReactNode;
+	/** Says where it lives. */
+	readonly onPlaces?: () => void;
+	readonly project: Pick<RemoteProject, "id" | "name">;
 	/** Its sessions, whose state a dot says while it is folded. */
 	readonly inside: readonly RemoteSession[];
 	readonly slot: string;
@@ -153,15 +191,29 @@ function Project({
 						<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />
 					)}
 				</OpenLink>
-				<IconButton
-					aria-label={t("newIn", project.name)}
-					className={styles.remoteNew}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => navigate(href)}
-				>
-					<AddIcon />
-				</IconButton>
+				{onPlaces === undefined ? null : (
+					<IconButton
+						aria-label={`${t("projectPlaces")} ${project.name}`}
+						className={styles.remoteNew}
+						data-project-places={project.id}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={onPlaces}
+					>
+						<MoreHorizIcon />
+					</IconButton>
+				)}
+				{action ?? (
+					<IconButton
+						aria-label={t("newIn", project.name)}
+						className={styles.remoteNew}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => navigate(href)}
+					>
+						<AddIcon />
+					</IconButton>
+				)}
 			</div>
 			{open ? children : null}
 		</div>

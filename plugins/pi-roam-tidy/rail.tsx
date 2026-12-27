@@ -18,12 +18,16 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ArchiveIcon,
 	ErrorLine,
+	HistoryIcon,
 	KeyboardArrowDownIcon,
+	type Links,
 	LockIcon,
+	type Target,
 	useAction,
 	useLinks,
 	useMe,
 	useMessages,
+	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	CodingRailActions,
@@ -52,6 +56,12 @@ export const DONE_SECTION: CodingRailSection = {
 /** How many show before the page has the rest. */
 const SHOWN = 8;
 
+/** Whether this repository's Machines sidebar ends its lists with the archived sessions: then this row goes. */
+const HasArchived = plugin("edgardo.machines").registry<boolean, boolean>("has-archived", { version: 1 });
+
+/** The page's address, for the menus that lead there: they are no components. */
+let pageNow: Target | undefined;
+
 function DoneSection() {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -59,11 +69,16 @@ function DoneSection() {
 	const me = useMe();
 	const { calls } = useCalls();
 	const [open, setOpen] = useState(false);
+	const covered = useRegistry(HasArchived) ?? false;
+	useLayoutEffect(() => {
+		pageNow = page;
+	}, [page]);
 	const read = useRead("rail", (mine, ctx) => mine.history({ limit: SHOWN, archived: true, batch: null }, ctx));
 	if (page === undefined || me?.kind !== "person" || read.kind !== "ready") return null;
 	const { rows, count } = read.value;
 	const all = links.href(page, { kind: "piece", piece: [] });
 	const only = page.kind === "thing" ? <OnlyHere thing={page.thing} /> : null;
+	if (covered) return only;
 	if (count === 0)
 		return (
 			<>
@@ -170,6 +185,21 @@ const MachineActions = plugin("edgardo.machines").registry<readonly MachineActio
 	{ version: 1 },
 );
 
+/** An item of the menus of that sidebar's Projects and Chats, and below their older sessions. */
+type SectionAction = {
+	readonly id: string;
+	readonly title: ReturnType<typeof messages.message>;
+	readonly icon?: ComponentType;
+	readonly order: number;
+	readonly sections: readonly ("projects" | "chats")[];
+	readonly older?: boolean;
+	readonly run: (at: { readonly sessions: readonly SessionId[] }, links: Pick<Links, "open">) => void;
+};
+const SectionActions = plugin("edgardo.machines").registry<readonly SectionAction[], readonly SectionAction[]>(
+	"section-actions",
+	{ version: 1 },
+);
+
 export function menuItems(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, tidyPlugin.id("menu"), (self) => {
 		const marks = self.get(MyMarks, {});
@@ -195,6 +225,27 @@ export function menuItems(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			keep(true),
 			keep(false),
+		]);
+		self.contribute(SectionActions, [
+			{
+				id: tidyPlugin.id("archive-chats"),
+				title: messages.message("archiveMenu"),
+				icon: ArchiveIcon,
+				order: 80,
+				sections: ["chats"],
+				run: ({ sessions }) => openForMachine("chats", sessions),
+			},
+			{
+				id: tidyPlugin.id("page"),
+				title: messages.message("all"),
+				icon: HistoryIcon,
+				order: 81,
+				sections: ["projects", "chats"],
+				older: true,
+				run: (_at, links) => {
+					if (pageNow !== undefined) links.open(pageNow);
+				},
+			},
 		]);
 		self.contribute(MachineActions, [
 			{
