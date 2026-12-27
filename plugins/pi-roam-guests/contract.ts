@@ -54,6 +54,7 @@ export const WIDE = ["chats", "start", "inbox"] as const;
 /** Why something about a guest didn't work, as a code the page has words for. Never an address or an error's text. */
 export const Why = oneOf(
 	"none",
+	"own",
 	"noHook",
 	"private",
 	"network",

@@ -27,6 +27,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Pi Roam Live Voice](plugins/pi-roam-live-voice/README.md) | Talk to Pi or dictate with OpenAI, Grok or Gemini; a forgotten call hangs up by itself |
 | [Tidy](plugins/pi-roam-tidy/README.md) | Archive finished sessions from a list, by a rule or when an agent proposes it, and get them back |
 | [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar as projects and chats from every machine, the same project on several machines as one |
+| [Guests](plugins/pi-roam-guests/README.md) | Call agents that live elsewhere, such as your Grok Bots, into a chat with `@`; they answer there under their own name |
 | [API](plugins/pi-roam-api/README.md) | Work with sessions from scripts: a small HTTP API with keys you make, limit and revoke, and a command-line client |
 
 ## Install
@@ -52,6 +53,7 @@ All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stac
 - [Claude Code](plugins/pi-roam-claude-code/LICENSE) is a port of [earendil-works/pi-claude-code](https://github.com/earendil-works/pi-claude-code).
 - [Connections](plugins/pi-roam-connections/LICENSE) is a copy of Matthias Platzer's [pi-roam-connections](https://github.com/matthias/pi-roam-connections), with parts and logos by others ([notices](plugins/pi-roam-connections/THIRD-PARTY-NOTICES)).
 - [Pi Roam Live Voice](plugins/pi-roam-live-voice/LICENSE) is a port of Igor Warzocha's plugin in [howaboua-agent-stuff](https://github.com/IgorWarzocha/howaboua-agent-stuff).
+- [Guests](plugins/pi-roam-guests/LICENSE) has parts adapted from Igor Warzocha's plugin of that name in the same repository.
 - [Visuals](plugins/pi-roam-visuals/LICENSE) is based on Ramiro Carnicer Souble's plugin of that name.
 - [Pull requests](plugins/pi-roam-pull-requests/LICENSE) has parts adapted from Martin Gratzer's [pull-request plugin](https://github.com/mgratzer/pi-roam-plugins).
 - [Agent harnesses](plugins/pi-roam-harnesses/LICENSE) and [Usage](plugins/pi-roam-usage/LICENSE) have logos from [Lobe Icons](https://github.com/lobehub/lobe-icons). The logos are their owners' trademarks.

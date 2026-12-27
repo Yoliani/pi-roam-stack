@@ -96,6 +96,7 @@ export const messages = guestsPlugin.messages({
 		sendAway: (name: string) => `Send ${name} away`,
 
 		whynone: "",
+		whyown: "Something went wrong in Pi. Try again, or set its routine anew.",
 		whynoHook: "Its routine isn't connected yet.",
 		whyprivate: "That isn't a public address.",
 		whynetwork: "No connection to its address.",
@@ -207,6 +208,7 @@ export const messages = guestsPlugin.messages({
 		sendAway: (name: string) => `Despedir a ${name}`,
 
 		whynone: "",
+		whyown: "Algo falló en Pi. Inténtalo de nuevo o vuelve a poner su rutina.",
 		whynoHook: "Su rutina aún no está conectada.",
 		whyprivate: "No es una dirección pública.",
 		whynetwork: "No hay conexión con su dirección.",

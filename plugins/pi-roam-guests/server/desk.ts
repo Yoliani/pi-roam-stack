@@ -159,10 +159,16 @@ export function serveDesk(host: GuestsHost): void {
 			}
 		}
 		async function callOut(guest: ThingId, name: string, text: string, ctx: GuestsContext): Promise<Why> {
-			const { hook } = known(guest);
+			const hook = guestOf(state.value, guest)?.hook ?? "";
 			if (hook === "") return "noHook";
-			const read = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as Hook;
-			return ring(await withSecret(secrets, { thing: guest, token: hook }, read, ctx), sha(name), text);
+			try {
+				const read = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as Hook;
+				const held = await withSecret(secrets, { thing: guest, token: hook }, read, ctx);
+				return await ring(held, sha(name), text);
+			} catch (error) {
+				if (!ctx.abortSignal?.aborted) reportError("guests: a call", error, ctx);
+				return "own";
+			}
 		}
 
 		// The door: open while some guest has a key.
