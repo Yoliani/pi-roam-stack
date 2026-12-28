@@ -510,3 +510,25 @@
 	font-size: 0.625rem;
 	line-height: 1rem;
 }
+
+/* What happened on GitHub, under a run it started. */
+.events {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	font: var(--semantic-typography-ui-secondary);
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.events li {
+	display: flex;
+	flex-direction: column;
+}
+
+.events a {
+	align-self: flex-start;
+	color: var(--semantic-color-text-link, var(--semantic-color-text-information));
+}

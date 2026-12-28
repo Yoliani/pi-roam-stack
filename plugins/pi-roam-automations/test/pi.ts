@@ -2,12 +2,13 @@
 // of their own. The server's clock can be moved on (`clock`), as time passes while a Pi is off or a computer sleeps.
 
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
+	AllPeople,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	idOf,
@@ -47,6 +48,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { Engine } from "../engine.ts";
+import type { Happened, Looked } from "../events.ts";
+import { Listeners } from "../github.ts";
 import { type AutomationId, type AutomationRow, type Draft, Mine, type RunRow, type Target } from "../own.ts";
 import { MyReminders, type ReminderDraft } from "../reminder.ts";
 import { AutomationStore } from "../store.ts";
@@ -70,6 +73,19 @@ export const clock = {
 	},
 };
 
+/** What the stand-in for Pull requests says is on GitHub: `fakes/pulls/server.ts`. */
+export const github: { asked: number; now: Looked } = { asked: 0, now: { happened: [], trouble: null } };
+Object.assign(globalThis, { automationsTestGitHub: github });
+
+/** Copies the stand-in, at version `version`. */
+async function pullsCopy(version: string): Promise<string> {
+	const copy = join(await mkdtemp(join(tmpdir(), "automations-")), "pulls");
+	await cp(join(HERE, "test/fakes/pulls"), copy, { recursive: true });
+	const manifest = join(copy, "plugin.json");
+	await writeFile(manifest, (await readFile(manifest, "utf8")).replace("0.5.0", version));
+	return copy;
+}
+
 /** The plugin's own files in a folder of their own: a plugin root may not hold Pi's plugins, which node_modules does. */
 export async function pluginCopy(): Promise<string> {
 	const copy = join(await mkdtemp(join(tmpdir(), "automations-")), "automations");
@@ -80,7 +96,7 @@ export async function pluginCopy(): Promise<string> {
 }
 
 /** Version 0.1.3's own files, as they were released, in a folder as `pluginCopy` makes. */
-async function oldPlugin(): Promise<string> {
+export async function oldPlugin(): Promise<string> {
 	const copy = join(await mkdtemp(join(tmpdir(), "automations-")), "automations");
 	await mkdir(copy);
 	await promisify(execFile)("tar", ["-xzf", join(HERE, "test/fixtures/automations-0.1.3.tgz"), "-C", copy]);
@@ -89,11 +105,17 @@ async function oldPlugin(): Promise<string> {
 
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 
-/** `start`: `"0.1.3"` starts with that version, until `upgrade`. */
-export async function testPi(start: "now" | "0.1.3" = "now") {
+/**
+ * `start`: `"0.1.3"` starts with that version, until `upgrade`. `pulls`: with a stand-in for Pull
+ * requests of that version; `beside`: with the plugins in these folders.
+ */
+export async function testPi(start: "now" | "0.1.3" = "now", pulls?: string, beside: readonly string[] = []) {
+	Object.assign(github, { asked: 0, now: { happened: [], trouble: null } });
 	const plugin = await (start === "now" ? pluginCopy() : oldPlugin());
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "automations-work-"))));
-	let server: TestServer = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+	const reader = pulls === undefined ? undefined : await pullsCopy(pulls);
+	let plugins = [plugin, ...(reader === undefined ? [] : [reader]), ...beside, TEST_MODEL_PROVIDER];
+	let server: TestServer = await testServer({ plugins }, context);
 	const owner: PagePerson = await machineOwner(server, context);
 	const by = { kind: "person", person: owner.person } as const;
 	const asServer = <T>(act: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => server.host.root(act, context);
@@ -143,7 +165,7 @@ export async function testPi(start: "now" | "0.1.3" = "now") {
 			await rm(plugin, { recursive: true });
 			await cp(now, plugin, { recursive: true });
 			await rm(join(now, ".."), { recursive: true });
-			server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER], dataDir }, context);
+			server = await testServer({ plugins, dataDir }, context);
 		},
 		/** Has new sessions in the project work on machine `machine`. */
 		defaultMachine: (machine: string) => setDefaults({ location: { kind: "scratch", machine } }),
@@ -260,6 +282,27 @@ export async function testPi(start: "now" | "0.1.3" = "now") {
 				return runs.length >= count && runs[0]!.endedAt !== 0 && runs[0];
 			}),
 		/** Has the server look at its clock now, as its timer does within half a minute. */
+		/** Gives `who` the owner flag, or takes it. */
+		setOwner: (who: PagePerson, isOwner: boolean) =>
+			as(owner, async (ctx) => {
+				await (await ctx.get(AllPeople, {})).setOwner({ person: who.person, owner: isOwner }, ctx);
+			}),
+		/** What Pull requests is asked to look for. */
+		wanted: () => asServer(async (ctx) => (await ctx.get(Listeners, {})).wanted({}, ctx)),
+		/** Pull requests looks once: GitHub has `happened`, for all that is wanted of it. */
+		hear: (happened: readonly Happened[], trouble: Looked["trouble"] = null) =>
+			asServer(async (ctx) => {
+				const listeners = await ctx.get(Listeners, {});
+				for (const each of await listeners.wanted({}, ctx))
+					await listeners.looked({ ...each, looked: { happened: [...happened], trouble } }, ctx);
+			}),
+		/** Starts it again without the Pull requests plugin. */
+		withoutPulls: async () => {
+			const { dataDir } = server;
+			await server.stop(context);
+			plugins = [plugin, TEST_MODEL_PROVIDER];
+			server = await testServer({ plugins, dataDir }, context);
+		},
 		look: () => asServer(async (ctx) => void (await (await ctx.get(Engine, {})).look({}, ctx))),
 		store: <T>(act: (store: Reference<typeof AutomationStore>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 			asServer(async (ctx) => act(await ctx.get(AutomationStore, {}), ctx)),
@@ -271,12 +314,13 @@ export async function testPi(start: "now" | "0.1.3" = "now") {
 			const { dataDir } = server;
 			await server.stop(context);
 			off();
-			server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER], dataDir }, context);
+			server = await testServer({ plugins, dataDir }, context);
 		},
 		close: async () => {
 			await server.close(context);
 			clock.reset();
 			await rm(join(plugin, ".."), { recursive: true, force: true });
+			if (reader !== undefined) await rm(join(reader, ".."), { recursive: true, force: true });
 			await rm(folder, { recursive: true, force: true });
 		},
 	};

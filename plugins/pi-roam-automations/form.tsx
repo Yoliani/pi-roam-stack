@@ -23,10 +23,10 @@ import { LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/w
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import styles from "./automations.module.css";
 import { messages } from "./messages.ts";
-import { type Calls, ownZone } from "./on-page.ts";
-import { type AutomationId, type AutomationRow, NAME_MAX, type Target } from "./own.ts";
+import { type Calls, ownZone, repositoryOf, useGitHub } from "./on-page.ts";
+import { type AutomationId, type AutomationRow, type GitHubState, NAME_MAX, type Target } from "./own.ts";
 import { AllSessions } from "./selections.ts";
-import type { When } from "./when.ts";
+import type { GitHubWhen, When } from "./when.ts";
 
 export type Day = Extract<When, { kind: "clock" }>["days"][number];
 export const DAYS: readonly Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -44,6 +44,9 @@ type Typed = {
 	readonly zone: string;
 	readonly count: string;
 	readonly unit: Unit;
+	readonly repository: string;
+	readonly event: GitHubWhen["event"];
+	readonly branch: string;
 };
 
 function typedOf(when: When | undefined): Typed {
@@ -55,8 +58,13 @@ function typedOf(when: When | undefined): Typed {
 		zone: ownZone(),
 		count: "1",
 		unit: "hours",
+		repository: "",
+		event: "checks",
+		branch: "",
 	};
 	if (when === undefined) return first;
+	if (when.kind === "github")
+		return { ...first, kind: "github", repository: repositoryOf(when), event: when.event, branch: when.branch };
 	if (when.kind !== "every") return { ...first, ...when };
 	const { minutes } = when;
 	const unit: Unit = minutes % UNITS.daysUnit === 0 ? "daysUnit" : minutes % UNITS.hours === 0 ? "hours" : "minutes";
@@ -64,7 +72,9 @@ function typedOf(when: When | undefined): Typed {
 }
 
 /** `typed` as when it runs, or what is missing. */
-function whenOf({ kind, day, time, days, zone, count, unit }: Typed): When | "day" | "time" | "days" | "count" {
+function whenOf(typed: Typed): When | "day" | "time" | "days" | "count" | "repository" | "branch" {
+	const { kind, day, time, days, zone, count, unit } = typed;
+	if (kind === "github") return gitHubOf(typed);
 	if (kind === "every") {
 		const minutes = /^\d{1,6}$/.test(count.trim()) ? Number(count) * UNITS[unit] : 0;
 		return minutes < 15 || minutes > 90 * UNITS.daysUnit ? "count" : { kind, minutes };
@@ -72,6 +82,19 @@ function whenOf({ kind, day, time, days, zone, count, unit }: Typed): When | "da
 	if (!/^\d\d:\d\d$/.test(time)) return "time";
 	if (kind === "once") return day === "" ? "day" : { kind, day, time, zone: zone.trim() };
 	return days.length === 0 ? "days" : { kind, time, days: [...days], zone: zone.trim() };
+}
+
+/** `owner/name`, with a host before it or as an address in the browser; the branch only where it means something. */
+function gitHubOf({ repository, event, branch }: Typed): GitHubWhen | "repository" | "branch" {
+	const found =
+		/^(?:https?:\/\/)?(?:([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+)\/)?([a-z0-9][\w.-]*)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/i.exec(
+			repository.trim(),
+		);
+	if (found === null) return "repository";
+	const [, host = "github.com", owner, repo] = found;
+	const only = event === "checks" ? branch.trim() : "";
+	if (/[\s~^:?*[\\]/.test(only) || only.length > 200) return "branch";
+	return { kind: "github", host: host.toLowerCase(), owner: owner!, repo: repo!, event, branch: only };
 }
 
 type FormProps = {
@@ -94,19 +117,23 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 	const [target, setTarget] = useState<Target | Target["kind"]>(row?.target ?? "new");
 	// What is missing is said once the person tried.
 	const [tried, setTried] = useState(false);
+	const github = useGitHub();
+	const state = github.kind === "ready" ? github.value : undefined;
 	const when = whenOf(typed);
 	const missing =
 		name.trim() === ""
 			? "name"
 			: task.trim() === ""
 				? "task"
-				: typeof when === "string"
-					? when
-					: typeof target === "string"
-						? target === "new"
-							? "place"
-							: "session"
-						: undefined;
+				: typed.kind === "github" && state !== undefined && state !== "ready"
+					? "github"
+					: typeof when === "string"
+						? when
+						: typeof target === "string"
+							? target === "new"
+								? "place"
+								: "session"
+							: undefined;
 	const save = () => {
 		setTried(true);
 		if (missing !== undefined || typeof when === "string" || typeof target === "string") return;
@@ -120,7 +147,8 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 		});
 	};
 	// Drawn once all its rows are known, so none comes in above another as somebody reaches for it.
-	if (!useLoaded(typeof target === "string" || target.kind !== "new" ? undefined : target.place)) return null;
+	const loaded = useLoaded(typeof target === "string" || target.kind !== "new" ? undefined : target.place);
+	if (!loaded || github.kind === "loading") return null;
 	return (
 		<form
 			className={styles.form}
@@ -143,7 +171,13 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 				<TextArea onValueChange={(value: string) => setTask(value)} rows={6} value={task} />
 				<Field.Description>{t("taskHint")}</Field.Description>
 			</Field.Root>
-			<WhenPart calls={calls} onChange={setTyped} typed={typed} when={typeof when === "string" ? undefined : when} />
+			<WhenPart
+				calls={calls}
+				github={row?.owner.kind === "agent" ? "notOwner" : (state ?? "notOwner")}
+				onChange={setTyped}
+				typed={typed}
+				when={typeof when === "string" ? undefined : when}
+			/>
 			{row?.owner.kind === "agent" ? (
 				<Text className={styles.quiet}>{t("byAgent")}</Text>
 			) : (
@@ -299,8 +333,10 @@ function WhenPart({
 	typed,
 	when,
 	calls,
+	github,
 	onChange,
 }: {
+	readonly github: GitHubState;
 	readonly typed: Typed;
 	readonly when: When | undefined;
 	readonly calls: Calls;
@@ -309,7 +345,7 @@ function WhenPart({
 	const { t } = useMessages(messages);
 	const { overlap } = useAction(calls);
 	const [next, setNext] = useState<{ readonly times: string; readonly error?: string }>();
-	const asked = when === undefined ? undefined : JSON.stringify(when);
+	const asked = when === undefined || when.kind === "github" ? undefined : JSON.stringify(when);
 	useEffect(() => {
 		if (asked === undefined) return setNext(undefined);
 		let current = true;
@@ -344,9 +380,13 @@ function WhenPart({
 				["clock", t("whenClock")],
 				["every", t("whenEvery")],
 				["once", t("whenOnce")],
+				// GitHub is read with the owner's account: nobody else can choose it.
+				...(github === "notOwner" && typed.kind !== "github" ? [] : ([["github", t("whenGitHub")]] as const)),
 			]}
 		>
-			{typed.kind === "clock" ? (
+			{typed.kind === "github" ? (
+				<GitHubPart onChange={set} state={github} typed={typed} />
+			) : typed.kind === "clock" ? (
 				<>
 					<DayPicker days={typed.days} onChange={(days) => set({ days })} />
 					<div className={styles.fields}>
@@ -388,16 +428,72 @@ function WhenPart({
 				</>
 			)}
 			{/* Its room is there before it is: it comes a moment late, and what stands below mustn't move. */}
-			<div className={styles.previewRoom}>
-				{next?.error !== undefined ? (
-					<ErrorLine text={next.error} />
-				) : next === undefined || next.times === "" ? null : (
-					<output className={styles.preview} data-automation-preview="">
-						{t("preview", next.times)}
-					</output>
-				)}
-			</div>
+			{typed.kind === "github" ? null : (
+				<div className={styles.previewRoom}>
+					{next?.error !== undefined ? (
+						<ErrorLine text={next.error} />
+					) : next === undefined || next.times === "" ? null : (
+						<output className={styles.preview} data-automation-preview="">
+							{t("preview", next.times)}
+						</output>
+					)}
+				</div>
+			)}
 		</Ways>
+	);
+}
+
+/** What happens on GitHub, and where; or why that can't be chosen now. */
+function GitHubPart({
+	typed: { branch, event, repository },
+	state,
+	onChange,
+}: {
+	readonly typed: Typed;
+	readonly state: GitHubState;
+	readonly onChange: (more: Partial<Typed>) => void;
+}) {
+	const { t } = useMessages(messages);
+	if (state !== "ready")
+		return (
+			<Text className={styles.why} data-automation-github={state}>
+				{state === "notOwner" ? t("ownerOnly") : t("cantOffer", state)}
+			</Text>
+		);
+	const field = (label: string, hint: string, value: string, change: (value: string) => void) => (
+		<Field.Root className={styles.field}>
+			<Field.Label>{label}</Field.Label>
+			<Input
+				autoCapitalize="none"
+				autoComplete="off"
+				onValueChange={(next: string) => change(next)}
+				spellCheck={false}
+				value={value}
+			/>
+			<Field.Description>{hint}</Field.Description>
+		</Field.Root>
+	);
+	return (
+		<>
+			<SegmentedControl.Root
+				aria-label={t("happens")}
+				className={styles.ways}
+				onValueChange={([next]) => next !== undefined && onChange({ event: next as GitHubWhen["event"] })}
+				value={[event]}
+			>
+				<SegmentedControl.Item data-automation-event="checks" value="checks">
+					{t("checksFail")}
+				</SegmentedControl.Item>
+				<SegmentedControl.Item data-automation-event="review" value="review">
+					{t("reviewWanted")}
+				</SegmentedControl.Item>
+			</SegmentedControl.Root>
+			{field(t("repository"), t("repositoryHint"), repository, (value) => onChange({ repository: value }))}
+			{event === "checks"
+				? field(t("branch"), t("branchHint"), branch, (value) => onChange({ branch: value }))
+				: null}
+			<Text className={styles.quiet}>{t("githubHint")}</Text>
+		</>
 	);
 }
 

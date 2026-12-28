@@ -303,6 +303,7 @@ function One({
 					<Text className={styles.standing} data-standing={standing.kind}>
 						{standing.words}
 					</Text>
+					{row.trouble === "" ? null : <Text className={styles.quiet}>{t("triesAgain")}</Text>}
 				</div>
 				<div className={styles.acts}>
 					<IconButton aria-label={t("edit")} hierarchy="tertiary" onClick={onEdit}>
@@ -350,7 +351,7 @@ function One({
 					>
 						{t("resume")}
 					</Button>
-				) : row.nextAt === 0 ? null : (
+				) : row.nextAt === 0 && row.when.kind !== "github" ? null : (
 					<Button
 						hierarchy="secondary"
 						onClick={() => act((ctx) => calls.pause({ automation }, ctx))}
@@ -460,7 +461,14 @@ function Restore({ place, session }: { readonly place: WorkspaceId; readonly ses
 function Run({ run }: { readonly run: RunRow }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const how = run.cause === "hand" ? t("byHand") : run.at - run.dueAt > LATE ? t("late") : "";
+	const how =
+		run.cause === "hand"
+			? t("byHand")
+			: run.cause === "github"
+				? t("byGitHub")
+				: run.at - run.dueAt > LATE
+					? t("late")
+					: "";
 	const why = [t("runWhy", run.why), run.detail].filter(Boolean).join(": ");
 	return (
 		<li className={styles.run} data-automation-run={run.state}>
@@ -481,6 +489,20 @@ function Run({ run }: { readonly run: RunRow }) {
 					</ButtonLink>
 				)}
 			</div>
+			{run.events.length === 0 ? null : (
+				<ul className={styles.events}>
+					{run.events.map((each) => (
+						<li key={`${each.event} ${each.url}`}>
+							<a href={each.url} rel="noopener noreferrer" target="_blank">
+								{each.number === 0 ? each.title : `#${each.number} ${each.title}`}
+							</a>
+							<span className={styles.quiet}>
+								{each.event === "review" ? t("reviewAsked", each.by) : t("checksFailed", each.names.join(", "))}
+							</span>
+						</li>
+					))}
+				</ul>
+			)}
 			{why === "" ? null : <Text className={styles.why}>{why}</Text>}
 			{run.answer === "" ? null : (
 				// A picture is a link to it: the page loads nothing an answer names.

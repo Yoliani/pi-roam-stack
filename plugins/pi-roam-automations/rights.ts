@@ -17,7 +17,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { OwnerAccess, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
@@ -40,6 +40,13 @@ export async function accessTo(
 	const access = await root.get(SessionAccess, { session, callerKey: keyOf(owner) });
 	const answer = await until(access.answer, () => true, root);
 	return { read: answer?.ticks.includes("read") === true, send: answer?.ticks.includes("send") === true };
+}
+
+/** Whether `person` is an owner of this Pi now, as Pull requests asks before it reads GitHub with the owner's `gh`. */
+export async function isOwner(person: PersonId, root: Root): Promise<boolean> {
+	if (person === "") return false;
+	const access = await root.get(OwnerAccess, { callerKey: keyOf({ kind: "person", person }) });
+	return until(access.owner, () => true, root);
 }
 
 /** Whether `workspace` is there: `""`, or what became of it. */
@@ -126,6 +133,7 @@ const LOST_WORDS: Record<Lost, MessageData> = {
 	placeAccess: messages.message("lost", "placeAccess"),
 	machineAccess: messages.message("lost", "machineAccess"),
 	modelGone: messages.message("lost", "modelGone"),
+	notOwner: messages.message("lost", "notOwner"),
 };
 
 /** `target` as `owner` may have it stored: refused where they can't run there now, its folder as the machine spells it. */

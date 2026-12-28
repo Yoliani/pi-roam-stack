@@ -5,7 +5,7 @@
 import { obj, participant } from "@earendil-works/pi-roam/v1";
 import { plainly } from "./hidden.ts";
 import { messages } from "./messages.ts";
-import { AutomationId, Draft } from "./own.ts";
+import { AutomationId, TimedDraft } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 
 export const Proposal = automationsPlugin.request("proposal", {
@@ -14,12 +14,12 @@ export const Proposal = automationsPlugin.request("proposal", {
 	migrate: {
 		// Casts: the older version wrote both, all else as now.
 		input: (old) => {
-			const { draft } = old as { draft: Omit<Draft, "archive"> };
+			const { draft } = old as { draft: Omit<TimedDraft, "archive"> };
 			return { draft: { ...draft, archive: true } };
 		},
 		answer: (old) => old as { automation: AutomationId },
 	},
-	input: obj({ draft: Draft }),
+	input: obj({ draft: TimedDraft }),
 	answer: obj({ automation: AutomationId }),
 	raisedBy: "agents",
 	workerRaise: true,
