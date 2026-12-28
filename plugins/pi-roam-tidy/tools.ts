@@ -35,7 +35,7 @@ export const TOOLS = [
 			"100. `why` says what speaks against archiving one: working, crew (a captain's), failed, open (on somebody's " +
 			"page), wakes (something is to wake it), terminal, handed (another coding agent works in it), question (its " +
 			"last answer asks something), unsure. Empty: nothing the server knows of; a person's card also says what they " +
-			"pinned, kept or haven't read, and each is looked at once more before it is archived.",
+			"pinned, kept, snoozed or haven't read, and each is looked at once more before it is archived.",
 		parameters: obj({
 			place: opt(
 				described(

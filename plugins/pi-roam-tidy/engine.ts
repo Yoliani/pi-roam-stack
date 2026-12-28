@@ -35,6 +35,7 @@ import { asPerson, type Judge, judged, type Root, type Seen, sessionNow, session
 import { Batch, type By, Job, LastLook, MANY, Pick, type Rule, type RuleTerms } from "./own.ts";
 import { tidyPlugin } from "./plugin.ts";
 import { beyond, inOrder, isStill, type Reason } from "./reasons.ts";
+import { snoozesOn } from "./snoozes.ts";
 import { TidyStore } from "./store.ts";
 import { runningTerminals } from "./terminals.ts";
 import { timersOf } from "./timers.ts";
@@ -224,11 +225,17 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			let archived = 0;
 			let trouble: Rule["trouble"] = "";
 			try {
+				const snoozes = await runtime.value.host.root((root) => snoozesOn(runtime.value, root), context);
+				if (snoozes === "unknown") trouble = "snoozes";
 				const { candidates, came, gone } = await asPerson(runtime.value.host, person, context, async (ctx) => {
 					const all = await inPlaces(terms, ctx);
 					const since = new Map((await store.since({ person }, ctx)).map((row) => [row.session, row.since]));
 					const there = new Set(all.map(({ session }) => session));
-					const came = all.filter(({ session }) => !since.has(session)).map(({ session }) => session);
+					// One snoozed, or back and not opened, has all its days before it again: they count from its last look so.
+					const isAway = ({ snooze }: Seen) => snoozes === "known" && snooze !== undefined;
+					const came = all
+						.filter((each) => !since.has(each.session) || isAway(each))
+						.map(({ session }) => session);
 					const gone = [...since.keys()].filter((session) => !there.has(session));
 					const old = all.filter(({ session, touchedAt }) => {
 						const from = since.get(session);

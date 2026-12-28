@@ -32,6 +32,7 @@ The rule looks two minutes after this Pi starts and then every hour, with your r
 | It failed, whether you looked or not: Pi doesn't record that | You can tick it |
 | It has an answer you haven't seen | You can tick it |
 | It is pinned, or open on somebody's page | You can tick it |
+| You snoozed it, or it is back and you haven't opened it yet | You can tick it |
 | Something is to wake it: a reminder, an automation, a schedule | You can tick it |
 | A program runs in a terminal of it, or its agent ever used one | You can tick it |
 | It holds a conversation with another coding agent (Harnesses, Antigravity) | You can tick it |
@@ -41,7 +42,7 @@ Archiving stops what runs in a session and closes its terminals. So whatever can
 
 ## Agents
 
-An agent gets two tools, `edgardo__tidy__tools__list` and `edgardo__tidy__tools__propose`. The first lists sessions that look finished, only those its role lets it see, and says nothing of what you pinned or haven't read. The second asks a person with a card: the same list, where you tick what goes. It is archived with your rights, not the agent's. Switch the tools off under **Tidy** in a place's Settings.
+An agent gets two tools, `edgardo__tidy__tools__list` and `edgardo__tidy__tools__propose`. The first lists sessions that look finished, only those its role lets it see, and says nothing of what you pinned, snoozed or haven't read. The second asks a person with a card: the same list, where you tick what goes. It is archived with your rights, not the agent's. Switch the tools off under **Tidy** in a place's Settings.
 
 To archive a single session it has the right to, an agent uses Pi's own `pi__things__workspace__archive`.
 
@@ -53,7 +54,9 @@ To archive a single session it has the right to, an agent uses Pi's own `pi__thi
 - **Timers of other plugins** are seen only when they are stored in the session itself, as a captain's reminders are.
 - **Terminals:** Pi has no public list of a session's terminals. Tidy asks each machine for the terminals this Pi keeps there and reads the session from the label that Pi's terminals plugin puts on them. That label is not public API. Should it change, a terminal that an agent used is still seen, but one that only a person opened is not.
 - **Other machines' terminals** are asked for only right before an archive, so the list may not say so yet. When a machine that a session works on doesn't answer, the session stays. A terminal on another machine that doesn't answer isn't seen.
-- **Other people's** pins, marks and unread answers are private to them. In a shared project the rule heeds only its owner's.
+- **Snoozes** are read from the [Machines sidebar](../pi-roam-machines-sidebar/README.md) from its version 0.7.0. A session counts as snoozed until you open it again, however long ago its time passed. If that sidebar is on but its snoozes can't be read, the rule archives nothing and says so. Without it, or with it switched off, no session counts as snoozed.
+- **After a snooze** a session has all its days before it again. The rule notes this at its hourly look, so one snoozed, back and opened between two looks keeps its old days. So does one snoozed and opened while the rule was off.
+- **Other people's** pins, marks, snoozes and unread answers are private to them. In a shared project the rule heeds only its owner's.
 - **The last look starts the session's worker**, for one session at a time, so a long list takes a while: you can close the window meanwhile. What it finds is remembered until something new is said.
 - In Pi's own sidebar the page would stand twice. Tidy hides the row in Pi's tree by Pi's own marker; if that changes, the row is back.
 - Sessions of another machine's own Pi are not touched.
@@ -66,6 +69,7 @@ To archive a single session it has the right to, an agent uses Pi's own `pi__thi
 | --- | --- |
 | `reasons.ts` | Every reason, and what a tick covers: pure |
 | `facts.ts`, `timers.ts`, `terminals.ts` | What the server knows of a session without starting it |
+| `snoozes.ts` | What a person snoozed in the Machines sidebar, and whether that can be read |
 | `last-look.ts` | What only the session's own worker knows, right before its archive |
 | `engine.ts` | The one queue that archives, restores and looks after the rules |
 | `store.ts` | The history, the rules, and what a last look found |

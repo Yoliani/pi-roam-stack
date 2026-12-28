@@ -73,7 +73,7 @@ const Rules = tidyPlugin.table("rules", {
 
 /**
  * Since when a session is there for a person's rule: `0`, since it was turned on; later, it came back or came in then
- * (restored, moved, let in on), and has all its days before it from there.
+ * (restored, moved, let in on, or was last seen snoozed), and has all its days before it from there.
  */
 const Since = tidyPlugin.table("since", {
 	version: 1,

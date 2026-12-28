@@ -46,6 +46,7 @@ import {
 import { Engine } from "../engine.ts";
 import { type Job, Mine, type Row, type RuleTerms, type Scope } from "../own.ts";
 import type { Reason } from "../reasons.ts";
+import { SNOOZED, TERMS } from "../snoozes.ts";
 import { TidyStore } from "../store.ts";
 import { Captain } from "./fakes/captains/contract.ts";
 
@@ -74,6 +75,10 @@ Object.assign(globalThis, { tidyTestWakes: timers });
 export const commands = { sessions: new Set<string>(), fails: false };
 Object.assign(globalThis, { tidyTestCommands: commands });
 
+/** Whether the stand-in for the Machines sidebar starts without its marks: `fakes/machines/server.ts`. */
+const sidebarNow = { fails: false };
+Object.assign(globalThis, { tidyTestSidebar: sidebarNow });
+
 /** The plugin's own files in a folder of their own: a plugin root may not hold Pi's plugins, which node_modules does. */
 export async function pluginCopy(): Promise<string> {
 	const copy = join(await mkdtemp(join(tmpdir(), "tidy-")), "tidy");
@@ -89,13 +94,17 @@ type Root = Ctx<PiRoamPrincipal>;
 export async function testPi({
 	speaks = true,
 	hasShell = false,
+	sidebar,
 }: {
 	readonly speaks?: boolean;
 	readonly hasShell?: boolean;
+	/** The version of the Machines sidebar beside it, or one that is broken; left out: none. */
+	readonly sidebar?: "0.6.0" | "0.7.0" | "broken";
 } = {}) {
 	timers.sessions.clear();
 	commands.sessions.clear();
 	commands.fails = false;
+	sidebarNow.fails = sidebar === "broken";
 	const plugin = await pluginCopy();
 	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "tidy-work-"))));
 	const fakes = join(plugin, "..", "fakes");
@@ -103,8 +112,20 @@ export async function testPi({
 	// An older one says nothing.
 	const manifest = join(fakes, "timers/plugin.json");
 	if (!speaks) await writeFile(manifest, (await readFile(manifest, "utf8")).replace("0.1.3", "0.1.2"));
+	const machines = join(fakes, "machines");
+	if (sidebar === "0.6.0") {
+		const older = join(machines, "plugin.json");
+		await writeFile(older, (await readFile(older, "utf8")).replace("0.7.0", sidebar));
+	}
 	const shell = hasShell ? [join(fakes, "shell")] : [];
-	const plugins = [plugin, join(fakes, "captains"), join(fakes, "timers"), ...shell, TEST_MODEL_PROVIDER];
+	const plugins = [
+		plugin,
+		join(fakes, "captains"),
+		join(fakes, "timers"),
+		...shell,
+		...(sidebar === undefined ? [] : [machines]),
+		TEST_MODEL_PROVIDER,
+	];
 	let server: TestServer = await testServer({ plugins }, context);
 	const owner: PagePerson = await machineOwner(server, context);
 	const by = { kind: "person", person: owner.person } as const;
@@ -184,6 +205,17 @@ export async function testPi({
 				const row = session as unknown as WorkspaceId;
 				await (await ctx.get(MyMarks, {})).set({ workspace: row, row, mark, value }, ctx);
 			}),
+		/** Snoozes it as that sidebar does, until `until` (`0`: until it needs them); `terms`: its own words instead. */
+		snooze: async (session: SessionId, until: number, who: PiRoamPrincipal = owner, terms?: unknown) => {
+			const said = terms ?? { kind: "until", at: Date.now(), until, answered: 0 };
+			await pi.mark(session, TERMS, typeof said === "string" ? said : JSON.stringify(said), who);
+			await pi.mark(session, SNOOZED, true, who);
+		},
+		/** Its person opened it: the snooze is over and leaves nothing. */
+		opened: async (session: SessionId, who: PiRoamPrincipal = owner) => {
+			await pi.mark(session, SNOOZED, false, who);
+			await pi.mark(session, TERMS, "", who);
+		},
 		/** Its person has seen all of it. */
 		read: async (session: SessionId, who: PiRoamPrincipal = owner) => {
 			const { answeredAt } = (await factsOf(session))!.summary as SessionSummary;
