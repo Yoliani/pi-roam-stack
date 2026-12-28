@@ -4,7 +4,7 @@ The GitHub pull request of each session, in Pi Roam: its status in the sidebar a
 
 - **Under the message box** stands its number and status, such as `#123 Waiting for review`. A press opens the tab. With several, `+2` lists them all; it turns red when another has failed checks or conflicts, yellow when changes are requested.
 - **The badge** says its number, its state (open, draft, merged, closed) and its checks (passed, failed, running; conflicts show as failed). `+1` means the session has more than one. A click opens the tab. The Machines sidebar (`edgardo.machines`) draws it under each session's name.
-- **The tab** has the description, checks, reviews and conversation, and the changed files with their diffs. It is also in a session's "+" menu. It reads again every minute, every 20 seconds while checks run, and on Refresh. **Ask the agent** writes failing checks, conflicts or open review threads in the message box; you send it.
+- **The tab** has the description, checks, reviews and conversation, and the changed files with their diffs. It is also in a session's "+" menu. It reads again every minute, every 20 seconds while checks run, and on Refresh. **Open in DiffsHub**, beside the link to GitHub, shows the diff on [diffshub.com](https://diffshub.com) in a new browser tab; it is there only for public repositories on github.com. **Ask the agent** writes failing checks, conflicts or open review threads in the message box; you send it.
 
 - **Watch** in the tab has news on the pull request wake the session's agent, also with no page open. See [Watch](#watch).
 
@@ -44,6 +44,8 @@ Sessions that share a folder share its branch, so they show the same pull reques
 
 - Only the Pi's owner sees pull requests: they are read with the owner's GitHub account.
 - It reads and never writes to GitHub: no merge, review or comment from here. An agent that Watch wakes works by its own session's rules, and may push.
+- Changed words are marked where a line only changed in part; not in lines over 500 characters, in very large changes, or where little of the line is left.
+- Files away from the screen are plain text until you come near. Find in page finds their words too; the browser's mark on a word may go as its file is drawn. It finds nothing in folded files, nor in those behind "Show more files".
 - The newest 50 comments, reviews and threads, and 100 checks.
 - Not for the sessions of other machines' own Pis, which the Machines sidebar lists from there.
 

@@ -112,6 +112,8 @@ export const PullDetail = obj({
 	commits: int({ min: 0 }),
 	/** Its newest commit: another one has other files. */
 	sha: opt(str()),
+	/** Everyone may read its repository; not there while GitHub didn't say. */
+	public: opt(bool()),
 	labels: arr(str()),
 	allChecks: arr(Check),
 	reviewers: arr(obj({ name: str(), state: oneOf("waiting", "approved", "changes", "commented", "dismissed") })),
@@ -138,7 +140,7 @@ export const FILES_PAGE = 100;
 
 /** Pull requests as the owner's `gh` reads them. Owner only. */
 export const Pulls = pullsPlugin.remote("pulls", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
