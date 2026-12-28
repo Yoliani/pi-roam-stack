@@ -6,7 +6,8 @@ import type { PullDetail } from "./contract.ts";
 /** How many checks or threads are named; the agent finds the others itself. */
 const NAMED = 10;
 
-const plain = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 100);
+/** A name of GitHub's on one line, cut short. */
+export const plain = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 100);
 export const listed = (names: readonly string[]) =>
 	[...names.slice(0, NAMED).map(plain), ...(names.length > NAMED ? [`${names.length - NAMED} more`] : [])].join(", ");
 
