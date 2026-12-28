@@ -552,6 +552,7 @@ it("one list: search and the kinds narrow it, and stay as one comes back from a 
 	await page.user.click(page.screen.getByRole("button", { name: "Logins" }));
 	await waitFor(() => assert.deepEqual(names(), ["Shop admin"]));
 	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	await find("[data-secrets-shown=username]");
 	await page.user.click(await find("[data-secrets-back]"));
 	await waitFor(() => assert.deepEqual(names(), ["Shop admin"]));
 	await page.user.type(await find("[data-secrets-find]"), "zzz");

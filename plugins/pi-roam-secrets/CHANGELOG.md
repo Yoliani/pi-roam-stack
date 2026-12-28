@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0]
+
+- **Logins:** a title, website, user name, password and note. Copy the user name and the password each by itself, and generate a password in the form.
+- **Secure notes:** a title and a longer text.
+- **One list** for keys, logins and notes, with search and a filter by kind. Search finds names and titles.
+- **Private at first:** agents and plugins aren't told of your notes and logins. You can let agents use a login in commands, in chosen projects and on chosen machines. Its password is hidden in the output. Notes are never for agents.
+- Only titles are in the clear. A login's website, user name, password and note, and a note's text, are encrypted in Pi's vault.
+- A form with a login or a note in it is covered after 30 seconds without typing.
+- The list shows all your keys at once, without "Show more".
+- **There is no way back to 0.1.2:** it refuses to open the data once this version ran. Your keys and permissions stay as they are.
+
 ## [0.1.2]
 
 - Secrets stands above the captains in the sidebar.

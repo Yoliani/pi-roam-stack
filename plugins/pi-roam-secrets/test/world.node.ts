@@ -1,5 +1,6 @@
 // What a page test does in the test's process, on the case's server: the owner's keys, a project with a session, and
 // what that session's agent asks for.
+import { rmSync } from "node:fs";
 import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,7 +84,9 @@ export async function makeProject(
 	name: string,
 ): Promise<{ readonly project: WorkspaceId; readonly session: SessionId }> {
 	const { person } = await owner(caseServer(), context);
-	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "secrets-project-"))));
+	const made = await realpath(await mkdtemp(join(tmpdir(), "secrets-project-")));
+	process.once("exit", () => rmSync(made, { recursive: true, force: true }));
+	const folder = ids.folder(made);
 	return caseServer().host.root(async (ctx) => {
 		const by = { kind: "person", person } as const;
 		const things = await ctx.get(Things, {});

@@ -100,7 +100,13 @@ function Values({ held, row }: { readonly held: HeldItems; readonly row: ItemRow
 			if (read.kind === "done") setOpened(read.value);
 		});
 	}, [overlap, plain, row.key]);
-	if (opened === undefined) return <ErrorLine text={error} />;
+	// Its place is kept while it loads: nothing moves under a press.
+	if (opened === undefined)
+		return (
+			<div className={row.kind === "login" ? styles.loginLoading : styles.noteLoading}>
+				<ErrorLine text={error} />
+			</div>
+		);
 	const part = (name: Part, label: string, start?: string) => (
 		<ShownValue
 			held={held}

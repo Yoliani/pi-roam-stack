@@ -1,6 +1,6 @@
 # Threat model
 
-Who could read a key, a login or a note kept by this plugin, what stops them, and what nothing here stops. Written before the code; the tests named below hold it to its word.
+Who could read a key, a login or a note kept by this plugin, what stops them, and what nothing here stops. Written before the code; the plugin's tests hold it to its word.
 
 **In one sentence:** the plugin keeps values out of chats, models, logs and stored data, and so prevents accidents and careless agents. It is no lock against an agent that means to take a key it may use, nor against any program that runs as you.
 
@@ -43,7 +43,7 @@ Who could read a key, a login or a note kept by this plugin, what stops them, an
 | This plugin's tables | No. They hold an opaque ticket for the vault, what the table above lists, and which plugins may read which key |
 | A plugin you allowed | In its memory, as long as it keeps it. Plugin makers are told to keep it nowhere; nothing makes them |
 | The chat, the model's input, the request card as stored | No. The request and its answer have no field for it |
-| The page | While you type it, or for 30 seconds once shown, less when you close the list or leave the tab. A login's page shows its website and user name as it opens; its password and note wait for Show. Never in the address, a draft or the browser's storage |
+| The page | While you type it, or for 30 seconds once shown, less when you close the list or leave the tab. A login's page shows its website and user name for 30 seconds as it opens; its password and note wait for Show. Never in the address, a draft or the browser's storage |
 | The page, while you change a login or a note | Its text is in the form. After 30 seconds without a key press, or when you leave the tab, the form is covered until you go on. The old password isn't loaded: an empty field keeps it |
 | The browser's own password store | No. The field is no password field, so browsers have no reason to offer to save it. An extension that reads every page can still see what you type or show |
 | The clipboard | After Copy, until something else is copied. Clipboard managers and other devices with a shared clipboard may keep it |
@@ -67,7 +67,7 @@ Both are private when you save them. Agents and plugins aren't told that they ex
 - **A command with a login can do what you can on that site**, as far as the site lets a program sign in: change the password, buy, delete. A key can often be limited, a password can't. Prefer a key, or an account made for the agent.
 - Taken back, the name, projects and machines are deleted. Commands that already run go on with what they have.
 
-**A generated password** is made in the page with the browser's cryptographic random numbers, each character equally likely.
+**A generated password** is made in the page with the browser's cryptographic random numbers. It has at least one letter of each case, a digit and, if you like, a symbol, and every such password is equally likely.
 
 ## Plugins that ask for a key
 

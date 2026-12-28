@@ -1,18 +1,21 @@
 # Secrets
 
-Give your agents API keys without pasting them into a chat. An agent asks with a card; you paste the key; its commands use it, and it never sees the value.
+Give your agents API keys without pasting them into a chat, and keep logins and notes for yourself. An agent asks for a key with a card; you paste it; its commands use it, and it never sees the value.
 
 - **Asked with a card.** The agent says which key and why, in the chat and in your Inbox. You save it or decline.
 - **Used, not seen.** A command gets the key in its environment. In its output the value shows as `[hidden NAME]`.
 - **For the whole Pi or only some projects.** A card suggests the project you are in; outside one, you choose. If you keep that key for another project, it offers to use it here too.
 - **On this device only**, unless you allow a key on another machine, each by itself.
 - **Other plugins ask too.** One gets a key only if you allow that plugin for that key, and you can take it back.
-- **One list**: Secrets in the sidebar, ⌘K, or Settings under This Pi. Add, show, copy, replace and delete.
+- **Logins and notes** are private: agents and plugins aren't told of them, until you let agents use a login.
+- **One list**: Secrets in the sidebar, ⌘K, or Settings under This Pi. Search, add, show, copy, change and delete.
 - **Pi's own vault** keeps the values encrypted, in its file or in macOS Keychain. No other program is needed.
 
 ## What it protects from
 
-It prevents accidents: a key in a chat, a log, a model's context or a file. **It is no lock against an agent that means to take a key it may use**: the agent decides what the command does with it. Agents on this device run as you and could also read Pi's own files.
+It prevents accidents: a key in a chat, a log, a model's context or a file. **It is no lock against an agent that means to take a key it may use**: the agent decides what the command does with it. Agents on this device run as you and could also read Pi's own files, with your logins and notes.
+
+**It is no replacement for your password manager.** It has no master password, fills in no page, reaches no phone and holds no passkeys. Keep your bank and your mail in a password manager.
 
 [The threat model](docs/threat-model.md) says who can read a value, where one is and isn't, and what only a real lock would prevent. In short:
 
@@ -38,15 +41,32 @@ It prevents accidents: a key in a chat, a log, a model's context or a file. **It
 - Two projects can have different keys of one name. In a session the nearest one counts: its project's before one for everywhere.
 - Only the owner of the Pi sees the list and can save. The server checks it at every call.
 
+## Your logins and notes
+
+| On a login's or a note's page | |
+| --- | --- |
+| **Show**, **Copy** | Each part by itself. Website and user name show for 30 seconds as the page opens |
+| **Let agents use it…** | For a login only. You choose its name for commands, such as `SHOP_ADMIN`, and where: everywhere or only in chosen projects |
+| **Machines** | As for a key, once agents may use the login |
+| **Make private again** | Agents no longer know it. Its name, projects and machines are deleted |
+| **Change…** | The present password isn't loaded; an empty field keeps it. **Generate a password** makes one of 12 to 64 characters |
+| **Delete…** | After you confirm. Your account on the website stays |
+
+- **A title isn't encrypted**, so put nothing secret in it. Everything else of a login or a note is. So search finds titles, and not websites, user names or notes.
+- A command with a login gets `SHOP_ADMIN_USERNAME`, `SHOP_ADMIN_PASSWORD` and, if there is a website, `SHOP_ADMIN_URL`. Never its note.
+- The password is hidden in the output. One shorter than 8 characters can't be hidden reliably: you can keep it, but not give it to agents. A user name is hidden from 8 characters on, the website isn't.
+- A command with a login can do what you can do on that site. Prefer a key with few rights, or an account made for the agent.
+- A note has up to 50,000 characters, or 64 KB. Notes are never for agents, and plugins get neither notes nor logins.
+
 ## For agents
 
 Three tools, each with a switch in a place's Settings:
 
 | Tool | What it does |
 | --- | --- |
-| `edgardo__secrets__tools__list` | Names and purposes of the keys this session may use. Never a value |
+| `edgardo__secrets__tools__list` | Names and purposes of the keys this session may use, and of the logins you allowed, with the variables they give. Never a value |
 | `edgardo__secrets__tools__request` | Asks the owner for one key with a card |
-| `edgardo__secrets__tools__run` | Runs a command with the keys it names, where the agent's shell runs |
+| `edgardo__secrets__tools__run` | Runs a command with the keys and logins it names, where the agent's shell runs |
 
 No tool answers, changes or deletes a value. `run` runs nothing where "Run commands" is off in Coding tools. Agents also get the usual `make`, `config` and `switch` for these switches; those need Admin, which a session's own agents don't have.
 
@@ -91,9 +111,12 @@ export default defineFacet((host, self) => {
 
 ## Limits
 
+- No one-time codes, no import from a password manager, no filling in on a page, no sharing with other people, and no passkeys.
+- A password can be changed but not emptied: delete the login and add it again.
+- Once 0.2.0 ran, 0.1.2 can't open its data any more.
 - A command's output comes once it has ended, its last 2,000 lines or 50,000 characters, and without a file with the rest. It has 5 minutes, or up to an hour if the agent says so.
 - Values are hidden in the output of `run` only: not in a file it wrote and another tool reads, and not in terminals. [What is recognised](docs/threat-model.md#hiding-values-in-output).
-- The field for a value shows dots but isn't a password field, so that browsers don't offer to remember the key. A screen reader may say aloud what you type there.
+- The field for a value or a password shows dots but isn't a password field, so that browsers don't offer to remember it. A screen reader may say aloud what you type there.
 - Plugins' cards that were open before the update to this version aren't tied together until the plugin asks again: if you decline one, its others for that key can still be allowed until then. After you take a permission back they stay in the Inbox, but can only be declined.
 - With a key's page open in two tabs, switching between "Everywhere" and "Only in…" in one doesn't move the switch in the other until you open that page again. What was saved last counts.
 - Conversations of [Agent harnesses](../pi-roam-harnesses/README.md) and Antigravity's own agent work with their own tools, so they can't use these keys.
@@ -113,12 +136,14 @@ npm run test:page
 CHROMIUM_BIN=<chromium> npm run shots -- [folder] [--beside=<plugin folder>]...
 ```
 
-The tests use invented keys and throwaway Pis, and search everything those Pis stored for a value. One reaches a second machine through Pi's remote protocol, without SSH in between; another loads two small plugins that ask for keys (`test/reader`). `shots` takes pictures of the main screens in light and dark, on a desktop in English and a phone in Spanish.
+The tests use invented values and throwaway Pis, and search everything those Pis stored for a key, a password, a user name, a website or a note. One reaches a second machine through Pi's remote protocol, without SSH in between; another loads two small plugins that ask for keys (`test/reader`). `shots` takes pictures of the main screens in light and dark, on a desktop in English and a phone in Spanish.
 
 ```text
 docs/threat-model.md  who can read a value; the code is held to it
 server.ts        who is let in: the owner, a session's agents; and running a command for them
-store.ts         a row per key without its value, and Pi's vault for the values
+store.ts         a row per key without its value
+item-store.ts    a row per login and note with its title, in a table of its own
+values.ts        the values, in Pi's vault
 reach.ts         which keys a session may use
 contract.server.ts, readers.ts  other plugins: what they copy, and who may read what
 run.ts, hide.ts  a command with keys in its environment; hiding them in its output
@@ -126,6 +151,7 @@ tools.ts, worker.ts  the agents' tools; a value never comes this far
 own.ts, contract.ts, rules.ts  what the parts say to each other; names and lengths
 web.tsx          the sidebar's row, ⌘K, Settings, the card and the switches
 key-list, add-key, key-page, shown-value, places, machines, plugin-uses, value-field  the list and a key's page
+item-form, item-page, login-agents, password-field, generator, cover  logins and notes
 request-card.tsx, plugin-card.tsx  an agent's card and a plugin's
 ```
 
