@@ -58,6 +58,10 @@ export class FakeWeb {
 	/** The client ID of the app that is registered at own.example.com. */
 	app = "my-app";
 	registered: Json[] = [];
+	/** Cloudflare: what it lets apps ask for, tools it refuses for a missing permission, and whether it wants a sign-in. */
+	scopes: string[] = [];
+	lacks: { [tool: string]: string } = {};
+	open = false;
 	#count = 0;
 	#waiting = new Map<unknown, (result: Json) => void>();
 	#server = http.createServer((request, response) => {
@@ -141,6 +145,37 @@ export class FakeWeb {
 				if (this.access.has(bearer)) return this.#mcp(body, response, json);
 				const where = "https://api.x.com/.well-known/oauth-protected-resource/mcp";
 				return json({}, 401, { "www-authenticate": `Bearer resource_metadata="${where}"` });
+			}
+			case "mcp.cloudflare.com": {
+				if (pathname === "/.well-known/oauth-protected-resource/mcp")
+					return json({
+						resource: `https://${host}/mcp`,
+						authorization_servers: [`https://${host}`],
+						scopes_supported: ["user:read", "account:read"],
+					});
+				if (pathname === "/.well-known/oauth-authorization-server")
+					return json({
+						issuer: `https://${host}`,
+						authorization_endpoint: `https://${host}/authorize`,
+						token_endpoint: `https://${host}/token`,
+						registration_endpoint: `https://${host}/register`,
+						scopes_supported: this.scopes,
+						response_types_supported: ["code"],
+						code_challenge_methods_supported: ["S256"],
+						token_endpoint_auth_methods_supported: ["none"],
+					});
+				if (pathname === "/register") return json({ ...(JSON.parse(body) as Json), client_id: "client-1" }, 201);
+				if (pathname === "/token") return this.#token(new URLSearchParams(body), json);
+				if (pathname !== "/mcp") return json({}, 404);
+				const where = `resource_metadata="https://${host}/.well-known/oauth-protected-resource/mcp"`;
+				if (!this.open && !this.access.has(bearer))
+					return json({}, 401, { "www-authenticate": `Bearer ${where}, scope="user:read account:read"` });
+				const { method, params } = (body ? JSON.parse(body) : {}) as { method?: string; params?: Json };
+				const lacks = method === "tools/call" ? this.lacks[String(params?.name)] : undefined;
+				if (lacks === undefined) return this.#mcp(body, response, json);
+				return json({}, 403, {
+					"www-authenticate": `Bearer error="insufficient_scope", scope="user:read account:read ${lacks}", ${where}`,
+				});
 			}
 			case "www.linkedin.com": {
 				if (pathname !== "/oauth/v2/accessToken") return json({}, 404);

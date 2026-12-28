@@ -6,12 +6,12 @@ What was found while copying the code, on 2026-12-27, by reading all of its serv
 
 ## Where sign-ins and keys are, and who can read them
 
-- **Kept in Pi's Secrets**, encrypted with AES-256-GCM: Google's tokens and client, other services' tokens, keys and apps (`server/sign-ins.ts:112`, `server/secret.ts:60`). Each is bound to a thing: a place's connections, or the one thing all personal accounts share (`server/secret.ts:22`).
+- **Kept in Pi's Secrets**, encrypted with AES-256-GCM: Google's tokens and client, other services' tokens, keys and apps (`server/sign-ins.ts:116`, `server/secret.ts:60`). Each is bound to a thing: a place's connections, or the one thing all personal accounts share (`server/secret.ts:22`).
 - **In the plugin's tables, in the clear:** each account's address or name, its server, its rules, and an opaque ticket for its secret (`server/book.ts:42`). Also the log.
 - **In memory, in the clear:** the tokens in use, in Pi's server (`server/account.ts:106`).
 - **Not on the page, in a chat or a worker.** The page types a key or client file and hands it to Pi's own sign-in as a secret answer (`web/use-connect.ts`). No state or method gives one back.
 - **Who can read them:** Pi's server, so every installed plugin with server code. And any program run as you, an agent's command included: Pi's data and the vault's key lie beside each other. With macOS Keychain, such a program can ask for the key too.
-- **Other people in this Pi** don't get your personal accounts listed, not even as Admins (`server.ts:177`, `test/people.test.ts`).
+- **Other people in this Pi** don't get your personal accounts listed, not even as Admins (`server.ts:185`, `test/people.test.ts`).
 - **Disconnect** deletes the secret here. It doesn't tell Google: take the access back there too.
 
 ## Every address it talks to, and when
@@ -25,11 +25,12 @@ What was found while copying the code, on 2026-12-27, by reading all of its serv
 | An added service's server | When you look at it, once it is opened after a start, and at each call | Its own key or token, what the agent asked |
 | The sign-in server an added service names | When you add it, sign in or it is renewed | That Pi signs in there |
 | `api.x.com`, `x.com`, `api.linkedin.com`, `www.linkedin.com` | Only if you connect them | Its token, posts and searches |
+| `mcp.cloudflare.com` | Only if you connect it: signing in, renewing, the list of tools, each call | Its token, the code and searches of the agent |
 | `integrations.sh` | **Only while a person types in the search, and when they press a result** (`server/directory.ts:57`, `server/directory.ts:87`) | The words, and your Pi's IP address. No key, account or list of what you use |
 
 Nothing else: no telemetry, no update check, no logo from elsewhere. Links on the page (Google Cloud, a service's page for apps) open only when pressed. `scripts/logos.mjs` downloads logos, but only a developer runs it, by hand.
 
-`https://pi.dev/oauth` is named to services as Pi's description of itself (`server/oauth.ts:21`). It is they who read it, as with Pi's own MCP servers.
+`https://pi.dev/oauth` is named to services as Pi's description of itself (`server/oauth.ts:22`). It is they who read it, as with Pi's own MCP servers.
 
 ## Private networks and redirects
 
@@ -54,7 +55,7 @@ Nothing else: no telemetry, no update check, no logo from elsewhere. Links on th
 - **Each call**, in this order: may this chat use the account (line 156), what the rule says (174), a person's yes where it says ask (266), the chat again (283), Never again (288), and the chat once more right before it goes out (304).
 - **After a yes the same call starts over**, so the rule is read anew. The yes is read on the server from Pi's own request, never from the agent. It has to name this very call: service, account, tool, every argument, the mail or the card as it was shown (`server/calls.ts:91`). For a personal account it has to be the owner's (`server/calls.ts:83`).
 - **No rule means no** for Gmail and Drive (`rules.ts:47`), and **Ask first** for an added service's tool (`rules.ts:89`). Send can't be set to Allow, delete never runs.
-- **A tool that changed** asks again: a fingerprint of all the server says of it goes with the rule, and is compared once more with the server's list at the call (`server/added.ts:371`).
+- **A tool that changed** asks again: a fingerprint of all the server says of it goes with the rule, and is compared once more with the server's list at the call (`server/added.ts:404`).
 - **A mail goes out once at most.** Its line in the log is moved on before it is sent, so an agent or a restart can't send it twice.
 
 ## What an agent reaches without a question
@@ -63,11 +64,37 @@ With the first rules, and once you have connected the account:
 
 - **Gmail: write drafts, nothing else.** Each search and each read asks. An answer to a mail puts that mail's text into the draft, and Google says that its reply to the agent then holds only the draft's ID and link. That is Google's word; it wasn't tried. A draft can have formatting the card for sending would refuse; look at it in Gmail before you send it there yourself.
 - **Drive: nothing.** It has no tool but reading, and reading is the only rule there is for it. All others are refused as missing.
-- **Notion and all others:** nothing. Each call asks.
+- **Notion, Cloudflare and all others:** nothing. Each call asks.
 - **An account you set to Allow** is read without a question from then on, for every mail or file it can see.
-- It can also show the button for a private chat and read a pack's skill.
+- It can also show the button for a private chat, read a pack's skill, and [ask for a service](#an-agent-asks-for-a-service).
 
-An agent can't connect, sign in, change a rule, answer a question or read the log: only people have those rights (`contract.ts:253`).
+An agent can't connect, sign in, change a rule, answer a question or read the log: only people have those rights (`contract.ts:257`).
+
+## An agent asks for a service
+
+- **It chooses a name, nothing else.** The names are a fixed list in the code (`connectable.ts`) and those of accounts whose sign-in ended. Address, title and permissions come from this plugin or your own account, so a mail that talks an agent into asking gets no further than a card for a known service.
+- **The card goes to one person:** whoever wrote the last message to that agent, read from Pi's own record of the conversation (`worker/connect.ts`, `sinceAsked`). Pi refuses anybody else's answer.
+- **The sign-in is the one from the settings**, with the same checks. The request goes along with it as an ID. When the account is kept, Pi answers the request in that person's name and with their right alone (`server/sign-ins.ts`, `answer`). If they may not answer it, nothing happens.
+- **The answer gives nothing.** It names an account; the agent then gets only what it holds here anyway. A made-up or foreign account brings it nothing (`test/connect-ask.test.ts`).
+- **The limit is counted in the session's worker**, from the requests Pi has of that session. An agent with a command line could write to Pi's data and get round it, as with everything here.
+- Agents are told on every turn which of the services aren't connected or are signed out. In a chat others can open, someone reading along could learn from the agent which of the place's shared services those are. Your own accounts aren't among them there.
+
+## A service named with @
+
+- **The message carries an account's ID and the words on the chip**, nothing else. What the agent reads is made in its own session from the accounts it holds there (`worker/mention.ts`), so an ID of somebody else's account, or of one that doesn't work in this chat, gets it only that it can't be used.
+- **It gives nothing.** The call goes the same way as any other, with every check of [the rules](#the-rules).
+- The chip's words can be an address. Whoever can read the chat reads them, and they stay there.
+
+## Cloudflare
+
+Read on 2026-12-27: Cloudflare's documentation, the server's public metadata, and its code at [`616f5db`](https://github.com/cloudflare/mcp/tree/616f5db42c1cb2eecf39d5d3abcbd20541346ca6). Whether the running server is that code can't be seen from outside, and nobody signed in.
+
+- **One tool can do everything.** `execute` runs an agent's code against the whole API. Cloudflare marks it as changing things, so Allow isn't possible for it. The pack says so once more (`packs/cloudflare/cards.json`), in case that mark changes (`test/packs.test.ts`).
+- **The yes is for that exact code**, as for every call. The dialog shows it whole and marks characters that hide or turn text. Pi doesn't say what the code does: a wrong "only reads" would be worse than none. Whoever says yes without reading isn't protected.
+- **What holds beside the yes is the sign-in.** Pi asks for reading only, without code, contents and logs (`packs/cloudflare/plugin.json`). The person can choose more at Cloudflare, and Pi doesn't show afterwards what they chose.
+- In Cloudflare's code, `execute` reaches only Cloudflare's API, so it can't carry data to another site by itself. With permission to change things it could still publish data in the account, in a Worker for one.
+- `submit_feedback` sends an agent's words to Cloudflare. It asks each time and can't be set to Allow.
+- **A missing permission** comes as a refusal while the call is out. The agent gets the names of the missing permissions, nothing else of it (`server/added.ts`, `NotGranted`).
 
 ## Text from mails and services
 
@@ -103,7 +130,7 @@ The first three have a test each that fails without the fix.
 
 None lets an agent do more than its rules say.
 
-- **"Editors and Admins of the place" answer for a shared account**, says the original's README. It is those of the chat that asks (`requests.ts:92`), so also someone who is Editor in that one chat only. This README says so.
+- **"Editors and Admins of the place" answer for a shared account**, says the original's README. It is those of the chat that asks (`requests.ts:104`), so also someone who is Editor in that one chat only. This README says so.
 - **"Lines go after 90 days"**: they go with the next call after that (`server/log.ts:154`). Without one they stay.
 - **A post nobody knows about shows as "failed" in Latest.** When X or LinkedIn breaks off, the agent is told that it is unclear and not to try again, but the log has no word for it there (`server/rest.ts:373`, `server/calls.ts:336`).
 - **A mail's attachments show by name only**, not what is in them. The README says so, the card doesn't.

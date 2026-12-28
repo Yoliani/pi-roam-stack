@@ -105,23 +105,8 @@ function offered({ rules, sends, service, toolRules }: Connection, tool: Service
  * service share its tools, and a call says which one it is for. A person's own accounts come before a place's.
  */
 export function serviceTools(sources: readonly Source[]): CodeModeTool[] {
-	const all: Omit<Choice, "label">[] = sources
-		.flatMap((source) => source.connections.map((connection) => ({ connection, source })))
-		.filter(({ connection }) => connection.status === "connected")
-		.sort((a, b) => rank(a.connection) - rank(b.connection));
 	const taken = new Set<string>();
-	return [...new Set(all.map(({ connection }) => connection.service))].flatMap((service) => {
-		const labels = new Set<string>();
-		const choices: Choice[] = all
-			.filter(({ connection }) => connection.service === service)
-			.map((one) => {
-				const { name, owner } = one.connection;
-				const base = name || titleOf(service);
-				let label = labels.has(base) ? `${base} (${owner === "" ? "shared" : "own"})` : base;
-				while (labels.has(label)) label += "'";
-				labels.add(label);
-				return { ...one, label };
-			});
+	return choicesOf(sources).flatMap((choices) => {
 		const [first] = choices;
 		const shown = first && shownOf(first.connection);
 		if (!shown) return [];
@@ -145,6 +130,35 @@ export function serviceTools(sources: readonly Source[]): CodeModeTool[] {
 			return serviceTool(shown, one.tool, name, one.reads, one.choices);
 		});
 	});
+}
+/** The connected accounts of each service, as agents name them. */
+function choicesOf(sources: readonly Source[]): Choice[][] {
+	const all: Omit<Choice, "label">[] = sources
+		.flatMap((source) => source.connections.map((connection) => ({ connection, source })))
+		.filter(({ connection }) => connection.status === "connected")
+		.sort((a, b) => rank(a.connection) - rank(b.connection));
+	return [...new Set(all.map(({ connection }) => connection.service))].map((service) => {
+		const labels = new Set<string>();
+		return all
+			.filter(({ connection }) => connection.service === service)
+			.map((one) => {
+				const { name, owner } = one.connection;
+				const base = name || titleOf(service);
+				let label = labels.has(base) ? `${base} (${owner === "" ? "shared" : "own"})` : base;
+				while (labels.has(label)) label += "'";
+				labels.add(label);
+				return { ...one, label };
+			});
+	});
+}
+/** How agents reach an account: its tools' group and its name in their `account`. `undefined`: no tool is there for it. */
+export function reachOf(sources: readonly Source[], account: AccountId) {
+	const found = choicesOf(sources)
+		.flat()
+		.find(({ connection }) => connection.account === account);
+	const shown = found && shownOf(found.connection);
+	if (!shown || !found.connection.tools.some((tool) => offered(found.connection, tool))) return undefined;
+	return { title: shown.title, tools: `mcp__${shown.part}`, label: found.label };
 }
 const rank = ({ owner, standard }: Connection) => (owner === "" ? 2 : 0) + (standard ? 0 : 1);
 
@@ -407,7 +421,7 @@ async function notHere(api: ToolExecutionApi, context: Context) {
 	await showPrivate(api, context);
 	return failed(REFUSED.others);
 }
-const showPrivate = (api: ToolExecutionApi, context: Context) =>
+export const showPrivate = (api: ToolExecutionApi, context: Context) =>
 	api.commit((tx) => tx.appendEntry(PrivateNote, api.conversationId, { data: {} }), context);
 
 /** Where someone's own accounts are shut out: shows the way to a private chat, and can do nothing else. */
@@ -484,13 +498,13 @@ const answersOf = ({ answeredIn, answers, requestState }: Waiting) =>
 				answers: { inputResponses: answers, ...(requestState === undefined ? {} : { requestState }) },
 			};
 
-const sleep = (waiting: Waiting, request: RequestId) => ({
+export const sleep = (waiting: object, request: RequestId) => ({
 	kind: "sleep" as const,
 	signals: [RequestSettled.key(request)],
 	checkpoint: waiting as unknown as JsonValue,
 });
 
-const failed = (text: string) => ({
+export const failed = (text: string) => ({
 	output: [{ type: "text" as const, text }],
 	isError: true,
 	structuredOutput: { content: [{ type: "text", text }], isError: true } as JsonValue,

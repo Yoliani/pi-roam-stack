@@ -347,6 +347,25 @@ export const messages = connectionsPlugin.messages({
 		unclaimedLine:
 			"Off. Pi doesn't know who connected this account. Whoever it was signs in with it again and gets it back, with its rules.",
 
+		appChip: "connected service, for this message",
+		appNotHere: "doesn't work in this chat",
+		connectAsk: (name: string) => `Your agent would like to use ${name}`,
+		connectAskAgain: (name: string) => `Sign in to ${name} again`,
+		connectAskLine:
+			"You choose the account and who may use it, and sign in at the service. Your agent sees none of that.",
+		connectAgainLine: "Its sign-in ended. The rules stay as they are.",
+		startGmail: "At first your agent asks before each search and each mail, may write drafts, and can't send.",
+		startDrive: "At first your agent asks before each search and each file. It can only read.",
+		startOther: "At first your agent asks before everything it does there. Posting for others to see is off.",
+		notNow: "Not now",
+		goOn: "Go on",
+		connectWaits: "Waiting for the person who asked for it.",
+		connectNo: "Not connected",
+		connectCant: "Somebody who may change the place's connections has to sign in again there.",
+		mineNotHere: (name: string) =>
+			`You have connected ${name} for yourself. Others can open this chat, so it doesn't work here.`,
+		notAloneHere:
+			"Others can open this chat. With Only me the account works here only after you make the chat private.",
 		connectTitle: (name: string) => `Connect a ${name} account`,
 		connectLine: (provider: string) => `Next you sign in at ${provider}.`,
 		connectKeyLine: (name: string) => `${name} needs a key.`,
@@ -740,6 +759,26 @@ export const messages = connectionsPlugin.messages({
 		unclaimedLine:
 			"Aus. Pi weiß nicht, wer dieses Konto verbunden hat. Wer es war, meldet sich damit neu an und bekommt es samt Regeln zurück.",
 
+		appChip: "verbundener Dienst, für diese Nachricht",
+		appNotHere: "geht in diesem Chat nicht",
+		connectAsk: (name: string) => `Dein Agent möchte ${name} nutzen`,
+		connectAskAgain: (name: string) => `Bei ${name} neu anmelden`,
+		connectAskLine:
+			"Du wählst das Konto und wer es nutzen darf, und meldest dich beim Dienst an. Dein Agent sieht davon nichts.",
+		connectAgainLine: "Die Anmeldung ist abgelaufen. Die Regeln bleiben, wie sie sind.",
+		startGmail:
+			"Am Anfang fragt dein Agent vor jeder Suche und jeder Mail, darf Entwürfe schreiben und kann nicht senden.",
+		startDrive: "Am Anfang fragt dein Agent vor jeder Suche und jeder Datei. Er kann nur lesen.",
+		startOther: "Am Anfang fragt dein Agent vor allem, was er dort tut. Veröffentlichen ist aus.",
+		notNow: "Jetzt nicht",
+		goOn: "Weiter",
+		connectWaits: "Wartet auf die Person, die danach gefragt hat.",
+		connectNo: "Nicht verbunden",
+		connectCant: "Jemand, der die Verbindungen des Ortes ändern darf, muss sich dort neu anmelden.",
+		mineNotHere: (name: string) =>
+			`Du hast ${name} für dich verbunden. Diesen Chat können andere öffnen, deshalb geht es hier nicht.`,
+		notAloneHere:
+			"Diesen Chat können andere öffnen. Mit „Nur ich“ geht das Konto hier erst, wenn du den Chat privat machst.",
 		connectTitle: (name: string) => `${name}-Konto verbinden`,
 		connectLine: (provider: string) => `Danach meldest du dich bei ${provider} an.`,
 		connectKeyLine: (name: string) => `${name} braucht einen Schlüssel.`,
@@ -1134,6 +1173,26 @@ export const messages = connectionsPlugin.messages({
 		unclaimedLine:
 			"Desactivada. Pi no sabe quién conectó esta cuenta. Quien la conectó vuelve a iniciar sesión con ella y la recupera, con sus reglas.",
 
+		appChip: "servicio conectado, para este mensaje",
+		appNotHere: "no funciona en este chat",
+		connectAsk: (name: string) => `Tu agente quiere usar ${name}`,
+		connectAskAgain: (name: string) => `Volver a iniciar sesión en ${name}`,
+		connectAskLine:
+			"Tú eliges la cuenta y quién puede usarla, e inicias sesión en el servicio. Tu agente no ve nada de eso.",
+		connectAgainLine: "Su inicio de sesión terminó. Las reglas quedan como están.",
+		startGmail:
+			"Al principio tu agente pregunta antes de cada búsqueda y cada correo, puede escribir borradores y no puede enviar.",
+		startDrive: "Al principio tu agente pregunta antes de cada búsqueda y cada archivo. Solo puede leer.",
+		startOther: "Al principio tu agente pregunta antes de todo lo que hace allí. Publicar está desactivado.",
+		notNow: "Ahora no",
+		goOn: "Continuar",
+		connectWaits: "Esperando a la persona que lo pidió.",
+		connectNo: "No conectado",
+		connectCant: "Alguien que pueda cambiar las conexiones del lugar tiene que volver a iniciar sesión allí.",
+		mineNotHere: (name: string) =>
+			`Conectaste ${name} para ti. Otras personas pueden abrir este chat, así que aquí no funciona.`,
+		notAloneHere:
+			"Otras personas pueden abrir este chat. Con Solo yo, la cuenta funciona aquí solo cuando hagas privado el chat.",
 		connectTitle: (name: string) => `Conectar una cuenta de ${name}`,
 		connectLine: (provider: string) => `Después inicias sesión en ${provider}.`,
 		connectKeyLine: (name: string) => `${name} necesita una clave.`,

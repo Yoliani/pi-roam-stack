@@ -14,6 +14,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { MentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -45,11 +46,11 @@ export function sessions(now: () => Setup) {
 			);
 		});
 	}
-	const says = (who: PagePerson, session: SessionId) =>
+	const says = (who: PagePerson, session: SessionId, parts: readonly (string | MentionPart)[] = ["Go."]) =>
 		as(who, async (ctx) => {
 			const send = withTicks(await mainOf(session, ctx), "send");
 			if (!send) throw new Error("may not write here");
-			await send.submit({ parts: ["Go."], whenBusy: "steer", requestId: uuidv7() }, ctx);
+			await send.submit({ parts: [...parts], whenBusy: "steer", requestId: uuidv7() }, ctx);
 		});
 	/** A session whose agent reads one mail, then says "Done.". */
 	async function reading(code = READ): Promise<SessionId> {

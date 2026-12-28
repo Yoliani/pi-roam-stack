@@ -5,6 +5,7 @@ import {
 	invalid,
 	type PersonId,
 	type PiRoamPrincipal,
+	type RequestId,
 	type Self,
 	type Watchable,
 	type WorkspaceId,
@@ -142,7 +143,7 @@ export function managing(
 			if (pack === undefined) {
 				// A pack that knows how to sign in there also knows the address, such as the one that only reads.
 				const at = packFor(packs.value, { url: addressOf(url) });
-				const offer = await lookAt(at?.app && at.mcp ? at.mcp : url, found, ctx.abortSignal);
+				const offer = await lookAt((at?.app ?? at?.scopes) && at?.mcp ? at.mcp : url, found, ctx.abortSignal);
 				// The pack's name for it is a checked one.
 				const known = packFor(packs.value, { url: offer.added.url });
 				return known ? { ...offer, added: { ...offer.added, title: known.title } } : offer;
@@ -167,12 +168,20 @@ export function managing(
 				account,
 				added,
 				another,
+				asked,
 				method,
 				service,
-			}: { service: ServiceId; account?: AccountId; added?: Added; another?: boolean; method: SignInMethod },
+			}: {
+				service: ServiceId;
+				account?: AccountId;
+				added?: Added;
+				another?: boolean;
+				method: SignInMethod;
+				asked?: RequestId;
+			},
 			ctx: Context,
 		) => {
-			const at = { place, workspace, owner, method };
+			const at = { place, workspace, owner, method, ...(asked ? { asked } : {}) };
 			if (account !== undefined) {
 				if ((await active(account, ctx)).service !== service) throw invalid("args", "connections: no such account");
 				return (await signIns(ctx)).start({ ...at, service, account }, ctx);

@@ -14,10 +14,10 @@ import { CredentialFlows } from "@earendil-works/pi-roam/v1/server/auth";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type AccountId, KEPT_LINES } from "./activity.ts";
 import { Packs } from "./contract.server.ts";
-import { ConnectionsKind, Mine, PersonalKind } from "./contract.ts";
+import { ConnectionsKind, Mine, OwnChat, PersonalKind } from "./contract.ts";
 import { PACKS } from "./packs/files.ts";
 import { connectionsPlugin } from "./plugin.ts";
-import { ApprovalRequest, ConsentRequest } from "./requests.ts";
+import { ApprovalRequest, ConnectRequest, ConsentRequest } from "./requests.ts";
 import { decide } from "./rules.ts";
 import { Accounts, serveAccounts } from "./server/account.ts";
 import { Alone, serveAlone } from "./server/alone.ts";
@@ -33,7 +33,7 @@ import { mayEdit, SignIns, serveSignIns } from "./server/sign-ins.ts";
 const SHOWN = 5 * KEPT_LINES;
 
 export default defineFacet((host, facet) => {
-	serveRequestTypes(facet, [ApprovalRequest, ConsentRequest]);
+	serveRequestTypes(facet, [ApprovalRequest, ConsentRequest, ConnectRequest]);
 	host.serve(Packs, { compose: (table, context) => byHost(table, context, connectionsPlugin.name) });
 	facet.contribute(Packs, PACKS);
 	serveLog(host);
@@ -162,6 +162,14 @@ export default defineFacet((host, facet) => {
 	});
 
 	host.serve(
+		OwnChat,
+		({ session }, _principal, { person }, self) => ({
+			own: self.derive([self.get(Alone, { session }).person], ([alone]) => alone === person),
+		}),
+		{ admit: onlyPersons },
+	);
+
+	host.serve(
 		Mine,
 		(_params, _principal, { person }, self) => {
 			const { accounts, clients, methods, own } = managing(self, {
@@ -195,11 +203,10 @@ export default defineFacet((host, facet) => {
 				},
 			};
 		},
-		{
-			admit: (_params, principal) =>
-				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
-		},
+		{ admit: onlyPersons },
 	);
 });
 
 const NOT_PERSON = deny("connections: only a person has accounts of their own");
+const onlyPersons = (_params: unknown, principal: PiRoamPrincipal) =>
+	constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON);

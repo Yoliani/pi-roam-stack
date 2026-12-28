@@ -34,6 +34,25 @@ const MAIL = {
 		body: "Hola, Maria:\n\nAquí va la oferta con los dos cambios del martes: la tienda queda para el segundo paso y los textos los escribes tú.\n\n¿Me dices antes del viernes si podemos empezar el 11 de enero?\n\nUn saludo,\nAlex",
 	},
 } as const;
+const CLOUDFLARE = "https://mcp.cloudflare.com/mcp";
+const RUN = {
+	en: "// Adds the A record shop.example.com -> 192.0.2.10",
+	es: "// Añade el registro A shop.example.com -> 192.0.2.10",
+} as const;
+const code = (comment: string) => `${comment}
+async () => {
+  const { result } = await cloudflare.request({
+    method: "POST",
+    path: "/zones/0123456789abcdef0123456789abcdef/dns_records",
+    body: {
+      type: "A",
+      name: "shop.example.com",
+      content: "192.0.2.10",
+      proxied: true,
+    },
+  });
+  return { id: result.id, name: result.name, content: result.content };
+}`;
 const PAGES = [
 	{
 		properties: { title: "Kick-off with Brook & Sons" },
@@ -92,7 +111,7 @@ for (const [size, viewport, language] of [
 		}, context);
 		const setup = () => ({ google, owner: page.as, place, t, thing });
 		const { as, connect } = connecting(setup);
-		const { chat, says } = sessions(setup);
+		const { askedOf, chat, says } = sessions(setup);
 		const mine = async (address: string, service: "gmail" | "drive" = "gmail") => {
 			google.address = address;
 			const { failure } = await connect(service, CLIENT.secret, undefined, "page", { mine: true, asItStarts: true });
@@ -125,7 +144,12 @@ for (const [size, viewport, language] of [
 					for (const each of document.querySelectorAll("[role=dialog] *, header *, nav *"))
 						if (each.childElementCount === 0 && each.textContent === ${JSON.stringify(userInfo().username.slice(0, 1).toUpperCase())}) each.textContent = "A";
 					const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-					while (texts.nextNode()) texts.currentNode.data = texts.currentNode.data.replace(new RegExp(${JSON.stringify(userInfo().username)}, "gi"), "Alex");
+					while (texts.nextNode()) {
+						const { data } = texts.currentNode;
+						const said = data.replace(new RegExp(${JSON.stringify(userInfo().username)}, "gi"), "Alex");
+						// Written anew, the message box would lose its caret.
+						if (said !== data) texts.currentNode.data = said;
+					}
 				})()`);
 				await browser.screenshot(join(folder, `${size}-${scheme}-${name}.png`));
 			}
@@ -140,6 +164,10 @@ for (const [size, viewport, language] of [
 			await browser.screenshot(join(folder, `${size}-failed.png`));
 			throw new Error(`${size}: the page never said ${words}`);
 		};
+		const press = (words: string) =>
+			browser.evaluate(
+				`[...document.querySelectorAll("button")].find((each) => each.textContent === ${JSON.stringify(words)}).click()`,
+			);
 		const pageOf = (...pieces: string[]) =>
 			page.open(`/at/w/${place}?modal=pi.chrome.me/${[SECTION, ...pieces].join("/")}`);
 		await browser.call("Emulation.setUserAgentOverride", {
@@ -150,6 +178,25 @@ for (const [size, viewport, language] of [
 		await pageOf();
 		await says_(language === "es" ? "Aún no hay nada conectado" : "Nothing connected yet");
 		await shot("1-first");
+		const asking = await chat(
+			page.as,
+			false,
+			`return await tools.mcp__edgardo_connections__connect({ service: "Gmail" });`,
+		);
+		await says(page.as, asking);
+		await page.open(`/at/w/${asking}`);
+		await says_(language === "es" ? "Tu agente quiere usar Gmail" : "Your agent would like to use Gmail");
+		await shot("9-ask-service");
+		await press(language === "es" ? "Conectar Gmail" : "Connect Gmail");
+		await says_(language === "es" ? "¿Quién puede usar esta cuenta?" : "Who may use this account?");
+		await shot("10-ask-choice");
+		const request = await askedOf(page.as);
+		google.address = "alex@example.com";
+		const asked = { mine: true, asItStarts: true, asked: request };
+		assert.equal((await connect("gmail", CLIENT.secret, undefined, "page", asked)).failure, undefined);
+		await says_("Done.");
+		await shot("11-ask-done");
+		await pageOf();
 		const account = await mine("alex@example.com");
 		await mine("office@example.com");
 		await as(page.as, async (ctx) => {
@@ -200,9 +247,7 @@ for (const [size, viewport, language] of [
 		await page.open(`/at/w/${reading}`);
 		await says_(query);
 		await shot("6-search");
-		await browser.evaluate(
-			`[...document.querySelectorAll("button")].find((each) => each.textContent === ${JSON.stringify(language === "es" ? "Permitir una vez" : "Allow once")}).click()`,
-		);
+		await press(language === "es" ? "Permitir una vez" : "Allow once");
 		await says_("Done.");
 		await says(page.as, reading);
 		await says_(one.subject);
@@ -218,6 +263,69 @@ for (const [size, viewport, language] of [
 		await page.open(`/at/w/${notes}`);
 		await says_("Kick-off with Brook & Sons");
 		await shot("8-ask");
+
+		web.scopes = ["user:read"];
+		await pageOf();
+		const connectAt = language === "es" ? "Conectar Cloudflare" : "Connect Cloudflare";
+		await browser.wait(`document.querySelector('button[aria-label="${connectAt}"]') !== null`);
+		await browser.evaluate(`document.querySelector('button[aria-label="${connectAt}"]').click()`);
+		await says_(language === "es" ? "Pi solo pide leer" : "Pi asks to read only");
+		await shot("14-cloudflare");
+		web.open = true;
+		const execute = { name: "execute", description: "Runs", inputSchema: { type: "object", properties: {} } };
+		web.tools = [...web.tools, execute];
+		const service = idOf(CLOUDFLARE);
+		await as(page.as, async (ctx) => {
+			const own = await ctx.get(Mine, {});
+			const added = {
+				service,
+				title: "Cloudflare",
+				url: CLOUDFLARE,
+				from: "",
+				signIn: "none",
+				header: BEARER,
+			} as const;
+			await own.add(added, ctx);
+			await until(
+				own.connections,
+				(all) => all.some((one) => one.service === service && one.status === "connected"),
+				within(hostOf(CLOUDFLARE), ctx),
+			);
+		});
+		const args = { account: "Cloudflare", code: code(RUN[language]) };
+		const run = await chat(
+			page.as,
+			false,
+			`return await tools.mcp__edgardo_cloudflare_${service.slice(-4)}__execute(${JSON.stringify(args)});`,
+		);
+		await says(page.as, run);
+		await page.open(`/at/w/${run}`);
+		await says_("shop.example.com");
+		await shot("15-cloudflare-run");
+
+		const empty = await chat(page.as, false);
+		await page.open(`/at/w/${empty}`);
+		await browser.wait(`document.querySelector("[data-composer-field] [contenteditable]") !== null`);
+		await browser.type(
+			"[data-composer-field] [contenteditable]",
+			language === "es" ? "Busca la oferta en @gm" : "Find the offer in @gm",
+		);
+		await says_(language === "es" ? "Solo para ti" : "Only for you");
+		await shot("12-at");
+		await browser.call("Input.dispatchKeyEvent", {
+			type: "rawKeyDown",
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+		});
+		await browser.call("Input.dispatchKeyEvent", {
+			type: "keyUp",
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+		});
+		await says_("@Gmail alex@example.com");
+		await shot("13-at-picked");
 		if (page.browser.errors.length > 0) wrong.push(`${size}: ${page.browser.errors.join("\n")}`);
 	} finally {
 		await page.close(context);

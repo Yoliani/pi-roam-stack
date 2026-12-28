@@ -27,7 +27,7 @@ import type { Pack } from "./packs.ts";
 import { baseOf, Refused, type Rest, restTools, sendRest, whoIs } from "./rest.ts";
 
 const MOST_TOOLS = 300;
-const MOST_ABOUT = 4000;
+const MOST_ABOUT = 5000;
 const MOST_SCHEMA = 60_000;
 const REQUEST_MS = 60_000;
 /** How long a call runs while nobody is asked anything, and how long at all. */
@@ -44,16 +44,22 @@ export type Opens =
 
 /** The service wants a sign-in, or another one. */
 export class Closed extends Error {}
+/** The sign-in is good, but not for this: what the service says is missing. */
+export class NotGranted extends Closed {}
 /** What the service says of the tool isn't what the rule and the person's yes were for. */
 export class ToolChanged extends Error {}
 
-const authOf = (url: string, { app, store }: Extract<Opens, { store: unknown }>) =>
+const authOf = (
+	url: string,
+	{ app, store }: Extract<Opens, { store: unknown }>,
+	onChallenge: (challenge: { readonly error?: string; readonly scope?: string }) => void = () => {},
+) =>
 	createMcpAuthProvider({
 		serverUrl: url,
 		store,
 		...PI_CLIENT,
 		settings: () => settingsOf(app),
-		onChallenge: () => {},
+		onChallenge,
 		fetch: publicFetch,
 	});
 
@@ -69,6 +75,7 @@ async function connected<T>(
 		connectTimeoutMs: 30_000,
 		capabilities: { elicitation: { form: {} } },
 	});
+	let wanted: string | undefined;
 	const transport = new StreamableHttpTransport({
 		url,
 		fetch: publicFetch,
@@ -76,7 +83,9 @@ async function connected<T>(
 		...(opens && "key" in opens ? { headers: { [header.name]: `${header.before}${opens.key}` } } : {}),
 		...(opens && "store" in opens
 			? {
-					authProvider: authOf(url, opens),
+					authProvider: authOf(url, opens, ({ error, scope }) => {
+						if (error === "insufficient_scope") wanted = scope ?? "";
+					}),
 				}
 			: {}),
 	});
@@ -84,6 +93,12 @@ async function connected<T>(
 		await client.connect(transport);
 		return await work(client);
 	} catch (error) {
+		if (wanted !== undefined && error instanceof McpOAuthAuthorizationRequiredError && opens && "store" in opens) {
+			// The service names what it has allowed too.
+			const has = new Set((await opens.store.load())?.tokens?.scope?.split(" "));
+			const missing = wanted.split(/\s+/).filter((scope) => /^[\w.:/-]{1,100}$/.test(scope) && !has.has(scope));
+			throw new NotGranted(missing.slice(0, 10).join(", "));
+		}
 		throw error instanceof McpAuthRequiredError || error instanceof McpOAuthAuthorizationRequiredError
 			? new Closed()
 			: error;
@@ -210,6 +225,34 @@ async function document(urls: readonly string[], signal: AbortSignal): Promise<R
 	return undefined;
 }
 
+/** The sign-in server's own page about itself. */
+const aboutSignIn = (at: URL, signal: AbortSignal) =>
+	document(
+		[
+			...near(at, "oauth-authorization-server"),
+			...near(at, "openid-configuration"),
+			`${at.href.replace(/\/$/, "")}/.well-known/openid-configuration`,
+		],
+		signal,
+	);
+/** Where people sign in for `url`, as it says itself. */
+const namedIn = (resource: Record<string, unknown> | undefined): URL | null =>
+	Array.isArray(resource?.authorization_servers) ? URL.parse(String(resource.authorization_servers[0])) : null;
+
+/** Those of `scopes` the service still has: asking for one it dropped would end the sign-in before it starts. */
+export async function offeredOf(
+	url: string,
+	scopes: readonly string[],
+	signal: AbortSignal,
+): Promise<readonly string[] | undefined> {
+	const at = new URL(url);
+	const named = namedIn(await document(near(at, "oauth-protected-resource"), signal));
+	const has = (await aboutSignIn(named ?? new URL(at.origin), signal))?.scopes_supported;
+	if (!Array.isArray(has)) return scopes;
+	const offered = scopes.filter((scope) => has.includes(scope));
+	return offered.length > 0 ? offered : undefined;
+}
+
 /** Whether Pi can sign in there by itself: `oauth`, only with an app of one's own, or not this way at all. `ownApp`: it doesn't say where. */
 async function signInAt(
 	url: URL,
@@ -221,18 +264,8 @@ async function signInAt(
 		[...(said?.resourceMetadataUrl ? [said.resourceMetadataUrl.href] : []), ...near(url, "oauth-protected-resource")],
 		signal,
 	);
-	const named = Array.isArray(resource?.authorization_servers)
-		? URL.parse(String(resource.authorization_servers[0]))
-		: null;
-	const at = named ?? new URL(url.origin);
-	const server = await document(
-		[
-			...near(at, "oauth-authorization-server"),
-			...near(at, "openid-configuration"),
-			`${at.href.replace(/\/$/, "")}/.well-known/openid-configuration`,
-		],
-		signal,
-	);
+	const named = namedIn(resource);
+	const server = await aboutSignIn(named ?? new URL(url.origin), signal);
 	if (typeof server?.authorization_endpoint !== "string") return named ? "ownApp" : undefined;
 	return typeof server.registration_endpoint === "string" || server.client_id_metadata_document_supported === true
 		? "oauth"

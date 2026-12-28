@@ -1,0 +1,62 @@
+{
+	"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+	"name": "cloudflare",
+	"version": "1.0.0",
+	"description": "Looks at and changes a Cloudflare account through Cloudflare's own MCP server, after a person has read each piece of code that runs there.",
+	"license": "MIT",
+	"keywords": ["cloudflare", "dns", "workers", "domains"],
+	"extensions": {
+		"tech.wizards.connections": {
+			"title": "Cloudflare",
+			"line": {
+				"en": "Domains, DNS and Workers",
+				"de": "Domains, DNS und Workers",
+				"es": "Dominios, DNS y Workers"
+			},
+			"links": ["developers.cloudflare.com"],
+			"scopes": [
+				"offline_access",
+				"user:read",
+				"account:read",
+				"zone.read",
+				"dns.read",
+				"workers-scripts.metadata_read",
+				"pages.metadata_read",
+				"d1.metadata_read",
+				"workers-r2.metadata_read",
+				"workers-kv-storage.metadata_read",
+				"analytics.read",
+				"account-analytics.read"
+			],
+			"notes": [
+				{
+					"en": "Pi asks to read only: your domains and DNS records, your Workers, Pages and storage by name and settings, and statistics. Not the code, the databases' contents or the files.",
+					"de": "Pi bittet nur ums Lesen: deine Domains und DNS-Einträge, Workers, Pages und Speicher mit Namen und Einstellungen, dazu Statistiken. Nicht Code, Datenbankinhalte oder Dateien.",
+					"es": "Pi solo pide leer: tus dominios y registros DNS, tus Workers, Pages y almacenamiento con nombre y ajustes, y estadísticas. No el código, ni el contenido de las bases de datos, ni los archivos."
+				},
+				{
+					"en": "Cloudflare's page has the last word. Leave its choice as it is and pick only the accounts you need. With Full access, agents could change or delete live sites once you say yes.",
+					"de": "Was gilt, wählst du auf der Seite von Cloudflare. Lass die Auswahl, wie sie ist, und nimm nur die nötigen Konten. Mit Full access könnten Agenten nach deinem Ja laufende Websites ändern oder löschen.",
+					"es": "Lo que vale se elige en la página de Cloudflare. Deja la selección como está y marca solo las cuentas necesarias. Con Full access, los agentes podrían cambiar o borrar sitios activos si dices que sí."
+				},
+				{
+					"en": "Agents work there by running code. You see all of it each time and say yes or no. This can't be set to Allow.",
+					"de": "Agenten arbeiten dort, indem sie Code ausführen. Du siehst ihn jedes Mal ganz und sagst Ja oder Nein. Auf Erlauben lässt sich das nicht stellen.",
+					"es": "Los agentes trabajan allí ejecutando código. Cada vez lo ves entero y dices sí o no. No se puede poner en Permitir."
+				}
+			],
+			"prompts": [
+				{
+					"en": "List my domains on Cloudflare and check the mail records of each: is SPF, DKIM or DMARC missing anywhere? Change nothing.",
+					"de": "Liste meine Domains bei Cloudflare auf und prüf bei jeder die Mail-Einträge: Fehlt irgendwo SPF, DKIM oder DMARC? Ändere nichts.",
+					"es": "Haz una lista de mis dominios en Cloudflare y revisa los registros de correo de cada uno: ¿falta SPF, DKIM o DMARC en alguno? No cambies nada."
+				},
+				{
+					"en": "Which Workers and Pages projects do I have on Cloudflare, when was each last deployed, and which look abandoned? Put it in a table.",
+					"de": "Welche Workers und Pages-Projekte habe ich bei Cloudflare, wann wurde jedes zuletzt veröffentlicht, und welche wirken verlassen? Mach eine Tabelle daraus.",
+					"es": "¿Qué Workers y proyectos de Pages tengo en Cloudflare, cuándo se desplegó cada uno por última vez y cuáles parecen abandonados? Ponlo en una tabla."
+				}
+			]
+		}
+	}
+}

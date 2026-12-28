@@ -76,6 +76,8 @@ it("offers what a pack brings on the first page", async () => {
 	await first.findByRole("button", { name: "Connect LinkedIn" });
 	first.getByText("Posts on your profile");
 	first.getByRole("button", { name: "Connect X" });
+	first.getByRole("button", { name: "Connect Cloudflare" });
+	first.getByText("Domains, DNS and Workers");
 });
 
 it("shows a person's own accounts and the place's on one page, whichever entry of the place it is opened on", async () => {

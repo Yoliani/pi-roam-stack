@@ -45,8 +45,8 @@ export const settingsOf = (app: OwnApp | undefined): Parameters<typeof startMcpS
 export async function signInAtService(
 	url: string,
 	{ notify, prompt, signal }: CredentialInteraction,
-	/** The person's app, and what to ask for with it. */
-	own?: { readonly app: OwnApp; readonly scopes: readonly string[] | undefined },
+	/** The person's app, if one is needed, and what to ask for. */
+	own: { readonly app?: OwnApp; readonly scopes?: readonly string[] | undefined } = {},
 ): Promise<McpOAuthState> {
 	let state: McpOAuthState | undefined;
 	const store: McpOAuthServerStore = {
@@ -56,14 +56,14 @@ export async function signInAtService(
 		},
 		withRefreshLock: (work) => work(),
 	};
-	const scope = own?.scopes?.join(" ");
-	const settings = { ...settingsOf(own?.app), ...(scope ? { scope } : {}) };
+	const scope = own.scopes?.join(" ");
+	const settings = { ...settingsOf(own.app), ...(scope ? { scope } : {}) };
 	const client = { serverUrl: url, store, settings, ...PI_CLIENT };
 	// Pi's client starts over when an app isn't accepted, and that hides why.
 	let refused = false;
 	const watching: typeof publicFetch = async (...asked) => {
 		const response = await publicFetch(...asked);
-		if (own && (response.status === 400 || response.status === 401)) {
+		if (own.app && (response.status === 400 || response.status === 401)) {
 			const said: unknown = await response
 				.clone()
 				.json()
