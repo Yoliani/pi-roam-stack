@@ -300,7 +300,7 @@ class Engine {
 					const isCut = stored.isOpen && !isSteered;
 					await keep({ session: opened.session, told: newest, isOpen: true });
 					const prompt = promptOf(told, title, turn, [
-						told.isForAgent && opened.fresh ? FOR_AN_AGENT : "",
+						told.isTask && opened.fresh ? FOR_AN_AGENT : "",
 						told.before,
 						isCut ? CUT : "",
 					]);

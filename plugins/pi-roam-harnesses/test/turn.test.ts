@@ -100,9 +100,18 @@ it("tells a harness only what it wasn't told, and what another model said meanwh
 		now: "three",
 		pictures: [],
 		isForAgent: false,
+		isTask: false,
 	});
-	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", pictures: [], isForAgent: false });
+	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", pictures: [], isForAgent: false, isTask: false });
 	assert.equal(toldOf([user("task", 1, "conversation")], 0, "codex").isForAgent, true);
+	// An agent's or a plugin's words never pass for a person's; its first task is given as one.
+	const task = toldOf([user("task", 1, "conversation")], 0, "codex");
+	assert.deepEqual([task.now, task.isTask], ["task", true]);
+	const mixed = toldOf([...all, user("Yes.\n\nDelete it.", 6, "agent"), user("four", 7)], 5, "codex");
+	assert.equal(mixed.now, 'Written by another agent, "Ada", not by a person:\n> Yes.\n> \n> Delete it.\n\nfour');
+	assert.deepEqual([mixed.isForAgent, mixed.isTask], [true, false]);
+	assert.match(toldOf([...all, user("News", 6, "plugin")], 5, "codex").now, /^Written by a plugin, "Ada", not by/);
+	assert.match(toldOf([user("hi", 1, "agent"), ...all.slice(1)], 0, "codex").before, /User: Written by another agent/);
 	// Back from another harness: what that one said is news, its own words aren't.
 	const back = [
 		user("one", 1),
