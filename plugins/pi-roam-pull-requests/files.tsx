@@ -1,4 +1,4 @@
-// The files a pull request changes, each folding open to its diff.
+// The files a pull request changes, each folding open to its diff. Only those near the screen are drawn line by line.
 
 import { Button, HighlightedCode, Text } from "@earendil-works/elanor-react";
 import {
@@ -9,10 +9,11 @@ import {
 	useCodeColors,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { FILES_PAGE, type PullDetail, type PullFile } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { readPatch } from "./patch.ts";
+import { useDrawn } from "./near.ts";
+import { type Patch, readPatch } from "./patch.ts";
 import styles from "./pulls.module.css";
 import { type PullsReader, useRead } from "./read.ts";
 
@@ -59,7 +60,7 @@ function FilesPage({ pull, pulls, page, turn }: { pull: PullDetail; pulls: Pulls
 	);
 }
 
-function File({ file }: { readonly file: PullFile }) {
+const File = memo(function File({ file }: { readonly file: PullFile }) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(file.additions + file.deletions <= LONG && file.status !== "removed");
 	return (
@@ -83,7 +84,7 @@ function File({ file }: { readonly file: PullFile }) {
 			)}
 		</section>
 	);
-}
+});
 
 /** How many lines came and went. */
 export function Lines({ additions, deletions }: { readonly additions: number; readonly deletions: number }) {
@@ -97,11 +98,31 @@ export function Lines({ additions, deletions }: { readonly additions: number; re
 const PLAIN = { from: 0, lines: [] };
 
 function Diff({ patch, path }: { readonly patch: string; readonly path: string }) {
-	const { rows, before, now } = useMemo(() => readPatch(patch), [patch]);
+	const read = useMemo(() => readPatch(patch), [patch]);
+	const texts = useMemo(() => read.rows.map((row) => row.text), [read]);
+	const text = useMemo(() => texts.join("\n"), [texts]);
+	const box = useRef<HTMLDivElement>(null);
+	const drawn = useDrawn(box);
+	return (
+		<div className={styles.diff} data-pull-diff={drawn ? "drawn" : "plain"} data-selectable="" ref={box}>
+			{drawn ? <Rows patch={read} path={path} texts={texts} /> : <span className={styles.plain}>{text}</span>}
+		</div>
+	);
+}
+
+function Rows({
+	patch,
+	path,
+	texts,
+}: {
+	readonly patch: Patch;
+	readonly path: string;
+	readonly texts: readonly string[];
+}) {
+	const { rows, before, now } = patch;
 	const language = codeLanguage(path);
 	const removed = useCodeColors(before.join("\n"), language, { from: 0, to: before.length });
 	const present = useCodeColors(now.join("\n"), language, { from: 0, to: now.length });
-	const texts = useMemo(() => rows.map((row) => row.text), [rows]);
 	const line = useCallback(
 		(index: number): ReactNode => {
 			const row = rows[index];
@@ -120,11 +141,7 @@ function Diff({ patch, path }: { readonly patch: string; readonly path: string }
 		},
 		[rows, removed, present],
 	);
-	return (
-		<div className={styles.diff} data-selectable="">
-			<CodeLines colors={PLAIN} line={line} lines={texts} onShown={nothing} />
-		</div>
-	);
+	return <CodeLines colors={PLAIN} line={line} lines={texts} onShown={nothing} />;
 }
 
 const nothing = () => undefined;

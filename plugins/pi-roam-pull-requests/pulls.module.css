@@ -462,6 +462,12 @@
 	display: block;
 }
 
+/* A file away from the screen: its lines as one text, each as high as when drawn and at the same place. */
+.diff > .plain {
+	padding-inline-start: 12ch;
+	white-space: pre;
+}
+
 .row {
 	display: grid;
 	grid-template-columns: 5ch 5ch 2ch auto;

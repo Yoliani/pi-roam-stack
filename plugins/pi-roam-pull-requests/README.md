@@ -44,6 +44,7 @@ Sessions that share a folder share its branch, so they show the same pull reques
 
 - Only the Pi's owner sees pull requests: they are read with the owner's GitHub account.
 - It reads and never writes to GitHub: no merge, review or comment from here. An agent that Watch wakes works by its own session's rules, and may push.
+- Files away from the screen are plain text until you come near. Find in page finds their words and goes there; the browser's mark on the word may go as the file is drawn. It finds nothing in folded files, nor in those behind "Show more files".
 - The newest 50 comments, reviews and threads, and 100 checks.
 - Not for the sessions of other machines' own Pis, which the Machines sidebar lists from there.
 

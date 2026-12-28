@@ -279,7 +279,7 @@ function Pull({
 					<SegmentedControl.Item value="files">{t("files", detail.files)}</SegmentedControl.Item>
 				</SegmentedControl.Root>
 			</header>
-			<div className={styles.body} key={face}>
+			<div className={styles.body} data-pull-body="" key={face}>
 				{face === "files" ? (
 					<Files detail={detail} pulls={pulls} turn={`${asked} ${detail.sha ?? ""}`} />
 				) : (
