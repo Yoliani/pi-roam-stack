@@ -9,7 +9,7 @@ import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
 import { ENGINE_API } from "../engine/contract.ts";
 import { ask } from "../engine/here-server.ts";
-import { learned, UNKNOWN } from "../engine/now.ts";
+import { learned, MODELS_MAX, UNKNOWN } from "../engine/now.ts";
 import { toldOf } from "../engine/prompt.ts";
 import { Slots } from "../engine/slots.ts";
 import { HarnessTurns } from "../engine/turn.ts";
@@ -150,4 +150,17 @@ it("keeps a harness's model listed for a month after it was last told of", () =>
 	const names = (at: number) => learned(first, told("a", "c"), at * day).models.map(({ id }) => id);
 	assert.deepEqual(names(129), ["a", "c", "b"]);
 	assert.deepEqual(names(130), ["a", "c"]);
+});
+
+it("keeps a thousand models of a harness, the first ones and those that were at work", () => {
+	const all = Array.from({ length: 1_500 }, (_, at) => ({ id: `m${at}`, name: `m${at}`, window: 0, seen: 0 }));
+	const models = all.map((one) => (one.id === "m1400" ? { ...one, efforts: ["low" as const] } : one));
+	const first = learned(UNKNOWN, { ...UNKNOWN, models }, 0);
+	assert.equal(first.models.length, MODELS_MAX);
+	assert.deepEqual(
+		first.models.slice(-2).map(({ id }) => id),
+		["m998", "m1400"],
+	);
+	// It stays so when it isn't the one at work any more.
+	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, 0), first);
 });

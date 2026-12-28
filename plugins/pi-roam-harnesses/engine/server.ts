@@ -111,6 +111,9 @@ export function serveEngine(
 				),
 			),
 			learn: async ({ harness, known }, ctx) => {
+				const before = told.value.value.known[harness] ?? UNKNOWN;
+				// Most starts tell nothing new: then nothing is written, nor sent to any page.
+				if (JSON.stringify(learned(before, known, Date.now())) === JSON.stringify(before)) return null;
 				await told.update(
 					(now) => ({
 						known: { ...now.known, [harness]: learned(now.known[harness] ?? UNKNOWN, known, Date.now()) },

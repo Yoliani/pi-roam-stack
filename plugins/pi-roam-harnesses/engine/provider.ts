@@ -397,9 +397,7 @@ class Engine {
 			before ?? UNKNOWN,
 			{
 				...known,
-				models: known.models.map((one) =>
-					one.id === chosen.model ? { ...one, window: size, efforts: known.efforts } : one,
-				),
+				models: known.models.map((one) => (one.id === chosen.model ? { ...one, window: size } : one)),
 				window: turn.isByItself ? size : 0,
 			},
 			0,
@@ -433,9 +431,11 @@ class Engine {
 		turn.isByItself = model === "";
 		if (model === "") return turn.choose(itself);
 		await turn.choose({ model, effort: "" });
+		// None asked for: as it does by itself, where the model has that.
+		if (level === undefined) return turn.choose({ model, effort: itself.effort });
 		// As the picker shows it: the level asked for, else the next one up, else the highest.
-		const { efforts } = turn.known;
-		const from = THINKING_LEVELS.indexOf(level ?? "off");
+		const { efforts } = turn;
+		const from = THINKING_LEVELS.indexOf(level);
 		const effort = efforts.find((one) => THINKING_LEVELS.indexOf(one) >= from) ?? efforts.at(-1);
 		await turn.choose({ model, effort: effort ?? "" });
 	}

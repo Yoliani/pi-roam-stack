@@ -1,13 +1,11 @@
 // What a harness tells of itself in ACP, read into what `now.ts` keeps.
 
-import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
+import { THINKING_LEVELS, type ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { asList, asRecord, asText, type Json } from "../acp/acp.ts";
 import type { Command, Known, Limit, PlanStep } from "./now.ts";
 
 const NAME_MAX = 200;
 const COMMANDS_MAX = 300;
-/** OpenCode tells more than five hundred. */
-const MODELS_MAX = 3_000;
 const PLAN_MAX = 100;
 
 const short = (text: string, max = NAME_MAX) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
@@ -37,16 +35,25 @@ const BY_ITSELF = "default";
 
 export function knownIn(options: unknown): Known {
 	const models = selectIn(options, "model");
-	const effort = selectIn(options, "thought_level");
-	const levels = effort?.choices.map(({ value }) => value) ?? [];
+	const efforts = effortsIn(options);
 	return {
 		models: (models?.choices ?? [])
 			.filter(({ value }) => value !== "" && value !== BY_ITSELF && value.length <= 150)
-			.slice(0, MODELS_MAX)
-			.map(({ value, name }) => ({ id: value, name: short(name), window: 0, seen: 0 })),
-		efforts: THINKING_LEVELS.filter((level) => level !== "off" && levels.includes(level)),
+			.map(({ value, name }) => ({
+				id: value,
+				name: short(name),
+				window: 0,
+				seen: 0,
+				...(value === models?.current && { efforts }),
+			})),
 		window: 0,
 	};
+}
+
+/** The efforts of the model it has now, by Pi's names. */
+export function effortsIn(options: unknown): ThinkingLevel[] {
+	const levels = selectIn(options, "thought_level")?.choices.map(({ value }) => value) ?? [];
+	return THINKING_LEVELS.filter((level) => level !== "off" && levels.includes(level));
 }
 
 /** Pi has a `/compact` of its own, and a harness makes room by itself. */

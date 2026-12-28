@@ -101,7 +101,7 @@ export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): Mode
 		const { title, unasked: does, asksNothing } = HARNESSES[id];
 		const isOwn = unasked.includes(id);
 		const warning = isOwn && asksNothing ? " (asks nothing)" : does === "files" ? " (changes files unasked)" : "";
-		const { models, efforts, window } = known[id] ?? UNKNOWN;
+		const { models, window } = known[id] ?? UNKNOWN;
 		const itself: ModelInfo = {
 			model: id as string as ModelId,
 			name: `${title}, its own agent${warning}`,
@@ -113,8 +113,7 @@ export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): Mode
 		return [
 			itself,
 			...models.map((one) => {
-				// Its own where it told them; until then what other models of the harness take.
-				const levels = one.efforts ?? efforts;
+				const levels = one.efforts ?? [];
 				return {
 					...itself,
 					model: `${id}/${one.id}` as ModelId,

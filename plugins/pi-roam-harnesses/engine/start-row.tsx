@@ -150,7 +150,7 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 						{...props}
 						addProvidersAt={undefined}
 						models={offered}
-						onChange={(next) => onChange(atMiddleEffort(next, value, models))}
+						onChange={(next) => onChange(atMiddleEffort(next))}
 					/>
 				) : null}
 			</>
@@ -187,7 +187,7 @@ function commandsOver(BuiltIn: ComponentType<ModelCommandsProps>) {
 		}, [models, provider, harness, itself]);
 		if (harness === undefined) return <BuiltIn {...props} models={offered} />;
 		return hasOwnModels(offered) ? (
-			<BuiltIn {...props} models={offered} onChange={(next) => onChange(atMiddleEffort(next, value, models))} />
+			<BuiltIn {...props} models={offered} onChange={(next) => onChange(atMiddleEffort(next))} />
 		) : null;
 	};
 }

@@ -50,17 +50,12 @@ export const onlyOf = (
 				})),
 		}));
 
-/** `next` as picked for a harness: after its default, one of its own models starts at a middle effort, not the lowest. */
-export const atMiddleEffort = (
-	next: ModelChoice,
-	now: ModelChoice | null,
-	rows: readonly ProviderRows[] | undefined,
-): ModelChoice => {
-	if (next.model === now?.model || ownModelIn(next.model) === "" || ownModelIn(now?.model ?? "") !== "") return next;
-	const levels = rows?.flatMap(({ models }) => models).find(({ model }) => model === next.model)?.thinkingLevels ?? [];
-	const usual = (["medium", "high", "low"] as const).find((level) => levels.includes(level));
-	return usual === undefined ? next : { ...next, thinking: usual };
-};
+/**
+ * `next` as picked for a harness: one of its own models takes a middle effort where none was chosen yet, not the lowest,
+ * also while its efforts aren't known: the harness gets the nearest it has.
+ */
+export const atMiddleEffort = (next: ModelChoice): ModelChoice =>
+	ownModelIn(next.model) === "" || next.thinking !== "off" ? next : { ...next, thinking: "medium" };
 
 /** `rows` without the harnesses. */
 export const withoutHarnesses = (rows: readonly ProviderRows[], provider: ProviderId | null | undefined) =>

@@ -74,15 +74,19 @@ it("lists a harness's own models once it worked, and answers with the one chosen
 	await send(session, "hello");
 	await said(session, "heard: hello");
 	await eventually(async () => (await harnessRow()).length === 6);
-	const big = (await harnessRow()).find(({ model }) => String(model) === "codex/big")!;
-	assert.equal(big.name, "Codex, its own agent: BIG");
-	assert.deepEqual(big.thinkingLevels, ["low", "medium", "high"]);
+	const row = async (name: string) => (await harnessRow()).find(({ model }) => String(model) === `codex/${name}`)!;
+	assert.equal((await row("big")).name, "Codex, its own agent: BIG");
+	// It told the efforts of the model it has alone: none is offered for another.
+	assert.deepEqual([(await row("big")).reasoning, (await row("big")).thinkingLevels], [false, ["off"]]);
 	assert.deepEqual(await sets(), []);
 
 	await change(session, on("codex/big", "high"));
 	await send(session, "with big");
 	await said(session, "heard: with big");
 	assert.deepEqual(await sets(), ["model=big", "effort=high"]);
+	await eventually(async () => (await row("big")).reasoning);
+	assert.deepEqual((await row("big")).thinkingLevels, ["low", "medium", "high"]);
+	assert.equal((await row("small")).reasoning, false);
 	// A level it doesn't have is its nearest, as the picker shows it; a model without efforts gets none.
 	await change(session, on("codex/big", "max"));
 	await send(session, "again");
@@ -90,16 +94,14 @@ it("lists a harness's own models once it worked, and answers with the one chosen
 	await change(session, on("codex/small", "low"));
 	await send(session, "with small");
 	await said(session, "heard: with small");
-	assert.deepEqual(await sets(), ["model=big", "effort=high", "model=small"]);
-	// Now that it told that it has none, none are offered for it.
-	const small = async () => (await harnessRow()).find(({ model }) => String(model) === "codex/small")!;
-	await eventually(async () => !(await small()).reasoning);
-	assert.deepEqual((await small()).thinkingLevels, ["off"]);
+	// A session at rest sleeps soon in tests, its harness too: then what it has is set anew.
+	assert.deepEqual([...new Set(await sets())], ["model=big", "effort=high", "model=small"]);
+	assert.deepEqual([(await row("small")).reasoning, (await row("big")).reasoning], [false, true]);
 	// Back to what it had by itself, in the same session of the harness all along.
 	await change(session, on("codex"));
 	await send(session, "by itself");
 	await said(session, "heard: by itself");
-	assert.deepEqual((await sets()).slice(3), ["model=default", "effort=medium"]);
+	assert.deepEqual((await sets()).slice(-2), ["model=default", "effort=medium"]);
 	assert.equal((await log()).filter(({ method }) => method === "session/new").length, 1);
 
 	// Known over a restart. Another machine's harness has others: what one told stays, and one it lacks is said in words.
@@ -135,16 +137,24 @@ async function steered(): Promise<SessionId> {
 	return session;
 }
 
-it("lists every model of a harness that has more than a thousand", async () => {
-	process.env.FAKE_ACP_MODELS = Array.from({ length: 1_200 }, (_, at) => `maker/model-${at}`).join(",");
+it("lists all of five hundred models and a thousand of more, and says that another isn't offered", async () => {
+	const some = (count: number) => Array.from({ length: count }, (_, at) => `maker/model-${at}`).join(",");
+	process.env.FAKE_ACP_MODELS = some(516);
 	const session = await makeSession(on("opencode"));
 	await send(session, "hello");
 	await said(session, "heard: hello");
-	await eventually(async () => (await harnessRow()).length === 1_204);
-	await change(session, on("opencode/maker/model-1199", "low"));
+	await eventually(async () => (await harnessRow()).length === 4 + 516);
+	await change(session, on("opencode/maker/model-515", "low"));
 	await send(session, "with the last");
 	await said(session, "heard: with the last");
-	assert.deepEqual(await sets(), ["model=maker/model-1199", "effort=low"]);
+	assert.deepEqual(await sets(), ["model=maker/model-515", "effort=low"]);
+
+	process.env.FAKE_ACP_MODELS = some(1_200);
+	await restart();
+	await send(session, "with more");
+	await said(session, "heard: with more");
+	await eventually(async () => (await harnessRow()).length === 4 + 1_000);
+	await assert.rejects(change(session, on("opencode/maker/model-1100")), /is not offered/);
 });
 
 it("puts a message into a turn under way, where the harness takes one", async () => {

@@ -6,12 +6,13 @@
 // shown so far may have to let another be seen: a harness's own subagent works on while its commands ask. Such a step is
 // passed, and told once more, as a new one, when it is over or asks itself.
 
+import type { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { AcpError, AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
 import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
 import { type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
-import { commandsIn, knownIn, limitsIn, planIn, selectIn, type Usage, usageIn } from "./reading.ts";
+import { commandsIn, effortsIn, knownIn, limitsIn, planIn, selectIn, type Usage, usageIn } from "./reading.ts";
 
 /** What a harness asks before a step. */
 export type Question = {
@@ -163,6 +164,11 @@ export class HarnessTurns {
 	get mode(): string {
 		const mode = selectIn(this.#options, "mode");
 		return mode?.choices.find(({ value }) => value === mode.current)?.name ?? mode?.current ?? "";
+	}
+
+	/** The efforts of the model it has now, by Pi's names. */
+	get efforts(): readonly ThinkingLevel[] {
+		return effortsIn(this.#options);
 	}
 
 	get known(): Known {

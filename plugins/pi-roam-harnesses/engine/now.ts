@@ -18,7 +18,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, THINKING_LEVELS, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { HARNESS_IDS } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 
@@ -59,16 +59,15 @@ export const HarnessNow = harnessesPlugin.remote("now", {
 
 /** What this Pi knows of a harness's own models. */
 export const Known = obj({
+	/** `efforts`, by Pi's names, only of one that was at work: a harness tells those of the model it has now alone. */
 	models: arr(
 		obj({ id: str(), name: str(), window: int({ min: 0 }), seen: int({ min: 0 }), efforts: opt(arr(ThinkingLevel)) }),
 	),
-	/** The efforts any of its models takes, by Pi's names: a harness tells only those of the model it has now. */
-	efforts: arr(ThinkingLevel),
 	/** The size of its context with the model it takes by itself; 0: not told yet. */
 	window: int({ min: 0 }),
 });
 export type Known = Static<typeof Known>;
-export const UNKNOWN: Known = { models: [], efforts: [], window: 0 };
+export const UNKNOWN: Known = { models: [], window: 0 };
 
 export const Learn = method(obj({ harness: oneOf(...HARNESS_IDS), known: Known }));
 
@@ -81,6 +80,11 @@ export const HarnessModels = harnessesPlugin.remote("models", {
 	methods: { learn: Learn },
 });
 
+/**
+ * The most models kept of a harness: OpenCode told 516 (2.5.1). Of more, the first in the harness's own order are, and
+ * whichever was at work.
+ */
+export const MODELS_MAX = 1_000;
 /** How long a model stays listed after a harness last told of it. */
 const LISTED_MS = 30 * 86_400_000;
 const DAY_MS = 86_400_000;
@@ -91,17 +95,19 @@ const DAY_MS = 86_400_000;
  */
 export function learned(before: Known, since: Known, at: number): Known {
 	const seen = Math.floor(at / DAY_MS) * DAY_MS;
-	const known = (id: string) => before.models.find((one) => one.id === id);
-	const isTold = (id: string) => since.models.some((one) => one.id === id);
+	const known = new Map(before.models.map((one) => [one.id, one]));
+	const told = new Set(since.models.map(({ id }) => id));
+	const all = [
+		...since.models.map((one) => {
+			const efforts = one.efforts ?? known.get(one.id)?.efforts;
+			return { ...one, window: one.window || (known.get(one.id)?.window ?? 0), seen, ...(efforts && { efforts }) };
+		}),
+		...before.models.filter((one) => !told.has(one.id) && seen - one.seen < LISTED_MS),
+	];
+	// One that was at work told its efforts.
+	let room = MODELS_MAX - all.filter(({ efforts }) => efforts !== undefined).length;
 	return {
-		models: [
-			...since.models.map((one) => {
-				const efforts = one.efforts ?? known(one.id)?.efforts;
-				return { ...one, window: one.window || (known(one.id)?.window ?? 0), seen, ...(efforts && { efforts }) };
-			}),
-			...before.models.filter((one) => !isTold(one.id) && seen - one.seen < LISTED_MS),
-		],
-		efforts: THINKING_LEVELS.filter((level) => before.efforts.includes(level) || since.efforts.includes(level)),
+		models: all.filter(({ efforts }) => efforts !== undefined || room-- > 0),
 		window: since.window || before.window,
 	};
 }
