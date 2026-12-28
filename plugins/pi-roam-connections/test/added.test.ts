@@ -514,6 +514,41 @@ describe("added, on a real server", () => {
 		assert.equal(web.refreshes, 1);
 	});
 
+	it("asks Cloudflare for reading only, and says which permission is missing without losing the sign-in", async () => {
+		const url = "https://mcp.cloudflare.com/mcp";
+		// `d1.metadata_read` is one it no longer has: asking for that would end the sign-in on its page.
+		web.scopes = ["offline_access", "user:read", "account:read", "zone.read", "dns.read", "dns.write"];
+		web.tools = [
+			tool("execute", { annotations: { readOnlyHint: false, destructiveHint: true } }),
+			tool("dns_records", { annotations: { readOnlyHint: true } }),
+		];
+		const added = await look(url);
+		assert.deepEqual([added.title, added.signIn], ["Cloudflare", "oauth"]);
+		const failure = await signIn(added, "page", {
+			go: (page) => {
+				const asked = page.searchParams.get("scope")!.split(" ");
+				assert.deepEqual(asked, ["offline_access", "user:read", "account:read", "zone.read", "dns.read"]);
+				return allow(page);
+			},
+		});
+		assert.equal(failure, undefined);
+		const { service } = added;
+		await statusIs(service, "connected");
+		const account = await accountOf(service);
+		for (const name of ["execute", "dns_records"])
+			assert.equal((await call({ service, account, tool: name, arguments: {} })).kind, "ask");
+		assert.equal(web.calls.length, 0);
+		await assert.rejects(setRule(service, ["execute"], "allow"), /just reads/);
+
+		await setRule(service, ["dns_records"], "allow");
+		web.lacks = { dns_records: "dns.read zone-settings.read" };
+		const read = { service, tool: "dns_records", arguments: {} };
+		await assert.rejects(call(read), /lacks a permission: zone-settings\.read\. Tell the person/);
+		await statusIs(service, "connected");
+		web.lacks = {};
+		assert.equal((await call(read)).kind, "complete", "the rest still works");
+	});
+
 	const names = (mine = false) =>
 		as(owner, async (ctx) => {
 			const held = mine ? await ctx.get(Mine, {}) : await edit(ctx);

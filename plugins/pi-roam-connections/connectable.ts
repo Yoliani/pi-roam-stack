@@ -19,6 +19,7 @@ export const CONNECTABLE: readonly Connectable[] = [
 	{ name: "Linear", url: "https://mcp.linear.app/mcp" },
 	{ name: "Canva", url: "https://mcp.canva.com/mcp" },
 	{ name: "monday", url: "https://mcp.monday.com/mcp" },
+	{ name: "Cloudflare", pack: "cloudflare", site: "https://cloudflare.com" },
 	{ name: "X", pack: "x", site: "https://x.com" },
 	{ name: "LinkedIn", pack: "linkedin", site: "https://www.linkedin.com" },
 ];

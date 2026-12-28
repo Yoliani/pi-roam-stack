@@ -61,6 +61,8 @@ const Ours = obj({
 	prompts: opt(arr(Words, { max: 5 })),
 	/** What a person should know before they connect it, such as what it costs. */
 	notes: opt(arr(Words, { max: 4 })),
+	/** What Pi asks for where it registers itself. Without them, what the server names. */
+	scopes: opt(arr(str({ min: 1, max: 200 }), { min: 1, max: 30 })),
 	/** For a service that only lets in apps a person registers there: how that goes, and what Pi asks for with it. */
 	app: opt(
 		obj({
@@ -151,6 +153,7 @@ export interface Pack {
 	/** The address of its MCP server, `""` without one. */
 	readonly mcp: string;
 	readonly app?: PackApp;
+	readonly scopes?: readonly string[];
 	readonly links: readonly string[];
 	readonly prompts: readonly Words[];
 	readonly notes: readonly Words[];
@@ -212,6 +215,7 @@ export function readPack(files: PackFiles): Pack {
 		links = [],
 		notes = [],
 		prompts = [],
+		scopes,
 		title = name,
 	} = checked(extensions[EXTENSION], `plugin.json: ${EXTENSION}`, Ours);
 	if (!links.every((host) => HOST.test(host))) no("plugin.json: links are names of hosts");
@@ -238,6 +242,8 @@ export function readPack(files: PackFiles): Pack {
 		if (alone !== (app.authorize !== undefined) || alone !== (app.token !== undefined))
 			no("plugin.json: the app names where one signs in when there is no MCP server that does");
 	}
+	if (scopes && (app || mcp === "")) no("plugin.json: scopes are for an MCP server where Pi registers itself");
+	if (scopes?.some((scope) => /\s/.test(scope))) no("plugin.json: each of the scopes stands alone");
 	const { actions } = files["cards.json"] === undefined ? { actions: {} } : json(files, "cards.json", Cards);
 	const skills: Skill[] = [];
 	for (const [path, file] of Object.entries(files)) {
@@ -261,6 +267,7 @@ export function readPack(files: PackFiles): Pack {
 		...(line ? { line } : {}),
 		...(rest ? { rest } : {}),
 		...(app ? { app } : {}),
+		...(scopes ? { scopes } : {}),
 	};
 }
 
@@ -271,10 +278,13 @@ export const packFor = (
 	{ pack, url }: Pick<Added, "pack" | "url">,
 ): Pack | undefined => packs.get(pack === undefined ? hostOf(url) : named(pack));
 
-/** The services a pack brings: by its actions alone, or by saying how an app is registered there. */
+/** The services a pack brings: by its actions alone, or by saying what signing in there takes. */
 export const servicesOf = (packs: ReadonlyMap<string, Pack>): PackService[] =>
 	[...packs]
-		.filter(([key, { app, mcp, name }]) => key === named(name) || (app !== undefined && key === hostOf(mcp)))
+		.filter(
+			([key, { app, mcp, name, scopes }]) =>
+				key === named(name) || ((app ?? scopes) !== undefined && key === hostOf(mcp)),
+		)
 		.map(([, { app, line, mcp, name, notes, rest, title }]) => ({
 			pack: name,
 			mcp: mcp !== "",

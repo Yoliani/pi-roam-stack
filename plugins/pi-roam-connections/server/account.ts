@@ -31,7 +31,7 @@ import { mailIn } from "../mail.ts";
 import { connectionsPlugin } from "../plugin.ts";
 import { Rule } from "../rules.ts";
 import { type BuiltInId, builtIn, SERVICES, titleOf } from "../services.ts";
-import { AddedCalls, Closed, listAdded, type Opens, ToolChanged, wordsOf } from "./added.ts";
+import { AddedCalls, Closed, listAdded, NotGranted, type Opens, ToolChanged, wordsOf } from "./added.ts";
 import { Alone } from "./alone.ts";
 import { type AccountRow, Book, PERSONAL, PlaceId, secretThing } from "./book.ts";
 import { callThrough } from "./calls.ts";
@@ -362,6 +362,12 @@ export function serveAccounts(host: FacetHost): void {
 			} catch (error) {
 				if (error instanceof ToolChanged)
 					throw invalid("args", "connections: the service changed this tool, so nothing was done. Call it again.");
+				// The sign-in still counts for the rest: the account stays as it is.
+				if (error instanceof NotGranted)
+					throw invalid(
+						"args",
+						`connections: ${one.title} refused this. The sign-in there lacks a permission${error.message && `: ${error.message}`}. Tell the person which and what for. Only they can add it: under Connections, with a new sign-in, where they choose it on ${one.title}'s page.`,
+					);
 				if (error instanceof Closed) {
 					if (wantedOf(account) === wanted) set(account, AGAIN);
 					throw invalid("args", `connections: ${one.title} needs a person to sign in again`);

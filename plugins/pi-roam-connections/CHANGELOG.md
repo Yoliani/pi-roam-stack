@@ -4,6 +4,9 @@
 
 - **Connect from the chat.** When an agent needs a service that isn't connected, or whose sign-in ended, the chat shows a card. You choose the account and who may use it and sign in there, and the agent goes on by itself. It can only ask for the card, one at a time, and shows no other after you said no until you write again.
 - **`@` a service.** The `@` list in the message box has your connected accounts under Connections. Picking one tells the agent to use that one for this message. It changes no rule and gives no right.
+- **Cloudflare** is a ready service. Pi asks it for reading only. Agents work there by running code: you see all of it before each run, and that can't be set to Allow.
+- **Code in a confirm dialog is never folded.** Other long texts still are.
+- **A missing permission no longer looks like an ended sign-in.** The agent is told which one is missing, and the account goes on working for the rest.
 
 ## [0.1.0] - 2026-12-27
 

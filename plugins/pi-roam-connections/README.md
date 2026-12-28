@@ -15,6 +15,7 @@ It needs Pi Roam 1.12 or newer. Before you connect your mail, read [What this do
 | **Gmail** | Search and read mail, write drafts, send | Reading asks first, drafts allowed, sending off | Real accounts |
 | **Google Drive** | Search and read files | Asks first | Real accounts |
 | **Notion** | Search, read, write and change pages | Asks first | Real accounts |
+| **Cloudflare** | Look at domains, DNS, Workers, Pages and storage, and change them if you allow that at Cloudflare | Asks before everything, reading only | Not in the original |
 | **X** | Search and read posts, publish a post | Reading asks first, posting off | A simulated service only |
 | **LinkedIn** | Publish a post on your own profile | Posting off | A simulated service only |
 
@@ -39,7 +40,7 @@ When an agent needs a service that isn't connected here, or whose sign-in ended,
 - **Only you get it:** whoever wrote the last message to that agent. When an agent, an automation or a plugin wrote last, there is no card.
 - **One at a time**, at most three for one message of yours. After **Not now** there is no other until you write again.
 - **Only me** needs a chat only you can open. The card says so when others can open this one.
-- The list: Gmail, Google Drive, Notion, Linear, Canva, monday, X and LinkedIn. Add any other service yourself.
+- The list: Gmail, Google Drive, Notion, Linear, Canva, monday, Cloudflare, X and LinkedIn. Add any other service yourself.
 
 ### Google needs a client of your own
 
@@ -126,6 +127,23 @@ Open Gmail in **Connections** and set **Send mail** to **Ask first** for the acc
 - When sending breaks off, Pi says that it is unclear and points to Gmail's Sent folder. It never sends that mail again by itself.
 - Sharing an account switches sending off.
 
+## Cloudflare
+
+<img src="docs/cloudflare.png" width="820" alt="The confirm dialog for Cloudflare: Run code on your Cloudflare account, the whole code that adds a DNS record, and what such code can do">
+
+Pi uses [Cloudflare's own MCP server](https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/), the one Cloudflare recommends. Agents work there by writing code that Cloudflare runs against its API, so one tool, `execute`, can do anything your sign-in allows.
+
+- **You see the whole code, unfolded, before each run.** Pi doesn't judge what it does. If you don't understand it, don't allow it: ask the agent to explain it or to write it simpler.
+- **`execute` can't be set to Allow.** Only **Ask first** and **Never** are there for it, also if Cloudflare marked it as read-only one day.
+- **Every other tool asks too.** Allow can be chosen for the few that Cloudflare marks as read-only. Its documentation search isn't one of them, so it keeps asking.
+- **Pi asks for reading only:** your user and accounts, domains and their DNS records, statistics, and Workers, Pages, D1, R2 and KV by name and settings. Not for code, the contents of databases and storage, or logs. A Worker's settings can include its plain-text variables.
+- **What counts is what you choose at Cloudflare.** On its pages you pick the accounts and can take permissions away or add some. **Full access** lets agents change and delete live sites, each time after your yes.
+- **When a permission is missing**, the agent tells you which. To add it, sign in again under **Connections** and choose it at Cloudflare. Pi asks for the same short list each time, so choose any others again then.
+- Cloudflare says its server refuses to buy anything, such as domains or plans, and that it [records which tools are used](https://github.com/cloudflare/mcp/blob/main/TELEMETRY.md), not the code or the answers.
+- **Disconnect** deletes the sign-in from Pi. To take the access back at Cloudflare too, use [its page for authorized apps](https://dash.cloudflare.com/?to=/profile/access-management/authorization).
+
+No real Cloudflare account was used to build this: it follows Cloudflare's documentation and the server's public code.
+
 ## Add a service
 
 Press **Add a service** and search, or give the address of an MCP server. Pi looks at the server and shows its real address, where the entry comes from and what sign-in it takes. Only then can it be added.
@@ -138,7 +156,7 @@ Press **Add a service** and search, or give the address of an MCP server. Pi loo
 - A service may ask a person something while its call is out. That call waits up to 15 minutes and doesn't survive a restart of Pi.
 - Not supported: services with only an API or a command-line tool.
 
-**Connector packs** are data files that give a service its words on the card, a view of its results and skills for agents. They can make rules stricter, never looser, and can't hide a field. Notion, X, LinkedIn, Gmail and Drive have one. [How to write one](docs/connector-packs.md).
+**Connector packs** are data files that give a service its words on the card, a view of its results and skills for agents. They can make rules stricter, never looser, and can't hide a field. Notion, Cloudflare, X, LinkedIn, Gmail and Drive have one. [How to write one](docs/connector-packs.md).
 
 **X** and **LinkedIn** need an app of your own there, and X charges for reading too. Before each post you see its text and its length. LinkedIn ends the sign-in after 60 days.
 
@@ -170,6 +188,7 @@ Use Secrets for a key a command needs, Pi's MCP servers for a tool without risk 
 - **Reading asks first.** In the original, agents read mail and files without a question from the start. The question here also says which mail or file it is about, what the agent then sees, and where to change the rule.
 - **gSales was taken out**, and with it all that only it used: services at an address of your own, with a key from their pack. So private networks are never reached, without exception.
 - **An agent can ask you to connect a service**, with a card in the chat, and **`@` lists your connected services**.
+- **Cloudflare** is a ready service, with a pack of its own.
 - **Spanish** beside English and German, also in the connector packs.
 - **Three fixes**, each with a test: sending set to Never counts until the mail goes out; a service's own question shows where links go and unseen characters; Drive's text is named as data too.
 - **Left out:** taking over the sign-ins of versions before accounts (they lie under the original's name, so there can be none here), and the original's release tools, website and pictures.

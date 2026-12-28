@@ -50,6 +50,7 @@ Any other file makes Pi refuse the pack. `plugin.json` and `mcp.json` follow the
 - `prompts`: up to 5, shown on the service's page. Real work a person would hand over, not something done with a click.
 
 - `notes`: up to 4 lines a person should read before they connect, such as what the service costs.
+- `scopes`: for a service where Pi registers itself, what Pi asks for when a person signs in, instead of what the server names (optional). Those the service no longer has are left out. The service then shows among those to add. Not together with `app`.
 - `app`: for a service that only lets in apps a person registers there (optional).
 
 ```json
@@ -80,7 +81,7 @@ Words for people are `{ "en": "…", "de": "…", "es": "…" }`; only `en` is n
 { "mcpServers": { "notion": { "type": "streamable-http", "url": "https://mcp.notion.com/mcp" } } }
 ```
 
-The pack is used for every connected service on the same host. For Gmail and Google Drive, which are built in, only its skills and prompts count. It doesn't add the service: a person does that. With `app` in `plugin.json` the service shows among those to add, and Pi always uses the address here, whatever address on that host the person typed.
+The pack is used for every connected service on the same host. For Gmail and Google Drive, which are built in, only its skills and prompts count. It doesn't add the service: a person does that. With `app` or `scopes` in `plugin.json` the service shows among those to add, and Pi always uses the address here, whatever address on that host the person typed.
 
 ### cards.json
 
@@ -114,7 +115,7 @@ The key is the tool's name as the service lists it. For each:
 | `title` | The card's heading: what will happen, with the service's name in it (without it, Pi puts the name in front) |
 | `names` | Where a thing's own name is, the first that is there. Used for lists and the answered card |
 | `fields` | Labels and order. `path` goes through lists without numbers: `pages.content` is the content of every page |
-| `fields[].as` | `markdown`, `date`, `link` and the others in `As` in `pack.ts` |
+| `fields[].as` | `markdown`, `date`, `link` and the others in `As` in `pack.ts`. `code` is never folded: use it for what runs |
 | `fields[].values` | Words for fixed values; the value itself stays beside them |
 | `fields[].minor` | `true` for a field nobody decides by, such as a sort order: it stands in one small line under the others |
 | `facts` | Up to 5 short lines under the fields. Each reads the text at `path`: `count` (`characters`, or `x` as X counts them) with `max` says how long it is; `words` stand as they are, `withLink` instead of them when the text has a link in it |

@@ -34,6 +34,25 @@ const MAIL = {
 		body: "Hola, Maria:\n\nAquí va la oferta con los dos cambios del martes: la tienda queda para el segundo paso y los textos los escribes tú.\n\n¿Me dices antes del viernes si podemos empezar el 11 de enero?\n\nUn saludo,\nAlex",
 	},
 } as const;
+const CLOUDFLARE = "https://mcp.cloudflare.com/mcp";
+const RUN = {
+	en: "// Adds the A record shop.example.com -> 192.0.2.10",
+	es: "// Añade el registro A shop.example.com -> 192.0.2.10",
+} as const;
+const code = (comment: string) => `${comment}
+async () => {
+  const { result } = await cloudflare.request({
+    method: "POST",
+    path: "/zones/0123456789abcdef0123456789abcdef/dns_records",
+    body: {
+      type: "A",
+      name: "shop.example.com",
+      content: "192.0.2.10",
+      proxied: true,
+    },
+  });
+  return { id: result.id, name: result.name, content: result.content };
+}`;
 const PAGES = [
 	{
 		properties: { title: "Kick-off with Brook & Sons" },
@@ -244,6 +263,45 @@ for (const [size, viewport, language] of [
 		await page.open(`/at/w/${notes}`);
 		await says_("Kick-off with Brook & Sons");
 		await shot("8-ask");
+
+		web.scopes = ["user:read"];
+		await pageOf();
+		const connectAt = language === "es" ? "Conectar Cloudflare" : "Connect Cloudflare";
+		await browser.wait(`document.querySelector('button[aria-label="${connectAt}"]') !== null`);
+		await browser.evaluate(`document.querySelector('button[aria-label="${connectAt}"]').click()`);
+		await says_(language === "es" ? "Pi solo pide leer" : "Pi asks to read only");
+		await shot("14-cloudflare");
+		web.open = true;
+		const execute = { name: "execute", description: "Runs", inputSchema: { type: "object", properties: {} } };
+		web.tools = [...web.tools, execute];
+		const service = idOf(CLOUDFLARE);
+		await as(page.as, async (ctx) => {
+			const own = await ctx.get(Mine, {});
+			const added = {
+				service,
+				title: "Cloudflare",
+				url: CLOUDFLARE,
+				from: "",
+				signIn: "none",
+				header: BEARER,
+			} as const;
+			await own.add(added, ctx);
+			await until(
+				own.connections,
+				(all) => all.some((one) => one.service === service && one.status === "connected"),
+				within(hostOf(CLOUDFLARE), ctx),
+			);
+		});
+		const args = { account: "Cloudflare", code: code(RUN[language]) };
+		const run = await chat(
+			page.as,
+			false,
+			`return await tools.mcp__edgardo_cloudflare_${service.slice(-4)}__execute(${JSON.stringify(args)});`,
+		);
+		await says(page.as, run);
+		await page.open(`/at/w/${run}`);
+		await says_("shop.example.com");
+		await shot("15-cloudflare-run");
 
 		const empty = await chat(page.as, false);
 		await page.open(`/at/w/${empty}`);

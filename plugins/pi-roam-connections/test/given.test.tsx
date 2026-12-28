@@ -156,6 +156,16 @@ it("folds a long text and says how long it is", async () => {
 	await screen.findByRole("button", { name: "Show less", expanded: true });
 });
 
+it("never folds code that a yes would run, and shows characters that hide in it", async () => {
+	const code = `async () => {\n${"  // a line\n".repeat(80)}  \u202ereturn cloudflare.request({ method: "DELETE" });\n}`;
+	const fields = [{ path: "code", label: { en: "This code runs" }, as: "code" as const }];
+	const { screen } = await show({ code }, { ...CARD, fields });
+	await screen.findByText("This code runs");
+	const shown = screen.getByText(/method: "DELETE"/);
+	assert.equal(shown.textContent, code.replace("\u202e", "⟨U+202E⟩"));
+	assert.ok(screen.queryByRole("button", { name: /Show all/ }) === null);
+});
+
 it("keeps an answered question to one line, and all of it on a press", async () => {
 	const pages = [{ properties: { title: "Miller" } }, { properties: { title: "Huber" } }];
 	const { screen, user } = await show({ pages }, CARD, { canAnswer: false, status: "resolved" });

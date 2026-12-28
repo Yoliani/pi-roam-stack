@@ -143,7 +143,7 @@ export function managing(
 			if (pack === undefined) {
 				// A pack that knows how to sign in there also knows the address, such as the one that only reads.
 				const at = packFor(packs.value, { url: addressOf(url) });
-				const offer = await lookAt(at?.app && at.mcp ? at.mcp : url, found, ctx.abortSignal);
+				const offer = await lookAt((at?.app ?? at?.scopes) && at?.mcp ? at.mcp : url, found, ctx.abortSignal);
 				// The pack's name for it is a checked one.
 				const known = packFor(packs.value, { url: offer.added.url });
 				return known ? { ...offer, added: { ...offer.added, title: known.title } } : offer;

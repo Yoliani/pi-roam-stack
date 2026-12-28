@@ -7,6 +7,7 @@ import { type Client, type OwnApp, readClient, readOwnApp } from "../client.ts";
 import { CONNECT_FLOW, type SignInMethod } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { type BuiltInId, builtIn, type ProviderId, SERVICES, type ServiceId } from "../services.ts";
+import { offeredOf } from "./added.ts";
 import { SignInProblem } from "./come-back.ts";
 import { type AddedCredential, type OfApp, signInAtService } from "./oauth.ts";
 import { signInWithApp } from "./own-app.ts";
@@ -66,7 +67,10 @@ async function signInAdded(
 		return { ...mine, state };
 	}
 	if (signIn === "key") return { service, key: await askForKey(interaction) };
-	if (signIn === "oauth") return { service, state: await signInAtService(url, interaction) };
+	if (signIn === "oauth") {
+		const scopes = pack?.scopes && (await offeredOf(url, pack.scopes, interaction.signal));
+		return { service, state: await signInAtService(url, interaction, { scopes }) };
+	}
 	throw new SignInProblem("unfinished");
 }
 
