@@ -180,11 +180,12 @@ it("doesn't start while a tag or a proposed goal is open", async () => {
 	await pause(3_000);
 	assert.doesNotMatch(await pi.transcript(chat), new RegExp(QUIET));
 	const [open] = await store((s, ctx) => s.tagsOf({ captain }, ctx));
+	// Before the tag is closed: between the two it would be quiet, for long enough on a busy machine.
+	const terms = { title: "Fast", metric: null, parts: null, proof: "bench", crew: 2, budget: null };
+	await work((crew, ctx) => crew.propose({ terms, call: "p" }, ctx));
 	await work((crew, ctx) =>
 		crew.reply({ chat: elsewhere, tag: open!.tag, text: "Yes.", more: false, call: "a" }, ctx),
 	);
-	const terms = { title: "Fast", metric: null, parts: null, proof: "bench", crew: 2, budget: null };
-	await work((crew, ctx) => crew.propose({ terms, call: "p" }, ctx));
 	await pause(3_000);
 	assert.doesNotMatch(await pi.transcript(chat), new RegExp(QUIET));
 	await onCrew(pi, pi.owner, captain, (crew, ctx) =>

@@ -609,3 +609,32 @@ it("opens the store 0.12.0 wrote: its captains don't start fresh until a person 
 		await rm(folder, { recursive: true, force: true });
 	}
 });
+
+it("opens the store 0.12.0 wrote without any checks, and keeps the newest of a session until it can't be known", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	try {
+		const db = new DatabaseSync(path);
+		db.exec(await readFile(new URL("./old/store-0.12.0.sql", import.meta.url), "utf8"));
+		db.close();
+		const none = { passed: 0, failed: 0, unknown: 0, stale: 0, claimed: 0, changed: "no" } as const;
+		const line = (entry: number, passed: number) =>
+			({ ...none, session: ids.session("s77"), entry, at: ids.epochMs(entry), passed }) as const;
+		for (const before of [0, 2])
+			await on(path, defineFacet(serveStore), async (host) => {
+				const store = await storeOf(host);
+				const { crew } = (await store.of({ captain: ids.workspace("w1") }, context))!;
+				const kept = async () =>
+					(await store.proofs.ofCrew.page({ crew }, 9, context)).items.map((row) => row.passed);
+				assert.deepEqual(await kept(), before === 0 ? [] : [before]);
+				await store.keepProof({ crew, line: line(20, 2) }, context);
+				await store.keepProof({ crew, line: line(10, 1) }, context);
+				assert.deepEqual(await kept(), [2], "read less far, it says nothing newer");
+				if (before === 0) return;
+				await store.dropProof({ session: ids.session("s77") }, context);
+				assert.deepEqual(await kept(), []);
+			});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});

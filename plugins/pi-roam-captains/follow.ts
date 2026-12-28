@@ -40,6 +40,7 @@ import { pause, tell } from "./held.ts";
 import { nameOf, sessionsIn } from "./members.ts";
 import { messages } from "./messages.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { withoutHead } from "./proof.ts";
 import { archiveSoon, type Led } from "./starts.ts";
 import { CaptainStore, type FollowedRow, type HeldRow } from "./store.ts";
 import { agentsMayRead, newestAnswer, summaryOf } from "./transcript.ts";
@@ -313,7 +314,16 @@ export function serveFollowed(host: FacetHost<PiRoamPrincipal>): void {
 			const run = answer === undefined ? `end-${Math.max(summary.answeredAt, touchedAt)}` : String(answer.entry);
 			// Whether the captain may still hear of it is asked again as it is delivered.
 			await tell(
-				{ captain, session, run, name, text: `${head}\n${text}`, outcome, words: text, from: "project" },
+				{
+					captain,
+					session,
+					run,
+					name,
+					text: `${head}\n${withoutHead(text)}`,
+					outcome,
+					words: text,
+					from: "project",
+				},
 				root,
 			);
 			if (joined) return void (await store.unfollow({ session, crew, told: true, person }, root));

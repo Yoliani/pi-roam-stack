@@ -94,9 +94,13 @@ it("tells a report once, however often it is delivered, and in the order they ca
 it("doesn't let a failure or a question wait, and keeps what came before it before it", async () => {
 	await begin();
 	const [one, two] = [await member("One"), await member("Two")];
-	// Its worker runs, so that only the reports' own way is measured.
+	// Their workers run, as those of sessions that report do, so that only the reports' own way is measured.
 	await go(chat, "up");
 	await said("Wake 1.");
+	for (const session of [one, two])
+		await onCrew(pi, { kind: "worker", session: chat }, chat, (crew, ctx) =>
+			withTicks(crew, "work")!.proof({ session }, ctx),
+		);
 	await report(one, "1", "Alpha.");
 	const at = Date.now();
 	await report(two, "1", "Broke down.", "failed");

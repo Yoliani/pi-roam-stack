@@ -27,6 +27,7 @@ import {
 import { Captain, type CrewId, CrewKind, type Files } from "./contract.ts";
 import { learnTool, rulesHook } from "./learn.ts";
 import { captainsPlugin } from "./plugin.ts";
+import { serveProof } from "./proof-worker.ts";
 import { Remind, reminderTools } from "./reminders.ts";
 import { Delivery, Report, reportHooks } from "./reports.ts";
 import { Fresh, Quiet, restedTool, restHooks } from "./rest.ts";
@@ -41,6 +42,7 @@ export default defineFacet((host, self) => {
 	/** The captain whose own chat this session is. */
 	let own: WorkspaceId | undefined;
 	serveTagWorker(host, self, () => own);
+	serveProof(host);
 	// Registries are read from an object's `self`.
 	contribute(host, captainsPlugin.id("agent"), (self) => {
 		const { session, host: worker } = self.registry(WorkerRuntime).value;

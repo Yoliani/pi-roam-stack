@@ -34,6 +34,7 @@ import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
 	type AccessRole,
 	AccessWish,
+	type Changed,
 	CrewId,
 	DEFAULT_LIMIT,
 	Files,
@@ -42,6 +43,7 @@ import {
 	GoalStep,
 	GoalTerms,
 	Progress,
+	ProofLine,
 	REST_AFTER,
 	type Role,
 	type StepKind,
@@ -219,7 +221,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 9,
+	version: 10,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -329,6 +331,12 @@ export const CaptainStore = captainsPlugin.local("store", {
 		settle: method(obj({ ...Seen, to: GoalStatus })),
 		/** Counts what `session` spent since it last said so; `dollars` is all it ever spent. */
 		addSpent: method(obj({ crew: CrewId, session: SessionId, dollars: num(), unpriced: bool() })),
+		/** What is kept of the checks of a crew's sessions, the newest first. */
+		proofs: queries(ProofLine, { ofCrew: obj({ crew: CrewId }) }),
+		/** Keeps what `line` says of its session, unless what is kept was read further. */
+		keepProof: method(obj({ crew: CrewId, line: ProofLine })),
+		/** Forgets it: it can't be known now. */
+		dropProof: method(obj({ session: SessionId })),
 	},
 });
 
@@ -515,6 +523,25 @@ const Spendings = captainsPlugin.table("spendings", {
 	key: ["session"],
 });
 
+/** How the checks of a crew's sessions ended, up to an entry of each; no command and no output. */
+const Proofs = captainsPlugin.table("proofs", {
+	version: 1,
+	columns: {
+		session: SessionId,
+		crew: str<CrewId>(),
+		entry: int(),
+		at: int<EpochMs>(),
+		passed: int(),
+		failed: int(),
+		unknown: int(),
+		stale: int(),
+		claimed: int(),
+		changed: str<Changed>(),
+	},
+	key: ["session"],
+	indexes: { by_crew: ["crew", "at"] },
+});
+
 const goalsOf = (crew: CrewId) =>
 	query(Goals)
 		.where((row) => eq(row.crew, crew))
@@ -551,6 +578,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const access = self.table(Access);
 		const wishes = self.table(Wishes);
 		const tagged = self.table(Tagged);
+		const proofs = self.table(Proofs);
 		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
 		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
 			const found: T[] = [];
@@ -712,6 +740,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						tx.deleteWhere(tagged, (row) => eq(row.captain, captain));
 					}
 					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
+					tx.deleteWhere(proofs, (row) => eq(row.crew, crew));
 					// One whose place is archived is still to be taken back once that is restored.
 					for (const { captain, place, cleared } of await all(
 						tx.rows(
@@ -744,6 +773,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(tagged, (row) => eq(row.chat, session));
 					tx.deleteWhere(reported, (row) => eq(row.session, session));
 					tx.delete(spendings, { session });
+					tx.delete(proofs, { session });
 					return null;
 				}, ctx),
 			followedOf: ({ crew }, ctx) => self.tx((tx) => all(tx.rows(followed, followedOf(crew))), ctx),
@@ -1084,6 +1114,28 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const forGoal = known !== undefined || (start?.startedAt ?? 0) >= goal.startedAt ? more : 0;
 					if (forGoal > 0 || (unpriced && !goal.unpriced))
 						tx.put(goals, { ...goal, spent: goal.spent + forGoal, unpriced: goal.unpriced || unpriced });
+					return null;
+				}, ctx),
+			proofs: self.queries(
+				proofs,
+				{ map: ({ crew: _crew, ...line }) => line },
+				{
+					ofCrew: ({ crew }: { crew: CrewId }) =>
+						query(Proofs)
+							.where((row) => eq(row.crew, crew))
+							.orderBy((row) => row.at, "desc"),
+				},
+			),
+			keepProof: ({ crew, line }, ctx) =>
+				self.tx(async (tx) => {
+					const known = await tx.get(proofs, { session: line.session });
+					if (known === undefined || known.crew !== crew || known.entry <= line.entry)
+						tx.put(proofs, { ...line, crew });
+					return null;
+				}, ctx),
+			dropProof: ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					tx.delete(proofs, { session });
 					return null;
 				}, ctx),
 		};

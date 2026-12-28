@@ -127,6 +127,36 @@ A captain can read what was said in a session, not only its last answer: a perso
 
 A session at rest is not finished: the captain is told to read its last exchange before it calls one done, and to answer or tell you what it waits for.
 
+## What a session really checked
+
+A report says "all tests pass". Under it the captain reads what the session's transcript shows: each check it ran, how it last ended, and whether files changed after it. The crew's card has the same as one line under each session; press it for the checks themselves. It informs, and stops nothing.
+
+**What counts as a check:** a command that runs tests, a type check, a linter or page tests, and a script or file the project names so (`test…`, `check`, `verify`, `lint`, `typecheck`, `smoke`, `e2e`). Builds, installs and scripts to try something don't count. Each check stands with its last run. A later run of everything that passed takes the place of a part that failed before; a narrower one doesn't.
+
+**How it ended** comes from exit codes alone, never from what the output seems to say:
+
+- *Passed:* exit code 0, and the command line lets that 0 speak for the check.
+- *Failed:* another exit code, and nothing else in the line is likely to have caused it.
+- *Unknown:* everything else, with the reason. A pipe without `pipefail`, `; next` or `|| true`, a loop, several commands of which one failed, a stop or a time limit, a command that wasn't found, one still running.
+
+**A change of files** is an edit by the file tools or a command that writes (`sed -i`, `>`, `mv`, `rm`, `--fix`). What may have changed some, such as `git pull`, an install or a line of Python, says *may have*. Temporary folders don't count, and `.md`, `.txt`, `.rst` and `.log` files only where builds or tests read them: `requirements*.txt`, `constraints*.txt`, `CMakeLists.txt`, and what lies in a folder for tests, fixtures or snapshots.
+
+**Reported but not found:** only when the report names a check's command in backticks, says it passed, the whole transcript could be read, and nothing in it names that check. "The tests pass" alone claims no command, so nothing is said of it.
+
+What it can't know:
+
+- **Claude Code, Codex and other harnesses** run their own tools. Their steps show the command, not its exit code: always *unknown*.
+- **Scripts** of the agent: Pi keeps 200 characters of each command in them. A longer one is *unknown*.
+- **Terminals, and keys from the Secrets plugin used inside a script:** their exit codes aren't in the transcript. Commands of the Shell plugin count once a message or a look says how they ended.
+- **What others did for it,** in another session or a harness conversation beside it, isn't read. Its own subagents are, and are named.
+- **A script it wrote itself** can be called `test.sh` and do nothing. This shows what ran, not that the work is right: a verifier does that.
+
+**Who sees it:** whoever may read the session's transcript, and nobody else. Of a command 160 characters are shown, without what looks like a key; its output is never passed on. A key in a form that nothing gives away can't be recognised. The server keeps only counts for the card, and up to which entry they were read.
+
+**When it is read:** as a report goes to the captain, and when asked for. A report waits up to 15 seconds for it, then goes without it and says so. Asking may start the session's worker process, as reading its transcript does, but starts no run of its agent and doesn't count as activity. That works for a session at rest, one whose run failed, and one whose machine is away, because transcripts are on this Pi. An archived session can't be read. Where it can't be read, it says so and shows nothing from before; once a session went on after its last report, the card's line says "At its last report". The newest 20,000 entries are read, 100 at a time; the next time only new ones.
+
+The rules for what a check is and for reading a command line are adapted from [superego](https://github.com/githubnext/superego) by GitHub Next (MIT License, in [LICENSE-superego](LICENSE-superego)). It holds back work whose proof falls short; this doesn't.
+
 ## Access outside its place
 
 A captain has no role outside its own place unless a person gives it one. The New captain form and its settings offer:
@@ -230,7 +260,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `reply`, `decide`, `decisions`, `learn`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `proof`, `reply`, `decide`, `decisions`, `learn`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
 
 ## Develop
 
@@ -239,6 +269,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
+proof.ts         a session's checks from its transcript, by rule; shell-line.ts what a command line runs and how each part ended; proof-worker.ts reads them in the session, proof-server.ts asks for them and counts them, crew-checks.tsx shows them
 rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
 learn.ts         a rule from a correction: the captain's tool, and what keeps its rules from other words; rules.ts the same on the server; rule-text.ts the page as text
 decisions.ts     the Decisions page: how a line gets in and is found

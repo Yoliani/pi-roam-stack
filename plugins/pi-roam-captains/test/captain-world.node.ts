@@ -19,7 +19,7 @@ import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environme
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { agentAsks, caseServer, ids, owner, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { Captain, type CaptainInput, type CaptainSummary, type GoalTerms } from "../contract.ts";
+import { Captain, type CaptainInput, type CaptainSummary, type GoalTerms, type ProofLine } from "../contract.ts";
 import { SessionOffer } from "../offer.ts";
 import { CaptainStore } from "../store.ts";
 import { onCrew } from "./pi.ts";
@@ -183,4 +183,12 @@ export async function learned(captain: WorkspaceId, rule: string): Promise<void>
 		const { markdown } = await page.readText({}, ctx);
 		await page.writeText({ markdown: `${markdown}- ${rule}\n` }, ctx);
 	});
+}
+
+/** Keeps what `line` says of a crew session's checks, as its report does. */
+export async function keepChecks(captain: WorkspaceId, line: ProofLine): Promise<void> {
+	await caseServer().host.root(async (ctx) => {
+		const store = await ctx.get(CaptainStore, {});
+		await store.keepProof({ crew: (await store.of({ captain }, ctx))!.crew, line }, ctx);
+	}, context);
 }
