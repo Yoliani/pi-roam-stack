@@ -4,6 +4,7 @@
 
 - **Open in DiffsHub**, beside the link to GitHub: the pull request's diff on diffshub.com, in a new browser tab. Only for public repositories on github.com.
 - Large pull requests open and scroll quickly: only the files near the screen are drawn line by line. The others stand there as plain text, so finding in the page and copying still reach them.
+- The words that changed within a changed line are marked, with a stronger colour and a line under them.
 
 ## [0.3.1]
 

@@ -483,6 +483,23 @@
 	background: var(--semantic-color-background-fill-secondary-negative);
 }
 
+/*
+ * The changed words of a changed line: a stronger fill, and a line under them for who can't tell the fills apart. With
+ * more fill than this, some of the code's colours fall under a contrast of 4.5.
+ */
+.word {
+	background: color-mix(in oklab, var(--semantic-color-icon-positive) 10%, transparent);
+	color: inherit;
+	text-decoration: underline 0.09375rem var(--semantic-color-text-positive);
+	text-underline-offset: 0.1875rem;
+	text-decoration-skip-ink: none;
+}
+
+.row[data-change="remove"] .word {
+	background: color-mix(in oklab, var(--semantic-color-icon-negative) 10%, transparent);
+	text-decoration-color: var(--semantic-color-text-negative);
+}
+
 .number,
 .sign {
 	color: var(--semantic-color-text-secondary);

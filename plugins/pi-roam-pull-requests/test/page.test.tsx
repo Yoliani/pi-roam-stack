@@ -114,6 +114,16 @@ it("draws only the files near the screen, the others as text of the same height 
 	assert.deepEqual([shownAs(0), shownAs(29)], ["drawn", "plain"]);
 	assert.ok(document.querySelectorAll('[data-pull-diff="drawn"]').length < 6);
 	const { height } = diffOf(29).getBoundingClientRect();
+	/** Where a word is in the last file: what finds it scrolls there. */
+	const place = () => {
+		getSelection()!.removeAllRanges();
+		assert.ok((window as unknown as { find(text: string): boolean }).find("line21 = 29"));
+		const at = getSelection()!.getRangeAt(0).getBoundingClientRect();
+		getSelection()!.removeAllRanges();
+		const file = diffOf(29).getBoundingClientRect();
+		return [at.left - file.left, at.top - file.top].map(Math.round);
+	};
+	const found = place();
 	const whole = scrolls().scrollHeight;
 	const copied = () => {
 		getSelection()!.selectAllChildren(scrolls());
@@ -127,7 +137,26 @@ it("draws only the files near the screen, the others as text of the same height 
 	await waitFor(() => assert.deepEqual([shownAs(0), shownAs(29)], ["plain", "drawn"]));
 	assert.equal(diffOf(29).getBoundingClientRect().height, height);
 	assert.equal(scrolls().scrollHeight, whole);
+	assert.deepEqual(place(), found);
 	assert.equal(copied(), before);
+});
+
+it("marks a line's changed words, by more than their colour, and copies the line as it is", async () => {
+	const page = await openFiles({
+		"src/cart.ts": "@@ -1,2 +1,2 @@\n const id = 1;\n-const total = sum(items);\n+const total = round(items);",
+	});
+	const words = () => [...document.querySelectorAll<HTMLElement>("mark")];
+	assert.deepEqual(
+		words().map((word) => word.textContent),
+		["sum", "round"],
+	);
+	// Its colours came, and the marks stayed.
+	await waitFor(() => assert.ok(words()[1]!.querySelector("[style]") !== null));
+	assert.equal(getComputedStyle(words()[1]!).textDecorationLine, "underline");
+	const added = words()[1]!.closest("[data-change]")!;
+	getSelection()!.selectAllChildren(added);
+	assert.equal(getSelection()!.toString(), "const total = round(items);");
+	await page.loaded();
 });
 
 it("leaves a file as it is while an end of the selection is in it", async () => {

@@ -11,6 +11,7 @@ import { type Checkout, checkoutOf, diffsHubOf, pullsIn, repoOf } from "../refs.
 import { Remembered } from "../remembered.ts";
 import { pullRoute } from "../route.ts";
 import { statusOf, worstOf } from "../status.ts";
+import { changedWords } from "../words.ts";
 import { workOn } from "../work.ts";
 
 const shop = { host: "github.com", owner: "acme", repo: "shop" };
@@ -209,6 +210,68 @@ it("numbers a patch's lines on both sides", () => {
 		{ kind: "add", text: "d", new: 5, at: 2 },
 	]);
 	assert.deepEqual([before, now], [["b"], ["a", "c", "d"]]);
+});
+
+/** A patch's lines as marked: the changed words in brackets. */
+const marked = (...lines: string[]) => {
+	const { rows } = readPatch(["@@ -1,9 +1,9 @@", ...lines].join("\n"));
+	const marks = changedWords(rows);
+	return rows.slice(1).map(({ text }, at) => {
+		let shown = "";
+		let from = 0;
+		for (const [start, end] of marks.get(at + 1) ?? []) {
+			shown += `${text.slice(from, start)}[${text.slice(start, end)}]`;
+			from = end;
+		}
+		return shown + text.slice(from);
+	});
+};
+
+it("marks the words that changed within a line, whole words only", () => {
+	assert.deepEqual(marked("-const total = price * count;", "+const total = round(price * count);"), [
+		"const total = price * count;",
+		"const total = [round(]price * count[)];",
+	]);
+	assert.deepEqual(marked("-\treturn user.name;", "+\treturn user.fullName ?? año;"), [
+		"\treturn user.[name];",
+		"\treturn user.[fullName ?? año];",
+	]);
+	assert.deepEqual(marked("-  a(b);", "+    a(b);"), ["[  ]a(b);", "[    ]a(b);"]);
+});
+
+it("pairs a changed line with the one it became, not with new lines around it, and moves none", () => {
+	assert.deepEqual(
+		marked(
+			"-let first = load(1);",
+			"-let second = load(2);",
+			"+// Both at once.",
+			"+let first = read(1);",
+			"+",
+			"+let second = read(2);",
+		),
+		[
+			"let first = [load](1);",
+			"let second = [load](2);",
+			"// Both at once.",
+			"let first = [read](1);",
+			"",
+			"let second = [read](2);",
+		],
+	);
+});
+
+it("marks nothing where it wouldn't help: lines with little in common, only added ones, very long ones, a huge block", () => {
+	const plain = (...lines: string[]) =>
+		assert.deepEqual(
+			marked(...lines),
+			lines.map((line) => line.slice(1)),
+		);
+	plain("-if (cart === undefined) return null;", "+const syncing = useSync(id);");
+	plain("+const one = 1;", "+const two = 2;");
+	plain("-const one = 1;", " same", "+const one = 2;");
+	plain(`-${"word ".repeat(100)}a`, `+${"word ".repeat(100)}b`);
+	const block = (sign: string, end: string) => Array.from({ length: 60 }, (_, at) => `${sign}line ${at} is ${end}`);
+	plain(...block("-", "old"), ...block("+", "new"));
 });
 
 it("keeps a pull request in the tab's address, and refuses what is none", () => {

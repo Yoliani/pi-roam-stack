@@ -1,6 +1,6 @@
 // The files a pull request changes, each folding open to its diff. Only those near the screen are drawn line by line.
 
-import { Button, HighlightedCode, Text } from "@earendil-works/elanor-react";
+import { Button, HighlightedCode, type HighlightedLines, Text } from "@earendil-works/elanor-react";
 import {
 	CodeLines,
 	codeLanguage,
@@ -9,13 +9,14 @@ import {
 	useCodeColors,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { FILES_PAGE, type PullDetail, type PullFile } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useDrawn } from "./near.ts";
 import { type Patch, readPatch } from "./patch.ts";
 import styles from "./pulls.module.css";
 import { type PullsReader, useRead } from "./read.ts";
+import { changedWords, type Marks } from "./words.ts";
 
 /** A diff longer than this waits folded. */
 const LONG = 400;
@@ -120,6 +121,7 @@ function Rows({
 	readonly texts: readonly string[];
 }) {
 	const { rows, before, now } = patch;
+	const words = useMemo(() => changedWords(rows), [rows]);
 	const language = codeLanguage(path);
 	const removed = useCodeColors(before.join("\n"), language, { from: 0, to: before.length });
 	const present = useCodeColors(now.join("\n"), language, { from: 0, to: now.length });
@@ -135,13 +137,54 @@ function Rows({
 					<span className={styles.number}>{row.old}</span>
 					<span className={styles.number}>{row.new}</span>
 					<span className={styles.sign}>{row.kind === "add" ? "+" : row.kind === "remove" ? "-" : " "}</span>
-					<span>{tokens === undefined ? row.text : <HighlightedCode lines={[tokens]} />}</span>
+					<span>
+						<Code marks={words.get(index)} text={row.text} tokens={tokens} />
+					</span>
 				</span>
 			);
 		},
-		[rows, removed, present],
+		[rows, words, removed, present],
 	);
 	return <CodeLines colors={PLAIN} line={line} lines={texts} onShown={nothing} />;
+}
+
+/** A line's text in its colours, once they are there, its changed words marked. */
+function Code({
+	text,
+	tokens,
+	marks,
+}: {
+	readonly text: string;
+	readonly tokens: HighlightedLines[number] | undefined;
+	readonly marks: Marks | undefined;
+}) {
+	if (marks === undefined) return tokens === undefined ? text : <HighlightedCode lines={[tokens]} />;
+	const parts: ReactNode[] = [];
+	const part = (from: number, to: number) => (
+		<HighlightedCode lines={[cut(tokens ?? [{ content: text }], from, to)]} />
+	);
+	let at = 0;
+	for (const [from, to] of marks) {
+		parts.push(
+			<Fragment key={from}>
+				{part(at, from)}
+				<mark className={styles.word}>{part(from, to)}</mark>
+			</Fragment>,
+		);
+		at = to;
+	}
+	return [...parts, <Fragment key="rest">{part(at, text.length)}</Fragment>];
+}
+
+/** The tokens of a line's text from `from` to `to`. */
+function cut(tokens: HighlightedLines[number], from: number, to: number): HighlightedLines[number] {
+	let at = 0;
+	return tokens.flatMap((token) => {
+		const start = at;
+		at += token.content.length;
+		const content = token.content.slice(Math.max(0, from - start), Math.max(0, to - start));
+		return content === "" ? [] : [{ ...token, content }];
+	});
 }
 
 const nothing = () => undefined;
