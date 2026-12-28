@@ -18,7 +18,11 @@ export class GhError extends Error {
 /** What GitHub answered: parts it refused are `null` in `data`, each with its reason in `errors`. */
 export type Answer = {
 	readonly data: Record<string, unknown>;
-	readonly errors: readonly { readonly message?: string; readonly path?: readonly (string | number)[] }[];
+	readonly errors: readonly {
+		readonly message?: string;
+		readonly type?: string;
+		readonly path?: readonly (string | number)[];
+	}[];
 };
 
 export type Gh = {

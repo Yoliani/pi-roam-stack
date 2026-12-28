@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0]
+
+- **Automations can wait for GitHub.** With the Automations plugin 0.3.0 or newer, failed checks and reviews asked of you start one. This plugin reads the repository for it, once every 5 minutes.
+- Failed checks on a pull request you watch are told by the watch alone.
+- Nothing changes without that plugin, or while no automation waits for GitHub.
+
 ## [0.4.0]
 
 - **Open in DiffsHub**, beside the link to GitHub: the pull request's diff on diffshub.com, in a new browser tab. Only for public repositories on github.com.

@@ -34,7 +34,7 @@ import {
 import { messages } from "./messages.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { lineOf, REMINDERS_MAX, type ReminderId } from "./reminder.ts";
-import { checkWhen, firstTime, momentOf, nextTime, type ReminderWhen, StoredWhen } from "./when.ts";
+import { checkWhen, firstTime, momentOf, nextTime, type ReminderWhen, StoredTimedWhen } from "./when.ts";
 
 const Id = str<ReminderId>();
 
@@ -46,7 +46,7 @@ const REMINDER = {
 	/** Whether it still is as that session's agent set it: only then may the agent read and remove it. */
 	agents: bool(),
 	text: str(),
-	when: StoredWhen,
+	when: StoredTimedWhen,
 	/** When it shows; put off, later than `dueAt`, when what it stands for came first. */
 	at: EpochMs,
 	dueAt: EpochMs,
@@ -57,7 +57,7 @@ const REMINDER = {
 
 const Reminders = automationsPlugin.table("reminders", {
 	version: 1,
-	columns: { ...REMINDER, when: json(StoredWhen, { version: 1 }) },
+	columns: { ...REMINDER, when: json(StoredTimedWhen, { version: 1 }) },
 	key: ["reminder"],
 	indexes: {
 		by_time: ["at", "reminder"],
@@ -83,10 +83,19 @@ export const ReminderStore = automationsPlugin.local("reminder-store", {
 		/** Those the agents of `session` set and nobody changed since. */
 		ofAgents: method(obj({ session: SessionId }), arr(ReminderRecord)),
 		add: method(
-			obj({ person: PersonId, session: SessionId, text: str(), when: StoredWhen, request: str(), now: EpochMs }),
+			obj({
+				person: PersonId,
+				session: SessionId,
+				text: str(),
+				when: StoredTimedWhen,
+				request: str(),
+				now: EpochMs,
+			}),
 			ReminderRecord,
 		),
-		change: method(obj({ person: PersonId, reminder: Id, text: opt(str()), when: opt(StoredWhen), now: EpochMs })),
+		change: method(
+			obj({ person: PersonId, reminder: Id, text: opt(str()), when: opt(StoredTimedWhen), now: EpochMs }),
+		),
 		done: method(obj(Shown)),
 		/** Has it come again at `until`, or when it would come anyway, if that is sooner. */
 		snooze: method(obj({ ...Shown, until: EpochMs })),

@@ -35,10 +35,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { LocationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import { Happened, heard, type Known, Looked, stillNews, Trouble, Want } from "./events.ts";
 import { messages } from "./messages.ts";
 import {
 	type AutomationId,
 	FAILURES_MAX,
+	GITHUB_RUNS_MAX,
 	Left,
 	Owner,
 	Paused,
@@ -51,7 +53,7 @@ import {
 	Tidy,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { EVERY_MIN, firstTime, NEVER, nextTime, StoredWhen, type When } from "./when.ts";
+import { EVERY_MIN, firstTime, NEVER, nextTime, StoredTimedWhen, StoredWhen, type When } from "./when.ts";
 
 const Id = str<AutomationId>();
 const Run = str<RunId>();
@@ -91,7 +93,7 @@ export const AutomationsV1 = automationsPlugin.table("automations", {
 	version: 1,
 	columns: {
 		...AUTOMATION,
-		when: json(StoredWhen, { version: 1 }),
+		when: json(StoredTimedWhen, { version: 1 }),
 		target: json(StoredTarget, { version: 1 }),
 	},
 	key: ["automation"],
@@ -106,13 +108,33 @@ export const AutomationsV1 = automationsPlugin.table("automations", {
  * Version 2: whether its finished sessions are archived, on for those made before; and for one an agent set, who made
  * its session (`maker`), among whose automations it counts.
  */
-const Automations = evolveTable(AutomationsV1, (t) =>
+export const AutomationsV2 = evolveTable(AutomationsV1, (t) =>
 	t
 		.add("archive", bool({ default: true }))
 		.add("maker", str({ default: "" }))
 		.index("by_maker", ["maker", "madeAt", "automation"])
 		.index("by_request", ["request", "madeAt", "automation"]),
 );
+
+/** Version 3: `when` may also be GitHub. */
+const Automations = evolveTable(AutomationsV2, (t) =>
+	// Cast: all that was stored before is stored the same way now.
+	t.json("when", json(StoredWhen, { version: 2, migrate: (old) => old as Static<typeof StoredWhen> })),
+);
+
+/** For each automation that waits for GitHub: what it knows (`Known`), and why GitHub couldn't be read last. */
+const Listening = automationsPlugin.table("listening", {
+	version: 1,
+	columns: {
+		automation: Id,
+		/** Since when it listens, made, changed or resumed: nothing from before counts. */
+		since: EpochMs,
+		seen: json(arr(str()), { version: 1 }),
+		waiting: json(arr(Happened), { version: 1 }),
+		trouble: opt(json(Trouble, { version: 1 })),
+	},
+	key: ["automation"],
+});
 
 /** The new sessions a person's automations started, a day long: apart from the runs, which go with their automation. */
 const Starts = automationsPlugin.table("starts", {
@@ -181,13 +203,16 @@ export const RunsV1 = automationsPlugin.table("runs", {
  * Version 2: what becomes of its session (`Tidy`), why that was left, and the place it was archived in. Of the runs
  * before it nothing is to be done.
  */
-const Runs = evolveTable(RunsV1, (t) =>
+export const RunsV2 = evolveTable(RunsV1, (t) =>
 	t
 		.add("tidy", str({ default: "" }))
 		.add("left", str({ default: "" }))
 		.add("home", str({ default: "" }))
 		.index("by_tidy", ["tidy", "at", "run"]),
 );
+
+/** Version 3: what happened on GitHub, for a run that started by it. */
+const Runs = evolveTable(RunsV2, (t) => t.add("events", opt(json(arr(Happened), { version: 1 }))));
 
 export const RunRecord = obj({
 	...RUN,
@@ -197,7 +222,8 @@ export const RunRecord = obj({
 	conversation: str<ConversationKey>(),
 	state: RunState,
 	why: RunWhy,
-	cause: oneOf("time", "hand"),
+	cause: oneOf("time", "hand", "github"),
+	events: opt(arr(Happened)),
 });
 export type RunRecord = Static<typeof RunRecord>;
 
@@ -219,7 +245,7 @@ const Changes = {
 const By = oneOf("person", "agent");
 
 export const AutomationStore = automationsPlugin.local("store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		/** Moves with every change. */
@@ -241,14 +267,27 @@ export const AutomationStore = automationsPlugin.local("store", {
 				/** For an agent's: who made its session. */
 				maker: PersonId,
 				request: str(),
+				/** For one that waits for GitHub: the ids of all that is there now. */
+				there: opt(arr(str())),
 				now: EpochMs,
 			}),
 			AutomationRecord,
 		),
-		change: method(obj({ automation: Id, by: By, now: EpochMs, ...Changes }), AutomationRecord),
+		change: method(
+			obj({ automation: Id, by: By, now: EpochMs, there: opt(arr(str())), ...Changes }),
+			AutomationRecord,
+		),
 		/** One paused already keeps its reason, unless a person pauses it. */
 		pause: method(obj({ automation: Id, by: By }), AutomationRecord),
-		resume: method(obj({ automation: Id, by: By, now: EpochMs }), AutomationRecord),
+		resume: method(obj({ automation: Id, by: By, now: EpochMs, there: opt(arr(str())) }), AutomationRecord),
+		/** Pauses it for `why`, unless it is paused. */
+		halt: method(obj({ automation: Id, why: Paused })),
+		/** Those that wait for GitHub and aren't paused. */
+		listening: method(obj({}), arr(AutomationRecord)),
+		/** Takes in all that is on GitHub for one of them, as `want` asked: what is new has it run. */
+		looked: method(obj({ automation: Id, want: Want, looked: Looked })),
+		/** Why GitHub couldn't be read for it last. */
+		troubleOf: method(obj({ automation: Id }), union([Trouble, nul()])),
 		remove: method(obj({ automation: Id, by: By })),
 		/** Whether a run made session `session`. */
 		born: method(obj({ session: SessionId }), bool()),
@@ -307,6 +346,9 @@ const PAGE = 500;
 /** The shortest time between two runs that a session's agents cause, over all the automations they set, in ms. */
 const APART = EVERY_MIN * 60_000;
 
+/** What the store has to know to have an automation wait for GitHub was not given. */
+const NOT_READ = () => invalid("args", "automations: what is on GitHub now was not read");
+
 /** Casts: only this store writes the texts of these columns. */
 const automationOf = (row: { readonly automation: AutomationId }) => row as AutomationRecord;
 const runOf = (row: { readonly run: RunId }) => row as RunRecord;
@@ -317,6 +359,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const runs = self.table(Runs);
 		const starts = self.table(Starts);
 		const sessions = self.table(Sessions);
+		const listening = self.table(Listening);
 		// A start of its own, so a page from before a restart reads again.
 		const revision = self.writable<number>(epochNow());
 		// Index `by_due`: those not paused, the earliest first.
@@ -376,12 +419,30 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const held = (await every(tx, ownedBy({ kind: "agent", session }))).find(({ paused }) => isHeld(paused));
 			if (held !== undefined) throw heldBack(held);
 		};
+		/** Has `row` listen from `now` on: `there` is known. */
+		const listen = (tx: Tx, automation: AutomationId, there: readonly string[] | undefined, now: EpochMs) => {
+			if (there === undefined) throw NOT_READ();
+			tx.put(listening, { automation, since: now, seen: [...there], waiting: [] });
+		};
+		/** When a run of `automation` may start for what happened on GitHub: 15 minutes after its last one. */
+		const soonest = async (tx: Tx, automation: AutomationId, now: EpochMs): Promise<EpochMs> => {
+			const last = await lastOf(tx, automation);
+			// Later than now: the clock went back.
+			return last === null ? now : epochOf(Math.max(now, Math.min(last.at, now) + APART));
+		};
 		const set = async (tx: Tx, row: AutomationRecord, fields: Partial<AutomationRecord>) => {
 			tx.update(automations, { automation: row.automation }, fields);
 			return { ...row, ...fields };
 		};
 		/** Stores a run of `row`, and drops the oldest past those kept. */
-		const claim = async (tx: Tx, row: AutomationRecord, cause: "time" | "hand", dueAt: EpochMs, now: EpochMs) => {
+		const claim = async (
+			tx: Tx,
+			row: AutomationRecord,
+			cause: RunRecord["cause"],
+			dueAt: EpochMs,
+			now: EpochMs,
+			events?: readonly Happened[],
+		) => {
 			const kept = (await tx.page(runs, runsOf(row.automation), PAGE)).items;
 			for (const old of kept.slice(RUNS_KEPT - 1)) if (!old.open) tx.delete(runs, { run: old.run });
 			const run = uuidv7() as RunId;
@@ -410,6 +471,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				home: "",
 				person: row.person,
 				newAt: epochOf(0),
+				...(events === undefined || events.length === 0 ? {} : { events: [...events] }),
 			});
 			return run;
 		};
@@ -423,6 +485,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const removeWith = async (tx: Tx, automation: AutomationId) => {
 			for (const { run } of (await tx.page(runs, runsOf(automation), PAGE)).items) tx.delete(runs, { run });
 			tx.delete(automations, { automation });
+			tx.delete(listening, { automation });
 		};
 		// Index `by_person`, `by_session`: the oldest first.
 		const ownedBy = (owner: Owner) =>
@@ -434,6 +497,33 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						.where((row) => eq(row.session, owner.session))
 						.orderBy((row) => row.madeAt, "asc");
 
+		/** Those that wait for GitHub and aren't paused, whether a run of theirs is due or not. */
+		const listeners = async (tx: Tx): Promise<AutomationRecord[]> => {
+			const found: AutomationRecord[] = [];
+			let after: string | undefined;
+			do {
+				const page = await tx.page(
+					listening,
+					query(Listening).orderBy((row) => row.automation, "asc"),
+					PAGE,
+					after === undefined ? {} : { after },
+				);
+				for (const { automation } of page.items) {
+					const row = await tx.get(automations, { automation });
+					if (row?.paused === "") found.push(automationOf(row));
+				}
+				after = page.next;
+			} while (after !== undefined);
+			return found;
+		};
+		/** Takes what waits for `row`'s next run; `known`: with the rest of what it knows. */
+		const takeWaiting = async (tx: Tx, automation: AutomationId, now: EpochMs) => {
+			const known = await tx.get(listening, { automation });
+			if (known === undefined) return undefined;
+			if (known.waiting.length > 0) tx.update(listening, { automation }, { waiting: [] });
+			return { since: known.since, events: stillNews(known.waiting, now) };
+		};
+
 		/** The sessions an automation is to wake again. */
 		const toWake = async (tx: Tx): Promise<Set<SessionId>> => {
 			// Index `by_due`: all that are to run again.
@@ -443,7 +533,28 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					.where((row) => and(eq(row.paused, ""), gt(row.nextAt, epochOf(NEVER))))
 					.orderBy((row) => row.nextAt, "asc"),
 			);
+			again.push(...(await listeners(tx)));
 			return new Set(again.flatMap(({ target }) => (target.kind === "session" ? [target.session] : [])));
+		};
+
+		/** Claims a run for what waits from GitHub; none while one is under way, too soon, or when all of it is too old. */
+		const claimOnGitHub = async (tx: Tx, row: AutomationRecord, isBusy: boolean, now: EpochMs) => {
+			const { automation } = row;
+			const next = (nextAt: EpochMs) => tx.update(automations, { automation }, { nextAt });
+			// Its end sets the next.
+			if (isBusy) return void next(epochOf(NEVER));
+			const at = await soonest(tx, automation, now);
+			if (at > now) return void next(at);
+			next(epochOf(NEVER));
+			const taken = await takeWaiting(tx, automation, now);
+			if (taken === undefined || taken.events.length === 0) return undefined;
+			const day = Math.max(taken.since, now - DAY);
+			const before = (await tx.page(runs, runsOf(automation), PAGE)).items.filter(
+				(run) => run.cause === "github" && run.at > day,
+			).length;
+			// The last one of a day goes, and says so (`isLastOfDay`).
+			if (before + 1 >= GITHUB_RUNS_MAX) tx.update(automations, { automation }, { paused: "often" });
+			return claim(tx, row, "github", row.nextAt, now, taken.events);
 		};
 
 		return {
@@ -456,7 +567,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			ofOwner: ({ owner }, ctx) => self.tx((tx) => every(tx, ownedBy(owner)), ctx),
 			ofAgents: (_args, ctx) => self.tx((tx) => every(tx, ownedBy({ kind: "person", person: NO_PERSON })), ctx),
-			add: ({ owner, now, request, maker, ...draft }, ctx) =>
+			add: ({ owner, now, request, maker, there, ...draft }, ctx) =>
 				write(async (tx) => {
 					if (request !== "") {
 						// Index `by_request`: one proposal makes one automation.
@@ -496,15 +607,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						madeAt: now,
 					};
 					tx.put(automations, row);
+					if (row.when.kind === "github") listen(tx, row.automation, there, now);
 					return row;
 				}, ctx),
-			change: ({ automation, by, now, ...changes }, ctx) =>
+			change: ({ automation, by, now, there, ...changes }, ctx) =>
 				write(async (tx) => {
 					const row = await found(tx, automation);
 					if (by === "agent") await checkHeld(tx, row.session);
 					const { when } = changes;
 					// The same time given again keeps the next run as it is.
-					const moved = when !== undefined && JSON.stringify(when) !== JSON.stringify(row.when);
+					const moved = when !== undefined && !isSame(when, row.when);
+					if (moved && row.when.kind === "github") tx.delete(listening, { automation });
+					if (moved && when.kind === "github") listen(tx, automation, there, now);
 					return set(tx, row, {
 						...changes,
 						...(moved ? { nextAt: epochOf(firstTime(when as When, now)) } : {}),
@@ -516,7 +630,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (by === "agent" && row.paused !== "") return row;
 					return set(tx, row, { paused: by });
 				}, ctx),
-			resume: ({ automation, by, now }, ctx) =>
+			resume: ({ automation, by, now, there }, ctx) =>
 				write(async (tx) => {
 					const row = await found(tx, automation);
 					if (by === "agent") {
@@ -525,6 +639,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					const when = row.when as When;
 					// What came due while it was paused is not made up for.
+					if (when.kind === "github") listen(tx, automation, there, now);
 					const nextAt = when.kind === "once" ? firstTime(when, now) : nextTime(when, row.nextAt, now);
 					return set(tx, row, { paused: "", failures: 0, nextAt: epochOf(nextAt) });
 				}, ctx),
@@ -537,6 +652,46 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					await removeWith(tx, automation);
 					return null;
 				}, ctx),
+			halt: ({ automation, why }, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(automations, { automation });
+					if (row?.paused === "") tx.update(automations, { automation }, { paused: why });
+					return null;
+				}, ctx),
+			listening: (_args, ctx) => self.tx(listeners, ctx),
+			looked: async ({ automation, want, looked }, ctx) => {
+				const now = epochNow();
+				const changed = await self.tx(async (tx) => {
+					const row = await tx.get(automations, { automation });
+					const known = await tx.get(listening, { automation });
+					// Paused, removed or set to something else while GitHub was read.
+					if (row === undefined || known === undefined || row.paused !== "") return false;
+					if (!isSame(row.when, { kind: "github", ...want })) return false;
+					const next = heard(known as Known, looked.happened, now);
+					const { trouble } = looked;
+					const gone = trouble?.kind === "gone";
+					const waits = !isSame(next.waiting, known.waiting);
+					const tells = !isSame(trouble, known.trouble ?? null);
+					if (!waits && !tells && !gone && isSame(next.seen, known.seen)) return false;
+					const { since } = known;
+					tx.put(listening, {
+						automation,
+						since,
+						seen: [...next.seen],
+						waiting: [...next.waiting],
+						...(trouble === null ? {} : { trouble }),
+					});
+					if (gone) tx.update(automations, { automation }, { paused: "repoGone" });
+					// While a run goes on, its end sets the next.
+					else if (next.waiting.length > 0 && row.nextAt === NEVER && (await openOf(tx, automation)).length === 0)
+						tx.update(automations, { automation }, { nextAt: await soonest(tx, automation, now) });
+					return waits || tells || gone;
+				}, ctx);
+				if (changed) revision.set(revision.value + 1);
+				return null;
+			},
+			troubleOf: ({ automation }, ctx) =>
+				self.tx(async (tx) => (await tx.get(listening, { automation }))?.trouble ?? null, ctx),
 			born: ({ session }, ctx) => self.tx(async (tx) => (await tx.get(sessions, { session }))?.born === true, ctx),
 			run: ({ run }, ctx) =>
 				self.tx(async (tx) => {
@@ -575,6 +730,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const row of page.items.map(automationOf)) {
 						const [under] = await openOf(tx, row.automation);
 						const when = row.when as When;
+						if (when.kind === "github") {
+							const run = await claimOnGitHub(tx, row, under !== undefined, now);
+							if (run !== undefined) claimed.push(run);
+							continue;
+						}
 						if (under === undefined && row.person === NO_PERSON) {
 							// An agent's own runs stay apart, whichever of its automations they are: this one is put off. Known by the
 							// session, so changing, removing and making them anew changes nothing.
@@ -610,7 +770,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						throw invalid("args", "automations: a run of it is still under way", {
 							message: messages.message("underWay"),
 						});
-					return claim(tx, row, "hand", now, now);
+					// What waits is told now, not once more a little later.
+					const taken = await takeWaiting(tx, automation, now);
+					if (taken !== undefined) tx.update(automations, { automation }, { nextAt: epochOf(NEVER) });
+					return claim(tx, row, "hand", now, now, taken?.events);
 				}, ctx),
 			making: ({ run, now, max }, ctx) =>
 				write(async (tx) => {
@@ -653,7 +816,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const why = pause !== "" ? pause : failures >= FAILURES_MAX ? "failures" : "";
 					// Paused already, it keeps its reason.
 					const paused = of.paused === "" ? why : of.paused;
-					tx.update(automations, { automation: row.automation }, { failures, paused });
+					const waits = (await tx.get(listening, { automation: row.automation }))?.waiting.length ?? 0;
+					const nextAt = waits > 0 && paused === "" ? { nextAt: await soonest(tx, row.automation, now) } : {};
+					tx.update(automations, { automation: row.automation }, { failures, paused, ...nextAt });
 					return null;
 				}, ctx),
 			// Index `by_tidy`.
@@ -721,6 +886,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		};
 	});
 }
+
+/** Whether two values are the same as JSON, in whatever order their fields stand. */
+export const isSame = (a: unknown, b: unknown): boolean => sorted(a) === sorted(b);
+const sorted = (value: unknown): string =>
+	JSON.stringify(value, (_key, each: unknown) =>
+		typeof each === "object" && each !== null && !Array.isArray(each)
+			? Object.fromEntries(Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)))
+			: each,
+	);
 
 /** Paused by a person or by what bounds it: its agents may not undo that. */
 const isHeld = (paused: Paused) => paused === "person" || paused === "failures";

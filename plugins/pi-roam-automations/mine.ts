@@ -10,6 +10,7 @@ import {
 	epochNow,
 	epochOf,
 	type FacetHost,
+	forbidden,
 	type PersonId,
 	type PiRoamPrincipal,
 	type Reference,
@@ -20,9 +21,12 @@ import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { ConversationChoice, ROOT_MAIN, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { Engine } from "./engine.ts";
+import { shownEvents } from "./events.ts";
+import { readerOf, thereNow } from "./github.ts";
+import { messages } from "./messages.ts";
 import { type AutomationId, type AutomationRow, Mine, type Owner, type RunRow } from "./own.ts";
-import { accessTo, placed, readsArchived } from "./rights.ts";
-import { type AutomationRecord, AutomationStore, noAutomation, ownerOf, type RunRecord } from "./store.ts";
+import { accessTo, isOwner, placed, readsArchived } from "./rights.ts";
+import { type AutomationRecord, AutomationStore, isSame, noAutomation, ownerOf, type RunRecord } from "./store.ts";
 import { checkWhen, nextTimes, type When } from "./when.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
@@ -51,6 +55,17 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 				if (row === null || !(await isMine(row, root))) throw noAutomation(automation);
 				return row;
 			};
+			/**
+			 * What is on GitHub now for `when`, if it is that; refused for anybody but an owner, whose `gh` it is read with.
+			 */
+			const thereFor = async (when: When, root: Root): Promise<{ there?: string[] }> => {
+				if (when.kind !== "github") return {};
+				if (!(await isOwner(person, root)))
+					throw forbidden("automations: only this Pi's owner has GitHub start automations", {
+						message: messages.message("ownerOnly"),
+					});
+				return { there: await thereNow(when, runtime.value, root) };
+			};
 			/** Run `run` as this person may read it: what its session said only with that session's Read. */
 			const shown = async (run: RunRecord, root: Root): Promise<RunRow> => {
 				const reads = run.session !== "" && (await accessTo(me, run.session, root)).read;
@@ -65,6 +80,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					why: run.why,
 					detail: run.detail,
 					cause: run.cause,
+					events: shownEvents(run.events ?? []),
 					dueAt: run.dueAt,
 					at: run.at,
 					endedAt: run.endedAt,
@@ -77,8 +93,17 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					away,
 				};
 			};
+			/** Why `row` can't hear of GitHub now. */
+			const troubleOf = async ({ automation, paused, when }: AutomationRecord, root: Root) => {
+				const none = { kind: "", detail: "" } as const;
+				if (when.kind !== "github" || paused !== "") return none;
+				const reader = readerOf(runtime.value);
+				if (reader !== "ready") return { kind: reader, detail: "" };
+				return (await store.troubleOf({ automation }, root)) ?? none;
+			};
 			const rowOf = async (row: AutomationRecord, root: Root): Promise<AutomationRow> => {
 				const last = await store.last({ automation: row.automation }, root);
+				const trouble = await troubleOf(row, root);
 				return {
 					automation: row.automation,
 					owner: ownerOf(row),
@@ -89,6 +114,8 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					archive: row.archive,
 					nextAt: row.nextAt,
 					paused: row.paused,
+					trouble: trouble.kind,
+					troubleDetail: trouble.detail,
 					model: await modelOf(row, root).catch(() => null),
 					last: last === null ? null : await shown(last, root),
 				};
@@ -114,6 +141,9 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						checkWhen(draft.when);
 						const target = await placed(me, draft.target, root);
 						const { name, task, when, archive } = draft;
+						// No agent proposes one: its card can't hold it, and neither can what comes of it.
+						if (when.kind === "github" && request !== undefined) throw NOT_PROPOSED();
+						const there = await thereFor(when, root);
 						const row = await store.add(
 							{
 								owner: me,
@@ -124,6 +154,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 								archive,
 								maker: "" as PersonId,
 								request: request ?? "",
+								...there,
 								now: epochNow(),
 							},
 							root,
@@ -134,6 +165,10 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					asServer(ctx, async (root) => {
 						const row = await mine(automation, root);
 						if (when !== undefined) checkWhen(when);
+						// A session's own is its agents', who may change it.
+						if (when?.kind === "github" && row.person !== person) throw NOT_PROPOSED();
+						// The same said again changes nothing, and asks nothing of GitHub.
+						const there = when === undefined || isSame(when, row.when) ? {} : await thereFor(when, root);
 						// Judged for the one it acts for: a session's own stays with that session.
 						const at = target === undefined ? {} : { target: await placed(ownerOf(row), target, root) };
 						await store.change(
@@ -142,6 +177,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 								by: "person",
 								now: epochNow(),
 								...words,
+								...there,
 								...(when === undefined ? {} : { when }),
 								...at,
 							},
@@ -160,7 +196,8 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						const row = await mine(automation, root);
 						// Refused here with why, not paused again at its next run.
 						await placed(ownerOf(row), row.target, root);
-						await store.resume({ automation, by: "person", now: epochNow() }, root);
+						const there = await thereFor(row.when as When, root);
+						await store.resume({ automation, by: "person", now: epochNow(), ...there }, root);
 						return null;
 					}),
 				runNow: ({ automation }, ctx) =>
@@ -187,6 +224,10 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					checkWhen(when);
 					return { times: nextTimes(when, epochNow(), SHOWN).map(epochOf) };
 				},
+				github: (_args, ctx) =>
+					asServer(ctx, async (root) => ({
+						state: (await isOwner(person, root)) ? readerOf(runtime.value) : "notOwner",
+					})),
 			};
 		},
 		{
@@ -195,6 +236,11 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 		},
 	);
 }
+
+const NOT_PROPOSED = () =>
+	forbidden("automations: only a person has GitHub start an automation, one of their own", {
+		message: messages.message("ownOnly"),
+	});
 
 /** The model `row`'s next run would use: its own, its place's default, or its session's. */
 async function modelOf({ target }: AutomationRecord, root: Root): Promise<ModelChoice | null> {

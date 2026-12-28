@@ -15,7 +15,9 @@ import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { admitOwner, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import { GitHubNow } from "./contract.server.ts";
 import { Pulls, PullsMade, type SessionPulls } from "./contract.ts";
+import { readWants } from "./events.ts";
 import { GhError, gh } from "./gh.ts";
 import { type Found, readFiles, readPull } from "./github.ts";
 import { linkable, lookUp, pullsOf } from "./look-up.ts";
@@ -36,6 +38,9 @@ const SHARED = BACKGROUND_CONTEXT;
 export default defineFacet((host, self) => {
 	serveLinks(host);
 	serveWatcher(host);
+	host.serve(GitHubNow, () => ({
+		look: async (want, ctx) => (await readWants(gh, [want], new Set(), Date.now(), ctx.abortSignal))[0]!,
+	}));
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(LinksStore, {})).forget({ session }, ctx);
 	});

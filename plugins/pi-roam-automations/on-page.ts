@@ -14,9 +14,9 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { AutomationsPage } from "./contract.ts";
 import type { messages } from "./messages.ts";
-import { type AutomationId, type AutomationRow, Mine, type RunRow } from "./own.ts";
+import { type AutomationId, type AutomationRow, type GitHubState, Mine, type RunRow } from "./own.ts";
 import { MyReminders, type ReminderRow } from "./reminder.ts";
-import type { When } from "./when.ts";
+import type { GitHubWhen, When } from "./when.ts";
 
 const REVISION = ["revision"] as const;
 const INFO = ["info"] as const;
@@ -83,6 +83,10 @@ const NO_PARAMS = {};
 export const useMine = (): MineNow =>
 	useRead(useHeld(Mine, NO_PARAMS, REVISION), "list", async (calls, ctx) => (await calls.list({}, ctx)).automations);
 
+/** Whether the person can have an automation wait for GitHub. */
+export const useGitHub = (): Read<GitHubState> =>
+	useRead(useHeld(Mine, NO_PARAMS, REVISION), "github", async (calls, ctx) => (await calls.github({}, ctx)).state);
+
 /** The runs of `automation`, the newest first. */
 export const useRuns = (automation: AutomationId): Read<readonly RunRow[]> =>
 	useRead(
@@ -146,8 +150,14 @@ export function whenWords(when: When, t: Say): string {
 			return t("every", when.minutes);
 		case "clock":
 			return t("clock", when.time, inWeek(when.days).join(), when.zone === ownZone() ? "" : when.zone);
+		case "github":
+			return t("github", when.event, repositoryOf(when), when.branch);
 	}
 }
+
+/** A repository as people write it, with its host where that isn't GitHub's own. */
+export const repositoryOf = ({ host, owner, repo }: GitHubWhen): string =>
+	`${host === "github.com" ? "" : `${host}/`}${owner}/${repo}`;
 
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const inWeek = (days: readonly string[]) => WEEK.filter((day) => days.includes(day));
@@ -166,7 +176,7 @@ export const isOpen = (run: RunRow | null): boolean => run !== null && run.ended
 /** What an automation asks of its reader: `asks`, a run waits for an answer; `look`, it stopped or failed; `busy`, a run goes on. */
 export type Standing = { readonly kind: "asks" | "look" | "busy" | "paused" | "over" | "next"; readonly words: string };
 
-export function standingOf({ paused, last, nextAt }: AutomationRow, t: Say): Standing {
+export function standingOf({ paused, last, nextAt, trouble, troubleDetail, when }: AutomationRow, t: Say): Standing {
 	if (last?.state === "waiting") return { kind: "asks", words: t("waitsForYou") };
 	switch (paused) {
 		case "":
@@ -179,11 +189,17 @@ export function standingOf({ paused, last, nextAt }: AutomationRow, t: Say): Sta
 			return { kind: "look", words: t("pausedFailures") };
 		case "limit":
 			return { kind: "look", words: t("pausedLimit") };
+		case "often":
+			return { kind: "look", words: t("pausedOften") };
+		case "repoGone":
+			return { kind: "look", words: t("pausedRepoGone") };
 		default:
 			return { kind: "look", words: t("pausedLost", paused) };
 	}
 	if (last !== null && isOpen(last)) return { kind: "busy", words: t("runs", last.state) };
+	if (trouble !== "") return { kind: "look", words: t("hearsNothing", trouble, troubleDetail) };
 	if (last?.state === "failed") return { kind: "look", words: t("lastFailed", last.why) };
+	if (when.kind === "github" && nextAt === 0) return { kind: "next", words: t("listens") };
 	return nextAt === 0 ? { kind: "over", words: t("over") } : { kind: "next", words: t("next", nextAt) };
 }
 

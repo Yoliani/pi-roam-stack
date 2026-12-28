@@ -41,8 +41,10 @@ import {
 	SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
 import { onWorker } from "./control.ts";
+import { happenedText } from "./events.ts";
 import { messages } from "./messages.ts";
 import {
+	GITHUB_RUNS_MAX,
 	type Left,
 	type Lost,
 	NEW_SESSIONS_MAX,
@@ -54,7 +56,7 @@ import {
 	type Seen,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { archivesFrom, lostAt } from "./rights.ts";
+import { archivesFrom, isOwner, lostAt } from "./rights.ts";
 import { AutomationStore, ownerOf, type RunRecord } from "./store.ts";
 import { NEVER } from "./when.ts";
 
@@ -141,6 +143,9 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		const lost = async (run: RunRecord, context: Context): Promise<"" | Lost> => {
 			const of = await store.get({ automation: run.automation }, context);
 			if (of === null) return "";
+			// Set by the owner alone, and it is only theirs while they are.
+			if (of.when.kind === "github" && !(await asServer((root) => isOwner(of.person, root), context)))
+				return "notOwner";
 			let found: "" | Lost = "";
 			for (const wait of LOOKS) {
 				await pause(wait, context);
@@ -202,6 +207,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			// A session it made is its own: only a session woken may have been closed to it meanwhile.
 			const why = run.target.kind === "session" ? await lost(run, context) : "";
 			if (why !== "") return void (await end(run, { state: "failed", why, pause: why }, context));
+			const isLast = (await store.get({ automation: run.automation }, context))?.paused === "often";
 			try {
 				await onWorker(runtime.value.host, SessionControl, { session: run.session }, context, (control, root) =>
 					isOpenStill(run, root).then((goes) => {
@@ -210,7 +216,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 						return control.send(
 							{
 								conversation: run.conversation,
-								text: taskText(run),
+								text: taskText(run, isLast),
 								author: { kind: "plugin", plugin: automationsPlugin.name, name: run.name },
 								entry: { kind: RunEntry.kind, data: { run: run.run, task: run.task } },
 								requestId: run.run,
@@ -498,14 +504,23 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, automationsPlugin.id("engine-kept"), (self) => void self.get(Engine, {}));
 }
 
-/** What a run's agent reads (English: prompts are never translated). */
-export function taskText({ name, task, cause, dueAt, at }: RunRecord): string {
+/** What a run's agent reads (English: prompts are never translated); `isLast`: GitHub starts no more of it today. */
+export function taskText({ name, task, cause, dueAt, at, events = [] }: RunRecord, isLast = false): string {
 	const late = at - dueAt > 5 * 60_000 ? `, due at ${new Date(dueAt).toISOString()} but started late` : "";
-	const why = cause === "hand" ? "started by hand" : `started by its schedule${late}`;
+	const why =
+		cause === "hand"
+			? "started by hand"
+			: cause === "github"
+				? "started by what happened on GitHub"
+				: `started by its schedule${late}`;
+	const happened = events.length === 0 ? "" : `\n\n${happenedText(events)}`;
+	const last = isLast
+		? `\n\nGitHub started this automation ${GITHUB_RUNS_MAX} times within a day, so it is paused now. Tell the person that.`
+		: "";
 	return (
 		`This is a run of the automation ${JSON.stringify(name)}, ${why} at ${new Date(at).toISOString()}. Nobody may be ` +
 		"watching: do the task as far as you can alone, and ask a person only what you can't decide. Your final answer is " +
-		`the run's result.\n\n${task}`
+		`the run's result.${happened}${last}\n\n${happened === "" ? "" : "The task:\n\n"}${task}`
 	);
 }
 

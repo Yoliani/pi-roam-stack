@@ -26,9 +26,9 @@ import { answered, defineTool, type OpenHarness } from "@earendil-works/pi-roam/
 import { isAskedByPerson } from "./asker.ts";
 import { AutomationTools } from "./contract.ts";
 import { hidesIn } from "./hidden.ts";
-import { AgentAutomations, AgentRow, AutomationId, type Draft, Name, Task } from "./own.ts";
+import { AgentAutomations, AgentRow, AutomationId, Name, Task, type TimedDraft } from "./own.ts";
 import { Proposal } from "./proposal.ts";
-import { When } from "./when.ts";
+import { TimedWhen } from "./when.ts";
 
 export const toolName = (verb: string) => agentTool(AutomationTools.name, verb);
 
@@ -44,7 +44,7 @@ export const INSTRUCTIONS =
 	'to a PERSON. "Remind me to call the bank" is `remind_person`; "look at the build again at five" is `schedule`.';
 
 const OwnTask = described(Task, "What each run asks you, complete in itself.");
-const TheWhen = described(When, "When it runs (see this namespace's instructions).");
+const TheWhen = described(TimedWhen, "When it runs (see this namespace's instructions).");
 const Which = described(AutomationId, `From ${toolName("schedule")} or ${toolName("list")}.`);
 
 const held = <T>(act: (own: Own, ctx: Ctx) => Promise<T>, context: Parameters<typeof chord>[1]) =>
@@ -137,7 +137,7 @@ export function automationTools(harness: { readonly value: OpenHarness | undefin
 						: ({ kind: "new", place: place!, location: location ?? null, model: model ?? null } as const);
 				// Cast: every field came through its schema, so all of it is JSON.
 				const input = { draft: { name, task, when, target, archive: archive ?? true } } as {
-					draft: Draft;
+					draft: TimedDraft;
 				} & JsonValue;
 				return answered(await raiseAsAgents(Proposal, { input, why }, context));
 			},

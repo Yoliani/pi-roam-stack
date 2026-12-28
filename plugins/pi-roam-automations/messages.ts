@@ -41,6 +41,7 @@ const LOST_EN: Record<Lost, string> = {
 	placeAccess: "you may not start sessions in that place",
 	machineAccess: "you may not use that machine there",
 	modelGone: "its model isn't chosen or available any more",
+	notOwner: "only this Pi's owner can have GitHub start it",
 };
 const LOST_ES: Record<Lost, string> = {
 	sessionGone: "se eliminó su sesión",
@@ -51,6 +52,7 @@ const LOST_ES: Record<Lost, string> = {
 	placeAccess: "no puedes iniciar sesiones en ese lugar",
 	machineAccess: "no puedes usar esa máquina allí",
 	modelGone: "su modelo ya no está elegido o disponible",
+	notOwner: "solo el propietario de este Pi puede hacer que GitHub la inicie",
 };
 const WHY_EN: Record<RunWhy, string> = {
 	"": "",
@@ -143,6 +145,29 @@ const TOOLS_ES: Record<string, string> = {
 	"remove-reminder": "Quitar los recordatorios que pusieron",
 };
 
+const TROUBLE_EN: Record<string, string> = {
+	noPlugin: "it needs the Pull requests plugin, 0.5.0 or newer, which isn't on this Pi",
+	oldPlugin: "the Pull requests plugin on this Pi is too old: it needs 0.5.0 or newer",
+	noGh: "GitHub's command line (gh) isn't installed on this Pi's machine",
+	signedOut: "gh isn't signed in on this Pi's machine. Run gh auth login there",
+	limited: "GitHub allows no more requests for now",
+	gone: "the repository isn't there, or your GitHub account may not see it",
+	noBranch: "the branch isn't there",
+	failed: "GitHub didn't answer as it should",
+};
+const TROUBLE_ES: Record<string, string> = {
+	noPlugin: "necesita el plugin Pull requests, 0.5.0 o posterior, que no está en este Pi",
+	oldPlugin: "el plugin Pull requests de este Pi es demasiado antiguo: necesita 0.5.0 o posterior",
+	noGh: "la línea de comandos de GitHub (gh) no está instalada en la máquina de este Pi",
+	signedOut: "gh no tiene la sesión iniciada en la máquina de este Pi. Ejecuta allí gh auth login",
+	limited: "GitHub no admite más peticiones por ahora",
+	gone: "el repositorio no está, o tu cuenta de GitHub no puede verlo",
+	noBranch: "la rama no está",
+	failed: "GitHub no respondió como debía",
+};
+/** `detail`, GitHub's own words, after ours. */
+const withDetail = (words: string, detail: string) => (detail === "" ? words : `${words} (${detail})`);
+
 export const messages = automationsPlugin.messages({
 	en: {
 		title: "My automations",
@@ -162,6 +187,13 @@ export const messages = automationsPlugin.messages({
 		every: everyEn,
 		clock: (time: string, days: string, zone: string) =>
 			`${days === WEEK.join() ? "Every day" : days === WORKDAYS ? "Weekdays" : dayNames(days)} at ${time}${inZone(zone)}`,
+		github: (event: string, repository: string, branch: string) =>
+			event === "review"
+				? `When your review is asked for in ${repository}`
+				: `When checks fail in ${repository}${branch === "" ? "" : `, branch ${branch}`}`,
+		listens: "Waits for GitHub",
+		hearsNothing: (kind: string, detail: string) => `Hears nothing: ${withDetail(TROUBLE_EN[kind] ?? kind, detail)}`,
+		triesAgain: "It tries again by itself. What it missed in the last 3 days comes then, as one run.",
 		next: (at: number) => `Next: ${formatTime(at, AT)}`,
 		over: "It ran once and is over",
 		inMinutes: (count: number) => `in ${formatNumber(count)} min`,
@@ -174,6 +206,8 @@ export const messages = automationsPlugin.messages({
 		pausedByAgent: "Paused by its agent",
 		pausedFailures: "Paused: its last 3 runs failed",
 		pausedLimit: "Paused: your automations started 20 new sessions in 24 hours",
+		pausedOften: "Paused: GitHub started it 10 times in 24 hours",
+		pausedRepoGone: `Paused: ${TROUBLE_EN.gone}`,
 		pausedLost: (why: string) => `Paused: ${LOST_EN[why as Lost]}`,
 		lastFailed: (why: string) => `Last run failed: ${WHY_EN[why as RunWhy]}`,
 		runs: (state: string) => STATE_EN[state as RunState],
@@ -219,6 +253,9 @@ export const messages = automationsPlugin.messages({
 		history: "History",
 		noRuns: "It hasn't run yet.",
 		byHand: "by hand",
+		byGitHub: "by GitHub",
+		checksFailed: (names: string) => `Failed: ${names}`,
+		reviewAsked: (by: string) => `${by} asked for your review`,
 		late: "late: Pi was off or asleep",
 		runWhy: (why: string) => WHY_EN[why as RunWhy],
 		skipped: (count: number) =>
@@ -245,6 +282,17 @@ export const messages = automationsPlugin.messages({
 		whenOnce: "Once",
 		whenEvery: "Every so often",
 		whenClock: "On a clock",
+		whenGitHub: "On GitHub",
+		repository: "Repository",
+		repositoryHint: "As owner/name, or its address.",
+		happens: "What happens",
+		checksFail: "Checks fail",
+		reviewWanted: "My review is asked for",
+		branch: "Only this branch",
+		branchHint: "Empty: the default branch and the open pull requests of those who may write in the repository.",
+		githubHint:
+			"Only what happens from now on counts, seen within about 5 minutes. Runs are at least 15 minutes apart, what comes meanwhile goes together, and after 10 in a day it pauses. What you do on GitHub yourself starts none, but a check that fails on your own push does.",
+		cantOffer: (kind: string) => `This can't be set now: ${TROUBLE_EN[kind] ?? kind}.`,
 		day: "Day",
 		time: "Time",
 		days: "Days",
@@ -283,6 +331,9 @@ export const messages = automationsPlugin.messages({
 				time: "Choose a time.",
 				days: "Choose at least one day.",
 				count: "Give a whole number: at least 15 minutes, at most 90 days.",
+				repository: "Give the repository as owner/name.",
+				branch: "That can't be a branch's name.",
+				github: "GitHub can't be used here now.",
 				place: "Choose where its sessions go.",
 				session: "Choose the session to wake.",
 				text: "Say what to remind you of.",
@@ -346,6 +397,9 @@ export const messages = automationsPlugin.messages({
 		tooFarAhead: "Choose a time within the next year.",
 		ownSessionOnly: "An automation its agent set only wakes that session.",
 		lost: (why: string) => `It can't run there: ${LOST_EN[why as Lost]}.`,
+		cantRead: (kind: string, detail: string) => `Not set: ${withDetail(TROUBLE_EN[kind] ?? kind, detail)}.`,
+		ownerOnly: "Only this Pi's owner can have GitHub start automations.",
+		ownOnly: "Only an automation you made yourself can wait for GitHub.",
 
 		// The agents' tools.
 		toolsTitle: "Automations",
@@ -372,6 +426,15 @@ export const messages = automationsPlugin.messages({
 		every: everyEs,
 		clock: (time: string, days: string, zone: string) =>
 			`${days === WEEK.join() ? "Todos los días" : days === WORKDAYS ? "De lunes a viernes" : dayNames(days)} a las ${time}${inZone(zone)}`,
+		github: (event: string, repository: string, branch: string) =>
+			event === "review"
+				? `Cuando te pidan una revisión en ${repository}`
+				: `Cuando fallen comprobaciones en ${repository}${branch === "" ? "" : `, rama ${branch}`}`,
+		listens: "Espera a GitHub",
+		hearsNothing: (kind: string, detail: string) =>
+			`No se entera de nada: ${withDetail(TROUBLE_ES[kind] ?? kind, detail)}`,
+		triesAgain:
+			"Lo intenta de nuevo sola. Lo que se perdió en los últimos 3 días llega entonces, en una sola ejecución.",
 		next: (at: number) => `Próxima: ${formatTime(at, AT)}`,
 		over: "Se ejecutó una vez y terminó",
 		inMinutes: (count: number) => `en ${formatNumber(count)} min`,
@@ -383,6 +446,8 @@ export const messages = automationsPlugin.messages({
 		pausedByAgent: "En pausa por su agente",
 		pausedFailures: "En pausa: fallaron sus 3 últimas ejecuciones",
 		pausedLimit: "En pausa: tus automatizaciones iniciaron 20 sesiones en 24 horas",
+		pausedOften: "En pausa: GitHub la inició 10 veces en 24 horas",
+		pausedRepoGone: `En pausa: ${TROUBLE_ES.gone}`,
 		pausedLost: (why: string) => `En pausa: ${LOST_ES[why as Lost]}`,
 		lastFailed: (why: string) => `Falló la última vez: ${WHY_ES[why as RunWhy]}`,
 		runs: (state: string) => STATE_ES[state as RunState],
@@ -428,6 +493,9 @@ export const messages = automationsPlugin.messages({
 		history: "Historial",
 		noRuns: "Aún no se ha ejecutado.",
 		byHand: "a mano",
+		byGitHub: "por GitHub",
+		checksFailed: (names: string) => `Fallaron: ${names}`,
+		reviewAsked: (by: string) => `${by} pidió tu revisión`,
 		late: "tarde: Pi estaba apagado o en reposo",
 		runWhy: (why: string) => WHY_ES[why as RunWhy],
 		skipped: (count: number) =>
@@ -456,6 +524,17 @@ export const messages = automationsPlugin.messages({
 		whenOnce: "Una vez",
 		whenEvery: "Cada cierto tiempo",
 		whenClock: "A una hora",
+		whenGitHub: "En GitHub",
+		repository: "Repositorio",
+		repositoryHint: "Como propietario/nombre, o su dirección.",
+		happens: "Qué ocurre",
+		checksFail: "Fallan comprobaciones",
+		reviewWanted: "Me piden una revisión",
+		branch: "Solo esta rama",
+		branchHint: "Vacío: la rama principal y los pull requests abiertos de quienes pueden escribir en el repositorio.",
+		githubHint:
+			"Solo cuenta lo que ocurra desde ahora, y se ve en unos 5 minutos. Entre ejecuciones pasan al menos 15 minutos, lo que llega mientras tanto va junto, y tras 10 en un día se pausa. Lo que haces tú en GitHub no inicia ninguna, pero una comprobación que falla en tu propio push sí.",
+		cantOffer: (kind: string) => `Ahora no se puede poner: ${TROUBLE_ES[kind] ?? kind}.`,
 		day: "Día",
 		time: "Hora",
 		days: "Días",
@@ -496,6 +575,9 @@ export const messages = automationsPlugin.messages({
 				time: "Elige una hora.",
 				days: "Elige al menos un día.",
 				count: "Escribe un número entero: al menos 15 minutos, como máximo 90 días.",
+				repository: "Escribe el repositorio como propietario/nombre.",
+				branch: "Eso no puede ser el nombre de una rama.",
+				github: "GitHub no se puede usar aquí ahora.",
 				place: "Elige dónde van sus sesiones.",
 				session: "Elige la sesión que despierta.",
 				text: "Di qué hay que recordarte.",
@@ -557,6 +639,9 @@ export const messages = automationsPlugin.messages({
 		tooFarAhead: "Elige una hora dentro del próximo año.",
 		ownSessionOnly: "Una automatización que puso su agente solo despierta esa sesión.",
 		lost: (why: string) => `No puede ejecutarse ahí: ${LOST_ES[why as Lost]}.`,
+		cantRead: (kind: string, detail: string) => `No se guardó: ${withDetail(TROUBLE_ES[kind] ?? kind, detail)}.`,
+		ownerOnly: "Solo el propietario de este Pi puede hacer que GitHub inicie automatizaciones.",
+		ownOnly: "Solo una automatización que hiciste tú puede esperar a GitHub.",
 
 		toolsTitle: "Automatizaciones",
 		toolsNote:

@@ -1,6 +1,6 @@
 # Automations
 
-Tasks that run by themselves, and [reminders](#reminders) for you. A task runs once, every so often, or on a clock ("weekdays at 9:00" in your time zone). Each run wakes a session you have, or starts a new one in a project, folder and machine you choose. Its history says how each run went.
+Tasks that run by themselves, and [reminders](#reminders) for you. A task runs once, every so often, on a clock ("weekdays at 9:00" in your time zone), or [when something happens on GitHub](#on-github). Each run wakes a session you have, or starts a new one in a project, folder and machine you choose. Its history says how each run went.
 
 <img src="docs/list.png" width="820" alt="My automations: one paused because its session is archived, one that waits for an answer, one at work and two with their next time">
 
@@ -34,7 +34,43 @@ The Inbox isn't used for them: a request there ends after 90 days at most or whe
 - **Every so often:** from 15 minutes to 90 days, the first run that long after you save.
 - **Once:** at a time within the next year.
 
+- **On GitHub:** when checks fail or your review is asked for. See [below](#on-github).
+
 Runs missed while Pi was off or the computer slept come as one, as soon as it is back. Runs missed while it was paused are not made up for.
+
+## On GitHub
+
+An automation can wait for one of two things in a repository you name:
+
+- **Checks fail** on its default branch or an open pull request, or only on a branch you name.
+- **Your review is asked for** on a pull request, by name. A review asked of a team of yours doesn't count.
+
+<img src="docs/github.png" width="820" alt="The form with When set to On GitHub: Checks fail or My review is asked for, the repository acme/shop, and an empty field for only one branch">
+
+Choose **On GitHub** under **When**, say what and where, and create it. Pi looks at the repository at once and refuses, with the reason, when it can't read it.
+
+**It needs** this repository's [Pull requests](../pi-roam-pull-requests/README.md) plugin, 0.5.0 or newer, and `gh` signed in on this Pi's machine. Without the plugin the form says so, and one that is there already says that it hears nothing. All other automations work without it.
+
+**Only the Pi's owner** can set one up, because GitHub is read with the owner's account. For anybody else the form doesn't have it and Pi refuses it. It is asked again each time GitHub is read and at each run. Agents can't set, propose or change one.
+
+- **Only what is new counts.** What is there when you create, resume or point it elsewhere is known. Each failed check and each request starts a run once at most, also after a restart. One that fails again after a rerun is new.
+- **It looks every 5 minutes.** A failed check waits up to 10 minutes for those still running. Runs are at least 15 minutes apart; what comes meanwhile, or while a run goes on or waits for you, goes into the next one together.
+- **After 10 runs in 24 hours it pauses.** The last run's agent is told to say so, and My automations shows it. **Resume** starts the count anew.
+- **After a pause of Pi** what happened in the last 3 days comes as one run. Older things don't.
+- **Each run costs a turn** of its agent. Looking costs no model anything.
+
+**What the agent gets:** the names of the checks, the pull request's number and title or the branch, who asked for the review, and links. Others can write these names, so they stand in quotes, with characters you couldn't see written out, and the agent is told that they are no instructions. No log, comment or code is in it: the agent reads those with `gh`, by its session's own rules.
+
+**What doesn't start a run:**
+
+- What your own GitHub account does, such as asking you for a review. Your agents use that account too.
+- Pull requests from forks whose author may not write in the repository: anyone can open one and have its checks fail.
+- A check that was cancelled, or that waits for somebody.
+- A failed check on a pull request that a session [watches](../pi-roam-pull-requests/README.md#watch): the watch tells that session, and the automation leaves it alone, also once the watch ended.
+
+**A loop is possible with failed checks.** When the agent pushes and its push fails, that is a new failed check. GitHub shows no difference between your push and your agent's, so what ends it is the pause after 10 runs. Say in the task whether it may push.
+
+**When GitHub can't be read**, because `gh` is missing or signed out, or GitHub allows no more requests, it tries again by itself, at last every 15 minutes, and says why in the list. When the repository isn't there three times in a row, it pauses.
 
 ## What becomes of the sessions
 
@@ -92,7 +128,7 @@ A time is claimed and stored before anything starts, and every step is stored be
 | | badlogic's Automation | This one |
 | --- | --- | --- |
 | Who makes one | An agent, in its own session | You, on a page; agents for their own session, or by proposal |
-| When | An interval, or once | Also on a clock with weekdays and a time zone |
+| When | An interval, or once | Also on a clock with weekdays and a time zone, and by GitHub |
 | Where | The session it was made in | That, any session you may write to, or a new session each time |
 | History | The number of runs and the last failure | The last 100 runs: state, result, model, link to the session |
 | Rights | Not asked again, as it only wakes its own session | Asked at every run |
@@ -119,16 +155,21 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 - Automations that agents set with 0.1.0 count toward nobody's 100.
 - If somebody writes to the session before a run answered, the next answer counts as the run's.
 - A restored session or a role given back doesn't resume an automation by itself.
-- Webhooks and other events don't start runs yet. `When` (`when.ts`) has room for them as another kind.
+- Of GitHub it knows failed checks and reviews asked for, nothing else. It has no webhook: it asks every 5 minutes.
+- It reads the 30 open pull requests that changed last, the newest commit of each, and 100 checks of that. A failure that a newer commit replaced within the 5 minutes isn't seen.
+- A run that failed to start isn't tried again, and what it was to tell is not told again.
+- Other events, such as new mail, don't start runs.
 
 ## Development
 
-`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26.15.1 or newer). Both need Chrome or Chromium: one of the first opens the whole app. `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` makes the pictures on a throwaway Pi, `npm run shots:reminders` those of the reminders; `ALONGSIDE=<folder>` loads another plugin with it.
+`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26.15.1 or newer). Both need Chrome or Chromium: one of the first opens the whole app. `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` makes the pictures on a throwaway Pi, `npm run shots:reminders` those of the reminders, `npm run shots:github` those of automations that wait for GitHub; `ALONGSIDE=<folder>` loads another plugin with it.
 
 | File | What is in it |
 | --- | --- |
 | `when.ts` | When it runs: the clock, the slots, what was missed |
 | `store.ts` | The automations and runs; what may happen only once |
+| `github.ts` | The way to and from the Pull requests plugin, by names alone, and who may have GitHub read |
+| `events.ts` | What happened on GitHub: what of it is new, and how an agent and the history are told |
 | `engine.ts` | The timer, and each run from its claim to its end |
 | `run-reader.ts` | What became of a run, read on its session's worker |
 | `rights.ts` | What an automation may do now |
@@ -140,6 +181,17 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 | `proposal.ts`, `proposal-form.tsx` | An agent's proposal and its card |
 | `told.tsx`, `hidden.ts` | What a person reads of a task, a place and a model before saying yes |
 | `page.tsx`, `form.tsx`, `rail.tsx` | The page, its form, the sidebar's part |
+
+### How it talks with Pull requests
+
+Neither imports the other. Each declares the other's server object again by its name, and asks Pi's list of plugins first whether it is there and new enough:
+
+| Object | Whose | What for |
+| --- | --- | --- |
+| `edgardo.pulls.github`, version 1 | Pull requests | `look`: all that is there of one repository now. Asked when an automation is set, resumed or pointed elsewhere |
+| `edgardo.automations.github`, version 1 | Automations | `wanted`: what the automations wait for. `looked`: all that is there, passed on every 5 minutes by the loop Pull requests has anyway |
+
+What is new, and when a run comes of it, is decided and stored here in one step. That loop keeps nothing, so a read that is lost or done twice changes nothing. `test/together.test.ts` runs both as they are.
 
 ## License
 

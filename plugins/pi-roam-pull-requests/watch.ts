@@ -63,7 +63,7 @@ export async function readWatched(gh: Gh, ref: PullRef, signal?: AbortSignal): P
 }
 
 /** Who may wake an agent: anyone can write on a public pull request. An app that reviews was let in by the owners. */
-const TRUSTED: readonly unknown[] = ["OWNER", "MEMBER", "COLLABORATOR"];
+export const TRUSTED: readonly unknown[] = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 export function watchedOf(raw: Raw): Watched {
 	const commit = nodes(raw.commits)[0]?.commit;

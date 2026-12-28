@@ -300,6 +300,19 @@ it("names a new empty folder as that", async () => {
 	await page.screen.findByText("None chosen: its runs would fail");
 });
 
+it("says what GitHub needs where the Pull requests plugin isn't there, and sets nothing", async () => {
+	const page = await componentPage({ as: "owner" });
+	show(page, { kind: "new" });
+	await page.user.type(await field(page, "Name"), "Red checks");
+	await page.user.type(await field(page, "Task"), "Find out why");
+	await press(page, "On GitHub");
+	await page.screen.findByText(/^This can't be set now: it needs the Pull requests plugin, 0\.5\.0 or newer/);
+	assert.ok(page.screen.queryByRole("textbox", { name: "Repository" }) === null);
+	await press(page, "Create");
+	await page.screen.findByText("GitHub can't be used here now.");
+	assert.deepEqual(await stored(page.person), []);
+});
+
 it("reads its own addresses back, and no others", () => {
 	const automation = "a" as Extract<Shown, { kind: "one" }>["automation"];
 	const reminder = "r" as Extract<Shown, { kind: "reminder" }>["reminder"];

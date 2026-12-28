@@ -21,10 +21,19 @@ What was there when you turned it on is not told: use **Ask the agent** for that
 
 - **Who can wake it:** the repository's owners, members and collaborators, and bots that review. Other people's comments, and a bot's plain comments, show in the tab only.
 - **Your own comments don't**, nor the agent's: both are written with your GitHub account.
+- **An automation leaves it alone:** failed checks on a watched pull request are told by the watch only, not also by an automation that [waits for them](#for-automations). If the watch's session can't be reached, they wait for that session.
 - **It ends** when the pull request is merged or closed, when you turn it off or take the pull request off the session, and after 10 messages within a day, so an agent and a check can't go round for ever. The last message says so.
 - **Each message costs a turn** of the session's agent.
 - If GitHub or the session can't be reached (an archived one, for example), it tries again, at last every 15 minutes, and tells then what is new.
 - 50 watches at most. It reads the newest 50 comments and reviews, and the newest 20 comments in each of the newest 100 threads.
+
+## For automations
+
+With this repository's [Automations](../pi-roam-automations/README.md#on-github) plugin, 0.3.0 or newer, failed checks and reviews asked of you can start an automation. You set that up there; this plugin only reads GitHub for it, in the loop that Watch runs in.
+
+- **One request for each repository every 5 minutes**, however many automations wait for it: 120 an hour for ten repositories. By GitHub's published rule each should count 1 or 2 of the 5,000 points an account has per hour. A watch costs 60 requests an hour for each pull request.
+- **While GitHub can't be read** it waits longer, at last 15 minutes, and tells Automations why.
+- Nothing is read while no automation waits, or without that plugin.
 
 ## Which pull requests are a session's
 
@@ -42,7 +51,7 @@ Sessions that share a folder share its branch, so they show the same pull reques
 
 ## Limits
 
-- Only the Pi's owner sees pull requests: they are read with the owner's GitHub account.
+- Only the Pi's owner sees pull requests: they are read with the owner's GitHub account. Another plugin's server code can have a repository read too, and has to ask itself for whom; Automations does it for the owner alone.
 - It reads and never writes to GitHub: no merge, review or comment from here. An agent that Watch wakes works by its own session's rules, and may push.
 - Changed words are marked where a line only changed in part; not in lines over 500 characters, in very large changes, or where little of the line is left.
 - Files away from the screen are plain text until you come near. Find in page finds their words too; the browser's mark on a word may go as its file is drawn. It finds nothing in folded files, nor in those behind "Show more files".
@@ -52,6 +61,10 @@ Sessions that share a folder share its branch, so they show the same pull reques
 ## Another sidebar
 
 `plugin("edgardo.pulls").component<{ session: SessionId; working: boolean }>("badge")` is the badge by its name. It draws nothing without this plugin.
+
+## For other plugins
+
+`edgardo.pulls.github`, version 1, is a local object on the server (`contract.server.ts`): `look({ host, owner, repo, event, branch })` answers all failed checks or reviews asked for that are there now. It checks no caller, as only server code reaches it. [How Automations uses it](../pi-roam-automations/README.md#how-it-talks-with-pull-requests).
 
 ## Development
 

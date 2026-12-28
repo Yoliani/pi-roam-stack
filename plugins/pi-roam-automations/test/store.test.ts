@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { automationsPlugin } from "../plugin.ts";
-import { AutomationStore, AutomationsV1, RunsV1, serveStore } from "../store.ts";
+import { AutomationStore, AutomationsV1, AutomationsV2, RunsV1, RunsV2, serveStore } from "../store.ts";
 
 async function on(path: string, facet: Facet<PiRoamPrincipal>, act: (host: Host<PiRoamPrincipal>) => Promise<void>) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
@@ -111,6 +111,48 @@ it("opens the store 0.1.0 wrote", async () => {
 					{ ...run, tidy: "", left: "", home: "" },
 				]);
 				assert.deepEqual(await store.untidy({}, context), []);
+			},
+		);
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("opens the store 0.2.1 wrote, whatever its automations ran by, and has nothing of GitHub in it", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "automations-store-"));
+	const path = join(folder, "store.db");
+	const zone = "Europe/Madrid";
+	const whens = [
+		automation.when,
+		{ kind: "once", day: "2027-01-05", time: "09:00", zone },
+		{ kind: "clock", time: "09:00", days: ["mon"], zone },
+	];
+	const before = whens.map((when, at) => ({ ...automation, automation: `a${at}`, when, archive: false, maker: "" }));
+	const ran = { ...run, automation: "a0", tidy: "left", left: "asks", home: "w" };
+	try {
+		const old = defineFacet((host) => {
+			host.serve(OldStore, (_params, self) => {
+				const [automations, runs] = [self.table(AutomationsV2), self.table(RunsV2)];
+				return {
+					fill: (_args, ctx) =>
+						self.tx(async (tx) => {
+							for (const each of before) tx.put(automations, each as never);
+							tx.put(runs, ran as never);
+							return null;
+						}, ctx),
+				};
+			});
+		});
+		await on(path, old, async (host) => void (await (await host.get(OldStore, {}, context)).fill({}, context)));
+		await on(
+			path,
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(AutomationStore, {}, context);
+				for (const each of before)
+					assert.deepEqual(await store.get({ automation: each.automation as never }, context), each);
+				assert.deepEqual(await store.runsOf({ automation: "a0" as never }, context), [ran]);
+				assert.deepEqual(await store.listening({}, context), []);
 			},
 		);
 	} finally {

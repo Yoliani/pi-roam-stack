@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.automations",
+	"version": "0.3.0",
+	"title": "Automations",
+	"description": "Waits for GitHub, for the tests.",
+	"icon": "calendar_month",
+	"requires": []
+}

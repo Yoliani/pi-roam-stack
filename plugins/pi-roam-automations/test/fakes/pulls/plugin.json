@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.pulls",
+	"version": "0.5.0",
+	"title": "Pull requests",
+	"description": "Says what a test has happen on GitHub.",
+	"icon": "call_split",
+	"requires": []
+}

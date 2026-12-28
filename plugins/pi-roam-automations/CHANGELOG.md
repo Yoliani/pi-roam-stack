@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0]
+
+- **On GitHub**, a new choice under When: an automation runs when checks fail in a repository, or when your review is asked for. Its agent gets names and links. It needs the Pull requests plugin 0.5.0 or newer, and only the Pi's owner can set one up.
+- Only what is new counts, each once. Runs are at least 15 minutes apart, what comes meanwhile goes together, and after 10 in 24 hours it pauses and says so.
+- The history shows what on GitHub started a run, with links. The list says why an automation can't hear of GitHub.
+- Agents can't set or propose these. Your automations, their history and your reminders stay as they are.
+
 ## [0.2.1]
 
 - "Remind me tomorrow at 9" is set at once when the last message to the agent is yours, also in the Pi owner's sessions and in those an agent or an automation started. A card asks only when an agent, an automation or a plugin wrote last, or somebody who may not write there. Nothing changes for automations.

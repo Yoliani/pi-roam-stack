@@ -8,6 +8,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveAgents } from "./agents.ts";
 import { AutomationsPage, AutomationTools, SWITCHES } from "./contract.ts";
 import { serveEngine } from "./engine.ts";
+import { serveListeners } from "./github.ts";
 import { serveMine } from "./mine.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { Proposal } from "./proposal.ts";
@@ -32,6 +33,7 @@ export default defineFacet((host, self) => {
 	serveMine(host);
 	serveAgents(host);
 	serveWoken(host);
+	serveListeners(host);
 	serveReminderStore(host);
 	serveReminders(host);
 	thingServer(host, AutomationsPage, { implement: () => ({}) });

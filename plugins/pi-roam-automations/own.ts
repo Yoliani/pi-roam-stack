@@ -26,7 +26,7 @@ import {
 import { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
 import { automationsPlugin } from "./plugin.ts";
-import { When } from "./when.ts";
+import { TimedWhen, When } from "./when.ts";
 
 export type AutomationId = Brand<string, "edgardo.automations.automation">;
 export const AutomationId = str<AutomationId>({ min: 1, max: 64 });
@@ -46,6 +46,12 @@ export const SESSION_MAX = 10;
 
 /** The most new sessions a person's automations start in 24 hours. */
 export const NEW_SESSIONS_MAX = 20;
+
+/** So many runs that GitHub started in 24 hours pause an automation. */
+export const GITHUB_RUNS_MAX = 10;
+
+/** How long ago something may have happened on GitHub for a run to come of it, in ms: 3 days. */
+export const GITHUB_BACK = 3 * 24 * 60 * 60_000;
 
 /** So many failed runs in a row pause an automation. */
 export const FAILURES_MAX = 3;
@@ -72,15 +78,18 @@ export const Target = union([
 export type Target = Static<typeof Target>;
 
 /** What an automation is made from. */
-export const Draft = obj({
+const DRAFT = {
 	name: Name,
 	task: Task,
-	when: When,
 	target: Target,
 	/** Whether the new sessions of its runs are archived once they are done; says nothing of a session it wakes. */
 	archive: bool(),
-});
+};
+export const Draft = obj({ ...DRAFT, when: When });
 export type Draft = Static<typeof Draft>;
+/** What an agent may propose: nothing that waits for GitHub. */
+export const TimedDraft = obj({ name: Name, task: Task, when: TimedWhen, target: Target, archive: bool() });
+export type TimedDraft = Static<typeof TimedDraft>;
 
 /** Whom an automation acts for: the person who made it, or a session's agents, for that session alone. */
 export const Owner = union([
@@ -91,7 +100,7 @@ export type Owner = Static<typeof Owner>;
 
 /**
  * Why it doesn't run: `person`, someone paused it; `agent`, the session's agent paused its own; `failures`, too many runs in a row failed; `limit`, too many new
- * sessions in a day; the others, what the one it acts for can't reach any more.
+ * sessions in a day; `often`, GitHub started too many runs in a day; `repoGone`, its repository isn't there for the account; the others, what the one it acts for can't reach any more.
  */
 export const LOST = [
 	"sessionGone",
@@ -102,9 +111,10 @@ export const LOST = [
 	"placeAccess",
 	"machineAccess",
 	"modelGone",
+	"notOwner",
 ] as const;
 export type Lost = (typeof LOST)[number];
-export const Paused = oneOf("", "person", "agent", "failures", "limit", ...LOST);
+export const Paused = oneOf("", "person", "agent", "failures", "limit", "often", "repoGone", ...LOST);
 export type Paused = Static<typeof Paused>;
 
 /**
@@ -154,14 +164,28 @@ export const Left = oneOf(
 );
 export type Left = Static<typeof Left>;
 
+/** Something on GitHub that started a run: failed checks of one place, or a review asked for. */
+export const RunEvent = obj({
+	event: oneOf("checks", "review"),
+	number: int(),
+	/** The pull request's title, else the branch. */
+	title: str(),
+	names: arr(str()),
+	by: str(),
+	url: str(),
+});
+export type RunEvent = Static<typeof RunEvent>;
+
 /** A run as its history shows it; `session` and `answer` only to a reader of that session. */
 export const RunRow = obj({
 	run: RunId,
 	state: RunState,
 	why: RunWhy,
 	detail: str(),
-	/** `time`: its time came; `hand`: someone asked for it. */
-	cause: oneOf("time", "hand"),
+	/** `time`: its time came; `hand`: someone asked for it; `github`: something happened there. */
+	cause: oneOf("time", "hand", "github"),
+	/** What happened on GitHub, by its place there; none for a run of another cause. */
+	events: arr(RunEvent),
 	/** When it was due; `at`: when it started. */
 	dueAt: EpochMs,
 	at: EpochMs,
@@ -191,6 +215,11 @@ export const AutomationRow = obj({
 	/** `0`: none, a single run that is over. */
 	nextAt: EpochMs,
 	paused: Paused,
+	/**
+	 * For one that waits for GitHub: why it can't hear of it now, `""`: it can; and GitHub's own words with some.
+	 */
+	trouble: oneOf("", "noPlugin", "oldPlugin", "noGh", "signedOut", "limited", "gone", "noBranch", "failed"),
+	troubleDetail: str(),
 	/** The model its next run uses, as far as it is known: `null`, none is chosen there. */
 	model: union([ModelChoice, nul()]),
 	last: union([RunRow, nul()]),
@@ -200,12 +229,19 @@ export type AutomationRow = Static<typeof AutomationRow>;
 const One = obj({ automation: AutomationId });
 
 /**
+ * Whether a person can have an automation wait for GitHub: only the Pi's owner, whose `gh` it is read with, and with a
+ * Pull requests plugin that does.
+ */
+export const GitHubState = oneOf("ready", "notOwner", "noPlugin", "oldPlugin");
+export type GitHubState = Static<typeof GitHubState>;
+
+/**
  * The automations of the person who holds it: theirs, and those the agents of a session they may write to set for
  * themselves. `revision` moves with every change of any; `list` and `runs` are read again then. Each call is checked as
  * that person.
  */
 export const Mine = automationsPlugin.remote("mine", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId }),
@@ -236,6 +272,8 @@ export const Mine = automationsPlugin.remote("mine", {
 		remove: method(One),
 		/** The next runs a draft would have. */
 		preview: method(obj({ when: When }), obj({ times: arr(EpochMs) })),
+		/** Whether the form offers GitHub. */
+		github: method(obj({}), obj({ state: GitHubState })),
 	},
 });
 
@@ -259,14 +297,17 @@ export const AgentAutomations = automationsPlugin.remote("agents", {
 	admission: obj({ session: SessionId }),
 	state: {},
 	methods: {
-		schedule: method(obj({ name: Name, task: Task, when: When }), AgentRow),
+		schedule: method(obj({ name: Name, task: Task, when: TimedWhen }), AgentRow),
 		list: method(obj({}), obj({ automations: arr(AgentRow) })),
-		change: method(obj({ automation: AutomationId, name: opt(Name), task: opt(Task), when: opt(When) }), AgentRow),
+		change: method(
+			obj({ automation: AutomationId, name: opt(Name), task: opt(Task), when: opt(TimedWhen) }),
+			AgentRow,
+		),
 		pause: method(One, AgentRow),
 		resume: method(One, AgentRow),
 		remove: method(One),
 		/** Checks a draft before a person is asked about it. */
-		check: method(obj({ when: When })),
+		check: method(obj({ when: TimedWhen })),
 	},
 });
 
