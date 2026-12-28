@@ -13,7 +13,9 @@ import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { AskedHold } from "./asked.tsx";
 import { coversActivity, hasArchived } from "./covers.ts";
-import { LookSheet, PROJECT_LOOK, ProjectLook } from "./look-sheet.tsx";
+import { InsideSheet, ProjectInside } from "./inside-sheet.tsx";
+import { InsideHold } from "./inside-store.ts";
+import { LookSheet, ProjectLook } from "./look-sheet.tsx";
 import { LooksHold } from "./look-store.ts";
 import { inOrder, MachineActions } from "./machine-actions.ts";
 import { MachinesSection, PlacesSwitch } from "./machines-section.tsx";
@@ -22,14 +24,16 @@ import { messages } from "./messages.ts";
 import { newSessionsElsewhere } from "./new-elsewhere.tsx";
 import { Switch } from "./preference-switch.tsx";
 import { AllPlaces, ByMachine } from "./preferences.ts";
+import { RAIL_ACTIONS } from "./project-actions.ts";
 import { PROJECT_ROWS } from "./project-icon.tsx";
-import { PROJECT_PLACES, ProjectPlaces, ProjectSheet, projectRoute } from "./project-sheet.tsx";
+import { ProjectPlaces, ProjectSheet, projectRoute } from "./project-sheet.tsx";
 import { RemoteHolds } from "./remote-host.tsx";
 import { RemotePanel } from "./remote-panel.tsx";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { ScreenTitle } from "./screen-title.tsx";
 import { SectionActions } from "./section-actions.ts";
 import { sessionRows } from "./session-row.tsx";
+import { SubProject, SubProjectSheet } from "./sub-project-sheet.tsx";
 
 export default defineFacet((host, self) => {
 	newSessionsElsewhere(host);
@@ -63,10 +67,13 @@ export default defineFacet((host, self) => {
 		group: messages.message("preferences"),
 		component: (named) => <Switch {...named} preference={AllPlaces} />,
 	});
-	self.contribute(CodingRailActions, [PROJECT_LOOK, PROJECT_PLACES]);
+	self.contribute(CodingRailActions, RAIL_ACTIONS);
 	self.contribute(CodingRailRows, [PROJECT_ROWS]);
 	self.contribute(Components, [componentOf(CodingScreenTitle, ScreenTitle, { replaces: true })]);
 	pageHold(self, LooksHold);
+	pageHold(self, InsideHold);
+	modalRouteView(self, { id: ProjectInside, component: InsideSheet, route: projectRoute });
+	modalRouteView(self, { id: SubProject, component: SubProjectSheet, route: projectRoute });
 	modalRouteView(self, { id: ProjectLook, component: LookSheet, route: projectRoute });
 	modalRouteView(self, { id: MachinesRoute, component: MachinesSheet });
 	modalRouteView(self, { id: ProjectPlaces, component: ProjectSheet, route: projectRoute });

@@ -1,7 +1,7 @@
 // Pictures of the sidebar on a throwaway Pi with two more machines of the test's own: `npm run shots -- [folder]`.
 // Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
-// Spanish, LOOKS=1 those of projects with icons and colours, MANY=1 measures about 300 sessions on four machines instead.
+// Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, MANY=1 measures about 300 sessions on four machines instead.
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -138,12 +138,12 @@ try {
 			const { thing } = await makeThing(things, OtherMachine, { workspace: root, name, input, by }, ctx);
 			return idOf(Machine, { thing, kind: OtherMachine.name, implements: Machine.name })!;
 		}, context);
-	const project = async (name: string, repo?: string) => {
+	const project = async (name: string, repo?: string, inside: WorkspaceId = root) => {
 		const at = join(work, name);
 		await mkdir(join(at, ".git"), { recursive: true });
 		if (repo !== undefined) await writeFile(join(at, ".git/config"), `[remote "origin"]\n\turl = ${repo}\n`);
 		return server.host.root(async (ctx) => {
-			const made = { workspace: root, name, input: { folder: ids.folder(at) }, by };
+			const made = { workspace: inside, name, input: { folder: ids.folder(at) }, by };
 			return (await makeWorkspace(await ctx.get(Things, {}), Project, made, ctx)).workspace;
 		}, context);
 	};
@@ -217,6 +217,22 @@ try {
 				context,
 				{ principal: page.as },
 			);
+		// Two levels of projects on each Pi, and one shown inside another machine's.
+		if (process.env.INSIDE) {
+			const value = ["alpha", "beta", "gamma"].flatMap((name) =>
+				[1, 2, 3, 4].map((index) => ({ project: `${name}-p${index}`, parents: [`${name}-p0`] })),
+			);
+			value.push(...own.slice(2).map((each) => ({ project: each as string, parents: [own[1] as string] })));
+			await server.host.root(
+				async (ctx) =>
+					(await ctx.get(MyPreferences, { key: "edgardo.machines.inside" as never })).set(
+						{ version: 1, value },
+						ctx,
+					),
+				context,
+				{ principal: page.as },
+			);
+		}
 		const measure = async (what: string) => {
 			await page.open(`/at/w/${root}?app=${CodingApp}`);
 			await there(`document.querySelector("[data-machines-ready]") !== null`);
@@ -242,7 +258,7 @@ try {
 		await measure("grouped by machine, as before");
 		process.exit(0);
 	}
-	const vps = await machine("ovh-vps", {
+	const vps = await machine("harbour", {
 		sessions: [
 			far("v1", "Deploy the new checkout", 0.1, "vp", "working"),
 			far("v2", "Nightly backups fail", 5, "vp"),
@@ -320,6 +336,97 @@ try {
 	if (process.env.STRENGTH)
 		await prefer("edgardo.look.tint", { hue: "theme", strength: Number(process.env.STRENGTH) });
 	const home = `/at/w/${root}?app=${CodingApp}`;
+	const both = async (name: string) => {
+		await browser.colorScheme("light");
+		await shot(`${name}-light`);
+		await browser.colorScheme("dark");
+		await shot(`${name}-dark`);
+	};
+	if (process.env.INSIDE) {
+		const atlas = await project("Atlas");
+		const tides = await project("Tides", undefined, atlas);
+		const maps = await project("Maps", undefined, atlas);
+		const tiles = await project("Tiles", undefined, maps);
+		await session(atlas, "Names for the next one", 6);
+		await session(tides, "Widget for the lock screen", 0.6);
+		await session(maps, "Offline routes", 2, "failed");
+		await session(tiles, "Smaller tiles", 20);
+		await prefer("edgardo.machines.looks", [
+			{ project: atlas, icon: "icon:apps", color: "indigo" },
+			{ project: tides, icon: "icon:water-drop", color: "teal" },
+			{ project: garden, icon: "icon:potted-plant", color: "green" },
+		]);
+		// Garden, of this device and mini, and status-page, of harbour alone.
+		await prefer("edgardo.machines.inside", [
+			{ project: garden, parents: [atlas] },
+			{ project: "vq", parents: [shop] },
+		]);
+		const ready = async () => {
+			await shows('[data-remote-session="v1"]');
+			await shows(`[data-machine-place="${atlas}"] [data-machine-place="${garden}"]`);
+		};
+		const menu = async (id: string) => {
+			await browser.evaluate(
+				`document.querySelector('[data-machine-place="${id}"] a').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 90, clientY: 240 }))`,
+			);
+			await shows("[role=menuitem]");
+			await there(`document.querySelectorAll("[role=menuitem]").length > 5`);
+		};
+		await page.open(home);
+		await ready();
+		await both("sidebar");
+		await menu(garden);
+		await shot("menu-shown");
+		await page.open(home);
+		await ready();
+		await menu(tides);
+		await shot("menu-sub-project");
+		await page.open(home);
+		await ready();
+		await browser.evaluate(`document.querySelector('[data-machine-place="${atlas}"] [data-coding-fold]').click()`);
+		await shot("folded");
+		await browser.evaluate(`document.querySelector('[data-machine-place="${atlas}"] [data-coding-fold]').click()`);
+		for (const [name, route] of [
+			["window-inside", `project-inside/${garden}`],
+			["window-sub-project-in-pi", `project-inside/${tides}`],
+			["window-new", `sub-project/${atlas}`],
+		] as const) {
+			await page.open(`${home}&modal=edgardo.machines.${route}`);
+			await ready();
+			await shows("[role=dialog]");
+			await both(name);
+		}
+		await page.open(home);
+		await ready();
+		await browser.click("button[data-coding-new]");
+		await shows("button[data-coding-where]");
+		await wait(900);
+		await browser.click("button[data-coding-where]");
+		await there(`document.body.innerText.includes("Garden · mini")`);
+		await shot("new");
+		await browser.type("[role=dialog] input", "atlas");
+		await shot("new-atlas");
+		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await page.open(home);
+		await browser.click("[data-coding-rail-open]");
+		await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
+		await both("sidebar-phone");
+		await browser.evaluate(
+			`[...document.querySelectorAll('[data-machine-place="${garden}"] button')].find((each) => each.getAttribute("aria-expanded") === null || each.getAttribute("aria-haspopup") !== null).click()`,
+		);
+		await wait(900);
+		await shot("menu-phone");
+		await page.open(`${home}&modal=edgardo.machines.sub-project/${atlas}`);
+		await shows("[role=dialog]");
+		await both("window-new-phone");
+		await browser.size({ ...DESKTOP, width: 1280 });
+		await prefer("edgardo.machines.by-machine", true);
+		await page.open(home);
+		await ready();
+		await shot("by-machine");
+		await close();
+		process.exit(0);
+	}
 	if (process.env.LOOKS) {
 		const game = await project("Game night");
 		const site = await project("Old site");
@@ -333,12 +440,6 @@ try {
 			{ project: game, icon: "emoji:🎲", color: "orange" },
 			{ project: site, icon: "", color: "yellow" },
 		]);
-		const both = async (name: string) => {
-			await browser.colorScheme("light");
-			await shot(`${name}-light`);
-			await browser.colorScheme("dark");
-			await shot(`${name}-dark`);
-		};
 		const ready = async () => {
 			await shows('[data-remote-session="v1"]');
 			await shows("[data-project-look]");

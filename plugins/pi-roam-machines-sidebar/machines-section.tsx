@@ -56,9 +56,11 @@ import { useAsking } from "./asked.tsx";
 import { Capped } from "./capped.tsx";
 import { groupByMachine, outside, type PlaceGroup } from "./grouping.ts";
 import { KnowsJoined } from "./joined.ts";
+import { useKnown } from "./known.ts";
 import { MachineActions } from "./machine-actions.ts";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
+import { allIn, within } from "./nesting.ts";
 import { machineOf, useStartElsewhere, useThisDevice } from "./new-elsewhere.tsx";
 import { NewProjectHere, NewProjectThere } from "./new-project.tsx";
 import { Open, web } from "./open.ts";
@@ -282,6 +284,26 @@ function Machine({
 	const [making, setMaking] = useState<{ readonly machine: MachineId | null }>();
 	const sessionsHere = [...loose, ...places.flatMap((place) => place.sessions)];
 	const count = sessionsHere.length + remoteCount;
+	const { nest } = useKnown();
+	const byId = new Map<string, PlaceGroup<WorkspaceId, SessionRow>>(places.map((each) => [each.place, each]));
+	const tree = within(nest, [...byId.keys()]);
+	const draw = (id: string, level: number): ReactNode => {
+		const { place, sessions } = byId.get(id)!;
+		return (
+			<Place
+				key={place}
+				level={level}
+				model={own}
+				onNew={onNewProject}
+				place={place}
+				row={projectRows.get(place)}
+				sessions={sessions}
+				slot={`${slot}:${place}`}
+				subs={(tree.get(id) ?? []).map((each) => draw(each, level + 1))}
+				within={allIn(tree, id).flatMap((each) => byId.get(each)?.sessions ?? [])}
+			/>
+		);
+	};
 	return (
 		<div className={styles.machine} data-machine={name} data-offline={offline ? "" : undefined}>
 			<FoldLine
@@ -336,17 +358,7 @@ function Machine({
 							slot={slot}
 						/>
 					)}
-					{places.map(({ place, sessions }) => (
-						<Place
-							key={place}
-							model={own}
-							place={place}
-							row={projectRows.get(place)}
-							sessions={sessions}
-							slot={`${slot}:${place}`}
-							onNew={onNewProject}
-						/>
-					))}
+					{(tree.get("") ?? []).map((id) => draw(id, 0))}
 				</div>
 			) : null}
 		</div>
@@ -426,6 +438,7 @@ function NewMenu({
 }
 
 const NO_ACTIONS = [] as const;
+const NO_SUBS: readonly ReactNode[] = [];
 
 /** What a place no list gives a row for reads: its kind and name. */
 const INFO = ["info"] as const;
@@ -450,8 +463,15 @@ export function Place({
 	model,
 	onNew,
 	statuses,
+	level = 0,
+	within = sessions,
+	subs = NO_SUBS,
 	children,
 }: {
+	/** How far in it stands. */
+	readonly level?: number;
+	/** The projects inside it, above its own sessions. */
+	readonly subs?: readonly ReactNode[];
 	/** What a "+" at its row's end does; left out: it has none. */
 	readonly onNew?: NewInProject;
 	/** What goes on in its sessions on other machines' Pis. */
@@ -461,6 +481,8 @@ export function Place({
 	readonly place: WorkspaceId;
 	readonly row: SessionRow | undefined;
 	readonly sessions: readonly SessionRow[];
+	/** Those and all in the projects inside it, whose state a dot says while it is folded. */
+	readonly within?: readonly SessionRow[];
 	readonly slot: string;
 	readonly model: RailModel;
 }) {
@@ -491,9 +513,10 @@ export function Place({
 		<div
 			className={row === undefined ? undefined : onNew === undefined ? styles.project : styles.withAction}
 			data-machine-place={place}
+			style={depth(level)}
 		>
 			{line === undefined ? null : <RailRowView model={model} row={line} />}
-			{shown ? null : <Inside rows={sessions} statuses={statuses} />}
+			{shown ? null : <Inside rows={within} statuses={statuses} />}
 			{row === undefined || onNew === undefined ? null : (
 				<IconButton
 					aria-label={t("newIn", line?.name ?? row.name)}
@@ -508,12 +531,18 @@ export function Place({
 				</IconButton>
 			)}
 			{!shown ? null : children !== undefined ? (
-				children
+				<>
+					{subs}
+					{children}
+				</>
 			) : (
-				<div style={depth(1)}>
-					<Sessions model={model} rows={sessions} />
-					{sessions.length === 0 ? <div className={styles.note}>{t("empty")}</div> : null}
-				</div>
+				<>
+					{subs}
+					<div style={depth(level + 1)}>
+						<Sessions model={model} rows={sessions} />
+						{sessions.length + subs.length === 0 ? <div className={styles.note}>{t("empty")}</div> : null}
+					</div>
+				</>
 			)}
 		</div>
 	);

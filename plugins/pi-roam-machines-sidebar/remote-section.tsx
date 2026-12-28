@@ -17,9 +17,11 @@ import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1
 import { SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { Capped } from "./capped.tsx";
+import { useKnown } from "./known.ts";
 import { MachineLabel } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
+import { allIn, within } from "./nesting.ts";
 import { Open } from "./open.ts";
 import { ProjectIcon } from "./project-icon.tsx";
 import { ProjectMenu } from "./project-menu.tsx";
@@ -45,6 +47,7 @@ export function RemoteMachineSessions({
 }) {
 	const { t } = useMessages(messages);
 	const { answer, error } = useRemoteList(root, machine);
+	const { nest } = useKnown();
 	const href = useModalRouteHref();
 	const shown = useModalRouteView();
 	const current = shown.kind === "modal-route" && shown.modalRoute.id === RemotePlace ? shown.piece.at(-1) : undefined;
@@ -66,34 +69,45 @@ export function RemoteMachineSessions({
 			</OpenLink>
 		</div>
 	);
+	const sessionsIn = (id: string) => data.sessions.filter((each) => each.parent === id);
+	const byId = new Map(data.projects.map((project) => [project.id, project]));
+	const tree = within(nest, [...byId.keys()]);
+	const draw = (id: string, level: number): ReactNode => {
+		const inside = sessionsIn(id);
+		const subs = tree.get(id) ?? [];
+		return (
+			<Project
+				current={current === id}
+				href={link("project", id)}
+				inside={allIn(tree, id).flatMap(sessionsIn)}
+				key={id}
+				level={level}
+				project={byId.get(id)!}
+				slot={`${slot}:remote:${id}`}
+			>
+				{subs.map((each) => draw(each, level + 1))}
+				<Capped>
+					{inside.map((each) => ({
+						key: each.id,
+						keep: each.status !== undefined,
+						row: session(each, level + 1),
+					}))}
+				</Capped>
+				{inside.length + subs.length === 0 ? (
+					<div className={styles.note} style={depth(level + 1)}>
+						{t("empty")}
+					</div>
+				) : null}
+			</Project>
+		);
+	};
 	const loose = data.sessions.filter((each) => !data.projects.some((project) => project.id === each.parent));
 	return (
 		<div data-remote-machine={machine}>
 			<Capped>
 				{loose.map((each) => ({ key: each.id, keep: each.status !== undefined, row: session(each, 0) }))}
 			</Capped>
-			{data.projects.map((project) => {
-				const inside = data.sessions.filter((each) => each.parent === project.id);
-				return (
-					<Project
-						current={current === project.id}
-						href={link("project", project.id)}
-						inside={inside}
-						key={project.id}
-						project={project}
-						slot={`${slot}:remote:${project.id}`}
-					>
-						<Capped>
-							{inside.map((each) => ({ key: each.id, keep: each.status !== undefined, row: session(each, 1) }))}
-						</Capped>
-						{inside.length === 0 ? (
-							<div className={styles.note} style={depth(1)}>
-								{t("empty")}
-							</div>
-						) : null}
-					</Project>
-				);
-			})}
+			{(tree.get("") ?? []).map((id) => draw(id, 0))}
 			{local + data.sessions.length + data.projects.length === 0 && error === undefined ? (
 				<div className={styles.note}>{t("empty")}</div>
 			) : null}
@@ -151,12 +165,15 @@ export function Project({
 	current,
 	href,
 	adds = true,
+	level = 0,
 	children,
 }: {
+	/** How far in it stands. */
+	readonly level?: number;
 	/** Whether a "+" at its row's end opens its start screen. */
 	readonly adds?: boolean;
 	readonly project: Pick<RemoteProject, "id" | "name">;
-	/** Its sessions, whose state a dot says while it is folded. */
+	/** Its sessions and those of the projects inside it, whose state a dot says while it is folded. */
 	readonly inside: readonly RemoteSession[];
 	readonly slot: string;
 	readonly current: boolean;
@@ -168,7 +185,7 @@ export function Project({
 	const status = (["failed", "working"] as const).find((each) => inside.some((session) => session.status === each));
 	return (
 		<div data-remote-project={project.id}>
-			<div className={`${styles.remoteRow} ${styles.remoteFolder}`} style={depth(0)}>
+			<div className={`${styles.remoteRow} ${styles.remoteFolder}`} style={depth(level)}>
 				<IconButton
 					aria-expanded={open}
 					aria-label={open ? t("collapse", project.name) : t("expand", project.name)}

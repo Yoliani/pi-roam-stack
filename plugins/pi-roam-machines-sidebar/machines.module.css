@@ -237,7 +237,13 @@
 .project > .inside {
 	position: absolute;
 	inset-block-start: calc(var(--semantic-dimension-size-medium) / 2 + 0.125rem);
-	inset-inline-start: calc(var(--rail-row-start) + var(--semantic-dimension-size-icon) - 0.375rem);
+	inset-inline-start: calc(
+		var(--rail-row-start) +
+		var(--rail-depth, 0) *
+		var(--rail-step, 0px) +
+		var(--semantic-dimension-size-icon) -
+		0.375rem
+	);
 	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
 	pointer-events: none;
 }

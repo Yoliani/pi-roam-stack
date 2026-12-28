@@ -9,7 +9,8 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { join, type Member } from "./joining.ts";
 import { tellKnown } from "./known.ts";
-import { Joined } from "./preferences.ts";
+import { nest } from "./nesting.ts";
+import { Inside, Joined } from "./preferences.ts";
 import { isAway, otherPis, useRemoteLists } from "./remote-list.ts";
 import { Repos } from "./repos.ts";
 
@@ -32,6 +33,7 @@ type Lists = {
 export function useJoined({ root, model, here, machines, projects, grouped }: Lists) {
 	const lists = useRemoteLists();
 	const [said] = usePreference(Joined);
+	const [shown] = usePreference(Inside);
 	const repos = useRepos(projects);
 	/** The other Pis that answered, but for this one reached another way. */
 	const answers = useMemo(
@@ -40,11 +42,18 @@ export function useJoined({ root, model, here, machines, projects, grouped }: Li
 	);
 	const joined = useMemo(() => {
 		const members: Of[] = [
-			...projects.map(({ row, name }) => ({ id: row, name, machine: null, repo: repos.get(row) })),
+			...projects.map(({ row, name, parent }) => ({
+				id: row,
+				name,
+				machine: null,
+				parent,
+				repo: repos.get(row),
+			})),
 			...answers.flatMap(({ machine, answer }) => answer.projects.map((project) => ({ ...project, machine }))),
 		];
 		return join(members, said);
 	}, [projects, repos, answers, said]);
+	const nested = useMemo(() => nest(joined, shown), [joined, shown]);
 	useLayoutEffect(() => {
 		tellKnown({
 			root,
@@ -56,10 +65,11 @@ export function useJoined({ root, model, here, machines, projects, grouped }: Li
 				]),
 			),
 			projects: joined,
+			nest: nested,
 			grouped,
 		});
-	}, [root, here, machines, joined, lists, grouped]);
-	return { answers, joined };
+	}, [root, here, machines, joined, nested, lists, grouped]);
+	return { answers, joined, nested };
 }
 
 /** Tells the page the joined projects where nothing draws them as such; draws nothing. */

@@ -6,6 +6,8 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **Machines and folders…** in a project's menu says where it lives. Put one apart there if it is another project, or choose one that is the same. What you say goes before every rule, and holds for you alone.
 - **Icon and colour…** in a project's menu makes it easy to find: one of 107 icons, an emoji or one or two letters, and
   one of ten colours, each without the other if you like. See [Icons and colours](#icons-and-colours).
+- **A project can stand inside another**: one made there in Pi, or one that you alone show there. See
+  [Projects inside projects](#projects-inside-projects).
 - **Chats** are the sessions in no project, from every machine, the newest first.
 - Every session says under its name which machine it runs on, this device too, by the machine's name in Pi's list ("This device", unless you renamed it). Grouped by machine there is no label: the group says it. An archived session of this Pi has none either, as Pi doesn't say where it worked; once restored it has.
 - A project's documents stand above its sessions, as in Pi's own tree; the layers button at the sidebar's foot hides them. All else in a project is in its Settings, in its menu.
@@ -16,6 +18,39 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **An offline machine** keeps its sessions listed, marked so, as they were last read. This Pi's server keeps their names, times and folders for that, and forgets them once the machine is removed: at the next read of any machine, or its next start.
 - **With [Tidy](../pi-roam-tidy/README.md)** from 0.1.2, its row "24 done" goes: the archived are in the lists here. Its rule and history are at the end of each and in the menus.
 - In your Preferences, under Sidebar: **Group by machine** gives each machine a group of its own, and **All places** brings back the usual tree of places, with their documents and other things and Archive.
+
+## Projects inside projects
+
+![The sidebar with projects inside a project, light and dark, and the window that makes a new one](docs/inside.png)
+
+There are two ways, and a project's menu says which one it is:
+
+| | A sub-project in Pi | Shown inside |
+| --- | --- | --- |
+| Made by | **New sub-project…** | **Show inside a project…** |
+| What it is | A project whose place is in another. It has the settings and people from above, and is archived and deleted with it. | Your list alone. Its place, folder, settings, people and sessions stay as they are. |
+| Who sees it | Everyone with access | You, on each of your devices |
+| Undone by | Pi's **Move…**, for everyone | **Stop showing inside** |
+| The menu has | **A sub-project in Pi…**, which says of what | **Stop showing inside** |
+
+- **New sub-project…** asks for the machine first, then Pi's own form for the folder there. Where that machine's Pi has the
+  project, the new one is made in it. Where it hasn't, it becomes a project of its own there, shown inside for you; the
+  window says so beforehand. This plugin never moves a project in Pi.
+- **A project on several machines stands once**, with its icon, and goes inside as one. Where it is a sub-project on one
+  machine and at the top on another, it stands inside: a place in Pi goes before what you say. Put them apart in
+  **Machines and folders…** if they are two.
+- **Order**: sub-projects first, by name, then the project's documents and sessions. They are few and stay where they are,
+  while sessions change place with every answer.
+- **Three levels** are offered: a project, one inside, and one inside that. Below that the sidebar has no room for a name.
+  What Pi has deeper is shown.
+- **None gets lost.** While the project it is shown inside is archived, deleted, never read or beyond "More", a project
+  stands at the top, and goes back once that one is there again. Of a circle, the last step is left out.
+- **New** says after each project's name what it is inside. Typing the outer project's name finds the sub-projects in Pi and
+  all those of other machines, but not this Pi's that you only show inside: Pi's own search picks those.
+- **Grouped by machine**, a project stands inside the nearest one that this machine's list has. **All places** is Pi's own
+  tree, so it has the sub-projects in Pi alone.
+- Sub-projects often share a name, such as "web". Two in different projects are two projects here, whatever their names.
+- An older version of this plugin shows all of them in one list and keeps what you chose for when you update again.
 
 ## Icons and colours
 

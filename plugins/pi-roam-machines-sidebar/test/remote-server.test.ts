@@ -34,6 +34,8 @@ it("reads the sessions, projects, folders and remotes of a Pi, and nothing secre
 		const folder = join(home, "shop");
 		await mkdir(join(folder, ".git"), { recursive: true });
 		await writeFile(join(folder, ".git/config"), '[remote "origin"]\n\turl = https://ana:secret@h.io/ana/shop.git\n');
+		const cartFolder = join(folder, "cart");
+		await mkdir(cartFolder);
 		const by = { kind: "plugin", plugin: ids.plugin("pi.testing") } as const;
 		const made = await server.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
@@ -41,11 +43,12 @@ it("reads the sessions, projects, folders and remotes of a Pi, and nothing secre
 			const make = async (kind: typeof Project, workspace: WorkspaceId, name: string, input: object) =>
 				(await makeWorkspace(things, kind, { workspace, name, input, by } as never, ctx)).workspace;
 			const shop = await make(Project, root, "Shop", { folder });
+			const cart = await make(Project, shop, "Cart", { folder: cartFolder });
 			const session = SessionWorkspace as never as typeof Project;
 			const inside = await make(session, shop, "Fix cart", { model: null });
 			const chat = await make(session, root, "Hello", { model: null });
 			const gone = await make(session, root, "Gone", { model: null });
-			return { root, shop, inside, chat, gone };
+			return { root, shop, cart, inside, chat, gone };
 		}, context);
 		await server.host.root(async (ctx) => {
 			const place = withTicks(await ctx.get(Workspace, { workspace: made.root }), "move")!;
@@ -64,7 +67,10 @@ it("reads the sessions, projects, folders and remotes of a Pi, and nothing secre
 		const answer = await readRemotePi(machine(home), context);
 		assert.equal(answer.why, undefined);
 		assert.equal(answer.root, made.root);
-		assert.deepEqual(answer.projects, [{ id: made.shop, name: "Shop", folder, repo: "h.io/ana/shop" }]);
+		assert.deepEqual(answer.projects, [
+			{ id: made.cart, name: "Cart", parent: made.shop, folder: cartFolder },
+			{ id: made.shop, name: "Shop", folder, repo: "h.io/ana/shop" },
+		]);
 		assert.deepEqual(
 			answer.sessions.map(({ id, parent }) => [id, parent]).toSorted(),
 			[

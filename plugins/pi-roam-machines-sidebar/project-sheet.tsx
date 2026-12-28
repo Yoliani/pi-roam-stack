@@ -3,9 +3,7 @@
 
 import { Button, ButtonLink, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
-	ComputerIcon,
 	ErrorLine,
 	PickRow,
 	type RouteShape,
@@ -15,7 +13,6 @@ import {
 	useLinks,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ModalRouteProps, openModalRoute, useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -24,6 +21,7 @@ import { useKnown } from "./known.ts";
 import { looksNow, useKeepLooks } from "./look-store.ts";
 import { beforeApart } from "./looks.ts";
 import { messages } from "./messages.ts";
+import { fullName } from "./nesting.ts";
 import { web } from "./open.ts";
 import { Joined } from "./preferences.ts";
 import styles from "./project-sheet.module.css";
@@ -37,22 +35,11 @@ export const projectRoute: RouteShape<string> = {
 	format: (id) => [id],
 };
 
-/** The item in the coding app's menu of a project's row. */
-export const PROJECT_PLACES: RailAction = {
-	id: web.id("project-places"),
-	title: messages.message("projectPlaces"),
-	order: 78,
-	icon: ComputerIcon,
-	appliesTo: (row) =>
-		row.kind === "workspace" && row.workspaceKind === Project.name && row.presence.kind === "present",
-	run: async (row) => openProject(row.workspace),
-};
-
 const NONE = "";
 
 export function ProjectSheet({ route, close }: ModalRouteProps<string>) {
 	const { t } = useMessages(messages);
-	const { projects } = useKnown();
+	const { projects, nest } = useKnown();
 	const [said, setSaid] = usePreference(Joined);
 	const action = useAction();
 	const looks = useKeepLooks();
@@ -113,7 +100,7 @@ export function ProjectSheet({ route, close }: ModalRouteProps<string>) {
 											),
 										);
 								}}
-								options={others.map((each) => ({ value: each[0]!.id, label: each[0]!.name }))}
+								options={others.map((each) => ({ value: each[0]!.id, label: fullName(nest, each[0]!.id) }))}
 								placeholder={t("choose")}
 								value={NONE}
 							/>

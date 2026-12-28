@@ -2,6 +2,7 @@
 
 import { arr, bool, obj, str } from "@earendil-works/pi-roam/v1";
 import { MOST } from "./looks.ts";
+import { MOST_SHOWN } from "./nesting.ts";
 import { machinesPlugin } from "./plugin.ts";
 
 /** One group for each machine, as before 0.4.0, in place of Projects and Chats. */
@@ -29,5 +30,12 @@ export const Joined = machinesPlugin.preference<{ project: string; group: string
 export const Looks = machinesPlugin.preference<{ project: string; icon: string; color: string }[]>("looks", {
 	version: 1,
 	schema: arr(obj({ project: str({ max: 100 }), icon: str({ max: 100 }), color: str({ max: 40 }) }), { max: MOST }),
+	default: [],
+});
+
+/** Which projects the person shows inside others (`nesting.ts`). A key of its own: 0.5.0 leaves it as it is. */
+export const Inside = machinesPlugin.preference<{ project: string; parents: string[] }[]>("inside", {
+	version: 1,
+	schema: arr(obj({ project: str({ max: 100 }), parents: arr(str({ max: 100 }), { max: 50 }) }), { max: MOST_SHOWN }),
 	default: [],
 });

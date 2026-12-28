@@ -27,6 +27,7 @@ import styles from "./machines.module.css";
 import { depth, More, PINNED, Place, railRowOf, Session, useMachineModel } from "./machines-section.tsx";
 import { openMachines } from "./machines-sheet.tsx";
 import { messages } from "./messages.ts";
+import { allIn, within } from "./nesting.ts";
 import { useThisDevice } from "./new-elsewhere.tsx";
 import { type Archive, type Away, Older } from "./older.tsx";
 import type { RemoteSession } from "./remote.ts";
@@ -98,7 +99,7 @@ export function Sections({ root, model, onShows }: Props) {
 			),
 		[allRows, captainRows],
 	);
-	const { answers, joined } = useJoined({
+	const { answers, joined, nested } = useJoined({
 		root,
 		model,
 		here,
@@ -178,6 +179,25 @@ export function Sections({ root, model, onShows }: Props) {
 	const machinesChoice = { id: "machines", words: t("machinesMenu"), icon: <LanIcon />, run: openMachines };
 	const archiveOf = (rows: readonly Away[] | undefined): Archive => ({ rows: rows ?? NO_ROWS, more: moreArchived });
 	const byId = new Map<string, SessionRow>(projectRows.map((row) => [row.row, row]));
+	const groups = new Map(joined.map((group) => [group[0]!.id, group]));
+	const tree = within(nested, [...groups.keys()]);
+	const draw = (key: string, level: number): ReactNode => {
+		const group = groups.get(key)!;
+		return (
+			<ProjectRow
+				archive={archiveOf(away.get(key))}
+				entries={inside.get(key) ?? NO_ROWS}
+				group={group}
+				key={key}
+				level={level}
+				model={own}
+				root={root}
+				row={byId.get(group.find(({ machine }) => machine === null)?.id ?? "")}
+				subs={(tree.get(key) ?? []).map((each) => draw(each, level + 1))}
+				within={allIn(tree, key).flatMap((each) => inside.get(each) ?? [])}
+			/>
+		);
+	};
 	return (
 		<nav aria-label={t("projectsAndChats")} className={styles.sections} data-machines-ready="">
 			{others.map(({ machine }) => (
@@ -190,17 +210,7 @@ export function Sections({ root, model, onShows }: Props) {
 				name="projects"
 				title={t("projects")}
 			>
-				{joined.map((group) => (
-					<ProjectRow
-						archive={archiveOf(away.get(group[0]!.id))}
-						entries={inside.get(group[0]!.id) ?? NO_ROWS}
-						group={group}
-						key={group[0]!.id}
-						model={own}
-						root={root}
-						row={byId.get(group.find(({ machine }) => machine === null)?.id ?? "")}
-					/>
-				))}
+				{(tree.get("") ?? []).map((key) => draw(key, 0))}
 				{[...elsewhere].map(([place, there]) => (
 					<Place
 						key={place}
@@ -276,7 +286,15 @@ function ProjectRow({
 	model,
 	root,
 	archive,
+	level,
+	subs,
+	within,
 }: {
+	readonly level: number;
+	/** The projects inside it: above its own sessions, by name, as folders stand above files. */
+	readonly subs: readonly ReactNode[];
+	/** Its sessions and all in those. */
+	readonly within: readonly Entry[];
 	readonly archive: Archive;
 	readonly group: readonly Of[];
 	readonly row: SessionRow | undefined;
@@ -289,27 +307,29 @@ function ProjectRow({
 	const current = useCurrent();
 	const list = (
 		<>
-			<Entries archive={archive} entries={entries} level={1} model={model} root={root} />
-			{entries.length + archive.rows.length === 0 ? (
-				<div className={styles.note} style={depth(1)}>
+			<Entries archive={archive} entries={entries} level={level + 1} model={model} root={root} />
+			{entries.length + archive.rows.length + subs.length === 0 ? (
+				<div className={styles.note} style={depth(level + 1)}>
 					{t("empty")}
 				</div>
 			) : null}
 		</>
 	);
-	const ownRows = entries.flatMap((entry) => (entry.kind === "own" ? [entry.row] : []));
-	const statuses = entries.flatMap((entry) => (entry.kind === "remote" ? [entry.session.status] : []));
+	const ownRows = within.flatMap((entry) => (entry.kind === "own" ? [entry.row] : []));
+	const statuses = within.flatMap((entry) => (entry.kind === "remote" ? [entry.session.status] : []));
 	if (row !== undefined)
 		return (
 			<Place
 				model={model}
 				place={row.row}
 				row={row}
+				level={level}
 				sessions={ownRows}
 				slot={`${SLOT}:${row.row}`}
 				statuses={statuses}
+				subs={subs}
 			>
-				<Documents model={model} place={row.row} />
+				<Documents level={level + 1} model={model} place={row.row} />
 				{list}
 			</Place>
 		);
@@ -322,26 +342,29 @@ function ProjectRow({
 			adds={false}
 			current={current === first!.id}
 			href={link}
-			inside={entries.flatMap((entry) => (entry.kind === "remote" ? [entry.session] : []))}
+			level={level}
+			inside={within.flatMap((entry) => (entry.kind === "remote" ? [entry.session] : []))}
 			project={first!}
 			slot={`${SLOT}:${first!.id}`}
 		>
+			{subs}
 			{list}
 		</RemoteFolder>
 	);
 }
 
 /** A project's documents and whatever else in it has a page, above its sessions as in Pi's own tree, by Pi's switch. */
-function Documents({ place, model }: { readonly place: WorkspaceId; readonly model: RailModel }) {
-	return model.thingsShown === "none" ? null : <Shown model={model} place={place} />;
+type InPlace = { readonly place: WorkspaceId; readonly model: RailModel; readonly level: number };
+function Documents(props: InPlace) {
+	return props.model.thingsShown === "none" ? null : <Shown {...props} />;
 }
 
-function Shown({ place, model }: { readonly place: WorkspaceId; readonly model: RailModel }) {
+function Shown({ place, model, level }: InPlace) {
 	const listed = model.source.useThings(place);
 	const things = model.things(place, [...model.rootPath, place], listed, model.source.useGrouping());
 	if (things.kind !== "ready") return null;
 	return (
-		<div style={depth(1)}>
+		<div style={depth(level)}>
 			{things.content.map((row) => (
 				<div data-machine-document={row.thing} key={row.thing}>
 					<RailRowView model={model} row={row} />
