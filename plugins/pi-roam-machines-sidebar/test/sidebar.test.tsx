@@ -49,13 +49,13 @@ const press = (page: ComponentPage, selector: string) => {
 	return page.user.click(element);
 };
 
-/** The sidebar with the project Shop and its session on This device, a loose session and another Pi on ovh-vps. */
+/** The sidebar with the project Shop and its session on This device, a loose session and another Pi on harbour. */
 async function opened() {
 	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look] });
 	await prefer(page.person, "edgardo.machines.by-machine", true);
 	await prefer(page.person, "edgardo.machines.all-places", true);
 	const mac = await thisDevice(page);
-	const { machine: vps } = await otherMachine(page, "ovh-vps", {
+	const { machine: vps } = await otherMachine(page, "harbour", {
 		sessions: [
 			{ id: REMOTE, name: "Remote one", parent: ELSEWHERE, status: "failed", touchedAt: String(Date.now()) },
 		],
@@ -69,9 +69,9 @@ async function opened() {
 	page.render(<Page />);
 	await waitFor(() => {
 		assert.deepEqual(sessionsUnder("This device"), [s1]);
-		assert.deepEqual(sessionsUnder("ovh-vps"), [s2]);
+		assert.deepEqual(sessionsUnder("harbour"), [s2]);
 		// The Pi on another machine lists its sessions under that machine, with the project each is in.
-		assert.match(under("ovh-vps")?.textContent ?? "", /ElsewhereRemote one/);
+		assert.match(under("harbour")?.textContent ?? "", /ElsewhereRemote one/);
 	});
 	await page.loaded();
 	return { page, mac, vps, shop, s1, s2 };
@@ -82,7 +82,7 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 	const before = page.calls.log.length;
 	// The project shows under the machine its session runs on, and only there.
 	assert.ok(under("This device")?.querySelector(`[data-machine-place="${shop}"]`) !== null);
-	assert.ok(under("ovh-vps")?.querySelector("[data-machine-place]") === null);
+	assert.ok(under("harbour")?.querySelector("[data-machine-place]") === null);
 	// The group says the machine: no session does.
 	assert.equal(document.querySelectorAll("[data-on-machine]").length, 0);
 	// The project folds, then the machine.
@@ -91,8 +91,8 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 	await waitFor(() => assert.deepEqual(sessionsUnder("This device"), []));
 	await page.user.click(mine.getByRole("button", { name: "Show what is in Shop" }));
 	await waitFor(() => assert.deepEqual(sessionsUnder("This device"), [s1]));
-	await press(page, '[data-machine="ovh-vps"] button[aria-expanded]');
-	await waitFor(() => assert.deepEqual(sessionsUnder("ovh-vps"), []));
+	await press(page, '[data-machine="harbour"] button[aria-expanded]');
+	await waitFor(() => assert.deepEqual(sessionsUnder("harbour"), []));
 	// The usual tree and its Archive stay on the page; "All places" is what hides or shows them.
 	const usual = () =>
 		["places", "archive"].map((part) =>
@@ -109,7 +109,7 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 
 it("shows another Pi's project as a folder, and opens it and its sessions in this page", async () => {
 	const { page } = await opened();
-	const other = within(under("ovh-vps") as HTMLElement);
+	const other = within(under("harbour") as HTMLElement);
 	// A remote project folds; folded, a dot says what goes on inside.
 	await page.user.click(other.getByRole("button", { name: "Hide what is in Elsewhere" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-remote-session]") === null));
@@ -118,7 +118,7 @@ it("shows another Pi's project as a folder, and opens it and its sessions in thi
 	await waitFor(() => assert.ok(document.querySelector("[data-remote-session]") !== null));
 	// It and its sessions open in this page's own address, never by a new tab or another origin (the Mac app opens
 	// another window for those).
-	const links = [...(under("ovh-vps")?.querySelectorAll<HTMLAnchorElement>("a[href*='modal=']") ?? [])];
+	const links = [...(under("harbour")?.querySelectorAll<HTMLAnchorElement>("a[href*='modal=']") ?? [])];
 	assert.equal(links.length, 2);
 	for (const link of links) {
 		assert.equal(link.origin, location.origin);
@@ -126,7 +126,7 @@ it("shows another Pi's project as a folder, and opens it and its sessions in thi
 	}
 	await page.user.click(other.getByRole("link", { name: /^Remote one/ }));
 	await waitFor(() => assert.equal(panel()?.getAttribute("data-remote-panel"), "session"));
-	assert.equal(panel()?.getAttribute("aria-label"), "ovh-vps");
+	assert.equal(panel()?.getAttribute("aria-label"), "harbour");
 	await page.user.keyboard("{Escape}");
 	await waitFor(() => assert.ok(panel() === null));
 	await page.user.click(other.getByRole("link", { name: "Elsewhere" }));
@@ -173,7 +173,7 @@ it("offers a new session and a new project on each machine, each made in that ma
 		// Closed for good: until then a key is the menu's.
 		await waitFor(() => assert.ok(document.querySelector("[role=menu]") === null));
 	};
-	await choose("ovh-vps", "New session");
+	await choose("harbour", "New session");
 	await waitFor(() => assert.equal(panel()?.getAttribute("data-remote-panel"), "project"));
 	assert.ok(decodeURIComponent(location.search).includes(`/${vps}/root`), location.search);
 	await page.user.keyboard("{Escape}");

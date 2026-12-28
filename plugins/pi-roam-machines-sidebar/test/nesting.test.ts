@@ -22,16 +22,16 @@ const tree = (members: Member[], shown: Shown[] = []) => {
 };
 
 it("follows Pi's own places, and the person where Pi has none", () => {
-	assert.deepEqual(tree([at("apps"), at("maps", "maps", "apps"), at("tides"), at("root-child", "docs", "pi")]), [
-		"apps",
+	assert.deepEqual(tree([at("atlas"), at("maps", "maps", "atlas"), at("tides"), at("root-child", "docs", "pi")]), [
+		"atlas",
 		"docs",
-		"apps › maps",
+		"atlas › maps",
 		"tides",
 	]);
-	assert.deepEqual(tree([at("apps"), at("maps", "maps", "apps"), at("tides")], [show("tides", "apps")]), [
-		"apps",
-		"apps › maps",
-		"apps › tides",
+	assert.deepEqual(tree([at("atlas"), at("maps", "maps", "atlas"), at("tides")], [show("tides", "atlas")]), [
+		"atlas",
+		"atlas › maps",
+		"atlas › tides",
 	]);
 	// Pi's own place is never drawn as another.
 	assert.deepEqual(tree([at("a"), at("b"), at("c", "c", "a")], [show("c", "b")]), ["a", "b", "a › c"]);
@@ -39,9 +39,9 @@ it("follows Pi's own places, and the person where Pi has none", () => {
 
 it("is inside where any machine's Pi has it so, and says which", () => {
 	const members = [
-		at("a", "Apps"),
+		at("a", "Atlas"),
 		at("m", "Maps"),
-		at("a2", "Apps", undefined, "mini"),
+		at("a2", "Atlas", undefined, "mini"),
 		at("m2", "Maps", "a2", "mini"),
 	];
 	const groups = join(members, []);
@@ -61,9 +61,9 @@ it("never makes a circle, and loses no project to one", () => {
 });
 
 it("leaves a project in sight while its parent can't be found, and puts it back after", () => {
-	const shown = [show("maps", "gone", "apps")];
+	const shown = [show("maps", "gone", "atlas")];
 	assert.deepEqual(tree([at("maps")], shown), ["maps"]);
-	assert.deepEqual(tree([at("maps"), at("apps")], shown), ["apps", "apps › maps"]);
+	assert.deepEqual(tree([at("maps"), at("atlas")], shown), ["atlas", "atlas › maps"]);
 	assert.deepEqual(tree([at("maps", "maps", "archived")]), ["maps"]);
 });
 
@@ -112,7 +112,7 @@ it("keeps sub-projects of one name in two projects apart, and finds the same one
 	]);
 	// Alone by name elsewhere it could be either.
 	assert.deepEqual(groups([...two, at("w2", "web", undefined, "x")]), ["b", "s", "sw", "bw", "w2"]);
-	assert.deepEqual(groups([at("p", "Apps"), at("c", "Apps", "p")]), ["p", "c"]);
+	assert.deepEqual(groups([at("p", "Atlas"), at("c", "Atlas", "p")]), ["p", "c"]);
 	const repo = (member: Member) => ({ ...member, repo: "h/r" });
 	assert.deepEqual(groups([at("s", "Shop"), repo(at("w", "web")), repo(at("sw", "web", "s"))]), ["s", "w", "sw"]);
 });

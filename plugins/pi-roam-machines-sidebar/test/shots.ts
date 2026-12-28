@@ -258,7 +258,7 @@ try {
 		await measure("grouped by machine, as before");
 		process.exit(0);
 	}
-	const vps = await machine("ovh-vps", {
+	const vps = await machine("harbour", {
 		sessions: [
 			far("v1", "Deploy the new checkout", 0.1, "vp", "working"),
 			far("v2", "Nightly backups fail", 5, "vp"),
@@ -343,27 +343,27 @@ try {
 		await shot(`${name}-dark`);
 	};
 	if (process.env.INSIDE) {
-		const apps = await project("Apps");
-		const tides = await project("Tides", undefined, apps);
-		const maps = await project("Maps", undefined, apps);
+		const atlas = await project("Atlas");
+		const tides = await project("Tides", undefined, atlas);
+		const maps = await project("Maps", undefined, atlas);
 		const tiles = await project("Tiles", undefined, maps);
-		await session(apps, "Names for the next one", 6);
+		await session(atlas, "Names for the next one", 6);
 		await session(tides, "Widget for the lock screen", 0.6);
 		await session(maps, "Offline routes", 2, "failed");
 		await session(tiles, "Smaller tiles", 20);
 		await prefer("edgardo.machines.looks", [
-			{ project: apps, icon: "icon:apps", color: "indigo" },
+			{ project: atlas, icon: "icon:apps", color: "indigo" },
 			{ project: tides, icon: "icon:water-drop", color: "teal" },
 			{ project: garden, icon: "icon:potted-plant", color: "green" },
 		]);
-		// Garden, of this device and mini, and status-page, of ovh-vps alone.
+		// Garden, of this device and mini, and status-page, of harbour alone.
 		await prefer("edgardo.machines.inside", [
-			{ project: garden, parents: [apps] },
+			{ project: garden, parents: [atlas] },
 			{ project: "vq", parents: [shop] },
 		]);
 		const ready = async () => {
 			await shows('[data-remote-session="v1"]');
-			await shows(`[data-machine-place="${apps}"] [data-machine-place="${garden}"]`);
+			await shows(`[data-machine-place="${atlas}"] [data-machine-place="${garden}"]`);
 		};
 		const menu = async (id: string) => {
 			await browser.evaluate(
@@ -383,13 +383,13 @@ try {
 		await shot("menu-sub-project");
 		await page.open(home);
 		await ready();
-		await browser.evaluate(`document.querySelector('[data-machine-place="${apps}"] [data-coding-fold]').click()`);
+		await browser.evaluate(`document.querySelector('[data-machine-place="${atlas}"] [data-coding-fold]').click()`);
 		await shot("folded");
-		await browser.evaluate(`document.querySelector('[data-machine-place="${apps}"] [data-coding-fold]').click()`);
+		await browser.evaluate(`document.querySelector('[data-machine-place="${atlas}"] [data-coding-fold]').click()`);
 		for (const [name, route] of [
 			["window-inside", `project-inside/${garden}`],
 			["window-sub-project-in-pi", `project-inside/${tides}`],
-			["window-new", `sub-project/${apps}`],
+			["window-new", `sub-project/${atlas}`],
 		] as const) {
 			await page.open(`${home}&modal=edgardo.machines.${route}`);
 			await ready();
@@ -404,8 +404,8 @@ try {
 		await browser.click("button[data-coding-where]");
 		await there(`document.body.innerText.includes("Garden · mini")`);
 		await shot("new");
-		await browser.type("[role=dialog] input", "apps");
-		await shot("new-apps");
+		await browser.type("[role=dialog] input", "atlas");
+		await shot("new-atlas");
 		await browser.size({ ...PHONE, width: 402, height: 874 });
 		await page.open(home);
 		await browser.click("[data-coding-rail-open]");
@@ -416,7 +416,7 @@ try {
 		);
 		await wait(900);
 		await shot("menu-phone");
-		await page.open(`${home}&modal=edgardo.machines.sub-project/${apps}`);
+		await page.open(`${home}&modal=edgardo.machines.sub-project/${atlas}`);
 		await shows("[role=dialog]");
 		await both("window-new-phone");
 		await browser.size({ ...DESKTOP, width: 1280 });
