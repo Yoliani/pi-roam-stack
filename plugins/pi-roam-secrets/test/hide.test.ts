@@ -51,6 +51,32 @@ describe("a value in a command's output", () => {
 			assert.equal((await hidden(`<${text}>`)).replace(/=*>$/, ">"), "<[hidden KEY]>", form);
 	});
 
+	it("is hidden however an address encodes it: each kind of program leaves other symbols as they are", async () => {
+		const value = "a!B*c~D'e(F)g h/i+j%k";
+		const encoders = {
+			URLSearchParams: (text: string) => new URLSearchParams({ p: text }).toString().slice(2),
+			encodeURIComponent,
+			"Go, Python": (text: string) =>
+				encodeURIComponent(text).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`),
+			"every character": (text: string) => Buffer.from(text).toString("hex").replace(/../g, "%$&"),
+			"a slash and a space of their own": (text: string) =>
+				encodeURIComponent(text).replaceAll("%2F", "/").replaceAll("%20", "+"),
+		};
+		for (const [encoder, encoded] of Object.entries(encoders)) {
+			assert.equal(await hidden(`?p=${encoded(value)}&q=1`, value), "?p=[hidden KEY]&q=1", encoder);
+			assert.equal(await hidden(`?p=${encoded("a!b*c1D2")}&q=1`, "a!b*c1D2"), "?p=[hidden KEY]&q=1", encoder);
+			assert.equal(await hidden(`?p=${encoded(TOKEN)}&q=1`), "?p=[hidden KEY]&q=1", encoder);
+		}
+		assert.equal(await hidden("100%25 of 3%2B4 %zz %"), "100%25 of 3%2B4 %zz %");
+	});
+
+	it("is hidden in another case, its accented letters too", async () => {
+		for (const value of ["mÁyBe6789", "contraseñaÑandú", "ΟΔΥΣΣΕΥΣ12", "µ-Ünïcode-1"])
+			for (const text of [value.toLowerCase(), value.toUpperCase(), encodeURIComponent(value.toLowerCase())])
+				assert.equal(await hidden(`<${text}>`, value), "<[hidden KEY]>", text);
+		assert.equal(await hidden("<İstanbul-9>", "İstanbul-9"), "<[hidden KEY]>", "a letter whose length would change");
+	});
+
 	it("is hidden inside a longer text's base64, at every offset", async () => {
 		for (const user of ["", "a", "ab", "abc", "user@example.com:"]) {
 			const text = await hidden(`Authorization: Basic ${b64(`${user}${TOKEN}`)}`);

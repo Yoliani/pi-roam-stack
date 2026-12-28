@@ -219,14 +219,14 @@ export function Where({
 }) {
 	const { t } = useMessages(messages);
 	const where = useAction();
-	/** The last project was unticked, which leaves it nowhere, or the choice is taken by another. */
-	const [open, setOpen] = useState<"last" | "taken">();
+	/** The last project was unticked, or none is ticked yet in place of everywhere; or the choice is taken by another. */
+	const [open, setOpen] = useState<"last" | "everywhere" | "taken">();
 	return (
 		<div className={styles.where}>
 			<h3 className={styles.label}>{label}</h3>
 			<WhereField
 				onChange={async (next) => {
-					if (next === undefined) return setOpen(scope.kind === "places" ? "last" : undefined);
+					if (next === undefined) return setOpen(scope.kind === "places" ? "last" : "everywhere");
 					setOpen(undefined);
 					const saved = await where.overlap((ctx) => onSave(next, ctx));
 					if (saved.kind === "done" && saved.value.kind === "taken") setOpen("taken");
@@ -234,6 +234,7 @@ export function Where({
 				scope={scope}
 			/>
 			{open === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
+			{open === "everywhere" && scope.kind === "everywhere" ? <output>{t("stillEverywhere")}</output> : null}
 			<ErrorLine text={open === "taken" ? t("taken", name) : where.error} />
 		</div>
 	);

@@ -8,6 +8,11 @@
 - **Private at first:** agents and plugins aren't told of your notes and logins. You can let agents use a login in commands, in chosen projects and on chosen machines. Its password is hidden in the output. Notes are never for agents.
 - Only titles are in the clear. A login's website, user name, password and note, and a note's text, are encrypted in Pi's vault.
 - A form with a login or a note in it is covered after 30 seconds without typing.
+- What you type for a key goes back to dots after 30 seconds, or when you leave the tab.
+- Fixed: a command that waited for its machine still got a key you took back meanwhile, and a plugin one whose value was still being opened.
+- Fixed: a card could allow a plugin or an agent more than it said, if the key's places were changed while it was open. Nothing is done then, and the card says how it is now.
+- Fixed: values are hidden in every way an address can encode them, and accented letters in the other case.
+- "Only in…" says that a key is still allowed everywhere until you choose a project.
 - The list shows all your keys at once, without "Show more".
 - **There is no way back to 0.1.2:** it refuses to open the data once this version ran. Your keys and permissions stay as they are.
 

@@ -65,7 +65,7 @@ export function LoginAgents({ held, row, password }: Props & { readonly password
 			<Where
 				label={t("whereLogin")}
 				name={agents.name}
-				onSave={(scope, ctx) => held.plain.share({ key: row.key, name: agents.name, scope }, ctx)}
+				onSave={(scope, ctx) => held.plain.share({ key: row.key, was: agents.name, name: agents.name, scope }, ctx)}
 				scope={agents.scope}
 			/>
 			<Machines
@@ -94,16 +94,21 @@ function ShareForm({ held, row, onDone }: Props & { readonly onDone: () => void 
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const words = useSaveWords(usePlaces().places);
-	const { agents } = row;
+	// As it was when the form opened.
+	const [{ agents }] = useState(row);
 	const [name, setName] = useState(agents?.name ?? nameFrom(row.title));
 	const [chosen, setChosen] = useState<Scope>();
 	const [taken, setTaken] = useState(false);
-	const scope = agents?.scope ?? chosen;
 	const wrong = name === "" ? undefined : wrongLoginName(name);
-	const ready = name !== "" && wrong === undefined && scope !== undefined;
+	const ready = name !== "" && wrong === undefined && (agents !== null || chosen !== undefined);
 	const save = async () => {
 		if (!ready) return;
-		const saved = await action.run((ctx) => held.plain.share({ key: row.key, name, scope }, ctx));
+		const saved = await action.run((ctx) =>
+			held.plain.share(
+				{ key: row.key, was: agents?.name ?? null, name, ...(chosen === undefined ? {} : { scope: chosen }) },
+				ctx,
+			),
+		);
 		if (saved.kind !== "done") return;
 		if (saved.value.kind === "taken") return setTaken(true);
 		onDone();
@@ -156,7 +161,7 @@ function ShareForm({ held, row, onDone }: Props & { readonly onDone: () => void 
 						{t("cancel")}
 					</Button>
 					<Button data-secrets-save="" disabled={!ready} pending={action.pending} type="submit">
-						{agents === null ? words(scope) : t("save")}
+						{agents === null ? words(chosen) : t("save")}
 					</Button>
 				</div>
 			</Stack>

@@ -35,6 +35,20 @@ export type Scope = Static<typeof Scope>;
 
 export const EVERYWHERE: Scope = { kind: "everywhere" };
 
+/** `scope` with `place` in it too; `null`: everywhere. */
+export function widened(scope: Scope, place: WorkspaceId | null): Scope {
+	if (place === null || scope.kind === "everywhere") return EVERYWHERE;
+	return { kind: "places", places: [...new Set([...scope.places, place])] };
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+	new Set(a).size === new Set(b).size && a.every((each) => b.includes(each));
+
+/** Whether both say the same places, in whichever order. */
+export function sameScope(a: Scope, b: Scope): boolean {
+	return a.kind === "places" && b.kind === "places" ? sameSet(a.places, b.places) : a.kind === b.kind;
+}
+
 /** A key as the owner's list shows it; `usedAt` is 0 until a command used it. */
 export const KeyRow = obj({
 	key: str(),
@@ -95,18 +109,22 @@ export const OwnKeys = secretsPlugin.remote("own", {
 		/** One value, decrypted now. */
 		read: method(obj({ key: KeyId }), obj({ value: str() })),
 		add: method(obj({ name: KeyName, value: Value, about: About, scope: Scope, machine: opt(MachineId) }), Saved),
-		replace: method(obj({ key: KeyId, value: Value })),
+		/** `seen`, here and below: where the page said the key may be used. If that changed since, nothing is done. */
+		replace: method(obj({ key: KeyId, value: Value, seen: Scope })),
 		/** Changes what is given and keeps the rest. */
 		change: method(obj({ key: KeyId, about: opt(About), scope: opt(Scope) }), Saved),
 		/** Allows the key in one place more (`null`: everywhere) and on one machine more, each only if given. */
-		extend: method(obj({ key: KeyId, place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }), Saved),
+		extend: method(
+			obj({ key: KeyId, seen: Scope, place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }),
+			Saved,
+		),
 		/** Takes back one machine. */
 		dropMachine: method(obj({ key: KeyId, machine: MachineId })),
 		remove: method(obj({ key: KeyId })),
 		standing: method(obj({ name: KeyName, session: SessionId }), Standing),
 		/** The plugins that asked for the key's name or may read it. */
 		plugins: method(obj({ key: KeyId }), arr(PluginUse)),
-		allow: method(obj({ key: KeyId, plugin: PluginId })),
+		allow: method(obj({ key: KeyId, plugin: PluginId, seen: Scope })),
 		disallow: method(obj({ key: KeyId, plugin: PluginId })),
 		/** What a plugin's card is about; `null`: Secrets didn't make it, or the owner said no to the plugin since. */
 		asked: method(obj({ ask: str({ min: 1, max: 100 }) }), union([PluginAsk, nul()])),
@@ -119,13 +137,22 @@ export type Parts = Static<typeof Parts>;
 export const Part = oneOf("website", "username", "password", "note");
 export type Part = Static<typeof Part>;
 
+/** How agents may use a login; `null`: it is private, as every note is. */
+export const Agents = union([obj({ name: str(), scope: Scope, machines: arr(MachineId) }), nul()]);
+export type Agents = Static<typeof Agents>;
+
+/** Whether both allow the same. */
+export function sameAgents(a: Agents, b: Agents): boolean {
+	if (a === null || b === null) return a === b;
+	return a.name === b.name && sameScope(a.scope, b.scope) && sameSet(a.machines, b.machines);
+}
+
 /** A login or a note as the owner's list shows it: nothing of its value. */
 export const ItemRow = obj({
 	key: str(),
 	kind: oneOf("login", "note"),
 	title: str(),
-	/** How agents may use a login; `null`: it is private, as every note is. */
-	agents: union([obj({ name: str(), scope: Scope, machines: arr(MachineId) }), nul()]),
+	agents: Agents,
 	savedAt: EpochMs,
 	usedAt: int(),
 });
@@ -170,11 +197,15 @@ export const OwnItems = secretsPlugin.remote("own-items", {
 			}),
 			obj({ key: str() }),
 		),
-		/** Changes it if it is still as saved at `seen`; without `password` that one stays. */
+		/**
+		 * Changes it if it is still as saved at `seen`, and agents may still use it as `agents` says: a new password goes
+		 * to nobody the form didn't show. Without `password` that one stays.
+		 */
 		change: method(
 			obj({
 				key: KeyId,
 				seen: EpochMs,
+				agents: Agents,
 				title: Title,
 				website: Line,
 				username: Line,
@@ -182,8 +213,12 @@ export const OwnItems = secretsPlugin.remote("own-items", {
 				note: Note,
 			}),
 		),
-		/** Lets agents use a login as `name` where `scope` says, on This device; one they may use already changes. */
-		share: method(obj({ key: KeyId, name: KeyName, scope: Scope }), Saved),
+		/**
+		 * Lets agents use a login as `name` where `scope` says, on This device. One they may use already changes; without
+		 * `scope` where stays. `was` is the name it had for them on the page (`null`: private): if that changed since,
+		 * nothing is done.
+		 */
+		share: method(obj({ key: KeyId, was: union([KeyName, nul()]), name: KeyName, scope: opt(Scope) }), Saved),
 		/** Makes a login private again. */
 		unshare: method(obj({ key: KeyId })),
 		/** Allows a login on one more machine, or takes that back. */

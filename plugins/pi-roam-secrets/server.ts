@@ -196,32 +196,42 @@ export default defineFacet((host, self) => {
 					away: away(machine),
 				}),
 				run: async ({ at, command, keys: names, timeout }, ctx) => {
-					const caller = { kind: "agent", session } as const;
-					checkMachine(at.machine, caller, await machineAnswer(things, session, at.machine, caller, ctx));
-					const own = new Map((await mine(ctx)).map((row) => [row.name, row]));
-					const rows = [...new Set(names)].map((name): Mine => {
-						const row = own.get(name);
-						if (row === undefined) throw invalid("args", `secrets: there is no key ${name} for this session`);
-						if (away(at.machine) && !row.machines.includes(at.machine))
-							throw invalid(
-								"args",
-								`secrets: ${name} may not be used on the machine you work on. ` +
-									"Ask the owner to allow it with the request tool.",
-							);
-						return row;
-					});
+					/** What the command asks for, as the owner allows it now. */
+					const allowed = async (): Promise<readonly Mine[]> => {
+						const caller = { kind: "agent", session } as const;
+						checkMachine(at.machine, caller, await machineAnswer(things, session, at.machine, caller, ctx));
+						const own = new Map((await mine(ctx)).map((row) => [row.name, row]));
+						return [...new Set(names)].map((name) => {
+							const row = own.get(name);
+							if (row === undefined) throw invalid("args", `secrets: there is no key ${name} for this session`);
+							if (away(at.machine) && !row.machines.includes(at.machine))
+								throw invalid(
+									"args",
+									`secrets: ${name} may not be used on the machine you work on. ` +
+										"Ask the owner to allow it with the request tool.",
+								);
+							return row;
+						});
+					};
+					await allowed();
 					const reached = await reachMachine(things, machines.value, session, at.machine, ctx);
 					if (reached === undefined) throw invalid("args", "secrets: this machine can't be reached");
-					// Read last, and only for this command.
+					// Read last, and only for this command: reaching the machine may have taken long.
+					const rows = await allowed();
 					const given: Given[] = [];
 					for (const { key, name, title } of rows)
 						if (title === undefined) given.push({ name, value: await store.read({ key }, ctx), hidden: true });
-						else given.push(...loginGives(name, await store.partsFor({ key, name }, ctx)));
+						else given.push(...loginGives(name, await store.parts({ key }, ctx)));
 					const twice = given.find(({ name }, at) => given.findIndex((each) => each.name === name) !== at);
 					if (twice !== undefined)
 						throw invalid("args", `secrets: two of these give ${twice.name}; use them in separate commands`);
 					for (const { key, title } of rows)
 						await (title === undefined ? store.used({ key }, ctx) : store.usedItem({ key }, ctx));
+					// Opening values can take a while too, as when macOS asks for its Keychain. What was taken back until now
+					// isn't given; nothing is waited for between this and the command's start.
+					const now = await allowed();
+					if (rows.some(({ key }, at) => now[at]!.key !== key))
+						throw invalid("args", "secrets: a key was changed meanwhile; run the command again");
 					return runWithKeys(reached.env, { command, folder: at.folder, given, timeout }, ctx);
 				},
 			};

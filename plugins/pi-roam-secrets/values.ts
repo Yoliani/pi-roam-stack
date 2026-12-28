@@ -35,18 +35,29 @@ export function vaultValues(
 			bytes.fill(0);
 			return token;
 		},
-		/** The value as text; `name` names it when it can't be opened any more. */
-		open: async (name: string, token: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> => {
-			try {
-				const request = { thing: owner.thing.value, token };
-				return await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
-			} catch (error) {
-				if (!valueUnavailable(error)) throw error;
-				throw new PluginError(
-					secretsPlugin.id("lost"),
-					`secrets: the value of ${name} can't be opened on this Pi`,
-					{ message: messages.message("lost") },
-				);
+		/**
+		 * The value of the row `read` answers, as text; `name` names it when it can't be opened any more. One replaced
+		 * while it was opened has another ticket: then that one.
+		 */
+		open: async (
+			read: () => Promise<{ readonly name: string; readonly token: string }>,
+			ctx: Ctx<PiRoamPrincipal>,
+		): Promise<string> => {
+			for (let { name, token } = await read(); ; ) {
+				try {
+					const request = { thing: owner.thing.value, token };
+					return await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
+				} catch (error) {
+					if (!valueUnavailable(error)) throw error;
+					const now = await read();
+					if (now.token === token)
+						throw new PluginError(
+							secretsPlugin.id("lost"),
+							`secrets: the value of ${name} can't be opened on this Pi`,
+							{ message: messages.message("lost") },
+						);
+					({ name, token } = now);
+				}
 			}
 		},
 		/** Removes one that no row names. */

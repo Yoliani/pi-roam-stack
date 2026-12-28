@@ -59,7 +59,8 @@ function ItemForm({
 }: Props & { readonly kind: ItemRow["kind"]; readonly row: ItemRow | undefined; readonly start: Parts }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	// As it was when the form opened: what is saved elsewhere meanwhile isn't overwritten.
+	// As it was when the form opened: what is saved elsewhere meanwhile isn't overwritten, and
+	// agents allowed meanwhile get nothing.
 	const [row] = useState(now);
 	const [title, setTitle] = useState(row?.title ?? "");
 	const [parts, setParts] = useState(start);
@@ -78,7 +79,7 @@ function ItemForm({
 		const saved = await action.run(async (ctx) => {
 			if (row === undefined) return (await held.plain.add({ kind, title, ...parts }, ctx)).key;
 			const { password: next, ...rest } = parts;
-			const change = { key: row.key, seen: row.savedAt, title, ...rest };
+			const change = { key: row.key, seen: row.savedAt, agents: row.agents, title, ...rest };
 			await held.plain.change({ ...change, ...(next === "" ? {} : { password: next }) }, ctx);
 			return row.key;
 		});

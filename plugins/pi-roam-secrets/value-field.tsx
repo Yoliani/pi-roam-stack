@@ -3,10 +3,11 @@
 
 import { Button, Field, IconButton, TextArea } from "@earendil-works/elanor-react";
 import { useMessages, VisibilityIcon, VisibilityOffIcon } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { messages } from "./messages.ts";
 import { tidied, UNSEEN, wrongValue } from "./rules.ts";
 import styles from "./secrets.module.css";
+import { hidesSoon } from "./shown-value.tsx";
 
 /** The most lines the field grows to. */
 const ROWS_MAX = 6;
@@ -76,6 +77,9 @@ export function SecretField({
 }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState(false);
+	// What is typed goes back to dots as a value shown does: out of sight, and 30 seconds after the last letter.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each letter starts the time anew.
+	useLayoutEffect(() => (shown ? hidesSoon(() => setShown(false)) : undefined), [shown, value]);
 	const lines = value.trimEnd().split("\n").length;
 	return (
 		<Field.Root invalid={invalid}>

@@ -17,6 +17,8 @@ import {
 	obj,
 	openStore,
 	type PiRoamPrincipal,
+	PluginError,
+	plugin,
 	Server,
 	sqliteBackend,
 	str,
@@ -34,6 +36,10 @@ const BOX = "a-machine" as MachineId;
 const PLACES: Scope = { kind: "places", places: ["a-project" as WorkspaceId] };
 /** The tickets the store said to keep, once for each start. */
 const kept: (readonly string[])[] = [];
+
+/** The stand-in vault's values, and what it waits for before it opens one. */
+const held = new Map<string, string>();
+let opening: (() => Promise<void>) | undefined;
 
 /** Version 1 writes through an object of the store's own name, so the table is the same one. */
 const OldStore = secretsPlugin.local("store", {
@@ -80,13 +86,26 @@ const of012 = defineFacet((host) => {
 });
 const now = defineFacet((host) => {
 	const none = () => Promise.reject(new Error("no vault here"));
-	const never = ["get", "replace", "remove", "seal", "unseal", "stageRecoveryKey", "unstageRecoveryKey"];
+	const never = ["replace", "seal", "unseal", "stageRecoveryKey", "unstageRecoveryKey"];
 	const keepOnly = async ({ tokens }: { readonly tokens?: readonly string[] }) => {
 		kept.push(tokens ?? []);
 		return null;
 	};
-	const put = async () => "login-ticket";
-	const vault = { ...Object.fromEntries(never.map((method) => [method, none])), put, keepOnly };
+	const put = async ({ value }: { readonly value: Uint8Array }) => {
+		const token = held.size === 0 ? "login-ticket" : `ticket-${held.size}-${kept.length}`;
+		held.set(token, new TextDecoder().decode(value));
+		return token;
+	};
+	const get = async ({ token }: { readonly token: string }) => {
+		await opening?.();
+		if (!held.has(token)) throw new PluginError(plugin("pi.secrets").id("item-missing"), "gone");
+		return new TextEncoder().encode(held.get(token));
+	};
+	const remove = async ({ token }: { readonly token: string }) => {
+		held.delete(token);
+		return null;
+	};
+	const vault = { ...Object.fromEntries(never.map((method) => [method, none])), get, put, remove, keepOnly };
 	host.serve(Secrets, () => vault as never);
 	host.serve(OneThing, (_params, self) => ({
 		thing: self.derive([self.writable("a-thing" as ThingId)], ([thing]) => thing),
@@ -132,6 +151,32 @@ it("reads what 0.1.2 wrote, keeps logins beside it, and is then refused by 0.1.2
 	await assert.rejects(on(path, of012, put), (error: Error) =>
 		/newer than the code/.test(`${error.message} ${String(error.cause)}`),
 	);
+	await rm(folder, { recursive: true, force: true });
+});
+
+it("a value that is long in opening: a permission taken back meanwhile counts, and so does a new value", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "secrets-store-"));
+	const plugin = "acme.reader";
+	await on(join(folder, "store.db"), now, async (host) => {
+		const store = await host.get(KeyStore, {}, context);
+		const made = { name: "DEMO_KEY", value: "demo_first_value", about: "", scope: EVERYWHERE };
+		const { key } = await store.add(made, context);
+		await store.allow({ key, plugin, seen: EVERYWHERE }, context);
+		const during = (act: () => Promise<unknown>) => {
+			opening = async () => {
+				opening = undefined;
+				await act();
+			};
+			return store.readFor({ key, plugin }, context);
+		};
+		const replace = { key, value: "demo_second_value", seen: EVERYWHERE };
+		assert.equal(await during(() => store.replace(replace, context)), "demo_second_value");
+		assert.equal(await during(() => store.disallow({ key, plugin }, context)), null);
+		await assert.rejects(store.replace({ ...replace, value: "demo_third_value", seen: PLACES }, context), /changed/);
+		await assert.rejects(store.allow({ key, plugin, seen: PLACES }, context), /changed/);
+		assert.equal(await store.read({ key }, context), "demo_second_value");
+		assert.equal([...held.values()].filter((value) => value.startsWith("demo_")).length, 1, "no other is left");
+	});
 	await rm(folder, { recursive: true, force: true });
 });
 

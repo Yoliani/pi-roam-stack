@@ -16,7 +16,6 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { person, refused } from "@earendil-works/pi-roam/v1/testing";
 import { EVERYWHERE, OwnItems, type Scope } from "../own.ts";
-import { KeyStore } from "../store.ts";
 import { type TestPi, testPi } from "./pi.ts";
 import { tracesOf } from "./traces.ts";
 
@@ -42,14 +41,17 @@ const addLogin = async (title: string, parts: Partial<typeof LOGIN> = {}) =>
 	(await items((own, ctx) => own.add({ kind: "login", title, ...LOGIN, ...parts }, ctx))).key;
 const addNote = async (title: string, note = TEXT) =>
 	(await items((own, ctx) => own.add({ kind: "note", title, ...NOTHING, note }, ctx))).key;
-const share = (key: string, name: string, scope: Scope = EVERYWHERE) =>
-	items((own, ctx) => own.share({ key, name, scope }, ctx));
+const agentsOf = async (key: string) => (await listed()).find((row) => row.key === key)!.agents;
+const share = async (key: string, name: string, scope: Scope = EVERYWHERE) => {
+	const was = (await agentsOf(key))?.name ?? null;
+	return items((own, ctx) => own.share({ key, was, name, scope }, ctx));
+};
 const read = async (key: string, part: keyof typeof LOGIN) =>
 	(await items((own, ctx) => own.read({ key, part }, ctx))).value;
 const change = async (key: string, parts: Partial<typeof LOGIN>, title = "Shop admin") => {
-	const { savedAt: seen } = (await listed()).find((row) => row.key === key)!;
+	const { savedAt: seen, agents } = (await listed()).find((row) => row.key === key)!;
 	const form = await items((own, ctx) => own.form({ key }, ctx));
-	return items((own, ctx) => own.change({ key, seen, title, ...form, ...parts }, ctx));
+	return items((own, ctx) => own.change({ key, seen, agents, title, ...form, ...parts }, ctx));
 };
 const look = (session: SessionId, machine: MachineId = pi.device) =>
 	pi.agents(session, async (agents, ctx) => (await agents.look({ machine }, ctx)).keys);
@@ -109,7 +111,7 @@ describe("the owner", () => {
 		const { savedAt: seen } = (await listed())[0]!;
 		await new Promise((later) => setTimeout(later, 5));
 		await change(key, { password: "a-newer-password-1" });
-		const old = { key, seen, title: "Shop admin", website: "", username: "old", note: "" };
+		const old = { key, seen, agents: null, title: "Shop admin", website: "", username: "old", note: "" };
 		await assert.rejects(
 			items((own, ctx) => own.change(old, ctx)),
 			/changed meanwhile/,
@@ -220,16 +222,20 @@ describe("a login allowed for agents", () => {
 		assert.deepEqual((await listed())[0]!.agents!.machines, [], "allowed anew, on no machine from before");
 	});
 
-	it("not once it was made private or renamed, though a command had asked for it before", async () => {
+	it("not by a page that is out of date: neither allowed again once it was made private, nor widened by a new name", async () => {
 		const key = await addLogin("Shop admin");
-		await share(key, "SHOP_ADMIN");
-		const forAgents = (name: string) =>
-			pi.server().host.root(async (ctx) => (await ctx.get(KeyStore, {})).partsFor({ key, name }, ctx), context);
-		assert.equal((await forAgents("SHOP_ADMIN")).password, LOGIN.password);
-		await share(key, "STORE_ADMIN");
-		await assert.rejects(forAgents("SHOP_ADMIN"), /any more/);
+		await share(key, "SHOP_ADMIN", { kind: "places", places: [await pi.makeProject("Shop")] });
+		const late = (was: string | null, name: string, scope?: Scope) =>
+			items((own, ctx) => own.share({ key, was, name, ...(scope === undefined ? {} : { scope }) }, ctx));
+		const before = await agentsOf(key);
+		await assert.rejects(late(null, "OTHER_ADMIN", EVERYWHERE), /changed meanwhile/);
+		assert.deepEqual(await agentsOf(key), before);
+		await late("SHOP_ADMIN", "OTHER_ADMIN");
+		assert.deepEqual(await agentsOf(key), { ...before, name: "OTHER_ADMIN" }, "a new name leaves the rest");
 		await items((own, ctx) => own.unshare({ key }, ctx));
-		await assert.rejects(forAgents("STORE_ADMIN"), /any more/);
+		await assert.rejects(late("OTHER_ADMIN", "OTHER_ADMIN", EVERYWHERE), /changed meanwhile/);
+		await assert.rejects(late(null, "OTHER_ADMIN"), /changed meanwhile/, "where has to be said");
+		assert.equal(await agentsOf(key), null);
 	});
 
 	it("never with a password that can't be hidden, and says why; nor a note", async () => {
@@ -257,6 +263,65 @@ describe("a login allowed for agents", () => {
 		await pi.add("SHOP_ADMIN_PASSWORD", "demo_value_1Ab8Cd3Ef6Gh");
 		await assert.rejects(run(session, "true", ["SHOP_ADMIN", "SHOP_ADMIN_PASSWORD"]), /in separate commands/);
 	});
+});
+
+it("a command that waited for its machine gets nothing that was taken back meanwhile, a key or a login", async () => {
+	const [box, shop] = [await pi.makeBox(), await pi.makeProject("Shop")];
+	const session = await pi.makeSession();
+	const allowed = async (name: string) => {
+		const key = await addLogin(name);
+		await share(key, name);
+		await items((own, ctx) => own.allowMachine({ key, machine: box, on: true }, ctx));
+		return key;
+	};
+	const logins = {
+		machine: await allowed("L_MACHINE"),
+		scope: await allowed("L_SCOPE"),
+		name: await allowed("L_NAME"),
+	};
+	const addKey = async (name: string) => (await pi.add(name, "demo_value_1Ab8Cd3Ef6Gh", EVERYWHERE, box)).key;
+	const keys = { machine: await addKey("K_MACHINE"), scope: await addKey("K_SCOPE"), stays: await addKey("K_STAYS") };
+	const world = globalThis as { boxGate?: () => Promise<void> };
+	let [reached, go] = [() => {}, () => {}];
+	const waiting = new Promise<void>((done) => {
+		reached = done;
+	});
+	const gate = new Promise<void>((done) => {
+		go = done;
+	});
+	world.boxGate = () => {
+		reached();
+		return gate;
+	};
+	try {
+		const names = ["L_MACHINE", "L_SCOPE", "L_NAME", "K_MACHINE", "K_SCOPE", "K_STAYS"];
+		const ran = names.map((name) =>
+			run(session, "echo ran", [name], box).then(
+				({ output }) => output,
+				(error: Error) => error.message,
+			),
+		);
+		await waiting;
+		// Every one of them is past its first check.
+		await new Promise((later) => setTimeout(later, 500));
+		const only: Scope = { kind: "places", places: [shop] };
+		await items((own, ctx) => own.allowMachine({ key: logins.machine, machine: box, on: false }, ctx));
+		await share(logins.scope, "L_SCOPE", only);
+		await share(logins.name, "L_OTHER");
+		await pi.own((own, ctx) => own.dropMachine({ key: keys.machine, machine: box }, ctx));
+		await pi.own((own, ctx) => own.change({ key: keys.scope, scope: only }, ctx));
+		go();
+		const said = await Promise.all(ran);
+		assert.match(said[0]!, /L_MACHINE may not be used on the machine/);
+		assert.match(said[1]!, /no key L_SCOPE/);
+		assert.match(said[2]!, /no key L_NAME/);
+		assert.match(said[3]!, /K_MACHINE may not be used on the machine/);
+		assert.match(said[4]!, /no key K_SCOPE/);
+		assert.equal(said[5], "ran\n");
+	} finally {
+		go();
+		delete world.boxGate;
+	}
 });
 
 it("nothing encrypted of a login or a note is in any file or report, also after failures and a restart", async () => {

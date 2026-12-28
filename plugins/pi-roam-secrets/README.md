@@ -54,7 +54,7 @@ It prevents accidents: a key in a chat, a log, a model's context or a file. **It
 
 - **A title isn't encrypted**, so put nothing secret in it. Everything else of a login or a note is. So search finds titles, and not websites, user names or notes.
 - A command with a login gets `SHOP_ADMIN_USERNAME`, `SHOP_ADMIN_PASSWORD` and, if there is a website, `SHOP_ADMIN_URL`. Never its note.
-- The password is hidden in the output. One shorter than 8 characters can't be hidden reliably: you can keep it, but not give it to agents. A user name is hidden from 8 characters on, the website isn't.
+- The password is hidden in the output. One shorter than 8 characters can't be hidden reliably: you can keep it, but not give it to agents. A user name is hidden from 8 characters on, spaces not counted; the website isn't.
 - A command with a login can do what you can do on that site. Prefer a key with few rights, or an account made for the agent.
 - A note has up to 50,000 characters, or 64 KB. Notes are never for agents, and plugins get neither notes nor logins.
 

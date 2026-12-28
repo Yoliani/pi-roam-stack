@@ -30,7 +30,7 @@ export function Plugins({ held, row }: { readonly held: HeldKeys; readonly row: 
 					<Text className={styles.muted}>{t("pluginsNote")}</Text>
 					<RowList>
 						{uses.map((use) => (
-							<Use held={held} key={use.plugin} keyId={row.key} onChanged={load} use={use} />
+							<Use held={held} key={use.plugin} onChanged={load} row={row} use={use} />
 						))}
 					</RowList>
 				</>
@@ -42,12 +42,12 @@ export function Plugins({ held, row }: { readonly held: HeldKeys; readonly row: 
 
 function Use({
 	held,
-	keyId,
+	row,
 	use,
 	onChanged,
 }: {
 	readonly held: HeldKeys;
-	readonly keyId: string;
+	readonly row: KeyRow;
 	readonly use: PluginUse;
 	readonly onChanged: () => Promise<void>;
 }) {
@@ -68,8 +68,10 @@ function Use({
 				disabled={action.pending}
 				label={title ?? plugin}
 				onChange={async (on) => {
-					const at = { key: keyId, plugin };
-					const done = await action.run((ctx) => (on ? held.plain.allow(at, ctx) : held.plain.disallow(at, ctx)));
+					const at = { key: row.key, plugin };
+					const done = await action.run((ctx) =>
+						on ? held.plain.allow({ ...at, seen: row.scope }, ctx) : held.plain.disallow(at, ctx),
+					);
 					if (done.kind === "done") await onChanged();
 				}}
 			/>

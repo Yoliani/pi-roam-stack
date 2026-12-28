@@ -43,7 +43,7 @@ Who could read a key, a login or a note kept by this plugin, what stops them, an
 | This plugin's tables | No. They hold an opaque ticket for the vault, what the table above lists, and which plugins may read which key |
 | A plugin you allowed | In its memory, as long as it keeps it. Plugin makers are told to keep it nowhere; nothing makes them |
 | The chat, the model's input, the request card as stored | No. The request and its answer have no field for it |
-| The page | While you type it, or for 30 seconds once shown, less when you close the list or leave the tab. A login's page shows its website and user name for 30 seconds as it opens; its password and note wait for Show. Never in the address, a draft or the browser's storage |
+| The page | While you type it, or for 30 seconds once shown, less when you close the list or leave the tab. A login's page shows its website and user name for 30 seconds as it opens; its password and note wait for Show. A key or a password you type shows as dots; made readable, it goes back to dots after 30 seconds or when you leave the tab. Never in the address, a draft or the browser's storage |
 | The page, while you change a login or a note | Its text is in the form. After 30 seconds without a key press, or when you leave the tab, the form is covered until you go on. The old password isn't loaded: an empty field keeps it |
 | The browser's own password store | No. The field is no password field, so browsers have no reason to offer to save it. An extension that reads every page can still see what you type or show |
 | The clipboard | After Copy, until something else is copied. Clipboard managers and other devices with a shared clipboard may keep it |
@@ -62,9 +62,10 @@ Both are private when you save them. Agents and plugins aren't told that they ex
 
 - An agent then sees that name and the title. A command gets `NAME_USERNAME`, `NAME_PASSWORD` and, if there is a website, `NAME_URL`.
 - **The password is hidden in the output.** One with fewer than 8 characters, or with characters no one sees, can be kept, but not allowed for agents. You also can't change an allowed login's password to such a one.
-- **The user name is hidden only from 8 characters on.** A shorter one, such as `admin`, would hide ordinary words. The website isn't hidden.
+- **The user name is hidden only from 8 characters on**, spaces not counted. A shorter one, such as `admin`, would hide ordinary words. The website isn't hidden.
 - The login's note is never given to a command.
 - **A command with a login can do what you can on that site**, as far as the site lets a program sign in: change the password, buy, delete. A key can often be limited, a password can't. Prefer a key, or an account made for the agent.
+- **A form gives agents no more than it showed.** If a login was allowed, or allowed elsewhere, after you opened its form, a new password isn't saved: you look at it again first.
 - Taken back, the name, projects and machines are deleted. Commands that already run go on with what they have.
 
 **A generated password** is made in the page with the browser's cryptographic random numbers. It has at least one letter of each case, a digit and, if you like, a symbol, and every such password is equally likely.
@@ -77,7 +78,7 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 - The answer for a key that isn't there, isn't allowed or is kept to another project is the same: nothing. A plugin can't find out which keys you have.
 - A permission holds wherever the key may be used: allow the key in another project later, and the plugin can read it for that one too. And allowing a key in a project from a plugin's card also lets the agents there use it. The card says so.
 - A plugin says for which project it asks. Without one it gets only keys for everywhere. Of two keys of one name the nearer project's counts, and if that one isn't allowed, the other isn't given in its place.
-- Taken back, the next request gets nothing. A request already being answered still gets its value. **A value a plugin already got can't be taken back**: it may still have it in memory, or have stored or sent it. Replace the key where it was issued.
+- Taken back, the next request gets nothing, and neither does one whose value is still being opened. **A value a plugin already got can't be taken back**: it may still have it in memory, or have stored or sent it. Replace the key where it was issued.
 - It can't list, change or delete keys, and gets nothing of a login or a note, not even that there is one. Nothing of this reaches a page or a session's worker: what a plugin does there with a value it got is its own doing.
 - A no holds for that plugin and that key's name in every project: a declined card isn't asked again from another one, and neither is a permission you took back. Its other open cards for the key close then, or can only be declined. You can still allow the plugin on the key's page.
 
@@ -89,16 +90,16 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 
 Before output leaves the server, everything that looks like a key given to that command becomes `[hidden NAME]`. The value and the output are compared the same way: without spaces, line breaks, letter case, colours and characters no one sees.
 
-**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON (as JavaScript, Python and Go write it) and HTML form.
+**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters, which are recognised in the other case too; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL (whichever characters the program encodes, a space as `+` or `%20`), JSON (as JavaScript, Python and Go write it) and HTML form.
 
-**Not recognised:** fewer than 12 characters in a row; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
+**Not recognised:** fewer than 12 characters in a row; a letter that becomes two in the other case, such as ß as SS; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
 
 **Not accepted when you save a key, or allow a login for agents:**
 
 - A key with fewer than 8 characters, not counting spaces and an accented letter as one. In base64 only the middle of a value is its own, and of a shorter one too little is left to tell it from other text. Keep a PIN as a login or a note.
 - A key with characters no one sees, such as zero width spaces, soft hyphens or control characters. They nearly always come from copying, and the key wouldn't work with them. The form says so and removes them if you like.
 
-**Not stopped:** a command that already runs goes on with its key when you delete the key, take a place or a machine back, or replace the value.
+**Not stopped:** a command that already runs goes on with its key when you delete the key, take a place or a machine back, or replace the value. One that still waits for its machine gets nothing you took back: what is allowed is checked again right before it starts. Whether agents may run commands at all is checked only when they ask.
 
 **Can be guessed from the time it takes:** an answer for a plugin says nothing about which keys there are, but looking for one that is there can take a little longer.
 
@@ -117,6 +118,6 @@ An agent that may use a key can take it. Preventing that needs the key to stay o
 
 ## A request can lie
 
-A card names what it grants before you press, and grants no more: the projects or everywhere, and the one machine. The project a chat is in is preset. For a chat or a plugin in no project nothing is preset: Save waits until you choose, and then says where the key will be used. A project is named with those it is in, and with when it was made if two would still read the same. The names follow while the card is open.
+A card names what it grants before you press, and grants no more: the projects or everywhere, and the one machine. If where the key may be used was changed since the card was read, nothing is done, and the card says how it is now. The project a chat is in is preset. For a chat or a plugin in no project nothing is preset: Save waits until you choose, and then says where the key will be used. A project is named with those it is in, and with when it was made if two would still read the same. The names follow while the card is open.
 
 A plugin's card names the plugin Pi says is asking; its reason is the plugin's own words. An agent misled by a web page can ask for a key with a good reason and a wrong link. The card shows the link's whole host name and opens nothing by itself. Paste a key only if you know why it is needed.

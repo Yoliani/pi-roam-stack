@@ -7,12 +7,15 @@ import { ErrorLine, type RequestFormProps, useAction, useHeld, useMessages } fro
 import { useCallback, useEffect, useState } from "react";
 import type { PluginKeyRequest } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { OwnKeys, type PluginAsk } from "./own.ts";
+import { type KeyRow, OwnKeys, type PluginAsk, type Scope, widened } from "./own.ts";
 import { usePlaceLabel, usePlaces } from "./places.tsx";
 import { type HeldOwn, NO_READ, Others, usePlacesStamp, ValueForm } from "./request-card.tsx";
 import styles from "./secrets.module.css";
 
 type Props = RequestFormProps<Static<typeof PluginKeyRequest.input>, Static<typeof PluginKeyRequest.answer>>;
+
+/** A key, and where the card said it may be used: if that changed since, nothing is allowed. */
+type Said = { readonly key: string; readonly seen: Scope };
 
 export function PluginRequestLine({ input }: Pick<Props, "input">) {
 	const { t } = useMessages(messages);
@@ -71,14 +74,17 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 			</>
 		);
 	const { plugin, title, name, standing } = asked;
-	/** Does `act`, which answers the key to allow; then tells the plugin. `undefined`: a key of the name is in one of the places. */
-	const settle = async (act: (ctx: Context) => Promise<string | undefined>): Promise<boolean> => {
+	/**
+	 * Does `act`, which answers the key to allow and where the card said it may be used; then tells the plugin.
+	 * `undefined`: a key of the name is in one of the places.
+	 */
+	const settle = async (act: (ctx: Context) => Promise<Said | undefined>): Promise<boolean> => {
 		if (!form.canAnswer) return false;
 		setTaken(false);
 		const done = await action.run(async (ctx) => {
-			const key = await act(ctx);
-			if (key !== undefined) await plain.allow({ key, plugin }, ctx);
-			return key !== undefined;
+			const said = await act(ctx);
+			if (said !== undefined) await plain.allow({ ...said, plugin }, ctx);
+			return said !== undefined;
 		});
 		if (done.kind === "done" && done.value) {
 			await form.answer({});
@@ -91,8 +97,12 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	};
 	const { here, others, place } = standing;
 	const kept = here !== null || others.length > 0;
-	const extend = (key: string) =>
-		settle(async (ctx) => ((await plain.extend({ key, place }, ctx)).kind === "saved" ? key : undefined));
+	const extend = ({ key, scope }: KeyRow) =>
+		settle(async (ctx) =>
+			(await plain.extend({ key, seen: scope, place }, ctx)).kind === "saved"
+				? { key, seen: widened(scope, place) }
+				: undefined,
+		);
 	return (
 		<Stack align="stretch" gap={form.compact ? "small" : "medium"}>
 			<Text className={styles.muted} data-secrets-plugin-line="">
@@ -111,7 +121,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 						{decline}
 						<Button
 							data-secrets-plugin-allow=""
-							onClick={() => void settle(async () => here.key)}
+							onClick={() => void settle(async () => ({ key: here.key, seen: here.scope }))}
 							pending={pending}
 						>
 							{here.scope.kind === "everywhere"
@@ -130,7 +140,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 					<Others
 						name={name}
 						noProject={t("pluginNoProject")}
-						onAllow={(row) => void extend(row.key)}
+						onAllow={(row) => void extend(row)}
 						pending={pending}
 						places={places}
 						standing={standing}
@@ -146,7 +156,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 					onSave={(value, scope) =>
 						settle(async (ctx) => {
 							const saved = await plain.add({ name, value, about: form.why.trim(), scope }, ctx);
-							return saved.kind === "saved" ? saved.key : undefined;
+							return saved.kind === "saved" ? { key: saved.key, seen: scope } : undefined;
 						})
 					}
 					pending={pending}

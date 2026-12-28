@@ -78,6 +78,23 @@ export async function keptItems(): Promise<(Pick<ItemRow, "kind" | "title" | "ag
 	});
 }
 
+/** The same owner, in another tab. */
+export async function rescope(key: string, scope: Scope): Promise<void> {
+	await own((keys, ctx) => keys.change({ key, scope }, ctx));
+}
+
+export async function shareLogin(key: string, name: string, scope: Scope): Promise<void> {
+	await asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		const now = (await until(items.items, () => true, ctx)).rows.find((row) => row.key === key)!;
+		await items.share({ key, was: now.agents?.name ?? null, name, scope }, ctx);
+	});
+}
+
+export async function unshareLogin(key: string): Promise<void> {
+	await asOwner(async (ctx) => (await ctx.get(OwnItems, {})).unshare({ key }, ctx));
+}
+
 /** A project `name` in `workspace`, and a session in it. */
 export async function makeProject(
 	workspace: WorkspaceId,

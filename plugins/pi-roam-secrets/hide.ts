@@ -23,26 +23,14 @@ export async function hide(text: string, keys: readonly Hidden[]): Promise<strin
 	const shown = plain(text);
 	/** For each character of `shown`, the key it belongs to: its index in `keys` and one more, 0 for none. */
 	const owner = new Uint8Array(shown.length);
-	const { text: packed, at: origin } = pack(shown);
-	const mark = (from: number, length: number, key: number) => {
-		const end = origin[from + length - 1]! + 1;
-		for (let at = origin[from]!; at < end; at++) if (owner[at] === 0) owner[at] = key + 1;
-	};
 	const sought: Sought[] = [];
 	for (const { value } of keys) sought.push(await soughtOf(value));
-	let last = -1;
-	for (let at = 0; at < packed.length; at++) {
-		if (at % AT_ONCE === AT_ONCE - 1) await turn();
-		if (at + RUN <= packed.length) {
-			const run = packed.slice(at, at + RUN);
-			// Two keys may share a run: it belongs to the one it goes on from.
-			if (last === -1 || !sought[last]!.runs.has(run)) last = sought.findIndex(({ runs }) => runs.has(run));
-			if (last !== -1) mark(at, RUN, last);
-		}
-		for (const [key, { whole }] of sought.entries())
-			for (const [length, forms] of whole)
-				if (at + length <= packed.length && forms.has(packed.slice(at, at + length))) mark(at, length, key);
-	}
+	const packed = pack(shown);
+	await find(packed, sought, owner);
+	// Programs differ in which characters of an address they encode, so what they encoded is read instead of guessed.
+	// A plus is itself or a space.
+	if (/%[0-9a-f]{2}/.test(packed.text)) await find(decoded(packed, "+"), sought, owner);
+	if (packed.text.includes("+")) await find(decoded(packed, ""), sought, owner);
 	let out = "";
 	for (let at = 0; at < shown.length; ) {
 		const key = owner[at]!;
@@ -52,6 +40,71 @@ export async function hide(text: string, keys: readonly Hidden[]): Promise<strin
 		at = end;
 	}
 	return out;
+}
+
+/** A text without its spaces, in one case, and where in the text shown each of its characters begins and ends. */
+type Packed = { readonly text: string; readonly from: Uint32Array; readonly to: Uint32Array };
+
+/** Marks in `owner` what of `packed` belongs to a key. */
+async function find({ text, from, to }: Packed, sought: readonly Sought[], owner: Uint8Array): Promise<void> {
+	const mark = (start: number, length: number, key: number) => {
+		const end = to[start + length - 1]!;
+		for (let at = from[start]!; at < end; at++) if (owner[at] === 0) owner[at] = key + 1;
+	};
+	let last = -1;
+	for (let at = 0; at < text.length; at++) {
+		if (at % AT_ONCE === AT_ONCE - 1) await turn();
+		if (at + RUN <= text.length) {
+			const run = text.slice(at, at + RUN);
+			// Two keys may share a run: it belongs to the one it goes on from.
+			if (last === -1 || !sought[last]!.runs.has(run)) last = sought.findIndex(({ runs }) => runs.has(run));
+			if (last !== -1) mark(at, RUN, last);
+		}
+		for (const [key, { whole }] of sought.entries())
+			for (const [length, forms] of whole)
+				if (at + length <= text.length && forms.has(text.slice(at, at + length))) mark(at, length, key);
+	}
+}
+
+/** `packed` with what an address encodes (`%2f`) read as the characters it stands for, and each plus as `plus`. */
+function decoded({ text, from, to }: Packed, plus: "+" | ""): Packed {
+	const starts = new Uint32Array(text.length);
+	const ends = new Uint32Array(text.length);
+	const pieces: string[] = [];
+	let count = 0;
+	const put = (piece: string, start: number, end: number) => {
+		for (let unit = 0; unit < piece.length; unit++) {
+			starts[count] = from[start]!;
+			ends[count++] = to[end - 1]!;
+		}
+		pieces.push(piece);
+	};
+	let done = 0;
+	const keep = (until: number) => {
+		starts.set(from.subarray(done, until), count);
+		ends.set(to.subarray(done, until), count);
+		count += until - done;
+		pieces.push(text.slice(done, until));
+	};
+	for (const { 0: match, index } of text.matchAll(/(?:%[0-9a-f]{2})+|\+/g)) {
+		keep(index);
+		done = index + match.length;
+		if (match === "+") {
+			put(plus, index, done);
+			continue;
+		}
+		const bytes = Buffer.from(match.replaceAll("%", ""), "hex");
+		// Character by character, so that each knows where it stood.
+		for (let at = 0; at < bytes.length; ) {
+			const first = bytes[at]!;
+			const size = first < 0xc0 ? 1 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
+			const end = Math.min(at + size, bytes.length);
+			put(folded(bytes.toString("utf8", at, end)).replace(/\s/g, ""), index + 3 * at, index + 3 * end);
+			at = end;
+		}
+	}
+	keep(text.length);
+	return { text: pieces.join(""), from: starts, to: ends };
 }
 
 async function soughtOf(value: string): Promise<Sought> {
@@ -76,23 +129,36 @@ function plain(text: string): string {
 	return stripVTControlCharacters(text).replace(/\r\n?/g, "\n").replace(UNSEEN, "");
 }
 
-/** Lower case for A to Z alone: other letters can change their length, which would move every place after them. */
-function lower(text: string): string {
-	return text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+/**
+ * `text` in one case. A letter whose length would change stays as it is, as that would move every place after it. By way
+ * of the capital, so that the two small sigmas, for example, are one.
+ */
+function folded(text: string): string {
+	return text
+		.replace(/[A-Z]+/g, (letters) => letters.toLowerCase())
+		.replace(/[^\p{ASCII}]/gu, (letter) => {
+			const upper = letter.toUpperCase();
+			const lower = upper.toLowerCase();
+			return upper.length === letter.length && lower.length === letter.length ? lower : letter;
+		});
 }
 
-/** `text` in lower case without white space, and where each of its characters was. */
-function pack(text: string): { readonly text: string; readonly at: Uint32Array } {
-	const at = new Uint32Array(text.length);
+/** `text` in one case without white space. */
+function pack(text: string): Packed {
+	const from = new Uint32Array(text.length);
+	const to = new Uint32Array(text.length);
 	let count = 0;
-	const packed = lower(text).replace(/\S+/g, (word, from: number) => {
-		for (let each = 0; each < word.length; each++) at[count++] = from + each;
+	const packed = folded(text).replace(/\S+/g, (word, start: number) => {
+		for (let each = 0; each < word.length; each++) {
+			from[count] = start + each;
+			to[count++] = start + each + 1;
+		}
 		return word;
 	});
-	return { text: packed.replace(/\s+/g, ""), at };
+	return { text: packed.replace(/\s+/g, ""), from, to };
 }
 
-/** The forms `value` is printed in. */
+/** The forms `value` is printed in; an address needs none, as its encoding is read (`decoded`). */
 function formsOf(value: string): readonly string[] {
 	const parts = writingsOf(value);
 	const encoded = new Set<string>();
@@ -107,13 +173,6 @@ function formsOf(value: string): readonly string[] {
 		for (const each of [json, ascii, go]) {
 			encoded.add(each);
 			encoded.add(each.replaceAll("/", "\\/"));
-		}
-		// A half of a character pair can't be in an address.
-		const url = encodeURIComponent(part.toWellFormed());
-		for (const each of [url, url.replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)]) {
-			encoded.add(each);
-			encoded.add(each.replaceAll("%20", "+"));
-			encoded.add(each.replaceAll("%2F", "/"));
 		}
 		const html = part.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 		encoded.add(html);

@@ -34,11 +34,11 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
-import { Secrets, valueUnavailable } from "@earendil-works/pi-roam/v1/server/secrets";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SecretsToolsKind } from "./contract.ts";
 import { ITEM_MEMBERS, itemStore } from "./item-store.ts";
 import { messages } from "./messages.ts";
-import { EVERYWHERE, KeyRow, Saved, Scope } from "./own.ts";
+import { KeyRow, Saved, Scope, sameScope, widened } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { tidied, wrongName, wrongValue } from "./rules.ts";
 import { refuse, vaultValues } from "./values.ts";
@@ -122,9 +122,12 @@ export const KeyStore = secretsPlugin.local("store", {
 		/** One value, decrypted now. */
 		read: method(Named, str()),
 		add: method(obj({ name: str(), value: str(), about: str(), scope: Scope, machine: opt(MachineId) }), Saved),
-		replace: method(obj({ key: str(), value: str() })),
+		replace: method(obj({ key: str(), value: str(), seen: Scope })),
 		change: method(obj({ key: str(), about: opt(str()), scope: opt(Scope) }), Saved),
-		extend: method(obj({ key: str(), place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }), Saved),
+		extend: method(
+			obj({ key: str(), seen: Scope, place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }),
+			Saved,
+		),
 		dropMachine: method(obj({ key: str(), machine: MachineId })),
 		remove: method(Named),
 		used: method(Named),
@@ -132,7 +135,7 @@ export const KeyStore = secretsPlugin.local("store", {
 		mayRead: method(obj({ key: str(), plugin: str() }), bool()),
 		/** One value for `plugin`; `null`: it may not read it. */
 		readFor: method(obj({ key: str(), plugin: str() }), union([str(), nul()])),
-		allow: method(obj({ key: str(), plugin: str() })),
+		allow: method(obj({ key: str(), plugin: str(), seen: Scope })),
 		disallow: method(obj({ key: str(), plugin: str() })),
 		/** Notes what a plugin asks for. */
 		wish: method(
@@ -164,12 +167,6 @@ function sharing<Row extends Pick<KeyRow, "key" | "scope">>(rows: readonly Row[]
 }
 
 type Stored = RowOf<ColumnsOf<typeof Keys>>;
-
-/** `scope` with `place` in it too; `null`: everywhere. */
-function widened(scope: Scope, place: WorkspaceId | null): Scope {
-	if (place === null || scope.kind === "everywhere") return EVERYWHERE;
-	return { kind: "places", places: [...new Set([...scope.places, place])] };
-}
 
 /** A row without its ticket. */
 const shown = ({ key, name, about, scope, machines, savedAt, usedAt }: Omit<Stored, "token">): KeyRow => ({
@@ -248,9 +245,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				return new TextEncoder().encode(text);
 			};
 			const values = vaultValues(vault, owner, fileVault);
-			const openValue = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> => {
-				const { name, token } = await self.tx((tx) => found(tx, key), ctx);
-				return values.open(name, token, ctx);
+			const openValue = (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> =>
+				values.open(() => self.tx((tx) => found(tx, key), ctx), ctx);
+			/** The key, if it may still be used where the owner's page said (`seen`). */
+			const asSeen = async (tx: Tx, key: string, seen: Scope) => {
+				const row = await found(tx, key);
+				if (!sameScope(row.scope, seen)) throw refuse(`${row.name} was changed`, messages.message("keyChanged"));
+				return row;
 			};
 			const items = itemStore(self, values, clash);
 			self.open(
@@ -301,23 +302,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					await values.drop(token, ctx);
 					return { kind: "taken" as const, key: made };
 				},
-				replace: async ({ key, value }, ctx) => {
-					const { name, token } = await self.tx((tx) => found(tx, key), ctx);
-					const bytes = checked(name, value);
-					const thing = owner.thing.value;
-					let next = token;
+				replace: async ({ key, value, seen }, ctx) => {
+					const { name } = await self.tx((tx) => asSeen(tx, key, seen), ctx);
+					// A value of its own first: the key gets it only if it is still as seen once the vault is done.
+					const token = await values.put(checked(name, value), ctx);
+					let left = token;
 					try {
-						await vault.replace({ thing, token, value: bytes }, ctx);
-					} catch (error) {
-						// The old value is out of reach (a restored Pi without its vault's key): a new one takes its place.
-						if (!valueUnavailable(error)) throw error;
-						next = await vault.put({ thing, value: bytes }, ctx);
+						left = await self.tx(async (tx) => {
+							const before = await asSeen(tx, key, seen);
+							tx.update(keys, { key }, { token, savedAt: epochNow() });
+							return before.token;
+						}, ctx);
+					} finally {
+						await values.drop(left, ctx);
 					}
-					bytes.fill(0);
-					await self.tx(async (tx) => {
-						await found(tx, key);
-						tx.update(keys, { key }, { token: next, savedAt: epochNow() });
-					}, ctx);
 					return null;
 				},
 				change: ({ key, about, scope }, ctx) =>
@@ -335,9 +333,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						);
 						return { kind: "saved" as const, key };
 					}, ctx),
-				extend: ({ key, place, machine }, ctx) =>
+				extend: ({ key, seen, place, machine }, ctx) =>
 					self.tx(async (tx) => {
-						const row = await found(tx, key);
+						const row = await asSeen(tx, key, seen);
 						const scope = place === undefined ? row.scope : widened(row.scope, place);
 						const other = await clash(tx, row, scope);
 						if (other !== undefined) return { kind: "taken" as const, key: other };
@@ -377,11 +375,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						if (now - grant.readAt >= USE_NOTED_MS) tx.update(grants, { key, plugin }, { readAt: now });
 						return true;
 					}, ctx);
-					return allowed ? openValue(key, ctx) : null;
+					if (!allowed) return null;
+					const value = await openValue(key, ctx);
+					// Opening can take a while: a permission taken back meanwhile counts.
+					return (await self.tx((tx) => tx.get(grants, { key, plugin }), ctx)) === undefined ? null : value;
 				},
-				allow: ({ key, plugin }, ctx) =>
+				allow: ({ key, plugin, seen }, ctx) =>
 					self.tx(async (tx) => {
-						const { name } = await found(tx, key);
+						const { name } = await asSeen(tx, key, seen);
 						if ((await tx.get(grants, { key, plugin })) === undefined) tx.put(grants, { key, plugin, readAt: 0 });
 						await answer(tx, plugin, name, false);
 						return null;

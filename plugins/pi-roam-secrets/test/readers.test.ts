@@ -2,11 +2,17 @@
 // back, and no value in what is stored or reported. The two plugins asking are real ones, loaded beside this one.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Request, RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	Request,
+	RequestInbox,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { raiseAsServer, Things } from "@earendil-works/pi-roam/v1/server";
 import { person, refused } from "@earendil-works/pi-roam/v1/testing";
 import { PluginKeyRequest } from "../contract.ts";
-import { OwnKeys } from "../own.ts";
+import { EVERYWHERE, OwnKeys } from "../own.ts";
 import { type TestPi, testPi } from "./pi.ts";
 import { tracesOf } from "./traces.ts";
 
@@ -21,7 +27,12 @@ beforeEach(async () => {
 afterEach(() => pi?.close());
 
 const add = async (...args: Parameters<TestPi["add"]>) => (await pi.add(...args)).key;
-const allow = (key: string, plugin = READER) => pi.own((own, ctx) => own.allow({ key, plugin }, ctx));
+/** The owner allows the key as it is now. */
+const allow = (key: string, plugin = READER) =>
+	pi.own(async (own, ctx) => {
+		const seen = (await until(own.keys, () => true, ctx)).rows.find((row) => row.key === key)!.scope;
+		return own.allow({ key, plugin, seen }, ctx);
+	});
 const disallow = (key: string, plugin = READER) => pi.own((own, ctx) => own.disallow({ key, plugin }, ctx));
 const plugins = async (key: string) =>
 	(await pi.own((own, ctx) => own.plugins({ key }, ctx))).map(({ plugin, title, allowed }) => [
@@ -67,7 +78,7 @@ describe("a plugin that asks for a key", () => {
 	it("gets nothing once it is taken back, and the new value after a replace", async () => {
 		const key = await add("DEMO_KEY", VALUE);
 		await allow(key);
-		await pi.own((own, ctx) => own.replace({ key, value: OTHER }, ctx));
+		await pi.own((own, ctx) => own.replace({ key, value: OTHER, seen: EVERYWHERE }, ctx));
 		assert.equal(await pi.reads("DEMO_KEY"), OTHER);
 		await disallow(key);
 		assert.equal(await pi.reads("DEMO_KEY"), null);
@@ -184,7 +195,9 @@ describe("a plugin's card", () => {
 it("only the owner allows a plugin", async () => {
 	const key = await add("DEMO_KEY", VALUE);
 	const admin = await person(pi.server(), { name: "Ada", in: [pi.root], role: "admin" }, context);
-	await refused(pi.as(admin, async (ctx) => (await ctx.get(OwnKeys, {})).allow({ key, plugin: READER }, ctx)));
+	await refused(
+		pi.as(admin, async (ctx) => (await ctx.get(OwnKeys, {})).allow({ key, plugin: READER, seen: EVERYWHERE }, ctx)),
+	);
 	assert.equal(await pi.reads("DEMO_KEY"), null);
 });
 

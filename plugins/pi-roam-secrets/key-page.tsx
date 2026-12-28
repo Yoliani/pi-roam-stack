@@ -88,7 +88,7 @@ export function KeyPage({
 				note={t("machinesNote")}
 				onAllow={async (machine, on, ctx) => {
 					const at = { key: row.key, machine };
-					if (on) await held.plain.extend(at, ctx);
+					if (on) await held.plain.extend({ ...at, seen: row.scope }, ctx);
 					else await held.plain.dropMachine(at, ctx);
 				}}
 			/>
@@ -166,7 +166,7 @@ function ReplaceForm({ held, row, onDone }: FormProps) {
 	const ready = savable(value);
 	const save = async () => {
 		if (!ready) return;
-		const saved = await action.run((ctx) => held.plain.replace({ key: row.key, value }, ctx));
+		const saved = await action.run((ctx) => held.plain.replace({ key: row.key, value, seen: row.scope }, ctx));
 		if (saved.kind === "done") onDone();
 	};
 	return (

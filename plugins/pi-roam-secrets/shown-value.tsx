@@ -13,6 +13,19 @@ import styles from "./secrets.module.css";
 export const SHOWN_MS = 30_000;
 const COPIED_MS = 2_000;
 
+/** Runs `hide` after 30 seconds, or as the tab goes out of sight; the answer ends that. */
+export function hidesSoon(hide: () => void): () => void {
+	const away = () => {
+		if (document.visibilityState === "hidden") hide();
+	};
+	const timer = setTimeout(hide, SHOWN_MS);
+	document.addEventListener("visibilitychange", away);
+	return () => {
+		clearTimeout(timer);
+		document.removeEventListener("visibilitychange", away);
+	};
+}
+
 export function ShownValue({
 	held,
 	label,
@@ -43,16 +56,7 @@ export function ShownValue({
 	// Before the value is painted: from then on it always has something that hides it.
 	useLayoutEffect(() => {
 		if (value === undefined) return;
-		const hide = () => setValue(undefined);
-		const away = () => {
-			if (document.visibilityState === "hidden") hide();
-		};
-		const timer = setTimeout(hide, SHOWN_MS);
-		document.addEventListener("visibilitychange", away);
-		return () => {
-			clearTimeout(timer);
-			document.removeEventListener("visibilitychange", away);
-		};
+		return hidesSoon(() => setValue(undefined));
 	}, [value]);
 	useEffect(() => {
 		if (copied !== "yes") return;

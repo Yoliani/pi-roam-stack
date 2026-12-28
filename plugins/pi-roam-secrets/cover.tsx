@@ -10,7 +10,8 @@ import { SHOWN_MS } from "./shown-value.tsx";
 
 export function Cover({ children }: { readonly children: ReactNode }) {
 	const { t } = useMessages(messages);
-	const [covered, setCovered] = useState(false);
+	// Its fields may come once nobody looks any more.
+	const [covered, setCovered] = useState(() => document.visibilityState === "hidden");
 	const again = useRef(() => {});
 	useEffect(() => {
 		if (covered) return;

@@ -50,7 +50,7 @@ describe("the owner", () => {
 		assert.equal((await pi.own((own, ctx) => own.read({ key }, ctx))).value, VALUE);
 		await pi.own((own, ctx) => own.change({ key, about: "Reads payments" }, ctx));
 		assert.deepEqual(await listed(), [{ ...row, about: "Reads payments" }]);
-		await pi.own((own, ctx) => own.replace({ key, value: OTHER }, ctx));
+		await pi.own((own, ctx) => own.replace({ key, value: OTHER, seen: EVERYWHERE }, ctx));
 		assert.equal((await pi.own((own, ctx) => own.read({ key }, ctx))).value, OTHER);
 		await pi.own((own, ctx) => own.remove({ key }, ctx));
 		assert.deepEqual(await listed(), []);
@@ -247,7 +247,7 @@ describe("where a key may be used", () => {
 			[false],
 		);
 		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], box), /may not be used on the machine you work on/);
-		await pi.own((own, ctx) => own.extend({ key, machine: box }, ctx));
+		await pi.own((own, ctx) => own.extend({ key, seen: EVERYWHERE, machine: box }, ctx));
 		const ran = await run(session, `${SHOW}; ps -axww -o command= > seen.txt`, ["DEMO_KEY"], box);
 		assert.deepEqual(ran, { exitCode: 0, output: "[hidden DEMO_KEY]", cut: false });
 		assert.deepEqual(await tracesOf(VALUE, pi.folder), []);
@@ -280,10 +280,12 @@ describe("where a key may be used", () => {
 	it("extending a key allows that place alone, and is refused where another of its name is", async () => {
 		const [shop, site] = [await pi.makeProject("Shop"), await pi.makeProject("Site")];
 		const key = keyOf(await pi.add("DEMO_KEY", VALUE, { kind: "places", places: [shop] }));
-		await pi.own((own, ctx) => own.extend({ key, place: site }, ctx));
+		await pi.own((own, ctx) => own.extend({ key, seen: { kind: "places", places: [shop] }, place: site }, ctx));
 		assert.deepEqual((await listed())[0]!.scope, { kind: "places", places: [shop, site] });
 		const everywhere = keyOf(await pi.add("DEMO_KEY", OTHER));
-		const refusal = await pi.own((own, ctx) => own.extend({ key, place: null }, ctx));
+		const refusal = await pi.own((own, ctx) =>
+			own.extend({ key, seen: { kind: "places", places: [site, shop] }, place: null }, ctx),
+		);
 		assert.deepEqual(refusal, { kind: "taken", key: everywhere });
 	});
 });

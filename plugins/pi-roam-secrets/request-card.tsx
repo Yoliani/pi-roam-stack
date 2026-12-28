@@ -115,7 +115,11 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 		if (!form.canAnswer) return false;
 		setTaken(false);
 		const done = await action.run(act);
-		if (done.kind !== "done") return false;
+		if (done.kind !== "done") {
+			// What the card is about may have changed: it says how that is now.
+			await load();
+			return false;
+		}
 		if (!done.value) {
 			setTaken(true);
 			await load();
@@ -128,7 +132,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	/** Allows a key where this session works: in `place` (left out: where it is allowed already) and on its machine. */
 	const allow = async (row: KeyRow, place: WorkspaceId | null | undefined, ctx: Context) => {
 		const more = { ...(place === undefined ? {} : { place }), ...(machine === undefined ? {} : { machine }) };
-		return (await held.plain.extend({ key: row.key, ...more }, ctx)).kind === "saved";
+		return (await held.plain.extend({ key: row.key, seen: row.scope, ...more }, ctx)).kind === "saved";
 	};
 	const decline = (
 		<Button disabled={pending} hierarchy="tertiary" onClick={() => void form.decline()}>
@@ -153,7 +157,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 						onSave={(value, scope) =>
 							settle(async (ctx) => {
 								if (asks.replaces !== null) {
-									await held.plain.replace({ key: asks.replaces.key, value }, ctx);
+									await held.plain.replace({ key: asks.replaces.key, value, seen: asks.replaces.scope }, ctx);
 									return machine === undefined || allow(asks.replaces, undefined, ctx);
 								}
 								const about = form.why.trim();
