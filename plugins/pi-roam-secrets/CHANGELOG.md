@@ -11,7 +11,7 @@
 - What you type for a key goes back to dots after 30 seconds, or when you leave the tab.
 - Fixed: a command that waited for its machine still got a key you took back meanwhile, and a plugin one whose value was still being opened.
 - **Two tabs, or a slow one:** what you do is done only to what you saw. If something was changed elsewhere meanwhile, nothing is saved or allowed, what you typed stays, and you see how it is now. Before, a card could allow more than it said, and a project taken back could come back.
-- A page allows more only once everything that touches is on it: projects, machines and plugins. Taking back always works, also when a list can't be read.
+- A page allows more only once everything that touches is on it: projects, machines and plugins. Projects and machines can be taken back also when a list can't be read; a plugin once the plugins are there.
 - A project that is archived or gone is listed on the page of a key or login still allowed there, to take back.
 - Fixed: many short values held up all of Pi for moments at a time while they were looked for in an output.
 - A card that offers a key to one project more names the other machines and plugins that come along.

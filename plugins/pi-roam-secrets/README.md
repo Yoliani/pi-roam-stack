@@ -119,7 +119,8 @@ export default defineFacet((host, self) => {
 - The field for a value or a password shows dots but isn't a password field, so that browsers don't offer to remember it. A screen reader may say aloud what you type there, and other programs that may read the screen can too.
 - Plugins' cards that were open before the update to this version aren't tied together until the plugin asks again: if you decline one, its others for that key can still be allowed until then. After you take a permission back they stay in the Inbox, but can only be declined.
 - If a key, login or note was changed in another tab meanwhile, what you do in this one isn't done: you see how it is now first, and what you typed stays.
-- Nothing more can be allowed on a page before all it would touch is there: the projects, the machines and, for a key, the plugins. If the plugins can't be read, the page says so. Taking back works all the same.
+- Nothing more can be allowed on a page before all it would touch is there: the projects, the machines and, for a key, the plugins. Projects and machines can be taken back all the same. A plugin can be taken back once the plugins are there: if they can't be read, the page says so; press **Try again** first, or delete the key.
+- While your projects can't be listed, a new password can't be saved for a login that agents may use. The form doesn't say why. Its other fields can be saved.
 - Conversations of [Agent harnesses](../pi-roam-harnesses/README.md) and Antigravity's own agent work with their own tools, so they can't use these keys.
 - A backup holds the values encrypted, without the vault's key: keep Pi's recovery key.
 - With the plugin off, the keys stay in the vault and nothing uses them.

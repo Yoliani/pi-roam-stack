@@ -214,7 +214,7 @@ export const messages = secretsPlugin.messages({
 		plugins: "Plugins that may read it",
 		pluginsNone: "No plugin has asked for it.",
 		pluginsUnread:
-			"The plugins that may read it can't be shown now, so it can't be allowed for more. You can still take back what is allowed.",
+			"The plugins that may read it can't be shown now, so it can't be allowed for more. You can still take back projects and machines. To take back a plugin, press “Try again” first, or delete the key.",
 		again: "Try again",
 		pluginsNote:
 			"An allowed plugin gets the value itself. This keeps order among your plugins; it is no lock, as every installed plugin can reach all of this Pi's data.",
@@ -431,7 +431,7 @@ export const messages = secretsPlugin.messages({
 		plugins: "Plugins que pueden leerla",
 		pluginsNone: "Ningún plugin la ha pedido.",
 		pluginsUnread:
-			"Ahora no se pueden mostrar los plugins que pueden leerla, así que no se puede permitir para más. Aún puedes retirar lo permitido.",
+			"Ahora no se pueden mostrar los plugins que pueden leerla, así que no se puede permitir para más. Aún puedes retirar proyectos y máquinas. Para retirar un plugin, pulsa antes “Reintentar” o elimina la clave.",
 		again: "Reintentar",
 		pluginsNote:
 			"Un plugin permitido recibe el valor mismo. Esto pone orden entre tus plugins; no es un candado, porque todo plugin instalado puede llegar a todos los datos de este Pi.",
