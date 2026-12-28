@@ -35,18 +35,16 @@ import {
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { KeyRequest, PluginKeyRequest, SecretsToolsKind, SWITCHES } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { AgentKeys, type KeyRow, OwnKeys, type Standing } from "./own.ts";
+import { AgentKeys, type KeyRow, OwnItems, OwnKeys, type Parts, type Standing } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { placesOf, usable } from "./reach.ts";
 import { noteNo, openCards, serveReaders } from "./readers.ts";
-import { runWithKeys } from "./run.ts";
+import { hiddenAs, variablesOf, wrongValue } from "./rules.ts";
+import { type Given, runWithKeys } from "./run.ts";
 import { KeyStore, serveStore } from "./store.ts";
 
 /** The tools' switches, a value per thing. */
 const Switches = secretsPlugin.thingValue(SecretsToolsKind, "switches", switchesValue(SWITCHES));
-
-/** How many keys a page of the owner's list holds. */
-const PAGE = 200;
 
 export default defineFacet((host, self) => {
 	serveStore(host);
@@ -87,10 +85,9 @@ export default defineFacet((host, self) => {
 					throw invalid("args", `secrets: no key ${key}`, { message: messages.message("gone") });
 				return row;
 			};
-			const keys = own.list("keys", [[store.keys.all, {}]], { first: PAGE });
 			return {
-				keys: keys.value,
-				more: (ctx) => keys.more(ctx),
+				// All of them, so that a search on the page misses none.
+				keys: own.list("keys", [[store.keys.all, {}]]).value,
 				read: async (args, ctx) => ({ value: await store.read(args, ctx) }),
 				add: (args, ctx) => store.add(args, ctx),
 				replace: (args, ctx) => store.replace(args, ctx),
@@ -142,6 +139,32 @@ export default defineFacet((host, self) => {
 	);
 
 	host.serve(
+		OwnItems,
+		(_params, _principal, _admitted, own) => {
+			const store = own.get(KeyStore, {});
+			return {
+				items: own.list("items", [[store.items.all, {}]]).value,
+				read: async (args, ctx) => ({ value: await store.readPart(args, ctx) }),
+				open: async (args, ctx) => {
+					const { website, username, password, note } = await store.parts(args, ctx);
+					return { website, username, password: hiddenAs(password), note: note !== "" };
+				},
+				form: async (args, ctx) => {
+					const { website, username, note } = await store.parts(args, ctx);
+					return { website, username, note };
+				},
+				add: ({ kind, title, ...parts }, ctx) => store.addItem({ kind, title, parts }, ctx),
+				change: (args, ctx) => store.changeItem(args, ctx),
+				share: (args, ctx) => store.share(args, ctx),
+				unshare: (args, ctx) => store.unshare(args, ctx),
+				allowMachine: (args, ctx) => store.allowMachine(args, ctx),
+				remove: (args, ctx) => store.removeItem(args, ctx),
+			};
+		},
+		{ admit: admitOwner, untraced: true },
+	);
+
+	host.serve(
 		AgentKeys,
 		(_params, principal, _admitted, own) => {
 			const store = own.get(KeyStore, {});
@@ -151,18 +174,23 @@ export default defineFacet((host, self) => {
 			const machines = own.registry(MachineConnections);
 			// `sessionOnly` lets in nobody else.
 			const session = (principal as { readonly session: SessionId }).session;
-			const mine = async (ctx: Ctx<PiRoamPrincipal>) =>
-				usable(
-					await store.rows({}, ctx),
+			/** The keys and the allowed logins of this session, told apart by `title`, which only a login has. */
+			const mine = async (ctx: Ctx<PiRoamPrincipal>) => {
+				const keys = (await store.rows({}, ctx)).map((row) => ({ ...row, title: undefined }));
+				const logins = (await store.logins({}, ctx)).map((row) => ({ ...row, about: `Login: ${row.title}` }));
+				return usable<Mine>(
+					[...keys, ...logins],
 					(await placesOf(session, ctx)).map(({ workspace }) => workspace),
 				);
+			};
 			const away = (machine: string) => machine !== device.thing.value;
 			return {
 				look: async ({ machine }, ctx) => ({
-					keys: (await mine(ctx)).map(({ name, about, machines: allowed }) => ({
+					keys: (await mine(ctx)).map(({ name, about, title, machines: allowed }) => ({
 						name,
 						about,
 						ready: !away(machine) || allowed.includes(machine),
+						...(title === undefined ? {} : { gives: Object.values(variablesOf(name)) }),
 					})),
 					owner: (await people.owner({}, ctx)).person,
 					away: away(machine),
@@ -171,7 +199,7 @@ export default defineFacet((host, self) => {
 					const caller = { kind: "agent", session } as const;
 					checkMachine(at.machine, caller, await machineAnswer(things, session, at.machine, caller, ctx));
 					const own = new Map((await mine(ctx)).map((row) => [row.name, row]));
-					const rows = [...new Set(names)].map((name): KeyRow => {
+					const rows = [...new Set(names)].map((name): Mine => {
 						const row = own.get(name);
 						if (row === undefined) throw invalid("args", `secrets: there is no key ${name} for this session`);
 						if (away(at.machine) && !row.machines.includes(at.machine))
@@ -185,16 +213,39 @@ export default defineFacet((host, self) => {
 					const reached = await reachMachine(things, machines.value, session, at.machine, ctx);
 					if (reached === undefined) throw invalid("args", "secrets: this machine can't be reached");
 					// Read last, and only for this command.
-					const keys = [];
-					for (const { key, name } of rows) keys.push({ name, value: await store.read({ key }, ctx) });
-					for (const { key } of rows) await store.used({ key }, ctx);
-					return runWithKeys(reached.env, { command, folder: at.folder, keys, timeout }, ctx);
+					const given: Given[] = [];
+					for (const { key, name, title } of rows)
+						if (title === undefined) given.push({ name, value: await store.read({ key }, ctx), hidden: true });
+						else given.push(...loginGives(name, await store.parts({ key }, ctx)));
+					const twice = given.find(({ name }, at) => given.findIndex((each) => each.name === name) !== at);
+					if (twice !== undefined)
+						throw invalid("args", `secrets: two of these give ${twice.name}; use them in separate commands`);
+					for (const { key, title } of rows)
+						await (title === undefined ? store.used({ key }, ctx) : store.usedItem({ key }, ctx));
+					return runWithKeys(reached.env, { command, folder: at.folder, given, timeout }, ctx);
 				},
 			};
 		},
 		{ admit: sessionOnly, untraced: true },
 	);
 });
+
+/** What a session's agents may use: a key, or a login with its `title`. */
+type Mine = Pick<KeyRow, "key" | "name" | "about" | "scope" | "machines"> & { readonly title: string | undefined };
+
+/** What a command gets of a login, by the names of its variables; its note is never among it. */
+function loginGives(login: string, { website, username, password }: Parts): readonly Given[] {
+	const names = variablesOf(login);
+	// Checked as it was allowed and at each change; a password that would show is never given.
+	if (hiddenAs(password) !== "ok")
+		throw invalid("args", `secrets: the password of ${login} can't be hidden, so it isn't given to a command`);
+	return [
+		{ name: names.password, value: password, hidden: true },
+		// A short one, such as "admin", would hide ordinary words.
+		{ name: names.username, value: username, hidden: wrongValue(username) === undefined },
+		...(website === "" ? [] : [{ name: names.website, value: website, hidden: false }]),
+	];
+}
 
 /** Lets in a session's worker, for its agents, and nobody else. */
 function sessionOnly(_params: object, principal: PiRoamPrincipal) {

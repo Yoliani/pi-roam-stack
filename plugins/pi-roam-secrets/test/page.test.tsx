@@ -12,10 +12,12 @@ import { waitFor } from "@testing-library/dom";
 import { SecretsSheet } from "../key-list.tsx";
 import { OwnKeys } from "../own.ts";
 import {
+	addItem,
 	addKey,
 	ask,
 	forgedAsk,
 	kept,
+	keptItems,
 	makeProject,
 	makeSession,
 	mayRead,
@@ -73,6 +75,7 @@ it("a new key: its form says what is wrong, saves, and opens the key; no value s
 	const { project } = await makeProject(await rootOf(page), "Coffee shop");
 	await openList(page);
 	await page.user.click(await find("[data-secrets-none] [data-secrets-add]"));
+	await page.user.click(await find("[data-secrets-add-kind=key]"));
 	const name = await find<HTMLInputElement>("[data-secrets-name-field]");
 	assert.ok(document.activeElement === name, "typing starts at once");
 	const save = () => document.querySelector<HTMLButtonElement>("[data-secrets-save]")!;
@@ -133,6 +136,7 @@ it("a value with characters no one sees is named before it is saved, and one pre
 	const page = await componentPage({ as: "owner" });
 	await openList(page);
 	await page.user.click(await find("[data-secrets-add]"));
+	await page.user.click(await find("[data-secrets-add-kind=key]"));
 	await page.user.type(await find("[data-secrets-name-field]"), "DEMO_KEY");
 	await page.screen.findByText("At least 8 characters");
 	const field = await find<HTMLTextAreaElement>("[data-secrets-value]");
@@ -354,6 +358,206 @@ it("a link that isn't plainly a web page is no link", async () => {
 		assert.equal(document.querySelectorAll("[data-secrets-get]").length, 0, url);
 		page.render(null);
 	}
+});
+
+const PASSWORD = "demo_password_7Qm2Zx9Lk4Rt";
+const NOTE = "velvet-harbor-8841 opens the storage room";
+const LOGIN = { website: "admin.shop.example", username: "owner@shop.example", password: PASSWORD, note: NOTE };
+/** What every item without agents has. */
+const PRIVATE = { agents: null };
+const outOfSight = () => {
+	Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+	document.dispatchEvent(new Event("visibilitychange"));
+	delete (document as { visibilityState?: unknown }).visibilityState;
+};
+const pressable = (button: HTMLButtonElement) =>
+	(button.getAttribute("aria-disabled") ?? String(button.disabled)) !== "true";
+
+it("a new login: with a generated password, which no browser is invited to keep, and nothing of it stays", async () => {
+	const page = await componentPage({ as: "owner" });
+	await openList(page);
+	await page.user.click(await find("[data-secrets-add]"));
+	await page.user.click(await find("[data-secrets-add-kind=login]"));
+	await page.user.type(await find("[data-secrets-title-field]"), "Shop admin");
+	await page.user.type(await find("[data-secrets-website-field]"), LOGIN.website);
+	await page.user.type(await find("[data-secrets-username-field]"), LOGIN.username);
+	const field = await find<HTMLTextAreaElement>("[data-secrets-password]");
+	await page.user.type(field, "4711");
+	await page.screen.findByText(/You can keep it, but agents couldn't use this login/);
+	assert.ok(pressable(await find<HTMLButtonElement>("[data-secrets-save]")), "a short one can be kept");
+	await page.user.click(await find("[data-secrets-generate]"));
+	assert.match(field.value, /^[A-Za-z0-9!#%*+.:=?@_-]{20}$/);
+	const first = field.value;
+	await page.user.click(await page.screen.findByRole("button", { name: "Without" }));
+	assert.match(field.value, /^[A-Za-z0-9]{20}$/);
+	await page.user.click(await page.screen.findByRole("button", { name: "Another one" }));
+	assert.notEqual(field.value, first);
+	assert.equal(document.querySelectorAll("input[type=password], form [name], form [autocomplete=on]").length, 0);
+	for (const each of document.querySelectorAll("form input:not([type=range]), form textarea"))
+		assert.equal(each.getAttribute("autocomplete"), "off");
+	const made = field.value;
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-page='Shop admin']");
+	assert.ok(!holds(made));
+	assert.deepEqual(await keptItems(), [
+		{ kind: "login", title: "Shop admin", ...PRIVATE, parts: { ...LOGIN, password: made, note: "" } },
+	]);
+});
+
+it("a login's page: website and user name at once, password and note when asked for, each copied by itself", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addItem("login", "Shop admin", LOGIN);
+	const written: string[] = [];
+	const clipboard = {
+		write: async ([item]: ClipboardItem[]) => void written.push(await (await item!.getType("text/plain")).text()),
+	};
+	Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+	await openList(page);
+	for (const value of Object.values(LOGIN)) assert.ok(!holds(value), "nothing in the list");
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	const website = await find("[data-secrets-shown=website] a");
+	assert.equal(website.getAttribute("href"), "https://admin.shop.example/");
+	assert.equal(website.getAttribute("rel"), "noreferrer noopener");
+	assert.equal((await find("[data-secrets-shown=username]")).textContent, LOGIN.username);
+	assert.ok(!holds(PASSWORD) && !holds(NOTE));
+	for (const part of ["username", "password"]) {
+		await page.user.click(await find(`[data-secrets-copy=${part}]`));
+		await waitFor(() => assert.equal(text(`[data-secrets-copy=${part}]`), "Copied"));
+	}
+	assert.deepEqual(written, [LOGIN.username, PASSWORD]);
+	assert.ok(!holds(PASSWORD));
+	await page.user.click(await find("[data-secrets-show=password]"));
+	assert.equal((await find("[data-secrets-shown=password]")).textContent, PASSWORD);
+	outOfSight();
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-secrets-shown]").length, 0));
+	for (const value of Object.values(LOGIN)) assert.ok(!holds(value));
+	delete (navigator as { clipboard?: unknown }).clipboard;
+});
+
+it("an address that would run something is no link", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addItem("login", "Shop admin", { ...LOGIN, website: "javascript:alert(1)" });
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	assert.equal((await find("[data-secrets-shown=website]")).textContent, "javascript:alert(1)");
+	assert.equal(document.querySelectorAll("[data-secrets-shown] a").length, 0);
+});
+
+it("changing a login doesn't load its password, keeps it when left empty, and is covered out of sight", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addItem("login", "Shop admin", LOGIN);
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	await page.user.click(await find("[data-secrets-change]"));
+	const user = await find<HTMLInputElement>("[data-secrets-username-field]");
+	assert.equal(user.value, LOGIN.username);
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-password]")).value, "");
+	await page.screen.findByText("Leave it empty to keep the present one.");
+	assert.ok(!holds(PASSWORD));
+	await page.user.clear(user);
+	await page.user.type(user, "helper@shop.example");
+	outOfSight();
+	await find("[data-secrets-covered]");
+	for (const value of [...Object.values(LOGIN), "helper@shop.example"]) assert.ok(!holds(value), "covered");
+	await page.user.click(await page.screen.findByRole("button", { name: "Go on" }));
+	assert.equal((await find<HTMLInputElement>("[data-secrets-username-field]")).value, "helper@shop.example");
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-shown=username]");
+	const parts = { ...LOGIN, username: "helper@shop.example" };
+	assert.deepEqual(
+		(await keptItems()).map((each) => each.parts),
+		[parts],
+	);
+});
+
+it("a login is allowed for agents only by its owner's choice of a name and a place, and made private again", async () => {
+	const page = await componentPage({ as: "owner" });
+	const { project } = await makeProject(await rootOf(page), "Coffee shop");
+	await addItem("login", "Café admin", LOGIN);
+	await openList(page);
+	assert.match(text("[data-secrets-name='Café admin']")!, /Private/);
+	await page.user.click(await find("[data-secrets-name='Café admin']"));
+	await page.user.click(await find("[data-secrets-let]"));
+	assert.equal((await find<HTMLInputElement>("[data-secrets-name-field]")).value, "CAFE_ADMIN");
+	await page.screen.findByText("Commands get CAFE_ADMIN_USERNAME, CAFE_ADMIN_PASSWORD, CAFE_ADMIN_URL");
+	assert.ok(!pressable(await find<HTMLButtonElement>("[data-secrets-save]")), "no place is chosen for them");
+	await page.user.click(page.screen.getByRole("button", { name: "Only in…" }));
+	await page.user.click(await find("[data-secrets-place='Coffee shop']"));
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-shared=CAFE_ADMIN]");
+	const agents = async () => (await keptItems())[0]!.agents;
+	assert.deepEqual(await agents(), { name: "CAFE_ADMIN", scope: only(project), machines: [] });
+	await page.user.click(page.screen.getByRole("button", { name: "Everywhere" }));
+	await waitFor(async () => assert.deepEqual((await agents())?.scope, EVERYWHERE));
+	await page.loaded();
+	await page.user.click(await find("[data-secrets-change]"));
+	await page.user.type(await find("[data-secrets-password]"), "4711");
+	await page.screen.findByText(/Agents can't have this password/);
+	assert.ok(!pressable(await find<HTMLButtonElement>("[data-secrets-save]")));
+	await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+	await page.user.click(await find("[data-secrets-unshare]"));
+	await find("[data-secrets-private]");
+	assert.equal(await agents(), null);
+});
+
+it("a login with a password too short to hide says why agents can't have it", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addItem("login", "Alarm", { ...LOGIN, password: "4711" });
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name=Alarm]"));
+	assert.match((await find("[data-secrets-cannot]")).textContent, /fewer than 8 characters/);
+	assert.equal(document.querySelectorAll("[data-secrets-let]").length, 0);
+});
+
+it("a note: written, shown when asked for, changed, and deleted only after a yes", async () => {
+	const page = await componentPage({ as: "owner" });
+	await openList(page);
+	await page.user.click(await find("[data-secrets-add]"));
+	await page.user.click(await find("[data-secrets-add-kind=note]"));
+	await page.user.type(await find("[data-secrets-title-field]"), "Storage room");
+	assert.ok(!pressable(await find<HTMLButtonElement>("[data-secrets-save]")), "empty");
+	await page.user.type(await find("[data-secrets-note-field]"), NOTE);
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-page='Storage room']");
+	await page.screen.findByText(/agents and plugins don't know this note/);
+	assert.equal(document.querySelectorAll("[data-secrets-let], [data-secrets-where]").length, 0);
+	assert.ok(!holds(NOTE));
+	await page.user.click(await find("[data-secrets-show=note]"));
+	assert.equal((await find("[data-secrets-shown=note]")).textContent, NOTE);
+	await page.user.click(await find("[data-secrets-change]"));
+	await page.user.type(await find("[data-secrets-note-field]"), "!");
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-show=note]");
+	assert.equal((await keptItems())[0]!.parts.note, `${NOTE}!`);
+	await page.user.click(await find("[data-secrets-remove]"));
+	await page.screen.findByText("Delete Storage room?");
+	assert.equal((await keptItems()).length, 1, "asked first");
+	await page.user.click(page.screen.getByRole("button", { name: "Delete" }));
+	await find("[data-secrets-none]");
+	assert.deepEqual(await keptItems(), []);
+});
+
+it("one list: search and the kinds narrow it, and stay as one comes back from a page", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addKey("SHOP_TOKEN", VALUE, EVERYWHERE);
+	await addItem("login", "Shop admin", LOGIN);
+	await addItem("note", "Storage room", { website: "", username: "", password: "", note: NOTE });
+	await openList(page);
+	const names = () =>
+		[...document.querySelectorAll("[data-secrets-name]")].map((row) => row.getAttribute("data-secrets-name"));
+	await find("[data-secrets-list]");
+	assert.deepEqual(names(), ["Shop admin", "SHOP_TOKEN", "Storage room"]);
+	await page.user.type(await find("[data-secrets-find]"), "shop");
+	await waitFor(() => assert.deepEqual(names(), ["Shop admin", "SHOP_TOKEN"]));
+	await page.user.click(page.screen.getByRole("button", { name: "Logins" }));
+	await waitFor(() => assert.deepEqual(names(), ["Shop admin"]));
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	await page.user.click(await find("[data-secrets-back]"));
+	await waitFor(() => assert.deepEqual(names(), ["Shop admin"]));
+	await page.user.type(await find("[data-secrets-find]"), "zzz");
+	await page.screen.findByText(/Search doesn't look into websites/);
+	await page.user.click(await find("[data-secrets-add]"));
+	await find("[data-secrets-password]");
 });
 
 const PLUGIN = "acme.forecast";

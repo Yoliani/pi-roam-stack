@@ -1,103 +1,221 @@
-// The owner's secrets, in one sheet: the list, a key's page and the form for a new one, each in the other's place. The
-// list has a key's name, what it is for and where it may be used; everything done to one is on its page.
+// The owner's vault, in one sheet: the list of keys, logins and notes, the page of one, and the forms for a new one, each
+// in the other's place. The list has what is in the clear: a name or title, what a key is for, and where agents may use
+// it; everything done to one is on its page.
 
-import { Button, EmptyState } from "@earendil-works/elanor-react";
+import { Button, EmptyState, SegmentedControl } from "@earendil-works/elanor-react";
 import {
 	AddIcon,
+	ArrowBackIcon,
 	ChoiceRow,
+	DescriptionIcon,
 	ErrorLine,
 	type Held,
+	KeyIcon,
+	PersonIcon,
 	RowList,
 	SearchField,
 	SheetFrame,
-	useAction,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { AddKey } from "./add-key.tsx";
+import { AddItem } from "./item-form.tsx";
+import { ItemPage } from "./item-page.tsx";
 import { KeyPage } from "./key-page.tsx";
 import { messages } from "./messages.ts";
-import { type KeyRow, OwnKeys } from "./own.ts";
+import { type ItemRow, type KeyRow, OwnItems, OwnKeys, type Scope } from "./own.ts";
 import { usePlaces, useScopeWords } from "./places.tsx";
 import styles from "./secrets.module.css";
 
-const READ = ["keys"] as const;
+const KEYS = ["keys"] as const;
+const ITEMS = ["items"] as const;
 
-/** The owner's object as this plugin's page uses it. */
-export type HeldKeys = Held<typeof OwnKeys, typeof READ>;
+/** The owner's objects as this plugin's page uses them. */
+export type HeldKeys = Held<typeof OwnKeys, typeof KEYS>;
+export type HeldItems = Held<typeof OwnItems, typeof ITEMS>;
 
-/** From how many keys on the list has a search. */
-const SEARCHED = 8;
+type Kind = "key" | ItemRow["kind"];
 
-/** What the sheet shows. */
-type Shown = { readonly kind: "list" } | { readonly kind: "add" } | { readonly kind: "key"; readonly key: string };
+const KINDS: readonly {
+	readonly kind: Kind;
+	readonly Icon: ComponentType;
+	readonly many: "keys" | "logins" | "notes";
+	readonly add: "add" | "addLogin" | "addNote";
+	readonly about: "keyAbout" | "loginAbout" | "noteAbout";
+}[] = [
+	{ kind: "key", Icon: KeyIcon, many: "keys", add: "add", about: "keyAbout" },
+	{ kind: "login", Icon: PersonIcon, many: "logins", add: "addLogin", about: "loginAbout" },
+	{ kind: "note", Icon: DescriptionIcon, many: "notes", add: "addNote", about: "noteAbout" },
+];
+const kindOf = (kind: Kind) => KINDS.find((each) => each.kind === kind)!;
+
+/** What the sheet shows; `add` without a kind asks for it. */
+type Shown =
+	| { readonly kind: "list" }
+	| { readonly kind: "add"; readonly what: Kind | undefined }
+	| { readonly kind: "one"; readonly key: string };
 
 const LIST: Shown = { kind: "list" };
 
+/** What the person looks for: it stays while they are on a page and come back. */
+type Wanted = { readonly text: string; readonly kind: Kind | "all" };
+
 export function SecretsSheet({ onClose }: { readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(OwnKeys, {}, READ);
-	if (hold.kind === "ready") return <Secrets held={hold.held} onClose={onClose} />;
+	const keys = useHeld(OwnKeys, {}, KEYS);
+	const items = useHeld(OwnItems, {}, ITEMS);
+	if (keys.kind === "ready" && items.kind === "ready")
+		return <Secrets items={items.held} keys={keys.held} onClose={onClose} />;
+	const failed = [keys, items].find(({ kind }) => kind === "failed" || kind === "unavailable");
 	return (
 		<SheetFrame onClose={onClose} title={t("secrets")}>
-			{hold.kind === "loading" ? (
+			{failed === undefined ? (
 				<p className={styles.muted}>{t("loading")}</p>
 			) : (
-				<ErrorLine text={hold.kind === "failed" ? hold.error : t("askOwner")} />
+				<ErrorLine text={failed.kind === "failed" ? failed.error : t("askOwner")} />
 			)}
 		</SheetFrame>
 	);
 }
 
-function Secrets({ held, onClose }: { readonly held: HeldKeys; readonly onClose: () => void }) {
+type Holds = { readonly keys: HeldKeys; readonly items: HeldItems };
+
+function Secrets({ keys, items, onClose }: Holds & { readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState<Shown>(LIST);
-	/** The key whose page was left last: the focus goes back to its row. */
+	const [wanted, setWanted] = useState<Wanted>({ text: "", kind: "all" });
+	/** The one whose page was left last: the focus goes back to its row. */
 	const [left, setLeft] = useState<string>();
-	const open = (key: string) => setShown({ kind: "key", key });
-	// A key deleted elsewhere takes its page with it.
-	const row = shown.kind === "key" ? held.data.keys.rows.find(({ key }) => key === shown.key) : undefined;
+	const open = (key: string) => setShown({ kind: "one", key });
+	// One deleted elsewhere takes its page with it.
+	const at = shown.kind === "one" ? shown.key : undefined;
+	const key = keys.data.keys.rows.find((row) => row.key === at);
+	const item = items.data.items.rows.find((row) => row.key === at);
 	const back = () => {
-		setLeft(row?.key);
+		setLeft(at);
 		setShown(LIST);
 	};
+	const adds = shown.kind === "add" ? shown.what : undefined;
+	const title =
+		key?.name ??
+		item?.title ??
+		t(shown.kind !== "add" ? "secrets" : adds === undefined ? "addAny" : kindOf(adds).add);
 	return (
-		<SheetFrame onClose={onClose} title={row?.name ?? t(shown.kind === "add" ? "add" : "secrets")}>
+		<SheetFrame onClose={onClose} title={title}>
 			{shown.kind === "add" ? (
-				<AddKey held={held} onCancel={back} onDone={open} />
-			) : row !== undefined ? (
-				<KeyPage held={held} key={row.key} onBack={back} row={row} />
+				adds === "key" ? (
+					<AddKey held={keys} onCancel={back} onDone={open} />
+				) : adds === undefined ? (
+					<WhichKind onBack={back} onChoose={(what) => setShown({ kind: "add", what })} />
+				) : (
+					<AddItem held={items} kind={adds} onCancel={back} onDone={open} />
+				)
+			) : key !== undefined ? (
+				<KeyPage held={keys} key={key.key} onBack={back} row={key} />
+			) : item !== undefined ? (
+				<ItemPage held={items} key={item.key} onBack={back} row={item} />
 			) : (
-				<List held={held} left={left} onAdd={() => setShown({ kind: "add" })} onOpen={open} />
+				<List
+					items={items.data.items.rows}
+					keys={keys.data.keys.rows}
+					left={left}
+					onAdd={() => setShown({ kind: "add", what: wanted.kind === "all" ? undefined : wanted.kind })}
+					onOpen={open}
+					onWant={setWanted}
+					wanted={wanted}
+				/>
 			)}
 		</SheetFrame>
 	);
 }
 
+function WhichKind({ onBack, onChoose }: { readonly onBack: () => void; readonly onChoose: (kind: Kind) => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.where}>
+			<Button
+				autoFocus
+				className={styles.back}
+				density="compact"
+				hierarchy="tertiary"
+				iconStart={<ArrowBackIcon />}
+				onClick={onBack}
+			>
+				{t("back")}
+			</Button>
+			<RowList>
+				{KINDS.map(({ kind, Icon, add, about }) => (
+					<ChoiceRow
+						data={{ "data-secrets-add-kind": kind }}
+						description={t(about)}
+						end={undefined}
+						Icon={Icon}
+						key={kind}
+						name={t(add)}
+						onChoose={() => onChoose(kind)}
+					/>
+				))}
+			</RowList>
+		</div>
+	);
+}
+
+/** A row of the list, of whichever kind. */
+type Row = {
+	readonly key: string;
+	readonly kind: Kind;
+	readonly name: string;
+	readonly about: string;
+	/** Where agents may use it; `null`: nowhere, it is private. */
+	readonly scope: Scope | null;
+};
+
+const rowsOf = (keys: readonly KeyRow[], items: readonly ItemRow[]): readonly Row[] =>
+	[
+		...keys.map(({ key, name, about, scope }): Row => ({ key, kind: "key", name, about, scope })),
+		...items.map(
+			({ key, kind, title, agents }): Row => ({
+				key,
+				kind,
+				name: title,
+				about: agents?.name ?? "",
+				scope: agents?.scope ?? null,
+			}),
+		),
+	].toSorted((a, b) => a.name.localeCompare(b.name));
+
 function List({
-	held,
+	keys,
+	items,
 	left,
+	wanted,
+	onWant,
 	onAdd,
 	onOpen,
 }: {
-	readonly held: HeldKeys;
+	readonly keys: readonly KeyRow[];
+	readonly items: readonly ItemRow[];
 	readonly left: string | undefined;
+	readonly wanted: Wanted;
+	readonly onWant: (wanted: Wanted) => void;
 	readonly onAdd: () => void;
 	readonly onOpen: (key: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { rows, moreAfter } = held.data.keys;
 	const { places } = usePlaces();
-	const words = useScopeWords(places);
-	const more = useAction(held);
-	const [asked, setAsked] = useState("");
-	const wanted = asked.trim().toLowerCase();
-	const matches = (row: KeyRow) => `${row.name} ${row.about} ${words(row.scope)}`.toLowerCase().includes(wanted);
-	const found = rows.filter(matches);
+	const scopeWords = useScopeWords(places);
+	const words = ({ scope }: Row) => (scope === null ? t("private") : scopeWords(scope));
+	const rows = rowsOf(keys, items);
+	const text = wanted.text.trim().toLowerCase();
+	const found = rows.filter(
+		(row) =>
+			(wanted.kind === "all" || row.kind === wanted.kind) &&
+			`${row.name} ${row.about} ${words(row)}`.toLowerCase().includes(text),
+	);
 	const add = (
 		<Button data-secrets-add="" iconStart={<AddIcon />} onClick={onAdd}>
-			{t("add")}
+			{t("addAny")}
 		</Button>
 	);
 	if (rows.length === 0)
@@ -106,9 +224,7 @@ function List({
 				<EmptyState.Body>
 					<EmptyState.Copy>
 						<EmptyState.Title level={3}>{t("none")}</EmptyState.Title>
-						<EmptyState.Description>
-							{t("note")} {t("noneMore")}
-						</EmptyState.Description>
+						<EmptyState.Description>{t("noneMore")}</EmptyState.Description>
 					</EmptyState.Copy>
 					<div>{add}</div>
 				</EmptyState.Body>
@@ -126,36 +242,50 @@ function List({
 				<span className={styles.muted}>{t("note")}</span>
 				{add}
 			</div>
-			{rows.length < SEARCHED ? null : (
-				<SearchField clearLabel={t("clearFind")} onChange={setAsked} placeholder={t("find")} value={asked} />
-			)}
+			<SearchField
+				autoFocus={false}
+				clearLabel={t("clearFind")}
+				data={{ "data-secrets-find": "" }}
+				onChange={(next) => onWant({ ...wanted, text: next })}
+				placeholder={t("find")}
+				value={wanted.text}
+			/>
+			<SegmentedControl.Root<Wanted["kind"]>
+				aria-label={t("kinds")}
+				className={styles.choice}
+				data-secrets-kinds=""
+				density="compact"
+				onValueChange={([next]) => onWant({ ...wanted, kind: next ?? "all" })}
+				value={[wanted.kind]}
+			>
+				<SegmentedControl.Item value="all">{t("all")}</SegmentedControl.Item>
+				{KINDS.map(({ kind, many }) => (
+					<SegmentedControl.Item key={kind} value={kind}>
+						{t(many)}
+					</SegmentedControl.Item>
+				))}
+			</SegmentedControl.Root>
 			{found.length === 0 ? (
 				<output className={styles.muted}>{t("noneFound")}</output>
 			) : (
 				<RowList data={{ "data-secrets-list": "" }}>
 					{found.map((row) => (
 						<ChoiceRow
-							data={{ "data-secrets-key": row.key, "data-secrets-name": row.name }}
+							data={{
+								"data-secrets-key": row.key,
+								"data-secrets-name": row.name,
+								"data-secrets-kind": row.kind,
+							}}
 							description={row.about === "" ? undefined : row.about}
-							end={words(row.scope)}
-							Icon={undefined}
+							end={words(row)}
+							Icon={kindOf(row.kind).Icon}
 							key={row.key}
-							name={<span className={styles.name}>{row.name}</span>}
+							name={<span className={row.kind === "key" ? styles.name : styles.title}>{row.name}</span>}
 							onChoose={() => onOpen(row.key)}
 						/>
 					))}
 				</RowList>
 			)}
-			{moreAfter ? (
-				<Button
-					hierarchy="tertiary"
-					onClick={() => void more.run((ctx) => held.plain.more(ctx))}
-					pending={more.pending}
-				>
-					{t("more")}
-				</Button>
-			) : null}
-			<ErrorLine text={more.error} />
 		</div>
 	);
 }

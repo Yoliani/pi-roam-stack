@@ -19,7 +19,7 @@ import type { HeldKeys } from "./key-list.tsx";
 import { Machines } from "./machines.tsx";
 import { messages } from "./messages.ts";
 import type { KeyRow } from "./own.ts";
-import { WhereField } from "./places.tsx";
+import { Where } from "./places.tsx";
 import { Plugins } from "./plugin-uses.tsx";
 import { ABOUT_MAX } from "./rules.ts";
 import styles from "./secrets.module.css";
@@ -66,15 +66,32 @@ export function KeyPage({
 							text={row.about}
 						/>
 					)}
-					{asks === "value" ? null : <ShownValue held={held} key={row.savedAt} row={row} />}
+					{asks === "value" ? null : (
+						<ShownValue
+							held={held}
+							key={row.savedAt}
+							label={t("value")}
+							read={async (ctx) => (await held.plain.read({ key: row.key }, ctx)).value}
+						/>
+					)}
 				</RowList>
 				{asks === "value" ? <ReplaceForm held={held} onDone={done} row={row} /> : null}
 			</div>
-			<div className={styles.where}>
-				<h3 className={styles.label}>{t("where")}</h3>
-				<Where held={held} row={row} />
-			</div>
-			<Machines held={held} row={row} />
+			<Where
+				label={t("where")}
+				name={row.name}
+				onSave={(scope, ctx) => held.plain.change({ key: row.key, scope }, ctx)}
+				scope={row.scope}
+			/>
+			<Machines
+				machines={row.machines}
+				note={t("machinesNote")}
+				onAllow={async (machine, on, ctx) => {
+					const at = { key: row.key, machine };
+					if (on) await held.plain.extend(at, ctx);
+					else await held.plain.dropMachine(at, ctx);
+				}}
+			/>
 			<Plugins held={held} row={row} />
 			<RowList>
 				<ActionRow
@@ -182,28 +199,5 @@ function FormEnd({
 				{t("save")}
 			</Button>
 		</div>
-	);
-}
-
-/** Where the key may be used, each choice saved as it is made. */
-function Where({ held, row }: { readonly held: HeldKeys; readonly row: KeyRow }) {
-	const { t } = useMessages(messages);
-	const where = useAction(held);
-	/** The last project was unticked, which leaves the key nowhere, or the choice is taken by another key. */
-	const [open, setOpen] = useState<"last" | "taken">();
-	return (
-		<Stack align="stretch" gap="small">
-			<WhereField
-				onChange={async (scope) => {
-					if (scope === undefined) return setOpen(row.scope.kind === "places" ? "last" : undefined);
-					setOpen(undefined);
-					const saved = await where.overlap((ctx) => held.plain.change({ key: row.key, scope }, ctx));
-					if (saved.kind === "done" && saved.value.kind === "taken") setOpen("taken");
-				}}
-				scope={row.scope}
-			/>
-			{open === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
-			<ErrorLine text={open === "taken" ? t("taken", row.name) : where.error} />
-		</Stack>
 	);
 }

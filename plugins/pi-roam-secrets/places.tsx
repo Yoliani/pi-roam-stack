@@ -2,19 +2,20 @@
 // everywhere and some of them.
 
 import { SegmentedControl, Text } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, RolePlaces, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Context, PI_WORKSPACE, RolePlaces, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	ErrorLine,
 	RowList,
 	SearchField,
+	useAction,
 	useHeld,
 	useMessages,
 	useRolePlaces,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMemo, useState } from "react";
 import { messages } from "./messages.ts";
-import type { Scope } from "./own.ts";
+import type { Saved, Scope } from "./own.ts";
 import { PLACES_MAX } from "./rules.ts";
 import styles from "./secrets.module.css";
 
@@ -200,6 +201,40 @@ export function WhereField({
 				</>
 			)}
 			<ErrorLine text={error} />
+		</div>
+	);
+}
+
+/** Where what is called `name` may be used, on its page: each choice is saved as it is made. */
+export function Where({
+	label,
+	name,
+	scope,
+	onSave,
+}: {
+	readonly label: string;
+	readonly name: string;
+	readonly scope: Scope;
+	readonly onSave: (scope: Scope, ctx: Context) => Promise<Saved>;
+}) {
+	const { t } = useMessages(messages);
+	const where = useAction();
+	/** The last project was unticked, which leaves it nowhere, or the choice is taken by another. */
+	const [open, setOpen] = useState<"last" | "taken">();
+	return (
+		<div className={styles.where}>
+			<h3 className={styles.label}>{label}</h3>
+			<WhereField
+				onChange={async (next) => {
+					if (next === undefined) return setOpen(scope.kind === "places" ? "last" : undefined);
+					setOpen(undefined);
+					const saved = await where.overlap((ctx) => onSave(next, ctx));
+					if (saved.kind === "done" && saved.value.kind === "taken") setOpen("taken");
+				}}
+				scope={scope}
+			/>
+			{open === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
+			<ErrorLine text={open === "taken" ? t("taken", name) : where.error} />
 		</div>
 	);
 }

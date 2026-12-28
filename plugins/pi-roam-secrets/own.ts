@@ -24,7 +24,7 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { KeyName } from "./contract.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { ABOUT_MAX, PLACES_MAX, VALUE_MAX } from "./rules.ts";
+import { ABOUT_MAX, LINE_MAX, NOTE_MAX, PASSWORD_MAX, PLACES_MAX, TITLE_MAX, VALUE_MAX } from "./rules.ts";
 
 /** Where a key may be used: in every session, or in those at or below one of its places. */
 export const Scope = union([
@@ -92,8 +92,6 @@ export const OwnKeys = secretsPlugin.remote("own", {
 	admission: obj({}),
 	state: { keys: listOf(KeyRow) },
 	methods: {
-		/** Loads the next page of `keys`. */
-		more: method(),
 		/** One value, decrypted now. */
 		read: method(obj({ key: KeyId }), obj({ value: str() })),
 		add: method(obj({ name: KeyName, value: Value, about: About, scope: Scope, machine: opt(MachineId) }), Saved),
@@ -115,8 +113,90 @@ export const OwnKeys = secretsPlugin.remote("own", {
 	},
 });
 
-/** A key as an agent sees it; `ready`: it may be used on the machine asked about. */
-export const AgentKey = obj({ name: str(), about: str(), ready: bool() });
+/** What of a login or a note is encrypted, all in one value. A note has only `note`, its text. */
+export const Parts = obj({ website: str(), username: str(), password: str(), note: str() });
+export type Parts = Static<typeof Parts>;
+export const Part = oneOf("website", "username", "password", "note");
+export type Part = Static<typeof Part>;
+
+/** A login or a note as the owner's list shows it: nothing of its value. */
+export const ItemRow = obj({
+	key: str(),
+	kind: oneOf("login", "note"),
+	title: str(),
+	/** How agents may use a login; `null`: it is private, as every note is. */
+	agents: union([obj({ name: str(), scope: Scope, machines: arr(MachineId) }), nul()]),
+	savedAt: EpochMs,
+	usedAt: int(),
+});
+export type ItemRow = Static<typeof ItemRow>;
+
+/** What a login's or a note's page starts with: whether agents could be given its password, and if it has a note. */
+export const Opened = obj({
+	website: str(),
+	username: str(),
+	password: oneOf("ok", "none", "short", "unseen"),
+	note: bool(),
+});
+export type Opened = Static<typeof Opened>;
+
+const Line = str({ max: LINE_MAX });
+const Title = str({ min: 1, max: TITLE_MAX });
+const Password = str({ max: PASSWORD_MAX });
+const Note = str({ max: NOTE_MAX });
+
+/** The logins and notes, for the owner alone. An object of its own: the keys' never answers any of it. */
+export const OwnItems = secretsPlugin.remote("own-items", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { items: listOf(ItemRow) },
+	methods: {
+		/** One part, decrypted now. */
+		read: method(obj({ key: KeyId, part: Part }), obj({ value: str() })),
+		/** What its page starts with. */
+		open: method(obj({ key: KeyId }), Opened),
+		/** What a form to change it starts with. The password isn't among it. */
+		form: method(obj({ key: KeyId }), obj({ website: str(), username: str(), note: str() })),
+		add: method(
+			obj({
+				kind: oneOf("login", "note"),
+				title: Title,
+				website: Line,
+				username: Line,
+				password: Password,
+				note: Note,
+			}),
+			obj({ key: str() }),
+		),
+		/** Changes it if it is still as saved at `seen`; without `password` that one stays. */
+		change: method(
+			obj({
+				key: KeyId,
+				seen: EpochMs,
+				title: Title,
+				website: Line,
+				username: Line,
+				password: opt(Password),
+				note: Note,
+			}),
+		),
+		/** Lets agents use a login as `name` where `scope` says, on This device; one they may use already changes. */
+		share: method(obj({ key: KeyId, name: KeyName, scope: Scope }), Saved),
+		/** Makes a login private again. */
+		unshare: method(obj({ key: KeyId })),
+		/** Allows a login on one more machine, or takes that back. */
+		allowMachine: method(obj({ key: KeyId, machine: MachineId, on: bool() })),
+		remove: method(obj({ key: KeyId })),
+	},
+});
+
+/**
+ * A key as an agent sees it; `ready`: it may be used on the machine asked about. `gives`, for a login alone: the
+ * variables a command gets for it, instead of one of its name.
+ */
+export const AgentKey = obj({ name: str(), about: str(), ready: bool(), gives: opt(arr(str())) });
 
 /** How a command ended: with its exit code, or stopped at its time limit. */
 export const Ran = obj({

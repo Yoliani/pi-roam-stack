@@ -23,7 +23,7 @@ import { makeWorkspace, raiseAsServer, Things } from "@earendil-works/pi-roam/v1
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { agentAsks, caseServer, ids, owner } from "@earendil-works/pi-roam/v1/testing";
 import { KeyRequest, PluginKeyRequest } from "../contract.ts";
-import { type KeyRow, OwnKeys, type Scope } from "../own.ts";
+import { type ItemRow, type KeyRow, OwnItems, OwnKeys, type Parts, type Scope } from "../own.ts";
 import { KeyStore } from "../store.ts";
 
 const own = async <T>(
@@ -47,6 +47,32 @@ export async function kept(): Promise<(Pick<KeyRow, "name" | "about" | "scope" |
 		const all = [];
 		for (const { key, name, about, scope, machines } of (await until(keys.keys, () => true, ctx)).rows)
 			all.push({ name, about, scope, machines, value: (await keys.read({ key }, ctx)).value });
+		return all;
+	});
+}
+
+const asOwner = async <T>(act: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
+	(await caseServer().client(await owner(caseServer(), context), context)).root(act, context);
+
+export async function addItem(kind: ItemRow["kind"], title: string, parts: Parts): Promise<string> {
+	return asOwner(async (ctx) => (await (await ctx.get(OwnItems, {})).add({ kind, title, ...parts }, ctx)).key);
+}
+
+/** Every login and note with all of it. */
+export async function keptItems(): Promise<(Pick<ItemRow, "kind" | "title" | "agents"> & { parts: Parts })[]> {
+	return asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		const all = [];
+		for (const { key, kind, title, agents } of (await until(items.items, () => true, ctx)).rows) {
+			const part = async (name: keyof Parts) => (await items.read({ key, part: name }, ctx)).value;
+			const parts = {
+				website: await part("website"),
+				username: await part("username"),
+				password: await part("password"),
+				note: await part("note"),
+			};
+			all.push({ kind, title, agents, parts });
+		}
 		return all;
 	});
 }

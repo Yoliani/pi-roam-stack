@@ -1,5 +1,6 @@
 // The keys on the server: one row each with everything but the value, and Pi's vault (`Secrets`) for the values, all of
-// them owned by the plugin's seeded thing. Server code only; it checks no caller. A value is encrypted before its row
+// them owned by the plugin's seeded thing. Logins and notes are in a table of their own (`item-store.ts`), so that what
+// reads keys for agents and plugins never meets one. Server code only; it checks no caller. A value is encrypted before its row
 // names it, and a row goes before its value does, so what a crash leaves is at most a value no row names: those are
 // removed as the store starts.
 
@@ -7,42 +8,40 @@ import {
 	arr,
 	bool,
 	type ColumnsOf,
+	type Ctx,
 	type EpochMs,
 	epochNow,
 	eq,
 	evolveTable,
 	type FacetHost,
 	int,
-	invalid,
 	json,
-	type MessageData,
 	method,
 	nul,
 	obj,
 	opt,
 	type PiRoamPrincipal,
-	PluginError,
 	queries,
 	query,
 	type RequestId,
 	type RowOf,
-	reportError,
 	type Static,
 	str,
 	union,
-	until,
 	uuidv7,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
-import { Secrets, valueUnavailable, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import { Secrets, valueUnavailable } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SecretsToolsKind } from "./contract.ts";
+import { ITEM_MEMBERS, itemStore } from "./item-store.ts";
 import { messages } from "./messages.ts";
 import { EVERYWHERE, KeyRow, Saved, Scope } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { tidied, wrongName, wrongValue } from "./rules.ts";
+import { refuse, vaultValues } from "./values.ts";
 
 export const KeysV1 = secretsPlugin.table("keys", {
 	version: 1,
@@ -65,9 +64,15 @@ export const KeysV1 = secretsPlugin.table("keys", {
  * Version 2: each machine by itself, no longer all of them at once. A key allowed on all is on none after it, so that
  * nothing is allowed that the owner didn't say of that machine.
  */
-const Keys = evolveTable(KeysV1, (t) =>
+export const KeysV2 = evolveTable(KeysV1, (t) =>
 	t.add("machines", opt(json(arr(str<MachineId>()), { version: 1 }))).drop("elsewhere"),
 );
+
+/**
+ * Version 3 changes no row. It came with the logins and notes and keeps an older plugin off a store that has them: as
+ * it starts, that one removes every value from the vault that no key names, and theirs would be among them.
+ */
+const Keys = evolveTable(KeysV2, (t) => t);
 
 /** Which plugin may read which key: a row is a permission. */
 const Grants = secretsPlugin.table("plugin-grants", {
@@ -145,6 +150,7 @@ export const KeyStore = secretsPlugin.local("store", {
 		asked: method(obj({ ask: str() }), union([Wish, nul()])),
 		/** The plugins that asked for the key's name or may read it. */
 		plugins: method(Named, arr(Use)),
+		...ITEM_MEMBERS,
 	},
 });
 
@@ -175,9 +181,6 @@ const shown = ({ key, name, about, scope, machines, savedAt, usedAt }: Omit<Stor
 	savedAt,
 	usedAt,
 });
-
-/** Refuses with `text` for logs and agents, and `message` for the owner. Neither has a value in it. */
-const refuse = (text: string, message: MessageData) => invalid("args", `secrets: ${text}`, { message });
 
 /** Serves `KeyStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
@@ -226,10 +229,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				if (row === undefined) throw refuse(`no key ${key}`, messages.message("gone"));
 				return row;
 			};
-			/** Another key of `row`'s name that is used in one of the places `scope` says. */
-			const clash = async (tx: Tx, row: Pick<Stored, "key" | "name">, scope: Scope) =>
+			/** Another key or login of `row`'s name that agents may use in one of the places `scope` says. */
+			const clash = async (tx: Tx, row: { readonly key: string; readonly name: string }, scope: Scope) =>
 				sharing(
-					(await every(tx)).filter((each) => each.name === row.name && each.key !== row.key),
+					[...(await every(tx)), ...(await items.shared(tx))].filter(
+						(each) => each.name === row.name && each.key !== row.key,
+					),
 					scope,
 				)?.key;
 			/** `value` as it is kept; refused by `name`, never repeating it. */
@@ -242,27 +247,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					throw refuse(`the value of ${name} has characters no one sees`, messages.message("unseen"));
 				return new TextEncoder().encode(text);
 			};
-			const openValue = async (key: string, ctx: Parameters<typeof self.tx>[1] & object): Promise<string> => {
+			const values = vaultValues(vault, owner, fileVault);
+			const openValue = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> => {
 				const { name, token } = await self.tx((tx) => found(tx, key), ctx);
-				try {
-					const request = { thing: owner.thing.value, token };
-					return await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
-				} catch (error) {
-					if (!valueUnavailable(error)) throw error;
-					throw new PluginError(
-						secretsPlugin.id("lost"),
-						`secrets: the value of ${name} can't be opened on this Pi`,
-						{ message: messages.message("lost") },
-					);
-				}
+				return values.open(name, token, ctx);
 			};
+			const items = itemStore(self, values, clash);
 			self.open(
 				async (ctx) => {
 					const thing = owner.thing.value;
 					// Not seeded yet: the plugin's first start, with nothing kept.
 					if (thing === "") return;
 					const rows = await self.tx(every, ctx);
-					await vault.keepOnly({ thing, tokens: rows.map(({ token }) => token) }, ctx);
+					const tokens = [...rows.map(({ token }) => token), ...(await self.tx(items.tokens, ctx))];
+					await vault.keepOnly({ thing, tokens }, ctx);
 				},
 				() => {},
 			);
@@ -286,17 +284,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							messages.message(wrong === "form" ? "nameWrong" : "nameTaken"),
 						);
 					const bytes = checked(name, value);
-					const taken = async (tx: Tx) =>
-						sharing(
-							(await every(tx)).filter((row) => row.name === name),
-							scope,
-						)?.key;
+					const taken = (tx: Tx) => clash(tx, { key: "", name }, scope);
 					const before = await self.tx(taken, ctx);
 					if (before !== undefined) return { kind: "taken" as const, key: before };
-					const thing = await until(owner.thing, (id) => id !== "", ctx);
-					await until(fileVault.thing, (id) => id !== "", ctx);
-					const token = await vault.put({ thing, value: bytes }, ctx);
-					bytes.fill(0);
+					const token = await values.put(bytes, ctx);
 					const key = uuidv7();
 					const made = await self.tx(async (tx) => {
 						const other = await taken(tx);
@@ -307,7 +298,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						return undefined;
 					}, ctx);
 					if (made === undefined) return { kind: "saved" as const, key };
-					await vault.remove({ thing, token }, ctx);
+					await values.drop(token, ctx);
 					return { kind: "taken" as const, key: made };
 				},
 				replace: async ({ key, value }, ctx) => {
@@ -367,13 +358,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						for (const { plugin } of await grantsOf(tx, key)) tx.delete(grants, { key, plugin });
 						return row?.token;
 					}, ctx);
-					if (token === undefined) return null;
-					try {
-						await vault.remove({ thing: owner.thing.value, token }, ctx);
-					} catch (error) {
-						// No row names it any more; the next start removes it.
-						reportError("secrets: a deleted key's encrypted value stays until the next start", error, ctx);
-					}
+					if (token !== undefined) await values.drop(token, ctx);
 					return null;
 				},
 				used: ({ key }, ctx) =>
@@ -468,6 +453,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							uses.set(plugin, { plugin, why: uses.get(plugin)?.why ?? "", allowed: true, readAt });
 						return [...uses.values()].toSorted((a, b) => a.plugin.localeCompare(b.plugin));
 					}, ctx),
+				...items.members,
 			};
 		},
 		// Values pass through it: no trace of its calls.

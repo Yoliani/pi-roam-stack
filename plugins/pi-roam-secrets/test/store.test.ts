@@ -1,5 +1,6 @@
-// The keys an older version of this plugin stored open with this one: a key that was allowed on every other machine is
-// allowed on none until the owner says which, and nothing else changes. On the store file alone; the vault is a stand-in.
+// The keys an older version of this plugin stored open with this one. From 0.1.0 a key that was allowed on every other
+// machine is allowed on none until the owner says which; from 0.1.2 nothing changes. An older plugin refuses a store of
+// this one, whose logins and notes it would remove. On the store file alone; the vault is a stand-in.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,12 +21,19 @@ import {
 	sqliteBackend,
 	str,
 	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, OneThing, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { EVERYWHERE } from "../own.ts";
+import { EVERYWHERE, type Scope } from "../own.ts";
 import { secretsPlugin } from "../plugin.ts";
-import { KeyStore, KeysV1, serveStore, WishesV1 } from "../store.ts";
+import { KeyStore, KeysV1, KeysV2, serveStore, WishesV1 } from "../store.ts";
+
+const BOX = "a-machine" as MachineId;
+const PLACES: Scope = { kind: "places", places: ["a-project" as WorkspaceId] };
+/** The tickets the store said to keep, once for each start. */
+const kept: (readonly string[])[] = [];
 
 /** Version 1 writes through an object of the store's own name, so the table is the same one. */
 const OldStore = secretsPlugin.local("store", {
@@ -56,10 +64,29 @@ const old = defineFacet((host) => {
 		};
 	});
 });
+/** 0.1.2's keys: version 2 of their table. */
+const of012 = defineFacet((host) => {
+	host.serve(OldStore, (_params, self) => {
+		const rows = self.table(KeysV2);
+		return {
+			put: ({ key }, ctx) =>
+				self.tx(async (tx) => {
+					const row = { key, name: "DEMO_KEY", about: "Demo", scope: PLACES, machines: [BOX], token: "ticket" };
+					tx.put(rows, { ...row, savedAt: 5 as EpochMs, usedAt: 7 });
+					return null;
+				}, ctx),
+		};
+	});
+});
 const now = defineFacet((host) => {
 	const none = () => Promise.reject(new Error("no vault here"));
-	const never = ["put", "get", "replace", "remove", "seal", "unseal", "stageRecoveryKey", "unstageRecoveryKey"];
-	const vault = { ...Object.fromEntries(never.map((method) => [method, none])), keepOnly: async () => null };
+	const never = ["get", "replace", "remove", "seal", "unseal", "stageRecoveryKey", "unstageRecoveryKey"];
+	const keepOnly = async ({ tokens }: { readonly tokens?: readonly string[] }) => {
+		kept.push(tokens ?? []);
+		return null;
+	};
+	const put = async () => "login-ticket";
+	const vault = { ...Object.fromEntries(never.map((method) => [method, none])), put, keepOnly };
 	host.serve(Secrets, () => vault as never);
 	host.serve(OneThing, (_params, self) => ({
 		thing: self.derive([self.writable("a-thing" as ThingId)], ([thing]) => thing),
@@ -81,6 +108,30 @@ it("reads what version 1 wrote: a key, and what a plugin asked for", async () =>
 		assert.deepEqual(await store.asked({ ask: "an-ask" }, context), wish);
 		assert.deepEqual(await store.cards({ plugin: "acme.reader", name: "DEMO_KEY" }, context), []);
 	});
+	await rm(folder, { recursive: true, force: true });
+});
+
+it("reads what 0.1.2 wrote, keeps logins beside it, and is then refused by 0.1.2", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "secrets-store-"));
+	const path = join(folder, "store.db");
+	const put = async (host: Host<PiRoamPrincipal>) =>
+		void (await (await host.get(OldStore, {}, context)).put({ key: "a" }, context));
+	await on(path, of012, put);
+	const row = { key: "a", name: "DEMO_KEY", about: "Demo", scope: PLACES, machines: [BOX], savedAt: 5, usedAt: 7 };
+	await on(path, now, async (host) => {
+		const store = await host.get(KeyStore, {}, context);
+		assert.deepEqual(await store.rows({}, context), [row]);
+		const parts = { website: "", username: "ada", password: "demo_password", note: "" };
+		await store.addItem({ kind: "login", title: "Shop admin", parts }, context);
+	});
+	kept.length = 0;
+	await on(path, now, async (host) => {
+		assert.deepEqual(await (await host.get(KeyStore, {}, context)).rows({}, context), [row]);
+	});
+	assert.deepEqual(kept, [["ticket", "login-ticket"]], "a start keeps the values of both");
+	await assert.rejects(on(path, of012, put), (error: Error) =>
+		/newer than the code/.test(`${error.message} ${String(error.cause)}`),
+	);
 	await rm(folder, { recursive: true, force: true });
 });
 

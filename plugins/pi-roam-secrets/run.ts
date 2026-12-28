@@ -7,6 +7,9 @@ import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { type Hidden, hide } from "./hide.ts";
 import type { Ran } from "./own.ts";
 
+/** One variable of a command's environment; `hidden`: its value is hidden in the output. */
+export type Given = Hidden & { readonly hidden: boolean };
+
 /** The most of the output's end looked through for values, in characters. */
 const KEPT = 256 * 1024;
 
@@ -22,23 +25,24 @@ export async function runWithKeys(
 	{
 		command,
 		folder,
-		keys,
+		given,
 		timeout,
 	}: {
 		readonly command: string;
 		readonly folder: string;
-		readonly keys: readonly Hidden[];
+		readonly given: readonly Given[];
 		readonly timeout: number;
 	},
 	context: Context,
 ): Promise<Ran> {
 	const output = new Tail();
+	const keys = given.filter(({ hidden }) => hidden);
 	const result = await env.exec(
 		// One stream, so that a line of errors never parts a value in two that would not be recognised.
 		`exec 2>&1\n${command}`,
 		{
 			cwd: folder,
-			env: Object.fromEntries(keys.map(({ name, value }) => [name, value])),
+			env: Object.fromEntries(given.map(({ name, value }) => [name, value])),
 			timeout,
 			onOutput: (text) => output.push(text),
 		},
