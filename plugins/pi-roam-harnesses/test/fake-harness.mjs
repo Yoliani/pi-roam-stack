@@ -48,7 +48,7 @@ const configOptions = () =>
 					options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
 				},
 				select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
-				...(chosen.model === "small" ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
+				...(/^small/.test(chosen.model) ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
 			];
 let turn;
 let calls = 0;

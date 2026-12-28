@@ -9,6 +9,7 @@
 - **A line under the message box** with its mode, how much of your plan's limits is used, and its plan, where the harness tells them.
 - **A message while it works** goes into its turn with Claude Code, Codex and OpenCode. Antigravity takes none: a message ends its turn at that step, and it goes on with it. The page says so.
 - Where you choose Claude Code, it says that its Remote Control may show the chat in your Claude account.
+- Fixed: an update or stop of Pi while an older harness conversation was writing could cause an error on the server.
 
 ## [0.5.0] - 2026-12-27
 

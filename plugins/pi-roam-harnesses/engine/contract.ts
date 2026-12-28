@@ -112,14 +112,18 @@ export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): Mode
 		};
 		return [
 			itself,
-			...models.map((one) => ({
-				...itself,
-				model: `${id}/${one.id}` as ModelId,
-				// Pi lists them by name: so each stands after its harness.
-				name: `${itself.name}: ${one.name}`,
-				...(efforts.length > 0 && { reasoning: true, thinkingLevels: [...efforts] }),
-				contextWindow: one.window || CONTEXT_WINDOW,
-			})),
+			...models.map((one) => {
+				// Its own where it told them; until then what other models of the harness take.
+				const levels = one.efforts ?? efforts;
+				return {
+					...itself,
+					model: `${id}/${one.id}` as ModelId,
+					// Pi lists them by name: so each stands after its harness.
+					name: `${itself.name}: ${one.name}`,
+					...(levels.length > 0 && { reasoning: true, thinkingLevels: [...levels] }),
+					contextWindow: one.window || CONTEXT_WINDOW,
+				};
+			}),
 		];
 	});
 

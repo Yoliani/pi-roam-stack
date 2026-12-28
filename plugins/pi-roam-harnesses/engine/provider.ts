@@ -397,7 +397,9 @@ class Engine {
 			before ?? UNKNOWN,
 			{
 				...known,
-				models: known.models.map((one) => (one.id === chosen.model ? { ...one, window: size } : one)),
+				models: known.models.map((one) =>
+					one.id === chosen.model ? { ...one, window: size, efforts: known.efforts } : one,
+				),
 				window: turn.isByItself ? size : 0,
 			},
 			0,

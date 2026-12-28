@@ -8,6 +8,7 @@ import {
 	contribute,
 	type FacetHost,
 	int,
+	isChordError,
 	map,
 	method,
 	obj,
@@ -105,7 +106,12 @@ export function serveRuns(host: FacetHost<PiRoamPrincipal>): void {
 				else next[id] = run.now;
 			}
 			changed.clear();
-			live.set(next);
+			try {
+				live.set(next);
+			} catch (error) {
+				// Its end comes a moment before `ended` says so: nobody reads it any more.
+				if (!isChordError(error) || error.code !== "released") throw error;
+			}
 		};
 		const touch = (id: ConversationId) => {
 			changed.add(id);

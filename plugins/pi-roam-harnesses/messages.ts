@@ -72,7 +72,7 @@ export const messages = harnessesPlugin.messages({
 			})[harness],
 		whoWorks: "Who works on it",
 		startsAsking: (harness: string) =>
-			`${harness} works with its own tools and asks before it changes files or runs commands, unless its settings here say otherwise.`,
+			`${harness} works with its own tools and asks before it changes files or runs commands, unless its settings here say otherwise. A command that only looks may run without a question.`,
 		startsUnasked: (harness: string) =>
 			`${harness} works with its own tools. It asks before it runs commands, but changes files in its folder without asking.`,
 		notInstalled: (harness: string, machine: string, install: string) =>
@@ -105,7 +105,7 @@ export const messages = harnessesPlugin.messages({
 		asksFirst: "Asks first",
 		ownSettings: "By its own settings",
 		asksFirstNote: (harness: string) =>
-			`${harness} asks before it changes files or runs commands. Only people can answer.`,
+			`${harness} asks before it changes files or runs commands; one that only looks may run without a question. Only people can answer.`,
 		asksCommandsNote: (harness: string) =>
 			`${harness} asks before it runs commands, but changes files in its folder without asking. So no agent can start it.`,
 		ownSettingsNote: (harness: string) =>
@@ -185,7 +185,7 @@ export const messages = harnessesPlugin.messages({
 			})[harness],
 		whoWorks: "Quién trabaja en esto",
 		startsAsking: (harness: string) =>
-			`${harness} trabaja con sus propias herramientas y pregunta antes de cambiar archivos o ejecutar comandos, salvo que sus ajustes aquí digan otra cosa.`,
+			`${harness} trabaja con sus propias herramientas y pregunta antes de cambiar archivos o ejecutar comandos, salvo que sus ajustes aquí digan otra cosa. Un comando que solo mira puede ejecutarse sin preguntar.`,
 		startsUnasked: (harness: string) =>
 			`${harness} trabaja con sus propias herramientas. Pregunta antes de ejecutar comandos, pero cambia archivos de su carpeta sin preguntar.`,
 		notInstalled: (harness: string, machine: string, install: string) =>
@@ -217,7 +217,7 @@ export const messages = harnessesPlugin.messages({
 		asksFirst: "Pregunta antes",
 		ownSettings: "Según su propia configuración",
 		asksFirstNote: (harness: string) =>
-			`${harness} pregunta antes de cambiar archivos o ejecutar comandos. Solo las personas pueden responder.`,
+			`${harness} pregunta antes de cambiar archivos o ejecutar comandos; uno que solo mira puede ejecutarse sin preguntar. Solo las personas pueden responder.`,
 		asksCommandsNote: (harness: string) =>
 			`${harness} pregunta antes de ejecutar comandos, pero cambia archivos de su carpeta sin preguntar. Por eso ningún agente lo puede iniciar.`,
 		ownSettingsNote: (harness: string) =>

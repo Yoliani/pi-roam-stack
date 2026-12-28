@@ -6,7 +6,8 @@ import type { Command, Known, Limit, PlanStep } from "./now.ts";
 
 const NAME_MAX = 200;
 const COMMANDS_MAX = 300;
-const MODELS_MAX = 500;
+/** OpenCode tells more than five hundred. */
+const MODELS_MAX = 3_000;
 const PLAN_MAX = 100;
 
 const short = (text: string, max = NAME_MAX) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);

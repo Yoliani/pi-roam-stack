@@ -91,6 +91,10 @@ it("lists a harness's own models once it worked, and answers with the one chosen
 	await send(session, "with small");
 	await said(session, "heard: with small");
 	assert.deepEqual(await sets(), ["model=big", "effort=high", "model=small"]);
+	// Now that it told that it has none, none are offered for it.
+	const small = async () => (await harnessRow()).find(({ model }) => String(model) === "codex/small")!;
+	await eventually(async () => !(await small()).reasoning);
+	assert.deepEqual((await small()).thinkingLevels, ["off"]);
 	// Back to what it had by itself, in the same session of the harness all along.
 	await change(session, on("codex"));
 	await send(session, "by itself");
@@ -130,6 +134,18 @@ async function steered(): Promise<SessionId> {
 	await eventually(async () => (await count("_session/steering")) === 1);
 	return session;
 }
+
+it("lists every model of a harness that has more than a thousand", async () => {
+	process.env.FAKE_ACP_MODELS = Array.from({ length: 1_200 }, (_, at) => `maker/model-${at}`).join(",");
+	const session = await makeSession(on("opencode"));
+	await send(session, "hello");
+	await said(session, "heard: hello");
+	await eventually(async () => (await harnessRow()).length === 1_204);
+	await change(session, on("opencode/maker/model-1199", "low"));
+	await send(session, "with the last");
+	await said(session, "heard: with the last");
+	assert.deepEqual(await sets(), ["model=maker/model-1199", "effort=low"]);
+});
 
 it("puts a message into a turn under way, where the harness takes one", async () => {
 	process.env.FAKE_ACP_STEERS = "1";

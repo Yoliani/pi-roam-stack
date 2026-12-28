@@ -11,6 +11,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	Session,
 	SessionId,
@@ -58,8 +59,10 @@ export const HarnessNow = harnessesPlugin.remote("now", {
 
 /** What this Pi knows of a harness's own models. */
 export const Known = obj({
-	models: arr(obj({ id: str(), name: str(), window: int({ min: 0 }), seen: int({ min: 0 }) })),
-	/** The efforts its models take, by Pi's names. */
+	models: arr(
+		obj({ id: str(), name: str(), window: int({ min: 0 }), seen: int({ min: 0 }), efforts: opt(arr(ThinkingLevel)) }),
+	),
+	/** The efforts any of its models takes, by Pi's names: a harness tells only those of the model it has now. */
 	efforts: arr(ThinkingLevel),
 	/** The size of its context with the model it takes by itself; 0: not told yet. */
 	window: int({ min: 0 }),
@@ -84,15 +87,18 @@ const DAY_MS = 86_400_000;
 
 /**
  * `before` with what was told `since`, on the day of `at`. Machines have different models, and Pi refuses a chat's model
- * once it isn't listed: so one that wasn't told of again stays for a while. A model keeps the window it told once.
+ * once it isn't listed: so one that wasn't told of again stays for a while. A model keeps the window and efforts it told.
  */
 export function learned(before: Known, since: Known, at: number): Known {
 	const seen = Math.floor(at / DAY_MS) * DAY_MS;
-	const windowOf = (id: string) => before.models.find((one) => one.id === id)?.window ?? 0;
+	const known = (id: string) => before.models.find((one) => one.id === id);
 	const isTold = (id: string) => since.models.some((one) => one.id === id);
 	return {
 		models: [
-			...since.models.map((one) => ({ ...one, window: one.window || windowOf(one.id), seen })),
+			...since.models.map((one) => {
+				const efforts = one.efforts ?? known(one.id)?.efforts;
+				return { ...one, window: one.window || (known(one.id)?.window ?? 0), seen, ...(efforts && { efforts }) };
+			}),
 			...before.models.filter((one) => !isTold(one.id) && seen - one.seen < LISTED_MS),
 		],
 		efforts: THINKING_LEVELS.filter((level) => before.efforts.includes(level) || since.efforts.includes(level)),
