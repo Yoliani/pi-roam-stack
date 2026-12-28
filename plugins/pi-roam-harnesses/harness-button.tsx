@@ -213,6 +213,7 @@ function Switch({
 					t("toHarnessTold", HARNESSES[to].title, t("plan", to)),
 					t("toHarnessTools", HARNESSES[to].title),
 					t(HARNESSES[to].unasked === "files" ? "startsUnasked" : "startsAsking", HARNESSES[to].title),
+					...(to === "claude-code" ? [t("remoteControl")] : []),
 					t("toHarnessBack"),
 				];
 	const name = to === undefined ? "Pi" : HARNESSES[to].title;

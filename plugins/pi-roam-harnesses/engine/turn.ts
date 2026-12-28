@@ -6,10 +6,13 @@
 // shown so far may have to let another be seen: a harness's own subagent works on while its commands ask. Such a step is
 // passed, and told once more, as a new one, when it is over or asks itself.
 
-import { AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
+import type { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
+import { AcpError, AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
 import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
+import { type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
+import { commandsIn, effortsIn, knownIn, limitsIn, planIn, selectIn, type Usage, usageIn } from "./reading.ts";
 
 /** What a harness asks before a step. */
 export type Question = {
@@ -49,6 +52,14 @@ export type TurnEvent =
 	| { readonly kind: "done"; readonly reason: string }
 	| { readonly kind: "failed"; readonly error: Error };
 
+/** A message given in the middle of a turn; `since`: what the harness had been told until then. */
+type Given = {
+	readonly since: number;
+	readonly prompt: readonly Json[];
+	is: "taken" | "left" | "unsure";
+	told: Promise<void>;
+};
+
 /** The longest question a person is asked: what can't be read whole can't be allowed. */
 export const DETAIL_MAX = 60_000;
 /** The most of a step's output that is kept. */
@@ -62,6 +73,10 @@ const TOLD_MS = 250;
 const WORDLESS_MS = 2_000;
 /** How long a step is shown before one that started meanwhile may be seen. */
 const SHOWN_MS = 10_000;
+/** How long a harness's word is waited for that it took a message in the middle of a turn. */
+const STEER_MS = 5_000;
+/** The same for a turn that is stopped: nobody should wait for that. */
+const SOON_MS = 500;
 /** How often what only time decides is looked at. */
 const LOOK_MS = 100;
 
@@ -92,8 +107,24 @@ export class HarnessTurns {
 	readonly #newest = new Map<string, Step>();
 	readonly #steps = new Map<string, Step>();
 	readonly #wakes = new Set<() => void>();
+	#given: Given[] = [];
 	#ended: Promise<void> = Promise.resolve();
 	#over: () => void = () => {};
+	/** Its settings as it last told them, and what it says it can do. */
+	#options: unknown;
+	#can: { readonly steers: boolean; readonly pictures: boolean; readonly limits: boolean } = {
+		steers: false,
+		pictures: false,
+		limits: false,
+	};
+	/** What it told of itself; `changed` hears of news. */
+	commands: readonly Command[] = [];
+	limits: readonly Limit[] = [];
+	plan: readonly PlanStep[] = [];
+	usage: Usage | undefined;
+	changed: () => void = () => {};
+	/** Whether it answers with the model it has by itself. */
+	isByItself = true;
 	#idle: NodeJS.Timeout | undefined;
 
 	constructor(harness: HarnessId, asks: boolean, folder: string, launch: Launch) {
@@ -110,6 +141,38 @@ export class HarnessTurns {
 	/** Whether there is news to come, or some nobody read: a turn may end while Pi still shows its last step. */
 	get unread(): boolean {
 		return this.#running || this.#events.length > 0;
+	}
+
+	/** Whether it takes a message in the middle of a turn. */
+	get steers(): boolean {
+		return this.#can.steers;
+	}
+
+	get takesPictures(): boolean {
+		return this.#can.pictures;
+	}
+
+	/** The model and effort it has now, by its own names; `""`: it has no such setting. */
+	get chosen(): { readonly model: string; readonly effort: string } {
+		return {
+			model: selectIn(this.#options, "model")?.current ?? "",
+			effort: selectIn(this.#options, "thought_level")?.current ?? "",
+		};
+	}
+
+	/** The name of its mode. */
+	get mode(): string {
+		const mode = selectIn(this.#options, "mode");
+		return mode?.choices.find(({ value }) => value === mode.current)?.name ?? mode?.current ?? "";
+	}
+
+	/** The efforts of the model it has now, by Pi's names. */
+	get efforts(): readonly ThinkingLevel[] {
+		return effortsIn(this.#options);
+	}
+
+	get known(): Known {
+		return this.#options === undefined ? UNKNOWN : knownIn(this.#options);
 	}
 
 	/** What a person refused in the turn, by its steps' titles. */
@@ -136,12 +199,21 @@ export class HarnessTurns {
 				exited: () => {
 					if (this.#process === process) this.#process = undefined;
 				},
+				told: (method, params) => {
+					if (method === "quota/status_update") this.#limited(params);
+				},
 			},
 			this.#launch,
 		);
 		this.#process = process;
 		try {
-			const capabilities = asRecord((await initialize(process)).agentCapabilities);
+			const hello = await initialize(process);
+			const capabilities = asRecord(hello.agentCapabilities);
+			this.#can = {
+				steers: asRecord(asRecord(hello._meta).steering).supported === true,
+				pictures: asRecord(capabilities.promptCapabilities).image === true,
+				limits: Object.hasOwn(capabilities, "quota"),
+			};
 			const where = { cwd: process.folder ?? this.#folder, mcpServers: [] };
 			let opened: Json | undefined;
 			if (session !== "") {
@@ -154,6 +226,7 @@ export class HarnessTurns {
 			const fresh = opened === undefined;
 			opened ??= await process.request("session/new", where);
 			const id = fresh ? asText(opened.sessionId) : session;
+			this.#options = opened.configOptions;
 			if (this.asks) await this.#askFirst(process, id, opened.configOptions);
 			this.#session = id;
 			return { session: id, fresh };
@@ -167,37 +240,102 @@ export class HarnessTurns {
 	/** Puts the harness in its mode that asks; one that doesn't offer it isn't started. */
 	async #askFirst(process: AcpProcess, sessionId: string, options: unknown): Promise<void> {
 		const { title, asking } = HARNESSES[this.harness];
-		const mode = asList(options).find(({ id, category }) => id === "mode" || category === "mode");
-		const offered = asList(mode?.options).flatMap((one) =>
-			Array.isArray(one.options) ? asList(one.options) : [one],
-		);
-		if (mode === undefined || !offered.some(({ value }) => value === asking.mode))
+		const mode = selectIn(options, "mode");
+		if (mode === undefined || !mode.choices.some(({ value }) => value === asking.mode))
 			throw new Error(
 				`${title} doesn't offer its mode that asks before it acts, so it wasn't started. Its version may be too new or too old for this plugin.`,
 			);
 		// Set also when it says it is in it: a resumed session may tell the mode it starts with.
-		await process.request("session/set_config_option", { sessionId, configId: mode.id, value: asking.mode });
+		await this.#set(process, sessionId, mode.id, asking.mode);
+	}
+
+	async #set(process: AcpProcess, sessionId: string, configId: string, value: string): Promise<void> {
+		const { configOptions } = await process.request("session/set_config_option", { sessionId, configId, value });
+		if (configOptions !== undefined) this.#options = configOptions;
+		this.changed();
+	}
+
+	/** Has it answer with `model` and `effort` from now on; `""`: whatever it has. */
+	async choose({ model, effort }: { readonly model: string; readonly effort: string }): Promise<void> {
+		const process = this.#process;
+		if (process === undefined) return;
+		const { title } = HARNESSES[this.harness];
+		const models = selectIn(this.#options, "model");
+		if (model !== "" && model !== models?.current) {
+			if (models === undefined || !models.choices.some(({ value }) => value === model))
+				throw new Error(`${title} doesn't offer the model ${model} here. Choose another one of its models.`);
+			await this.#set(process, this.#session, models.id, model);
+		}
+		// Each model has its own efforts, so they are read after it is set.
+		const efforts = selectIn(this.#options, "thought_level");
+		if (effort !== "" && effort !== efforts?.current && efforts?.choices.some(({ value }) => value === effort))
+			await this.#set(process, this.#session, efforts.id, effort);
+	}
+
+	/**
+	 * Gives it `prompt` in the middle of its turn, and waits a moment for its word that it took it. The turn is never cut
+	 * for it: one it didn't take is `left` for after the turn, and one it said nothing of is `unsure`.
+	 */
+	async steer(prompt: readonly Json[], since: number): Promise<void> {
+		const params = { sessionId: this.#session, prompt, _meta: { steering: { idleBehavior: "promptRequired" } } };
+		const given: Given = { since, prompt, is: "unsure", told: Promise.resolve() };
+		given.told = (this.#process?.request("_session/steering", params) ?? Promise.resolve({} as Json)).then(
+			(answer) => {
+				given.is = answer.outcome === "injected" ? "taken" : "left";
+			},
+			(error: unknown) => {
+				// Its process going says nothing of what it took.
+				if (error instanceof AcpError) given.is = "left";
+			},
+		);
+		this.#given.push(given);
+		await this.#toldOf(given);
+	}
+
+	#toldOf({ told }: Given, wait = STEER_MS): Promise<void> {
+		let late: NodeJS.Timeout | undefined;
+		const time = new Promise<void>((resolve) => {
+			late = setTimeout(resolve, wait);
+		});
+		return Promise.race([told, time]).finally(() => clearTimeout(late));
+	}
+
+	/** What it had been told before the first message it didn't take; `undefined`: it left none, or didn't say yet. */
+	async toldUntil(): Promise<number | undefined> {
+		await Promise.all(this.#given.map((one) => this.#toldOf(one, SOON_MS)));
+		return this.#given.find(({ is }) => is === "left")?.since;
+	}
+
+	/** After a turn: what it was given in it and didn't take, and whether it said nothing of something. */
+	async givenBack(): Promise<{ readonly left: readonly Json[]; readonly isUnsure: boolean }> {
+		const given = this.#given.splice(0);
+		await Promise.all(given.map((one) => this.#toldOf(one)));
+		return {
+			left: given.flatMap(({ is, prompt }) => (is === "left" ? prompt : [])),
+			isUnsure: given.some(({ is }) => is === "unsure"),
+		};
 	}
 
 	/** Starts a turn; `over` hears its end. */
-	start(text: string, over: () => void): void {
+	start(said: string | readonly Json[], over: () => void): void {
 		this.#events = [];
+		this.#given = [];
 		this.#newest.clear();
 		this.#steps.clear();
 		this.#running = true;
 		this.#cancelled = false;
 		this.#over = over;
-		this.#ended = this.#turn(text);
+		this.#ended = this.#turn(typeof said === "string" ? [{ type: "text", text: said }] : said);
 	}
 
-	async #turn(text: string): Promise<void> {
+	async #turn(prompt: readonly Json[]): Promise<void> {
 		const look = setInterval(() => this.#wake(), LOOK_MS);
 		let event: TurnEvent;
 		try {
 			if (this.#process === undefined) throw new Error(`${HARNESSES[this.harness].title} ended.`);
 			const { stopReason } = await this.#process.request("session/prompt", {
 				sessionId: this.#session,
-				prompt: [{ type: "text", text }],
+				prompt,
 			});
 			event = { kind: "done", reason: asText(stopReason) };
 		} catch (error) {
@@ -212,6 +350,11 @@ export class HarnessTurns {
 		this.#events.push(event);
 		this.#over();
 		this.#wake();
+		if (this.#can.limits)
+			this.#process?.request("quota/status", {}).then(
+				(told) => this.#limited(told),
+				() => {},
+			);
 		this.#idle = setTimeout(() => this.close(), IDLE_MS);
 		this.#idle.unref();
 	}
@@ -219,6 +362,7 @@ export class HarnessTurns {
 	/** Asks the harness to end the turn under way and waits until it did; one that doesn't is ended itself. */
 	async cancel(): Promise<void> {
 		if (!this.#running) return;
+		if (this.#cancelled) return this.#ended;
 		this.#cancelled = true;
 		for (const step of this.#newest.values()) step.question?.settle(undefined);
 		this.#process?.notify("session/cancel", { sessionId: this.#session });
@@ -313,7 +457,34 @@ export class HarnessTurns {
 		for (const wake of [...this.#wakes]) wake();
 	}
 
+	#limited(told: Json): void {
+		this.limits = limitsIn(told);
+		this.changed();
+	}
+
+	/** What it tells of itself, at any time. */
+	#toldOfItself(update: Json): void {
+		switch (update.sessionUpdate) {
+			case "available_commands_update":
+				this.commands = commandsIn(update);
+				break;
+			case "config_option_update":
+				this.#options = update.configOptions;
+				break;
+			case "plan":
+				this.plan = planIn(update);
+				break;
+			case "usage_update":
+				this.usage = usageIn(update) ?? this.usage;
+				break;
+			default:
+				return;
+		}
+		this.changed();
+	}
+
 	#update(update: Json): void {
+		this.#toldOfItself(update);
 		// Between turns a harness only tells of itself, or replays what is known.
 		if (!this.#running) return;
 		const text = asText(asRecord(update.content).text);
@@ -332,7 +503,7 @@ export class HarnessTurns {
 				this.#keepAsking(asText(update.currentModeId));
 				break;
 			case "config_option_update":
-				this.#keepAsking(asText(asList(update.configOptions).find(({ id }) => id === "mode")?.currentValue));
+				this.#keepAsking(selectIn(update.configOptions, "mode")?.current ?? "");
 				break;
 		}
 	}
@@ -341,8 +512,10 @@ export class HarnessTurns {
 	#keepAsking(mode: string): void {
 		const { asking } = HARNESSES[this.harness];
 		if (!this.asks || mode === "" || mode === asking.mode) return;
-		const params = { sessionId: this.#session, configId: "mode", value: asking.mode };
-		this.#process?.request("session/set_config_option", params).catch(() => this.cancel());
+		const process = this.#process;
+		if (process === undefined) return;
+		const id = selectIn(this.#options, "mode")?.id ?? "mode";
+		this.#set(process, this.#session, id, asking.mode).catch(() => this.cancel());
 	}
 
 	#stepped(update: Json): Step {

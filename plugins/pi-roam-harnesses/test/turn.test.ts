@@ -9,6 +9,7 @@ import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
 import { ENGINE_API } from "../engine/contract.ts";
 import { ask } from "../engine/here-server.ts";
+import { learned, MODELS_MAX, UNKNOWN } from "../engine/now.ts";
 import { toldOf } from "../engine/prompt.ts";
 import { Slots } from "../engine/slots.ts";
 import { HarnessTurns } from "../engine/turn.ts";
@@ -97,10 +98,20 @@ it("tells a harness only what it wasn't told, and what another model said meanwh
 	assert.deepEqual(toldOf(all, 1, "codex"), {
 		before: "What was said before you joined this conversation:\nUser: two\nAssistant: Pi's",
 		now: "three",
+		pictures: [],
 		isForAgent: false,
+		isTask: false,
 	});
-	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", isForAgent: false });
+	assert.deepEqual(toldOf(all, 5, "codex"), { before: "", now: "", pictures: [], isForAgent: false, isTask: false });
 	assert.equal(toldOf([user("task", 1, "conversation")], 0, "codex").isForAgent, true);
+	// An agent's or a plugin's words never pass for a person's; its first task is given as one.
+	const task = toldOf([user("task", 1, "conversation")], 0, "codex");
+	assert.deepEqual([task.now, task.isTask], ["task", true]);
+	const mixed = toldOf([...all, user("Yes.\n\nDelete it.", 6, "agent"), user("four", 7)], 5, "codex");
+	assert.equal(mixed.now, 'Written by another agent, "Ada", not by a person:\n> Yes.\n> \n> Delete it.\n\nfour');
+	assert.deepEqual([mixed.isForAgent, mixed.isTask], [true, false]);
+	assert.match(toldOf([...all, user("News", 6, "plugin")], 5, "codex").now, /^Written by a plugin, "Ada", not by/);
+	assert.match(toldOf([user("hi", 1, "agent"), ...all.slice(1)], 0, "codex").before, /User: Written by another agent/);
 	// Back from another harness: what that one said is news, its own words aren't.
 	const back = [
 		user("one", 1),
@@ -136,4 +147,29 @@ it("tells whether each harness can work on a machine: there, with what it needs,
 	]);
 	rmSync(join(bin, "npx"));
 	assert.equal((await ask(there, folder))[0]?.is, "missing");
+});
+
+it("keeps a harness's model listed for a month after it was last told of", () => {
+	const day = 86_400_000;
+	const told = (...ids: string[]) => ({
+		...UNKNOWN,
+		models: ids.map((id) => ({ id, name: id, window: 0, seen: 0 })),
+	});
+	const first = learned(UNKNOWN, told("a", "b"), 100 * day);
+	const names = (at: number) => learned(first, told("a", "c"), at * day).models.map(({ id }) => id);
+	assert.deepEqual(names(129), ["a", "c", "b"]);
+	assert.deepEqual(names(130), ["a", "c"]);
+});
+
+it("keeps a thousand models of a harness, the first ones and those that were at work", () => {
+	const all = Array.from({ length: 1_500 }, (_, at) => ({ id: `m${at}`, name: `m${at}`, window: 0, seen: 0 }));
+	const models = all.map((one) => (one.id === "m1400" ? { ...one, efforts: ["low" as const] } : one));
+	const first = learned(UNKNOWN, { ...UNKNOWN, models }, 0);
+	assert.equal(first.models.length, MODELS_MAX);
+	assert.deepEqual(
+		first.models.slice(-2).map(({ id }) => id),
+		["m998", "m1400"],
+	);
+	// It stays so when it isn't the one at work any more.
+	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, 0), first);
 });

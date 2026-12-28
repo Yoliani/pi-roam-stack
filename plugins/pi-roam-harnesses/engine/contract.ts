@@ -24,6 +24,7 @@ import { type ModelId, type ModelInfo, ModelProvider, type ProviderTypeId } from
 import { HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import { messages } from "../messages.ts";
 import { harnessesPlugin } from "../plugin.ts";
+import { type Known, UNKNOWN } from "./now.ts";
 
 const HarnessName = oneOf(...HARNESS_IDS);
 
@@ -75,39 +76,71 @@ export const SETTINGS_ENV = "PI_HARNESSES_SETTINGS";
 /** The tool whose calls are the harness's own: Pi shows them, stops them and asks for them; the harness makes them. */
 export const STEP_TOOL = "harness__step";
 
-export const isHarness = (id: string): id is HarnessId => (HARNESS_IDS as readonly string[]).includes(id);
+/** The harness a model's id names: `codex`, with the model it has by itself, or `codex/<one of its own models>`. */
+export function harnessIn(model: string): HarnessId | undefined {
+	const [name] = model.split("/", 1);
+	return HARNESS_IDS.find((id) => id === name);
+}
+
+/** The harness's own model in a model's id; `""`: the one it has by itself. */
+export const ownModelIn = (model: string): string => {
+	const at = model.indexOf("/");
+	return at < 0 ? "" : model.slice(at + 1);
+};
 
 const FREE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-/** The harness keeps its own context and makes room in it itself. */
+/** Its context's size until it tells one. It makes room in it itself. */
 const CONTEXT_WINDOW = 1_000_000;
 
-/** The harnesses as Pi's pickers list them. What one does without asking is in its name. */
-export const modelsOf = ({ unasked }: EngineSettings): ModelInfo[] =>
-	HARNESS_IDS.map((id) => {
+/** What this Pi knows of each harness. */
+export type KnownOf = Partial<Readonly<Record<HarnessId, Known>>>;
+
+/** The harnesses as Pi's pickers list them, each with its own models. What one does without asking is in its name. */
+export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): ModelInfo[] =>
+	HARNESS_IDS.flatMap((id) => {
 		const { title, unasked: does, asksNothing } = HARNESSES[id];
 		const isOwn = unasked.includes(id);
 		const warning = isOwn && asksNothing ? " (asks nothing)" : does === "files" ? " (changes files unasked)" : "";
-		return {
+		const { models, window } = known[id] ?? UNKNOWN;
+		const itself: ModelInfo = {
 			model: id as string as ModelId,
 			name: `${title}, its own agent${warning}`,
 			reasoning: false,
 			thinkingLevels: ["off"],
-			contextWindow: CONTEXT_WINDOW,
+			contextWindow: window || CONTEXT_WINDOW,
 			cost: FREE,
 		};
+		return [
+			itself,
+			...models.map((one) => {
+				const levels = one.efforts ?? [];
+				return {
+					...itself,
+					model: `${id}/${one.id}` as ModelId,
+					// Pi lists them by name: so each stands after its harness.
+					name: `${itself.name}: ${one.name}`,
+					...(levels.length > 0 && { reasoning: true, thinkingLevels: [...levels] }),
+					contextWindow: one.window || CONTEXT_WINDOW,
+				};
+			}),
+		];
 	});
 
-/** The model as pi-ai defines one. It takes text alone for now. */
-export const definitionOf = ({ model, name, contextWindow }: ModelInfo): JsonObject => ({
+/**
+ * The model as pi-ai defines one, also one of a harness that wasn't told of: only the harness knows whether it has it. Its
+ * window is kept out of Pi's hands, which would make room in it.
+ */
+export const definitionOf = (model: ModelId, harness: HarnessId): JsonObject => ({
 	id: model,
-	name,
+	name: ownModelIn(model) || HARNESSES[harness].title,
 	api: ENGINE_API,
 	provider: ENGINE_TYPE,
 	baseUrl: "process://harness",
-	reasoning: false,
-	input: ["text"],
+	reasoning: ownModelIn(model) !== "",
+	thinkingLevelMap: { xhigh: "xhigh", max: "max" },
+	input: ["text", "image"],
 	cost: { ...FREE },
-	contextWindow,
+	contextWindow: CONTEXT_WINDOW,
 	maxTokens: 64_000,
 });
 

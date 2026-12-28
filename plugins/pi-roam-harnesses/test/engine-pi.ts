@@ -113,7 +113,16 @@ export function tool(title: string, hold: string) {
 }
 
 export async function log(): Promise<
-	{ pid: number; cwd: string; method: string; mode: string; rules: boolean; text?: string }[]
+	{
+		pid: number;
+		cwd: string;
+		method: string;
+		mode: string;
+		rules: boolean;
+		text?: string;
+		set?: string;
+		pictures?: string[];
+	}[]
 > {
 	const text = await readFile(file("log"), "utf8").catch(() => "");
 	return text

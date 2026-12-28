@@ -6,12 +6,15 @@
 // offers nothing until this Pi had a model of another provider.
 
 import {
+	allow,
 	bool,
 	constant,
 	contribute,
 	type defineFacet,
+	deny,
 	type FacetHost,
 	invalid,
+	map,
 	method,
 	obj,
 	type PiRoamPrincipal,
@@ -36,15 +39,25 @@ import {
 	HarnessProvider,
 	HarnessProviderId,
 	HarnessQuestion,
+	harnessIn,
+	type KnownOf,
 	modelsOf,
 	PROVIDER_NAME,
 	SETTINGS_ENV,
 } from "./contract.ts";
+import { HarnessModels, Known, Learn, learned, UNKNOWN } from "./now.ts";
 
 const Settings = harnessesPlugin.thingValue(HarnessProvider, "provider-settings", {
 	version: 1,
 	schema: obj({ settings: EngineSettings, isOffered: bool() }),
 	empty: { settings: FIRST_SETTINGS, isOffered: false },
+});
+
+/** What the harnesses told of their own models, by harness. */
+const Learned = harnessesPlugin.thingValue(HarnessProvider, "provider-known", {
+	version: 1,
+	schema: obj({ known: map(Known) }),
+	empty: { known: {} },
 });
 
 /** Warming would start turns of its own on the person's plan. */
@@ -62,6 +75,7 @@ const Rows = harnessesPlugin.local("provider-models", {
 		isOffered: bool(),
 		/** Offers the harnesses from now on. */
 		offer: method(),
+		learn: Learn,
 	},
 });
 
@@ -87,13 +101,27 @@ export function serveEngine(
 	serveRequestTypes(facet, [HarnessQuestion]);
 	host.serve(Rows, ({ thing }, self) => {
 		const kept = Settings.at(self, thing);
+		const told = Learned.at(self, thing);
 		return {
 			rows: modelRows(
 				self,
-				self.derive([kept.value], ([{ settings, isOffered }]): ModelInfo[] =>
-					isOffered ? modelsOf(settings) : [],
+				self.derive([kept.value, told.value], ([{ settings, isOffered }, { known }]): ModelInfo[] =>
+					// Cast: only the harnesses' ids are kept there.
+					isOffered ? modelsOf(settings, known as KnownOf) : [],
 				),
 			),
+			learn: async ({ harness, known }, ctx) => {
+				const before = told.value.value.known[harness] ?? UNKNOWN;
+				// Most starts tell nothing new: then nothing is written, nor sent to any page.
+				if (JSON.stringify(learned(before, known, Date.now())) === JSON.stringify(before)) return null;
+				await told.update(
+					(now) => ({
+						known: { ...now.known, [harness]: learned(now.known[harness] ?? UNKNOWN, known, Date.now()) },
+					}),
+					ctx,
+				);
+				return null;
+			},
 			isOffered: self.derive([kept.value], ([{ isOffered }]) => isOffered),
 			offer: async (ctx) => {
 				await kept.update((now) => ({ ...now, isOffered: true }), ctx);
@@ -101,9 +129,24 @@ export function serveEngine(
 			},
 		};
 	});
+	host.serve(
+		HarnessModels,
+		() => ({
+			learn: async (args, ctx) => {
+				const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+				const thing = thingIdFor(pi, HarnessProvider, keyIn(pi));
+				await (await ctx.get(Rows, { thing })).learn(args, ctx);
+				return null;
+			},
+		}),
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "worker" ? allow({}) : deny("harnesses: for the sessions' workers")),
+		},
+	);
 	thingServer(host, HarnessProvider, {
 		policy: { restrict: {} },
-		values: [Settings, Cache],
+		values: [Settings, Cache, Learned],
 		implement: ({ thing, self }) => {
 			const kept = Settings.at(self, thing);
 			const cache = Cache.at(self, thing);
@@ -148,8 +191,8 @@ export function serveEngine(
 		{
 			kind: HarnessProvider.name,
 			definition: async (_thing, model) => {
-				const found = modelsOf(FIRST_SETTINGS).find((one) => one.model === model);
-				return found === undefined ? undefined : definitionOf(found);
+				const harness = harnessIn(model);
+				return harness === undefined ? undefined : definitionOf(model, harness);
 			},
 		},
 	]);
