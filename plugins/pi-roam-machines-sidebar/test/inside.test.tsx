@@ -144,16 +144,20 @@ it("shows a project of several machines inside another from its menu, changes no
 	await waitFor(() => assert.deepEqual(tree(), [apps, maps, `${maps}/far`, "r-notes"]));
 	const plan = await session(page, maps, "Plan", mac);
 	await waitFor(() => assert.ok(tree().includes(`${maps}/${plan}`)));
-	/** All that Pi has of it: its place, name and path, who may do what, what lives in it, its folder, and its sessions. */
-	const inPi = async () => ({
+	/** All there is of it: in Pi its place, name, roles, things, folder and sessions; its icon; its machines and folders. */
+	const allOfIt = async () => ({
 		place: await page.things.workspace(maps),
 		people: await page.things.rolesAt(maps),
 		things: await page.things.placesIn(maps),
 		defaults: await defaultsOf(maps),
 		sessions: (await page.things.children(maps)).map(({ workspace, path }) => [workspace, path]),
+		look: await preferred(page.person, "edgardo.machines.looks"),
+		drawn: rowOf(maps)!.querySelector("[data-project-look]")?.outerHTML,
+		joined: await preferred(page.person, "edgardo.machines.joined"),
+		machines: knownNow().projects.find(([first]) => first!.id === maps),
 	});
 	await page.loaded();
-	const before = await inPi();
+	const before = await allOfIt();
 	const calls = page.calls.log.length;
 	const items = await menuOf(page, /^Maps/);
 	assert.ok(items.includes("Show inside a project…") && !items.includes("Stop showing inside"));
@@ -167,14 +171,14 @@ it("shows a project of several machines inside another from its menu, changes no
 		{ project: maps, parents: [apps] },
 		{ project: "r-maps", parents: [apps] },
 	]);
-	// The page wrote the preference and nothing else, and Pi has the project as it was.
+	// The page wrote the preference and nothing else, and all of the project is as it was.
 	const wrote = page.calls.log.slice(calls).map(({ method }) => method);
 	assert.ok(wrote.includes("set"));
 	assert.deepEqual(
 		wrote.filter((each) => /^(move|make|rename|remove|archive|unset|hide|invite|set.)/i.test(each)),
 		[],
 	);
-	assert.deepEqual(await inPi(), before);
+	assert.deepEqual(await allOfIt(), before);
 	await closeWindow(page);
 	// Folded, its dot tells of what is inside.
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Apps" }));
@@ -197,7 +201,7 @@ it("shows a project of several machines inside another from its menu, changes no
 	await menuOf(page, /^Maps/);
 	await press(page, "Stop showing inside");
 	await waitFor(() => assert.deepEqual(tree(), [apps, maps, `${maps}/${plan}`, `${maps}/far`, "r-notes"]));
-	assert.deepEqual(await inPi(), before);
+	assert.deepEqual(await allOfIt(), before);
 	await page.loaded();
 });
 
