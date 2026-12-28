@@ -7,6 +7,7 @@ import {
 	type Ctx,
 	callerKeyOf,
 	forbidden,
+	invalid,
 	type MessageData,
 	type PersonId,
 	type PiRoamPrincipal,
@@ -16,6 +17,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { OwnerAccess, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAnswer, machineAvailable, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
@@ -23,8 +25,8 @@ import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type LocationChoice, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
-import type { Lost, Owner, Target } from "./own.ts";
-import type { StoredTarget } from "./store.ts";
+import type { Command, Lost, Owner, Target } from "./own.ts";
+import type { StoredCommand, StoredTarget } from "./store.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
@@ -70,8 +72,34 @@ export async function makerOf(session: SessionId, root: Root): Promise<PersonId 
 	return maker?.party.kind === "person" ? maker.party.person : undefined;
 }
 
-/** What keeps `owner` from running at `target` now; `""`: nothing. `root` is the server's. */
-export async function lostAt(owner: Owner, target: StoredTarget, root: Root): Promise<"" | Lost> {
+/** The place an automation's machine is reached and judged through: that of its new sessions, or the session it wakes. */
+export const placeOf = (target: StoredTarget): WorkspaceId =>
+	// Cast: a session is a workspace, by the same id.
+	target.kind === "new" ? target.place : (target.session as unknown as WorkspaceId);
+
+/**
+ * Whether `owner` may run commands on `machine` through place `at` now: a person with Use of it there, as Pi asks before
+ * they open a terminal on it or type in one. What agents set runs none.
+ */
+export async function mayCommand(owner: Owner, at: WorkspaceId, machine: MachineId, root: Root): Promise<boolean> {
+	if (owner.kind !== "person") return false;
+	const things = await root.get(Things, {});
+	return machineAvailable(owner, await machineAnswer(things, at, machine, owner, root));
+}
+
+/** What keeps `owner` from running at `target`, `command` first if there is one, now; `""`: nothing. `root` is the server's. */
+export async function lostAt(
+	owner: Owner,
+	target: StoredTarget,
+	root: Root,
+	command?: StoredCommand,
+): Promise<"" | Lost> {
+	const lost = await lostTarget(owner, target, root);
+	if (lost !== "" || command === undefined) return lost;
+	return (await mayCommand(owner, placeOf(target), command.location.machine, root)) ? "" : "commandAccess";
+}
+
+async function lostTarget(owner: Owner, target: StoredTarget, root: Root): Promise<"" | Lost> {
 	if (target.kind === "session") {
 		// Cast: a session is a workspace, by the same id.
 		const at = await standing(target.session as unknown as WorkspaceId, root);
@@ -134,7 +162,32 @@ const LOST_WORDS: Record<Lost, MessageData> = {
 	machineAccess: messages.message("lost", "machineAccess"),
 	modelGone: messages.message("lost", "modelGone"),
 	notOwner: messages.message("lost", "notOwner"),
+	commandAccess: messages.message("lost", "commandAccess"),
 };
+
+/** `command` as `owner` may have it stored, to run through place `at`: its folder as the machine spells it. */
+export async function placedCommand(
+	owner: Owner,
+	at: WorkspaceId,
+	command: Command,
+	root: Root,
+): Promise<StoredCommand> {
+	const { location, wakes } = command;
+	await checkCommand(owner, at, location.machine, root);
+	const line = command.line.trim();
+	if (line === "" || (wakes === "shows" && command.text === ""))
+		throw invalid("args", "automations: the command, or the text to look for, is empty");
+	const text = wakes === "shows" ? command.text : "";
+	return { ...command, line, text, location: await placedLocation(at, location, root) };
+}
+
+/** Refused unless `owner` may run commands on `machine` through place `at` now. */
+export async function checkCommand(owner: Owner, at: WorkspaceId, machine: MachineId, root: Root): Promise<void> {
+	if (!(await mayCommand(owner, at, machine, root)))
+		throw forbidden("automations: its command can't run there (commandAccess)", {
+			message: LOST_WORDS.commandAccess,
+		});
+}
 
 /** `target` as `owner` may have it stored: refused where they can't run there now, its folder as the machine spells it. */
 export async function placed(owner: Owner, target: Target, root: Root): Promise<StoredTarget> {

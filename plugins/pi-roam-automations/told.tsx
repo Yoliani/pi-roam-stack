@@ -2,7 +2,7 @@
 // the place, machine, folder and model it runs with.
 
 import { Button } from "@earendil-works/elanor-react";
-import { formatNumber, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { formatNumber, PI_WORKSPACE, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useMessages, useTargetNames } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -10,7 +10,7 @@ import { useId, useState } from "react";
 import styles from "./automations.module.css";
 import { hidesIn, partsOf, plainly } from "./hidden.ts";
 import { messages } from "./messages.ts";
-import type { Target } from "./own.ts";
+import type { Command, Target } from "./own.ts";
 
 /** A longer task shows its start, with its length and the rest a press away. */
 const CHARS = 700;
@@ -58,6 +58,36 @@ export function TaskText({ task }: { readonly task: string }) {
 					{open ? t("lessTask") : t("wholeTask", formatNumber(task.length))}
 				</Button>
 			) : null}
+		</>
+	);
+}
+
+/** The place `target`'s machines are seen through: that of its new sessions, or the session it wakes. */
+export const placeAt = (target: Target | undefined): WorkspaceId =>
+	target === undefined
+		? PI_WORKSPACE
+		: // Cast: a session is a workspace, by the same id.
+			target.kind === "new"
+			? target.place
+			: (target.session as string as WorkspaceId);
+
+/** A command to its last character, the folder and machine it runs in, and when it starts the agent. */
+export function CommandText({ command, target }: { readonly command: Command; readonly target: Target }) {
+	const { t } = useMessages(messages);
+	const { line, location, seconds, text, wakes } = command;
+	// Cast: a machine is a thing.
+	const machine = location.machine as ThingId;
+	const names = useTargetNames({ things: [machine], at: placeAt(target) });
+	const on = names.things.get(machine)?.name ?? t("unknownMachine");
+	return (
+		<>
+			<code className={styles.command} data-automation-command="">
+				<Marked text={line} />
+			</code>
+			<span className={styles.quiet}>{names.loading ? "" : t("inFolder", plainly(location.folder), on)}</span>
+			<span className={styles.quiet}>
+				{t("startsWhen", wakes, plainly(text))} · {t("limit")} {t("seconds", seconds)}
+			</span>
 		</>
 	);
 }

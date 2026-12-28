@@ -11,6 +11,7 @@ import {
 	epochOf,
 	type FacetHost,
 	forbidden,
+	invalid,
 	type PersonId,
 	type PiRoamPrincipal,
 	type Reference,
@@ -25,7 +26,7 @@ import { shownEvents } from "./events.ts";
 import { readerOf, thereNow } from "./github.ts";
 import { messages } from "./messages.ts";
 import { type AutomationId, type AutomationRow, Mine, type Owner, type RunRow } from "./own.ts";
-import { accessTo, isOwner, placed, readsArchived } from "./rights.ts";
+import { accessTo, checkCommand, isOwner, placed, placedCommand, placeOf, readsArchived } from "./rights.ts";
 import { type AutomationRecord, AutomationStore, isSame, noAutomation, ownerOf, type RunRecord } from "./store.ts";
 import { checkWhen, nextTimes, type When } from "./when.ts";
 
@@ -88,6 +89,8 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					answer: read ? run.answer : "",
 					model: run.model,
 					skipped: run.skipped,
+					checks: run.checks,
+					result: run.result ?? null,
 					tidy: run.tidy,
 					left: run.left,
 					away,
@@ -112,6 +115,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 					when: row.when as When,
 					target: row.target,
 					archive: row.archive,
+					command: row.command ?? null,
 					nextAt: row.nextAt,
 					paused: row.paused,
 					trouble: trouble.kind,
@@ -141,6 +145,14 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						checkWhen(draft.when);
 						const target = await placed(me, draft.target, root);
 						const { name, task, when, archive } = draft;
+						if (draft.command !== undefined) {
+							if (request !== undefined) throw NOT_PROPOSED_COMMAND();
+							checkFits(when);
+						}
+						const command =
+							draft.command === undefined
+								? {}
+								: { command: await placedCommand(me, placeOf(target), draft.command, root) };
 						// No agent proposes one: its card can't hold it, and neither can what comes of it.
 						if (when.kind === "github" && request !== undefined) throw NOT_PROPOSED();
 						const there = await thereFor(when, root);
@@ -152,6 +164,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 								when,
 								target,
 								archive,
+								...command,
 								maker: "" as PersonId,
 								request: request ?? "",
 								...there,
@@ -161,7 +174,7 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						);
 						return { automation: row.automation };
 					}),
-				change: ({ automation, when, target, ...words }, ctx) =>
+				change: ({ automation, when, target, command, ...words }, ctx) =>
 					asServer(ctx, async (root) => {
 						const row = await mine(automation, root);
 						if (when !== undefined) checkWhen(when);
@@ -171,6 +184,18 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						const there = when === undefined || isSame(when, row.when) ? {} : await thereFor(when, root);
 						// Judged for the one it acts for: a session's own stays with that session.
 						const at = target === undefined ? {} : { target: await placed(ownerOf(row), target, root) };
+						const next = command === undefined ? row.command : command;
+						if (next !== undefined && next !== null) {
+							// A session's own is its agents', who run none.
+							if (row.person !== person) throw NOT_PROPOSED_COMMAND();
+							checkFits(when ?? (row.when as When));
+						}
+						const through = placeOf(at.target ?? row.target);
+						const other = command !== undefined && !isSame(command, row.command ?? null);
+						const run = !other ? {} : { command: command && (await placedCommand(me, through, command, root)) };
+						// The one it has is judged again where it would run elsewhere.
+						if (!other && at.target !== undefined && row.command !== undefined)
+							await checkCommand(me, through, row.command.location.machine, root);
 						await store.change(
 							{
 								automation,
@@ -180,10 +205,17 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 								...there,
 								...(when === undefined ? {} : { when }),
 								...at,
+								...run,
 							},
 							root,
 						);
 						return null;
+					}),
+				tryCommand: ({ target, command }, ctx) =>
+					asServer(ctx, async (root) => {
+						const at = placeOf(await placed(me, target, root));
+						const own = await placedCommand(me, at, command, root);
+						return engine.tryCommand({ person, at, command: own }, root);
 					}),
 				pause: ({ automation }, ctx) =>
 					asServer(ctx, async (root) => {
@@ -196,6 +228,8 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 						const row = await mine(automation, root);
 						// Refused here with why, not paused again at its next run.
 						await placed(ownerOf(row), row.target, root);
+						if (row.command !== undefined)
+							await checkCommand(ownerOf(row), placeOf(row.target), row.command.location.machine, root);
 						const there = await thereFor(row.when as When, root);
 						await store.resume({ automation, by: "person", now: epochNow(), ...there }, root);
 						return null;
@@ -241,6 +275,19 @@ const NOT_PROPOSED = () =>
 	forbidden("automations: only a person has GitHub start an automation, one of their own", {
 		message: messages.message("ownOnly"),
 	});
+
+const NOT_PROPOSED_COMMAND = () =>
+	forbidden("automations: only a person sets a command, in an automation they make themselves", {
+		message: messages.message("ownCommand"),
+	});
+
+/** Refused unless a command goes with `when`: a single run and GitHub have their reason already. */
+function checkFits(when: When): void {
+	if (when.kind !== "clock" && when.kind !== "every")
+		throw invalid("args", "automations: a command goes with a clock or an interval only", {
+			message: messages.message("commandWhen"),
+		});
+}
 
 /** The model `row`'s next run would use: its own, its place's default, or its session's. */
 async function modelOf({ target }: AutomationRecord, root: Root): Promise<ModelChoice | null> {

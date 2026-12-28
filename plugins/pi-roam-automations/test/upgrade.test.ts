@@ -70,14 +70,20 @@ it("opens what 0.1.3 stored, unchanged", async () => {
 		const tools = await ctx.get(OldTools.contract, await toolsAt(ctx));
 		await withTicks(tools, "edit")!.switchTool({ tool: "schedule", on: false }, ctx);
 	});
-	// What came since says that there is nothing of GitHub.
+	// What came since says that there is nothing of GitHub, and no command.
 	const list = (await onOld(async (mine, ctx) => mine.list({}, ctx))).automations.map((row) => ({
 		...row,
 		trouble: "",
 		troubleDetail: "",
-		last: row.last && { ...row.last, events: [] },
+		command: null,
+		last: row.last && { ...row.last, events: [], checks: 0, result: null },
 	}));
-	const runs = (await runsOld(news)).map((run) => ({ ...run, events: [] }));
+	const runs = (await runsOld(news)).map((run) => ({
+		...run,
+		events: [],
+		checks: 0,
+		result: null,
+	}));
 	assert.equal(list.length, 2);
 	assert.equal(runs[0]!.answer, "All quiet.");
 	await assert.rejects(pi.reminders());

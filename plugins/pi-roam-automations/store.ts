@@ -12,6 +12,7 @@ import {
 	eq,
 	evolveTable,
 	type FacetHost,
+	type FolderPath,
 	gt,
 	int,
 	invalid,
@@ -33,12 +34,16 @@ import {
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { LocationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import { endOf, isReason, printOf } from "./checks.ts";
 import { Happened, heard, type Known, Looked, stillNews, Trouble, Want } from "./events.ts";
 import { messages } from "./messages.ts";
 import {
 	type AutomationId,
+	CHECKS_MAX,
+	CheckResult,
 	FAILURES_MAX,
 	GITHUB_RUNS_MAX,
 	Left,
@@ -51,6 +56,7 @@ import {
 	RunWhy,
 	SESSION_MAX,
 	Tidy,
+	WakesIf,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
 import { EVERY_MIN, firstTime, NEVER, nextTime, StoredTimedWhen, StoredWhen, type When } from "./when.ts";
@@ -69,6 +75,16 @@ export const StoredTarget = union([
 	}),
 ]);
 export type StoredTarget = Static<typeof StoredTarget>;
+
+/** `Command` as it is stored: its folder placed, without bounds. */
+export const StoredCommand = obj({
+	line: str(),
+	location: obj({ machine: str<MachineId>(), folder: str<FolderPath>() }),
+	wakes: WakesIf,
+	text: str(),
+	seconds: int(),
+});
+export type StoredCommand = Static<typeof StoredCommand>;
 
 const AUTOMATION = {
 	automation: Id,
@@ -117,9 +133,20 @@ export const AutomationsV2 = evolveTable(AutomationsV1, (t) =>
 );
 
 /** Version 3: `when` may also be GitHub. */
-const Automations = evolveTable(AutomationsV2, (t) =>
+export const AutomationsV3 = evolveTable(AutomationsV2, (t) =>
 	// Cast: all that was stored before is stored the same way now.
 	t.json("when", json(StoredWhen, { version: 2, migrate: (old) => old as Static<typeof StoredWhen> })),
+);
+
+/**
+ * Version 4: the command it runs first, none for those made before; the print of what that printed last (`printOf`),
+ * where a difference counts; and how many times in a row it could not be run.
+ */
+const Automations = evolveTable(AutomationsV3, (t) =>
+	t
+		.add("command", opt(json(StoredCommand, { version: 1 })))
+		.add("print", str({ default: "" }))
+		.add("misses", int({ default: 0 })),
 );
 
 /** For each automation that waits for GitHub: what it knows (`Known`), and why GitHub couldn't be read last. */
@@ -155,7 +182,15 @@ const Sessions = automationsPlugin.table("sessions", {
 });
 
 /** An automation as it is stored. */
-export const AutomationRecord = obj({ ...AUTOMATION, archive: bool(), maker: PersonId, paused: Paused });
+export const AutomationRecord = obj({
+	...AUTOMATION,
+	archive: bool(),
+	maker: PersonId,
+	paused: Paused,
+	command: opt(StoredCommand),
+	print: str(),
+	misses: int(),
+});
 export type AutomationRecord = Static<typeof AutomationRecord>;
 
 const RUN = {
@@ -212,7 +247,21 @@ export const RunsV2 = evolveTable(RunsV1, (t) =>
 );
 
 /** Version 3: what happened on GitHub, for a run that started by it. */
-const Runs = evolveTable(RunsV2, (t) => t.add("events", opt(json(arr(Happened), { version: 1 }))));
+export const RunsV3 = evolveTable(RunsV2, (t) => t.add("events", opt(json(arr(Happened), { version: 1 }))));
+
+/**
+ * Version 4: its command, when that was started (`0`: not yet) and how it ended; the end of what it printed, only from
+ * then until its agent was told; and for quiet ones, how many checks the run stands for.
+ */
+const Runs = evolveTable(RunsV3, (t) =>
+	t
+		.add("command", opt(json(StoredCommand, { version: 1 })))
+		.add("checkedAt", int({ default: 0 }))
+		.add("result", opt(json(CheckResult, { version: 1 })))
+		.add("output", str({ default: "" }))
+		.add("isCut", bool({ default: false }))
+		.add("checks", int({ default: 0 })),
+);
 
 export const RunRecord = obj({
 	...RUN,
@@ -224,6 +273,12 @@ export const RunRecord = obj({
 	why: RunWhy,
 	cause: oneOf("time", "hand", "github"),
 	events: opt(arr(Happened)),
+	command: opt(StoredCommand),
+	checkedAt: int(),
+	result: opt(CheckResult),
+	output: str(),
+	isCut: bool(),
+	checks: int(),
 });
 export type RunRecord = Static<typeof RunRecord>;
 
@@ -239,13 +294,15 @@ const Changes = {
 	when: opt(StoredWhen),
 	target: opt(StoredTarget),
 	archive: opt(bool()),
+	/** `null`: none any more. */
+	command: opt(union([StoredCommand, nul()])),
 };
 
 /** Who changes an automation: the agents of its session may not undo what a person or a limit did. */
 const By = oneOf("person", "agent");
 
 export const AutomationStore = automationsPlugin.local("store", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		/** Moves with every change. */
@@ -264,6 +321,7 @@ export const AutomationStore = automationsPlugin.local("store", {
 				when: StoredWhen,
 				target: StoredTarget,
 				archive: bool(),
+				command: opt(StoredCommand),
 				/** For an agent's: who made its session. */
 				maker: PersonId,
 				request: str(),
@@ -305,6 +363,15 @@ export const AutomationStore = automationsPlugin.local("store", {
 		claimDue: method(obj({ now: EpochMs }), obj({ runs: arr(Run), waits: bool() })),
 		/** Claims a run asked for by hand; refused while one is under way. */
 		claimNow: method(obj({ automation: Id, now: EpochMs }), Run),
+		/** Says that its command is about to be started, once; `false`: it is over. */
+		checking: method(obj({ run: Run, now: EpochMs }), bool()),
+		/**
+		 * Takes in how its command ended. `true`: that is a reason to start its agent, and it goes on; else it is over and
+		 * quiet, one with those right before it.
+		 */
+		checked: method(obj({ run: Run, result: CheckResult, output: str(), now: EpochMs }), bool()),
+		/** Ends it as one whose command could not be run; too many in a row pause its automation. */
+		missed: method(obj({ run: Run, why: RunWhy, detail: str(), now: EpochMs })),
 		/** Says that its session is about to be made; `false`: `max` were in the last 24 hours, or it is over. */
 		making: method(obj({ run: Run, now: EpochMs, max: int() }), bool()),
 		/** Its session and conversation, its task on the way. */
@@ -400,8 +467,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const lastOf = async (tx: Tx, automation: AutomationId): Promise<RunRecord | null> => {
 			const [open] = await openOf(tx, automation);
 			if (open !== undefined) return open;
-			const [newest] = (await tx.page(runs, runsOf(automation), 1)).items;
-			return newest === undefined ? null : runOf(newest);
+			const [newest, before] = (await tx.page(runs, runsOf(automation), 2)).items.map(runOf);
+			// Checks that stay quiet don't hide that its agent failed.
+			if (newest?.state === "quiet" && before?.state === "failed" && before.result !== undefined) return before;
+			return newest ?? null;
 		};
 		/** Every automation of `of`, however many. */
 		const every = async (tx: Tx, of: ReturnType<typeof ownedBy>): Promise<AutomationRecord[]> => {
@@ -471,6 +540,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				home: "",
 				person: row.person,
 				newAt: epochOf(0),
+				checkedAt: 0,
+				output: "",
+				isCut: false,
+				checks: 0,
+				...(row.command === undefined ? {} : { command: row.command }),
 				...(events === undefined || events.length === 0 ? {} : { events: [...events] }),
 			});
 			return run;
@@ -605,12 +679,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						failures: 0,
 						request,
 						madeAt: now,
+						print: "",
+						misses: 0,
 					};
 					tx.put(automations, row);
 					if (row.when.kind === "github") listen(tx, row.automation, there, now);
 					return row;
 				}, ctx),
-			change: ({ automation, by, now, there, ...changes }, ctx) =>
+			change: ({ automation, by, now, there, command, ...changes }, ctx) =>
 				write(async (tx) => {
 					const row = await found(tx, automation);
 					if (by === "agent") await checkHeld(tx, row.session);
@@ -619,8 +695,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const moved = when !== undefined && !isSame(when, row.when);
 					if (moved && row.when.kind === "github") tx.delete(listening, { automation });
 					if (moved && when.kind === "github") listen(tx, automation, there, now);
+					// Another command, or the same elsewhere, has printed nothing yet.
+					const other = command !== undefined && !isSame(command, row.command ?? null);
 					return set(tx, row, {
 						...changes,
+						...(other ? { command: command ?? undefined, print: "", misses: 0 } : {}),
 						...(moved ? { nextAt: epochOf(firstTime(when as When, now)) } : {}),
 					});
 				}, ctx),
@@ -641,7 +720,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// What came due while it was paused is not made up for.
 					if (when.kind === "github") listen(tx, automation, there, now);
 					const nextAt = when.kind === "once" ? firstTime(when, now) : nextTime(when, row.nextAt, now);
-					return set(tx, row, { paused: "", failures: 0, nextAt: epochOf(nextAt) });
+					return set(tx, row, { paused: "", failures: 0, misses: 0, nextAt: epochOf(nextAt) });
 				}, ctx),
 			remove: ({ automation, by }, ctx) =>
 				write(async (tx) => {
@@ -775,6 +854,60 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (taken !== undefined) tx.update(automations, { automation }, { nextAt: epochOf(NEVER) });
 					return claim(tx, row, "hand", now, now, taken?.events);
 				}, ctx),
+			checking: ({ run, now }, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(runs, { run });
+					if (row?.open !== true || row.state !== "claimed") return false;
+					tx.update(runs, { run }, { state: "checking", checkedAt: now });
+					return true;
+				}, ctx),
+			checked: ({ run, result, output, now }, ctx) =>
+				write(async (tx) => {
+					const found = await tx.get(runs, { run });
+					if (found?.open !== true || found.command === undefined) return false;
+					const row = runOf(found);
+					const { command, automation } = found;
+					const of = await tx.get(automations, { automation });
+					// Changed meanwhile, what it printed is not compared with, nor kept for, the new one.
+					const isNow = of !== undefined && isSame(of.command, command);
+					// Paused while it ran: its agent isn't started, and the difference isn't lost.
+					if (of !== undefined && of.paused !== "" && row.cause === "time") {
+						tx.update(runs, { run }, { open: false, state: "stopped", endedAt: now, result });
+						return false;
+					}
+					const goes = isReason(command, { kind: "ran", result, output }, isNow ? of.print : "");
+					if (of !== undefined) {
+						const learns = isNow && command.wakes === "differs" && !result.timedOut;
+						tx.update(automations, { automation }, { misses: 0, ...(learns ? { print: printOf(output) } : {}) });
+					}
+					if (goes) {
+						const { text, isCut } = endOf(output);
+						tx.update(runs, { run }, { state: "claimed", result, output: text, isCut });
+						return true;
+					}
+					const near = (await tx.page(runs, runsOf(automation), 2)).items.map(runOf);
+					const before = near.find((each) => each.run !== run);
+					if (before?.state === "quiet") {
+						const { checks, skipped } = before;
+						const more = { checks: checks + 1, skipped: skipped + row.skipped, endedAt: now, result };
+						tx.update(runs, { run: before.run }, more);
+						tx.delete(runs, { run });
+					} else tx.update(runs, { run }, { open: false, state: "quiet", checks: 1, endedAt: now, result });
+					return false;
+				}, ctx),
+			missed: ({ run, why, detail, now }, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(runs, { run });
+					if (row?.open !== true) return null;
+					tx.update(runs, { run }, { open: false, state: "failed", why, detail, endedAt: now });
+					const { automation } = row;
+					const of = await tx.get(automations, { automation });
+					if (of === undefined) return null;
+					const misses = of.misses + 1;
+					const paused = of.paused === "" && misses >= CHECKS_MAX ? "checks" : of.paused;
+					tx.update(automations, { automation }, { misses, paused });
+					return null;
+				}, ctx),
 			making: ({ run, now, max }, ctx) =>
 				write(async (tx) => {
 					const row = await tx.get(runs, { run });
@@ -801,7 +934,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						tx.update(runs, { run }, { state: "sending", session, conversation, sentAt: now });
 					return null;
 				}, ctx),
-			going: ({ run, ...now }, ctx) => onOpen(run, now, ctx),
+			// Told: what its command printed is kept no longer.
+			going: ({ run, ...now }, ctx) => onOpen(run, { ...now, output: "", isCut: false }, ctx),
 			end: ({ run, pause, now, ...end }, ctx) =>
 				write(async (tx) => {
 					const row = await tx.get(runs, { run });
@@ -810,7 +944,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// Only a session it made itself, and only one that came to its end.
 					const due =
 						end.state === "done" && row.target.kind === "new" && row.session !== "" && of?.archive === true;
-					tx.update(runs, { run }, { ...end, open: false, endedAt: now, tidy: due ? "due" : "" });
+					const over = { open: false, endedAt: now, output: "", isCut: false, tidy: due ? "due" : "" } as const;
+					tx.update(runs, { run }, { ...end, ...over });
 					if (of === undefined) return null;
 					const failures = end.state === "failed" ? of.failures + 1 : end.state === "done" ? 0 : of.failures;
 					const why = pause !== "" ? pause : failures >= FAILURES_MAX ? "failures" : "";

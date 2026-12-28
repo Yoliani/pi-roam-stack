@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0]
+
+- **Start the agent only when a command says so**, new in the form for an automation on a clock or every so often. The command runs first. When it gives no reason, no agent starts and no model is used.
+- The reason can be that it fails, that it succeeds, that its output differs from the last run's, or that a text is in its output. The agent is told the exit code and the last lines, marked as a program's words.
+- **Try the command** runs it once before you save and says whether it would start the agent.
+- It runs with your rights, on a machine and in a folder you choose, and only while you may use that machine there: asked at each run. Agents can't set, propose or change one.
+- It ends at its time limit with all it started, never runs beside itself, and is not run twice when Pi restarts. After 3 times in a row that it could not be run, the automation pauses.
+- The history counts quiet checks in one line, with how the last one ended. Its output isn't kept.
+- What you have stays as it is. The stored data gets a new version, so you can't go back to 0.3.0 with it.
+
 ## [0.3.0]
 
 - **On GitHub**, a new choice under When: an automation runs when checks fail in a repository, or when your review is asked for. Its agent gets names and links. It needs the Pull requests plugin 0.5.0 or newer, and only the Pi's owner can set one up.

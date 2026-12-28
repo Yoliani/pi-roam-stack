@@ -532,3 +532,48 @@
 	align-self: flex-start;
 	color: var(--semantic-color-text-link, var(--semantic-color-text-information));
 }
+
+/* A command, in the form and on its automation's page. */
+.code,
+.command,
+.printed {
+	font-family: var(--semantic-font-family-code, monospace);
+}
+
+.command,
+.printed {
+	font-size: 0.8125rem;
+}
+
+.command {
+	-webkit-user-select: text;
+	user-select: text;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.try,
+.came {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.printed {
+	max-block-size: 16rem;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	-webkit-user-select: text;
+	user-select: text;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.printed:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}

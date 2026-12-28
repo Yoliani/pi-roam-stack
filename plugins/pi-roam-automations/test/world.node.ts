@@ -19,7 +19,7 @@ import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environme
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { agentAsks, caseServer, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import type { AutomationId, Draft } from "../own.ts";
+import type { AutomationId, Draft, TimedDraft } from "../own.ts";
 import { Proposal } from "../proposal.ts";
 import type { ReminderDraft, ReminderId } from "../reminder.ts";
 import { ReminderProposal } from "../reminder-proposal.ts";
@@ -49,7 +49,15 @@ export async function addAutomation(person: PersonId, draft: Draft): Promise<Aut
 		const store = await ctx.get(AutomationStore, {});
 		const owner = { kind: "person", person } as const;
 		const row = await store.add(
-			{ ...draft, target: draft.target as never, owner, maker: "" as never, request: "", now: epochNow() },
+			{
+				...draft,
+				command: draft.command as never,
+				target: draft.target as never,
+				owner,
+				maker: "" as never,
+				request: "",
+				now: epochNow(),
+			},
 			ctx,
 		);
 		return row.automation;
@@ -88,7 +96,14 @@ export async function stored(person: PersonId) {
 }
 
 export async function propose(session: SessionId, draft: Draft): Promise<RequestId> {
-	return agentAsks(caseServer().host, session, Proposal, { input: { draft }, why: "You asked." }, context);
+	// Cast: a case may try what no agent can propose.
+	return agentAsks(
+		caseServer().host,
+		session,
+		Proposal,
+		{ input: { draft: draft as TimedDraft }, why: "You asked." },
+		context,
+	);
 }
 
 /** A done run of `automation` whose session was archived (`"archived"`) or left as it asks something. */

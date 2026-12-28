@@ -42,6 +42,7 @@ const LOST_EN: Record<Lost, string> = {
 	machineAccess: "you may not use that machine there",
 	modelGone: "its model isn't chosen or available any more",
 	notOwner: "only this Pi's owner can have GitHub start it",
+	commandAccess: "you may not run commands on its command's machine there, or that machine is gone",
 };
 const LOST_ES: Record<Lost, string> = {
 	sessionGone: "se eliminó su sesión",
@@ -53,6 +54,7 @@ const LOST_ES: Record<Lost, string> = {
 	machineAccess: "no puedes usar esa máquina allí",
 	modelGone: "su modelo ya no está elegido o disponible",
 	notOwner: "solo el propietario de este Pi puede hacer que GitHub la inicie",
+	commandAccess: "no puedes ejecutar comandos en la máquina de su comando allí, o esa máquina ya no está",
 };
 const WHY_EN: Record<RunWhy, string> = {
 	"": "",
@@ -64,6 +66,13 @@ const WHY_EN: Record<RunWhy, string> = {
 	noAnswer: "nothing came of it",
 	model: "the model failed",
 	noModel: "no model is chosen, or it isn't available",
+	noKeeping:
+		"its command could not be run: that machine can't keep one running, as Pi's helper is missing there or too old",
+	away: "its command could not be run: the machine can't be reached",
+	noFolder: "its command could not be run: the folder isn't there",
+	notStarted: "its command could not be started",
+	tooMuch: "its command was ended: it printed more than 2 MB",
+	checkLost: "nobody knows how its command ended, so it was not run again",
 };
 const WHY_ES: Record<RunWhy, string> = {
 	"": "",
@@ -75,9 +84,17 @@ const WHY_ES: Record<RunWhy, string> = {
 	noAnswer: "no salió nada de ella",
 	model: "falló el modelo",
 	noModel: "no hay ningún modelo elegido, o no está disponible",
+	noKeeping:
+		"no se pudo ejecutar su comando: esa máquina no puede mantener uno en marcha, porque falta el ayudante de Pi o es demasiado antiguo",
+	away: "no se pudo ejecutar su comando: no se llega a la máquina",
+	noFolder: "no se pudo ejecutar su comando: la carpeta no está",
+	notStarted: "no se pudo iniciar su comando",
+	tooMuch: "se detuvo su comando: escribió más de 2 MB",
+	checkLost: "nadie sabe cómo terminó su comando, así que no se volvió a ejecutar",
 };
 const STATE_EN: Record<RunState, string> = {
 	claimed: "Starting",
+	checking: "Running its command",
 	making: "Starting",
 	sending: "Starting",
 	working: "Working",
@@ -85,9 +102,11 @@ const STATE_EN: Record<RunState, string> = {
 	done: "Done",
 	failed: "Failed",
 	stopped: "Stopped",
+	quiet: "Quiet",
 };
 const STATE_ES: Record<RunState, string> = {
 	claimed: "Empezando",
+	checking: "Ejecutando su comando",
 	making: "Empezando",
 	sending: "Empezando",
 	working: "Trabajando",
@@ -95,6 +114,7 @@ const STATE_ES: Record<RunState, string> = {
 	done: "Terminada",
 	failed: "Falló",
 	stopped: "Detenida",
+	quiet: "Sin novedad",
 };
 const LEFT_EN: Record<Left, string> = {
 	"": "",
@@ -168,6 +188,43 @@ const TROUBLE_ES: Record<string, string> = {
 /** `detail`, GitHub's own words, after ours. */
 const withDetail = (words: string, detail: string) => (detail === "" ? words : `${words} (${detail})`);
 
+const secondsEn = (seconds: number) =>
+	seconds === 0
+		? "less than 1 second"
+		: seconds === 1 || seconds === 60
+			? `1 ${seconds === 1 ? "second" : "minute"}`
+			: seconds >= 60 && seconds % 60 === 0
+				? unitEn(seconds / 60, "minute")
+				: unitEn(seconds, "second");
+const secondsEs = (seconds: number) => {
+	if (seconds === 0) return "menos de 1 segundo";
+	const [count, one] = seconds >= 60 && seconds % 60 === 0 ? [seconds / 60, "minuto"] : [seconds, "segundo"];
+	return `${formatNumber(count)} ${one}${count === 1 ? "" : "s"}`;
+};
+/** When a command starts the agent, after "when". */
+const WAKES_EN: Record<string, string> = {
+	fails: "it fails",
+	succeeds: "it succeeds",
+	differs: "its output differs from the last run's",
+};
+const WAKES_ES: Record<string, string> = {
+	fails: "falla",
+	succeeds: "tiene éxito",
+	differs: "su salida es distinta de la última",
+};
+const CHOICES_EN: Record<string, string> = {
+	fails: "It fails",
+	succeeds: "It succeeds",
+	differs: "Its output differs from the last run's",
+	shows: "A text is in its output",
+};
+const CHOICES_ES: Record<string, string> = {
+	fails: "Falla",
+	succeeds: "Tiene éxito",
+	differs: "Su salida es distinta de la última",
+	shows: "Hay un texto en su salida",
+};
+
 export const messages = automationsPlugin.messages({
 	en: {
 		title: "My automations",
@@ -208,6 +265,7 @@ export const messages = automationsPlugin.messages({
 		pausedLimit: "Paused: your automations started 20 new sessions in 24 hours",
 		pausedOften: "Paused: GitHub started it 10 times in 24 hours",
 		pausedRepoGone: `Paused: ${TROUBLE_EN.gone}`,
+		pausedChecks: "Paused: its command could not be run 3 times in a row",
 		pausedLost: (why: string) => `Paused: ${LOST_EN[why as Lost]}`,
 		lastFailed: (why: string) => `Last run failed: ${WHY_EN[why as RunWhy]}`,
 		runs: (state: string) => STATE_EN[state as RunState],
@@ -270,6 +328,19 @@ export const messages = automationsPlugin.messages({
 		archives: "Archived once its run is done",
 		keeps: "Kept when its run is done",
 		answerIt: "Answer it",
+		checkNow: "Check now",
+		quietChecks: (count: number) => (count === 1 ? "1 quiet check" : `${formatNumber(count)} quiet checks`),
+		quietFrom: (from: number, to: number) => `${formatTime(from, AT)} to ${formatTime(to, AT)}`,
+		lastResult: (result: string) => `The last one: ${result}`,
+		ranCommand: (result: string) => `Its command: ${result}`,
+		result: (exit: number, timedOut: boolean, seconds: number) =>
+			timedOut
+				? `stopped at its limit, after ${secondsEn(seconds)}`
+				: `exit code ${exit}, after ${secondsEn(seconds)}`,
+		commandFirst: "Runs a command first",
+		command: "Command",
+		startsWhen: (wakes: string, text: string) =>
+			`Starts the agent when ${wakes === "shows" ? `its output has “${text}”` : WAKES_EN[wakes]}`,
 		kept: "The last 100 runs are kept.",
 		ranAt: (at: number) => formatTime(at, AT),
 
@@ -318,6 +389,39 @@ export const messages = automationsPlugin.messages({
 		pickSession: "Choose a session",
 		sessionHint: "Each run waits until the session's agent is free, and uses the session's own model and folder.",
 		moreSessions: "Show more sessions",
+		starts: "Start the agent",
+		startsAlways: "Every time",
+		startsByCommand: "Only when a command says so",
+		commandHint:
+			"Runs each time in place of the agent, with nobody watching. While it gives no reason, no model is used.",
+		startsIf: "Start it when",
+		wakesIf: (wakes: string) => CHOICES_EN[wakes] ?? wakes,
+		textIn: "Text to look for",
+		textHint: "Exactly as it stands in the output, capitals too.",
+		differsHint:
+			"The first run only learns the output. An output with a time or a counter in it differs every time, so it starts the agent every time. To compare, a fingerprint of the output is kept, not its text.",
+		holdsHint: "For as long as that is so, every run starts the agent, which costs a turn each time.",
+		runsIn: "Runs in",
+		pickFolder: "Choose a folder",
+		limit: "Stopped after",
+		seconds: secondsEn,
+		commandRights:
+			"It runs with your rights, as a terminal you open there does. They are checked at each run: once you may not run commands there, the automation pauses.",
+		commandSecrets:
+			"What it prints may hold secrets. When the agent starts, the last lines go to its model and stay in its session, for all who may read that. Otherwise none of it is kept.",
+		tryIt: "Try the command",
+		tryHint: "Runs it once, now. No agent starts, and nothing is kept.",
+		tryNeeds: "Fill in the command and where it runs to try it.",
+		trying: "Your last try is still running.",
+		tried: (result: string) => `It ran: ${result}.`,
+		notTried: (why: string) => `${WHY_EN[why as RunWhy]}.`,
+		wouldStart: (starts: boolean): string => (starts ? "This would start the agent." : "This would start no agent."),
+		learned: "Try it again to see whether its output stays the same.",
+		sameAgain: "The same output as in your last try: this would start no agent.",
+		otherAgain: "Another output than in your last try: this would start the agent.",
+		printed: "Its output",
+		printedEnd: "The last lines of its output",
+		printedNothing: "It printed nothing.",
 		rights:
 			"Each run costs what its model costs. A run is left out while the last one goes on, and after 3 failures in a row it pauses.",
 		save: "Save",
@@ -336,6 +440,9 @@ export const messages = automationsPlugin.messages({
 				github: "GitHub can't be used here now.",
 				place: "Choose where its sessions go.",
 				session: "Choose the session to wake.",
+				command: "Write the command.",
+				commandText: "Write the text to look for in its output.",
+				commandFolder: "Choose the folder the command runs in.",
 				text: "Say what to remind you of.",
 			})[what] ?? what,
 
@@ -400,6 +507,8 @@ export const messages = automationsPlugin.messages({
 		cantRead: (kind: string, detail: string) => `Not set: ${withDetail(TROUBLE_EN[kind] ?? kind, detail)}.`,
 		ownerOnly: "Only this Pi's owner can have GitHub start automations.",
 		ownOnly: "Only an automation you made yourself can wait for GitHub.",
+		ownCommand: "Only an automation you made yourself can run a command.",
+		commandWhen: "Only an automation on a clock or every so often can run a command first.",
 
 		// The agents' tools.
 		toolsTitle: "Automations",
@@ -448,6 +557,7 @@ export const messages = automationsPlugin.messages({
 		pausedLimit: "En pausa: tus automatizaciones iniciaron 20 sesiones en 24 horas",
 		pausedOften: "En pausa: GitHub la inició 10 veces en 24 horas",
 		pausedRepoGone: `En pausa: ${TROUBLE_ES.gone}`,
+		pausedChecks: "En pausa: su comando no se pudo ejecutar 3 veces seguidas",
 		pausedLost: (why: string) => `En pausa: ${LOST_ES[why as Lost]}`,
 		lastFailed: (why: string) => `Falló la última vez: ${WHY_ES[why as RunWhy]}`,
 		runs: (state: string) => STATE_ES[state as RunState],
@@ -512,6 +622,20 @@ export const messages = automationsPlugin.messages({
 		archives: "Se archiva cuando termina su ejecución",
 		keeps: "Se queda cuando termina su ejecución",
 		answerIt: "Responder",
+		checkNow: "Comprobar ahora",
+		quietChecks: (count: number) =>
+			count === 1 ? "1 comprobación sin novedad" : `${formatNumber(count)} comprobaciones sin novedad`,
+		quietFrom: (from: number, to: number) => `de ${formatTime(from, AT)} a ${formatTime(to, AT)}`,
+		lastResult: (result: string) => `La última: ${result}`,
+		ranCommand: (result: string) => `Su comando: ${result}`,
+		result: (exit: number, timedOut: boolean, seconds: number) =>
+			timedOut
+				? `detenido en su límite, tras ${secondsEs(seconds)}`
+				: `código de salida ${exit}, tras ${secondsEs(seconds)}`,
+		commandFirst: "Primero ejecuta un comando",
+		command: "Comando",
+		startsWhen: (wakes: string, text: string) =>
+			`Inicia el agente cuando ${wakes === "shows" ? `su salida contiene «${text}»` : WAKES_ES[wakes]}`,
 		kept: "Se guardan las últimas 100 ejecuciones.",
 		ranAt: (at: number) => formatTime(at, AT),
 
@@ -562,6 +686,39 @@ export const messages = automationsPlugin.messages({
 		sessionHint:
 			"Cada ejecución espera a que el agente de la sesión esté libre, y usa el modelo y la carpeta de la sesión.",
 		moreSessions: "Mostrar más sesiones",
+		starts: "Iniciar el agente",
+		startsAlways: "Siempre",
+		startsByCommand: "Solo si un comando da motivo",
+		commandHint:
+			"Se ejecuta cada vez en lugar del agente, sin que nadie mire. Mientras no da motivo, no se usa ningún modelo.",
+		startsIf: "Iniciarlo cuando",
+		wakesIf: (wakes: string) => CHOICES_ES[wakes] ?? wakes,
+		textIn: "Texto que se busca",
+		textHint: "Tal como aparece en la salida, también las mayúsculas.",
+		differsHint:
+			"La primera vez solo aprende la salida. Una salida con una hora o un contador cambia siempre, así que inicia el agente siempre. Para comparar se guarda una huella de la salida, no su texto.",
+		holdsHint: "Mientras siga así, cada ejecución inicia el agente, y cada vez cuesta un turno.",
+		runsIn: "Se ejecuta en",
+		pickFolder: "Elige una carpeta",
+		limit: "Se detiene tras",
+		seconds: secondsEs,
+		commandRights:
+			"Se ejecuta con tus permisos, como un terminal que abras allí, y se comprueban cada vez: cuando ya no puedas ejecutar comandos allí, la automatización se pausa.",
+		commandSecrets:
+			"Lo que escribe puede contener secretos. Cuando se inicia el agente, las últimas líneas van a su modelo y se quedan en su sesión, para quien pueda leerla. Si no, no se guarda nada de ello.",
+		tryIt: "Probar el comando",
+		tryHint: "Lo ejecuta una vez, ahora. No se inicia ningún agente y no se guarda nada.",
+		tryNeeds: "Escribe el comando y dónde se ejecuta para probarlo.",
+		trying: "Tu última prueba sigue en marcha.",
+		tried: (result: string) => `Se ejecutó: ${result}.`,
+		notTried: (why: string) => `${WHY_ES[why as RunWhy]}.`,
+		wouldStart: (starts: boolean): string => (starts ? "Esto iniciaría el agente." : "Esto no iniciaría el agente."),
+		learned: "Pruébalo otra vez para ver si su salida sigue igual.",
+		sameAgain: "La misma salida que en tu última prueba: esto no iniciaría el agente.",
+		otherAgain: "Otra salida que en tu última prueba: esto iniciaría el agente.",
+		printed: "Su salida",
+		printedEnd: "Las últimas líneas de su salida",
+		printedNothing: "No escribió nada.",
 		rights:
 			"Cada ejecución cuesta lo que cueste su modelo. Se omite mientras la anterior sigue en marcha, y tras 3 fallos seguidos se pausa.",
 		save: "Guardar",
@@ -580,6 +737,9 @@ export const messages = automationsPlugin.messages({
 				github: "GitHub no se puede usar aquí ahora.",
 				place: "Elige dónde van sus sesiones.",
 				session: "Elige la sesión que despierta.",
+				command: "Escribe el comando.",
+				commandText: "Escribe el texto que se busca en su salida.",
+				commandFolder: "Elige la carpeta en la que se ejecuta el comando.",
 				text: "Di qué hay que recordarte.",
 			})[what] ?? what,
 
@@ -642,6 +802,8 @@ export const messages = automationsPlugin.messages({
 		cantRead: (kind: string, detail: string) => `No se guardó: ${withDetail(TROUBLE_ES[kind] ?? kind, detail)}.`,
 		ownerOnly: "Solo el propietario de este Pi puede hacer que GitHub inicie automatizaciones.",
 		ownOnly: "Solo una automatización que hiciste tú puede esperar a GitHub.",
+		ownCommand: "Solo una automatización que hiciste tú puede ejecutar un comando.",
+		commandWhen: "Solo una automatización a una hora o cada cierto tiempo puede ejecutar antes un comando.",
 
 		toolsTitle: "Automatizaciones",
 		toolsNote:
