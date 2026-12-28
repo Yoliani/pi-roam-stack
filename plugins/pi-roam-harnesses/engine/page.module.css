@@ -119,3 +119,35 @@
 .now li[data-state="doing"] {
 	color: var(--semantic-color-text-primary);
 }
+
+/* A field of a harness's questions (`fields-form.tsx`). */
+.field {
+	display: flex;
+	flex-direction: column;
+	inline-size: 100%;
+	min-inline-size: 0;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.field legend {
+	padding: 0 0 var(--semantic-dimension-space-gap-x-small);
+}
+
+.option {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 24px;
+	overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+	.option {
+		min-block-size: 40px;
+		align-items: center;
+	}
+}

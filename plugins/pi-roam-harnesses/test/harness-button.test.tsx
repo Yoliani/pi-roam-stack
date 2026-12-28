@@ -55,7 +55,7 @@ it("says what going on with a harness does before it does it, and does nothing u
 	await found("[data-harness-pick=codex]");
 	assert.deepEqual(
 		[...document.querySelectorAll<HTMLElement>("[data-harness-pick]")].map(({ innerText }) => innerText),
-		["Pi · works here", "Claude Code", "Codex", "OpenCode", "Antigravity"],
+		["Pi · works here", "Claude Code", "Codex", "OpenCode", "Antigravity", "Devin"],
 	);
 	await page.user.click(await found("[data-harness-pick=codex]"));
 	await found("[data-harness-switch=codex]");

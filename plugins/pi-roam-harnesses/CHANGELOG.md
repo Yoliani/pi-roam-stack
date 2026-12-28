@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0] - 2026-12-28
+
+- **Devin beside the others**, over the Devin CLI's own ACP server: on New, in a chat, and as a subagent once an Admin allows it, because it changes files in its folder without asking.
+- It signs in by itself (`devin auth login`); Pi reads only whether it is. Its commands that sign out, lift its mode or go to its cloud aren't given from a chat.
+- **Questions with fields** that Devin asks come as a form, in the chat and in the Inbox.
+- Your settings, chats, open questions and the older harness conversations stay as they are; what is stored got a new version, so going back to 0.6.0 afterwards isn't possible without a backup.
+- Tried with the real Devin CLI 3000.18.13: its sign-in status and one start with a new session. Everything after a first message was tried with a stand-in only.
+
 ## [0.6.0] - 2026-12-27
 
 - **A harness's own models and effort in Pi's model picker**, on New and in a chat, and for subagents (`codex/<model>`). They are listed once the harness worked on this Pi: none is started just to be asked. The choices you have keep the harness's default model.

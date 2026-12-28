@@ -144,6 +144,7 @@ it("tells whether each harness can work on a machine: there, with what it needs,
 		{ harness: "codex", is: "signedOut" },
 		{ harness: "opencode", is: "ready" },
 		{ harness: "antigravity", is: "missing" },
+		{ harness: "devin", is: "missing" },
 	]);
 	rmSync(join(bin, "npx"));
 	assert.equal((await ask(there, folder))[0]?.is, "missing");

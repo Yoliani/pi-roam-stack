@@ -47,7 +47,8 @@ export async function openPi(viewport: Viewport, commands: Partial<Record<Harnes
 	const work = join(own, "web-shop");
 	await mkdir(work);
 	const fake = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
-	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = commands[id] ?? fake;
+	for (const id of HARNESS_IDS)
+		process.env[commandVariable(id)] = commands[id] ?? (id === "devin" ? `${fake} devin` : fake);
 	const scripts: Record<string, readonly unknown[]> = {};
 	const plan = join(own, "scripts.json");
 	await writeFile(plan, "{}");

@@ -70,7 +70,7 @@ export let root: WorkspaceId;
 
 beforeEach(async () => {
 	folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "harness-engine-"))));
-	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = FAKE;
+	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = id === "devin" ? `${FAKE} devin` : FAKE;
 	process.env.FAKE_ACP_LOG = join(folder, "log");
 	t = await testServer({ builtIn, plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);

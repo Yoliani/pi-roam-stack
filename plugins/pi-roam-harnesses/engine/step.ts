@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { HARNESSES } from "../harnesses.ts";
-import { HarnessQuestion, STEP_TOOL } from "./contract.ts";
+import { type Given, HarnessFields, HarnessQuestion, STEP_TOOL } from "./contract.ts";
 import { detailOf, type HarnessTurns, isOver, type Step } from "./turn.ts";
 
 /** How often a step that waits for a person looks whether its harness still runs: a restart ended it. */
@@ -86,10 +86,26 @@ export function stepTool(
 					}
 					const { question } = step;
 					if (question !== undefined && !step.asked) {
-						const { detail, options } = question;
-						const input = { harness: turn.harness, title: step.title, detail, options: [...options] };
-						const why = `${title} asks before it does this.`;
-						const { request } = await raiseAsAgents(HarnessQuestion, { input, why }, context);
+						const { detail, options, form } = question;
+						const { harness } = turn;
+						const { request } =
+							form === undefined
+								? await raiseAsAgents(
+										HarnessQuestion,
+										{
+											input: { harness, title: step.title, detail, options: [...options] },
+											why: `${title} asks before it does this.`,
+										},
+										context,
+									)
+								: await raiseAsAgents(
+										HarnessFields,
+										{
+											input: { harness, title: step.title, fields: form.fields.map((one) => ({ ...one })) },
+											why: `${title} has questions.`,
+										},
+										context,
+									);
 						const settled = await api.readSignal(RequestSettled, request, context);
 						if (settled?.kind !== "value")
 							return {
@@ -99,6 +115,11 @@ export function stepTool(
 								until: api.now() + LOOK_MS,
 							};
 						const { status, result } = settled.value;
+						if (form !== undefined) {
+							const said = result as { isAnswered?: boolean; given?: Given[] } | undefined;
+							form.fill(status === "resolved" && said?.isAnswered === true ? said.given : undefined);
+							continue;
+						}
 						const chosen =
 							status === "resolved" ? (result as { option?: string } | undefined)?.option : undefined;
 						// Declined, or nobody answered in time: the harness's own "no", where it has one.

@@ -11,8 +11,21 @@ import { AcpError, AcpProcess, asList, asRecord, asText, initialize, type Json }
 import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
+import type { Field, Given as Filled } from "./contract.ts";
 import { type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
-import { commandsIn, effortsIn, knownIn, limitsIn, planIn, selectIn, type Usage, usageIn } from "./reading.ts";
+import {
+	commandsIn,
+	contentFor,
+	effortsIn,
+	fieldsIn,
+	knownIn,
+	limitsIn,
+	modelTakesPictures,
+	planIn,
+	selectIn,
+	type Usage,
+	usageIn,
+} from "./reading.ts";
 
 /** What a harness asks before a step. */
 export type Question = {
@@ -20,6 +33,8 @@ export type Question = {
 	readonly detail: string;
 	readonly options: readonly { readonly id: string; readonly name: string; readonly allows: boolean }[];
 	settle(option: string | undefined): void;
+	/** Where it asks for more than a yes: what, and the answer; `undefined`: none is given. */
+	readonly form?: { readonly fields: readonly Field[]; fill(given: readonly Filled[] | undefined): void };
 };
 
 /** A tool call of the harness, as it told it so far. */
@@ -149,7 +164,7 @@ export class HarnessTurns {
 	}
 
 	get takesPictures(): boolean {
-		return this.#can.pictures;
+		return this.#can.pictures && modelTakesPictures(this.#options);
 	}
 
 	/** The model and effort it has now, by its own names; `""`: it has no such setting. */
@@ -196,6 +211,7 @@ export class HarnessTurns {
 			{
 				update: (update) => this.#update(update),
 				permission: (request) => this.#ask(request),
+				...(HARNESSES[this.harness].asksFields && { fields: (request: Json) => this.#askFields(request) }),
 				exited: () => {
 					if (this.#process === process) this.#process = undefined;
 				},
@@ -207,7 +223,7 @@ export class HarnessTurns {
 		);
 		this.#process = process;
 		try {
-			const hello = await initialize(process);
+			const hello = await initialize(process, HARNESSES[this.harness].asksFields);
 			const capabilities = asRecord(hello.agentCapabilities);
 			this.#can = {
 				steers: asRecord(asRecord(hello._meta).steering).supported === true,
@@ -245,6 +261,8 @@ export class HarnessTurns {
 			throw new Error(
 				`${title} doesn't offer its mode that asks before it acts, so it wasn't started. Its version may be too new or too old for this plugin.`,
 			);
+		// A person put it in one that does less, in this session: it stays.
+		if (asking.stricter?.includes(mode.current)) return;
 		// Set also when it says it is in it: a resumed session may tell the mode it starts with.
 		await this.#set(process, sessionId, mode.id, asking.mode);
 	}
@@ -466,7 +484,7 @@ export class HarnessTurns {
 	#toldOfItself(update: Json): void {
 		switch (update.sessionUpdate) {
 			case "available_commands_update":
-				this.commands = commandsIn(update);
+				this.commands = commandsIn(update, refusedBy(this.harness, this.asks));
 				break;
 			case "config_option_update":
 				this.#options = update.configOptions;
@@ -511,7 +529,7 @@ export class HarnessTurns {
 	/** Whatever changes the mode in a turn, a harness that is to ask goes on asking. */
 	#keepAsking(mode: string): void {
 		const { asking } = HARNESSES[this.harness];
-		if (!this.asks || mode === "" || mode === asking.mode) return;
+		if (!this.asks || mode === "" || mode === asking.mode || asking.stricter?.includes(mode)) return;
 		const process = this.#process;
 		if (process === undefined) return;
 		const id = selectIn(this.#options, "mode")?.id ?? "mode";
@@ -559,6 +577,46 @@ export class HarnessTurns {
 		return step;
 	}
 
+	/** Questions with fields, in a step of their own. */
+	#askFields(request: Json): Promise<Json> {
+		if (!this.#running || this.#cancelled) return Promise.resolve({ action: "cancel" });
+		const fields =
+			request.mode === undefined || request.mode === "form" ? fieldsIn(request.requestedSchema) : undefined;
+		if (fields === undefined) return Promise.resolve({ action: "decline" });
+		const step = this.#stepped({
+			toolCallId: `fields-${this.#steps.size}-${Date.now()}`,
+			title: asText(request.message) || "It has a question.",
+			status: "pending",
+		});
+		return new Promise((resolve) => {
+			const over = (output: string, answer: Json) => {
+				step.question = undefined;
+				step.asked = true;
+				step.status = answer.action === "cancel" ? "cancelled" : "completed";
+				step.output = output;
+				resolve(answer);
+				this.#wake();
+			};
+			step.question = {
+				detail: "",
+				options: [],
+				settle: () => over("", { action: "cancel" }),
+				form: {
+					fields,
+					fill: (given) => {
+						const content = given === undefined ? undefined : contentFor(fields, given);
+						if (content === undefined) return over("It got no answer.", { action: "decline" });
+						const said = fields.flatMap(({ id, title }) =>
+							Object.hasOwn(content, id) ? [`${title}: ${[content[id]].flat().join(", ")}`] : [],
+						);
+						over(cut(said.join("\n"), OUTPUT_MAX), { action: "accept", content });
+					},
+				},
+			};
+			this.#wake();
+		});
+	}
+
 	#ask(request: Json): Promise<string | undefined> {
 		if (!this.#running || this.#cancelled) return Promise.resolve(undefined);
 		let step = this.#stepped(asRecord(request.toolCall));
@@ -566,10 +624,15 @@ export class HarnessTurns {
 		const input = step.input === undefined || JSON.stringify(step.input) === "{}" ? "" : detailOf(step.input);
 		const detail = [step.changes, input].filter((text) => text !== "").join("\n\n") || step.output || step.file;
 		const isWhole = detail.length <= DETAIL_MAX && detail !== "";
+		const { notOnce } = HARNESSES[this.harness];
 		const options = asList(request.options)
 			.map(({ optionId, name, kind }) => ({ id: asText(optionId), name: asText(name), kind: asText(kind) }))
 			// Only for this once: an "always" would change the harness's own rules for good.
 			.filter(({ kind }) => (kind === "allow_once" && isWhole) || kind === "reject_once")
+			.filter(
+				({ id, name, kind }) =>
+					kind !== "allow_once" || notOnce?.test(`${id} ${name}`.replaceAll("_", " ")) !== true,
+			)
 			.map(({ kind, ...option }) => ({ ...option, allows: kind === "allow_once" }));
 		return new Promise((resolve) => {
 			step.question = {
@@ -591,6 +654,12 @@ export class HarnessTurns {
 		});
 	}
 }
+
+/** The commands of `harness` that aren't given from here; those that lift its mode only while it is to ask. */
+export const refusedBy = (harness: HarnessId, asks: boolean): readonly string[] => {
+	const { account = [], mode = [] } = HARNESSES[harness].refused ?? {};
+	return asks ? [...account, ...mode] : account;
+};
 
 /** What a step was asked to do, as a person reads it: a command and where it runs, anything else as JSON. */
 export function detailOf(input: unknown): string {

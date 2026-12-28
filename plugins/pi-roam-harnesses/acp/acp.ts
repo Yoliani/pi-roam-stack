@@ -12,6 +12,8 @@ export type AcpHandlers = {
 	update(update: Json): void;
 	/** A `session/request_permission`: answers the chosen option's id, `undefined` when cancelled. */
 	permission(request: Json): Promise<string | undefined>;
+	/** An `elicitation/create`: its answer as ACP has it. Without this it is told that forms aren't supported. */
+	fields?(request: Json): Promise<Json>;
 	/** The process ended on its own. */
 	exited(why: string): void;
 	/** Any other notification: its limits, for one. */
@@ -162,6 +164,15 @@ export class AcpProcess {
 			return;
 		}
 		if (id === undefined) return void this.#handlers.told?.(method, asRecord(params));
+		if (method === "elicitation/create" && this.#handlers.fields !== undefined) {
+			this.#handlers
+				.fields(asRecord(params))
+				.catch(() => ({ action: "cancel" }))
+				.then((result) => {
+					if (!this.#ended) this.#send({ id, result });
+				});
+			return;
+		}
 		if (method !== "session/request_permission") {
 			this.#send({ id, error: { code: -32601, message: `Not supported: ${method}` } });
 			return;
@@ -190,11 +201,15 @@ export class AcpProcess {
 }
 
 /** The handshake: Pi Roam as the client. The harness uses its own tools, never the client's. */
-export function initialize(process: AcpProcess): Promise<Json> {
+export function initialize(process: AcpProcess, asksFields = false): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
-		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.6.0" },
-		clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.7.0" },
+		clientCapabilities: {
+			fs: { readTextFile: false, writeTextFile: false },
+			terminal: false,
+			...(asksFields && { elicitation: { form: {} } }),
+		},
 	});
 }
 

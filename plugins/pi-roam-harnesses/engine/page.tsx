@@ -19,7 +19,8 @@ import { LimitRow } from "@earendil-works/pi-roam/v1/web/harness";
 import { type CardArgs, type Label, type ToolCard, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { HARNESS_IDS, HARNESSES } from "../harnesses.ts";
 import { messages } from "../messages.ts";
-import { AT_ONCE, HarnessProvider, HarnessQuestion, STEP_TOOL } from "./contract.ts";
+import { AT_ONCE, HarnessFields, HarnessProvider, HarnessQuestion, STEP_TOOL } from "./contract.ts";
+import { FieldsForm } from "./fields-form.tsx";
 import styles from "./page.module.css";
 
 export function enginePage(self: FacetSelf): void {
@@ -32,6 +33,7 @@ export function enginePage(self: FacetSelf): void {
 	});
 	toolCard(self, STEP_TOOL, STEP_CARD);
 	requestForm(self, HarnessQuestion, QuestionForm);
+	requestForm(self, HarnessFields, FieldsForm);
 }
 
 const SETTINGS_READ = ["settings"] as const;

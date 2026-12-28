@@ -19,7 +19,7 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
-import { HARNESS_IDS } from "../harnesses.ts";
+import { HARNESS_ID_MAX, type HarnessId } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 
 /** One of its commands, given as `/name`. */
@@ -35,7 +35,7 @@ export type PlanStep = Static<typeof PlanStep>;
 
 export const Now = obj({
 	/** Whose this is; `""`: no harness worked here yet. */
-	harness: oneOf("", ...HARNESS_IDS),
+	harness: str<HarnessId | "">({ max: HARNESS_ID_MAX }),
 	commands: arr(Command),
 	limits: arr(Limit),
 	plan: arr(PlanStep),
@@ -49,7 +49,7 @@ export const NOTHING: Now = { harness: "", commands: [], limits: [], plan: [], m
 
 /** What the harness of a conversation told of itself, for who reads the chat. */
 export const HarnessNow = harnessesPlugin.remote("now", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -69,11 +69,11 @@ export const Known = obj({
 export type Known = Static<typeof Known>;
 export const UNKNOWN: Known = { models: [], window: 0 };
 
-export const Learn = method(obj({ harness: oneOf(...HARNESS_IDS), known: Known }));
+export const Learn = method(obj({ harness: str<HarnessId>({ max: HARNESS_ID_MAX }), known: Known }));
 
 /** For the sessions' workers alone: what a harness told as it started. */
 export const HarnessModels = harnessesPlugin.remote("models", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

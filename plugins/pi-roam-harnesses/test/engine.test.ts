@@ -355,6 +355,7 @@ it("starts every harness so that it asks, and only an Admin changes that", async
 			"Antigravity, its own agent (changes files unasked)",
 			"Claude Code, its own agent",
 			"Codex, its own agent",
+			"Devin, its own agent (changes files unasked)",
 			"OpenCode, its own agent (asks nothing)",
 		],
 	);
