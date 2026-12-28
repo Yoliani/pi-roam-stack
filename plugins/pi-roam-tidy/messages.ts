@@ -22,6 +22,9 @@ const WHY_EN: Record<Reason, string> = {
 	failed: "Failed",
 	unseen: "New answer",
 	pinned: "Pinned",
+	snoozed: "Snoozed",
+	back: "Back from snooze, not opened yet",
+	snoozeUnsure: "Can't tell if you snoozed it",
 	open: "Open now",
 	wakes: "Something wakes it later",
 	terminal: "Used a terminal",
@@ -39,6 +42,9 @@ const WHY_ES: Record<Reason, string> = {
 	failed: "Falló",
 	unseen: "Respuesta nueva",
 	pinned: "Fijada",
+	snoozed: "Pospuesta",
+	back: "De vuelta, aún sin abrir",
+	snoozeUnsure: "No se sabe si la pospusiste",
 	open: "Abierta ahora",
 	wakes: "Algo la despertará",
 	terminal: "Usó un terminal",
@@ -94,6 +100,7 @@ export const messages = tidyPlugin.messages({
 		unsureOf: (names: string) =>
 			`${names} on this Pi is too old to say which sessions it wakes. Update it, or check for yourself.`,
 		why: (why: string) => WHY_EN[why as Reason] ?? why,
+		snoozedUntil: (at: number) => `Snoozed until ${at === 0 ? "it needs you" : formatTime(at, AT)}`,
 		busy: "Another list is still being archived. Wait until it is done.",
 		archiving: (looked: number, total: number) => `Archiving… ${n(looked)} of ${n(total)}`,
 		archivingNote: "Each is looked at once more first. You can close this.",
@@ -113,7 +120,7 @@ export const messages = tidyPlugin.messages({
 		ruleOff: "Off. Sessions you finished stay in the sidebar until you archive them.",
 		ruleOn: (days: number) => `On: after ${daysEn(days)} without anything new`,
 		ruleWhat:
-			"Only what is plainly finished. One that works, waits, failed, is pinned, kept, open, has an answer you haven't seen, or that something will wake, always stays.",
+			"Only what is plainly finished. One that works, waits, failed, is pinned, kept, snoozed, open, has an answer you haven't seen, or that something will wake, always stays.",
 		days: "Days without anything new",
 		badDays: "Give a whole number from 1 to 365.",
 		where: "Where",
@@ -135,7 +142,9 @@ export const messages = tidyPlugin.messages({
 		trouble: (why: string): string =>
 			why === "unsure"
 				? "It archives nothing for now: Automations on this Pi is too old to say which sessions it wakes. Update it."
-				: "The last look failed. It tries again within the hour.",
+				: why === "snoozes"
+					? "It archives nothing for now: it can't read which sessions you snoozed in the Machines sidebar. It tries again within the hour."
+					: "The last look failed. It tries again within the hour.",
 
 		// The history.
 		history: "History",
@@ -193,6 +202,7 @@ export const messages = tidyPlugin.messages({
 		unsureOf: (names: string) =>
 			`${names} en este Pi es una versión antigua que no dice qué sesiones despierta. Actualízala o compruébalo tú.`,
 		why: (why: string) => WHY_ES[why as Reason] ?? why,
+		snoozedUntil: (at: number) => `Pospuesta hasta ${at === 0 ? "que te necesite" : formatTime(at, AT)}`,
 		busy: "Aún se está archivando otra lista. Espera a que termine.",
 		archiving: (looked: number, total: number) => `Archivando… ${n(looked)} de ${n(total)}`,
 		archivingNote: "Antes se mira cada una otra vez. Puedes cerrar esto.",
@@ -211,7 +221,7 @@ export const messages = tidyPlugin.messages({
 		ruleOff: "Desactivado. Las sesiones terminadas siguen en la barra lateral hasta que las archives.",
 		ruleOn: (days: number) => `Activado: tras ${daysEs(days)} sin novedades`,
 		ruleWhat:
-			"Solo lo que está claramente terminado. Se queda siempre la que trabaja, espera, falló, está fijada, conservada o abierta, tiene una respuesta que no has visto, o algo la despertará.",
+			"Solo lo que está claramente terminado. Se queda siempre la que trabaja, espera, falló, está fijada, conservada, pospuesta o abierta, tiene una respuesta que no has visto, o algo la despertará.",
 		days: "Días sin novedades",
 		badDays: "Escribe un número entero del 1 al 365.",
 		where: "Dónde",
@@ -233,7 +243,9 @@ export const messages = tidyPlugin.messages({
 		trouble: (why: string): string =>
 			why === "unsure"
 				? "Por ahora no archiva nada: Automations en este Pi es una versión antigua que no dice qué sesiones despierta. Actualízala."
-				: "La última revisión falló. Lo intenta otra vez en menos de una hora.",
+				: why === "snoozes"
+					? "Por ahora no archiva nada: no puede leer qué sesiones pospusiste en Machines sidebar. Lo intenta otra vez en menos de una hora."
+					: "La última revisión falló. Lo intenta otra vez en menos de una hora.",
 
 		history: "Historial",
 		noHistory: "Aún no se ha archivado nada.",

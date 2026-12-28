@@ -21,7 +21,7 @@ import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
 import { ArchiveSheet } from "../archive-sheet.tsx";
 import { TidyScreen } from "../page.tsx";
-import { isArchived, makeProject, makeSession, propose, ruleOf } from "./world.node.ts";
+import { isArchived, makeProject, makeSession, propose, ruleOf, snooze } from "./world.node.ts";
 
 /** The Machines sidebar's registries, which the plugin knows by their names alone; `has`: its lists have the archived. */
 const sidebar = (has: boolean) => {
@@ -178,6 +178,45 @@ it("shows an agent's proposal as a card, and archives what its person ticked, on
 	await press(page, "Archive 1");
 	await page.screen.findByText(/1 session archived/, undefined, { timeout: 60_000 });
 	assert.deepEqual([await isArchived(plain), await isArchived(unseen)], [true, false]);
+});
+
+it("says of a snoozed session until when, unticked, in the list, the preview and an agent's card", async () => {
+	const page = await open();
+	const place = await makeProject(page.team, page.person, "Webshop");
+	const make = (name: string) => makeSession(place, page.person, name, 20);
+	const [plain, later, needed, back] = [
+		await make("Plain"),
+		await make("Later"),
+		await make("Needed"),
+		await make("Returned"),
+	];
+	const until = new Date(2031, 2, 4, 9).getTime();
+	await snooze(later, page.person, { kind: "until", at: Date.now(), until, answered: 0 });
+	await snooze(needed, page.person, { kind: "until", at: Date.now(), until: 0, answered: 0 });
+	await snooze(back, page.person, { kind: "back", why: "time" });
+	page.render(<ArchiveSheet close={() => undefined} route={at({ kind: "place", place })} />);
+	assert.equal(isOn(await box(/^Plain/)(page)), true);
+	assert.equal(isOn(await box(/^Later.*Snoozed until .*Mar.*4.*9:00/)(page)), false);
+	assert.equal(isOn(await box(/^Needed.*Snoozed until it needs you/)(page)), false);
+	assert.equal(isOn(await box(/^Returned.*Back from snooze, not opened yet/)(page)), false);
+	await page.loaded();
+	page.render(<TidyScreen />);
+	await press(page, "Turn on");
+	await page.screen.findByText("1 session would be archived now");
+	assert.match(group("stays"), /Later.*Snoozed until/);
+	await page.loaded();
+	const agent = await makeSession(place, page.person, "Tidier", 0);
+	const request = await propose(agent, [plain, later]);
+	page.render(<Card request={request} />);
+	assert.equal(isOn(await box(/^Plain/)(page)), true);
+	const card = await box(/^Later.*Snoozed until/)(page);
+	assert.equal(isOn(card), false);
+	// Agreed to, it goes all the same.
+	await page.loaded();
+	await page.user.click(card);
+	await press(page, "Archive 2");
+	await page.screen.findByText(/2 sessions archived/, undefined, { timeout: 60_000 });
+	assert.deepEqual(await Promise.all([plain, later, needed, back].map(isArchived)), [true, true, false, false]);
 });
 
 function App() {

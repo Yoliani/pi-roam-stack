@@ -1,6 +1,6 @@
 // Pictures of the plugin on a throwaway Pi: `npm run shots -- [folder]`. Needs CHROMIUM_BIN, or a Chrome it finds.
 // Captains, Automations and the Machines sidebar load with it where they stand beside this folder; ALONE=1 leaves them
-// out, for Pi's own sidebar.
+// out, for Pi's own sidebar. SNOOZE=1 takes those of snoozed sessions instead, beside the real Machines sidebar.
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,6 +28,7 @@ import {
 import { TidyPage } from "../contract.ts";
 import { Proposal } from "../proposal.ts";
 import { PINNED } from "../selections.ts";
+import { SNOOZED, TERMS } from "../snoozes.ts";
 
 // No picture says who or where its maker is.
 process.env.TZ = "Europe/Madrid";
@@ -166,6 +167,64 @@ try {
 	const address = `/at/w/${root}/t/${pageThing}?app=${CodingApp}`;
 	const list = (at: string) => `${at}${at.includes("?") ? "&" : "?"}modal=edgardo.tidy.archive`;
 
+	if (process.env.SNOOZE) {
+		const snooze = (id: SessionId, terms: object) =>
+			server.host.root(
+				async (ctx) => {
+					const row = id as string as WorkspaceId;
+					const marks = await ctx.get(MyMarks, {});
+					await marks.set({ workspace: row, row, mark: TERMS, value: JSON.stringify(terms) }, ctx);
+					await marks.set({ workspace: row, row, mark: SNOOZED, value: true }, ctx);
+				},
+				context,
+				{ principal: page.as },
+			);
+		const later = new Date();
+		later.setDate(later.getDate() + 7);
+		later.setHours(9, 0, 0, 0);
+		const until = (time: number) => ({ kind: "until", at: Date.now(), until: time, answered: 0 });
+		await snooze(shop[2]!, until(later.getTime()));
+		await snooze(shop[3]!, until(0));
+		await snooze(shop[4]!, { kind: "back", why: "time" });
+		const both = async (name: string) => {
+			for (const scheme of ["light", "dark"] as const) {
+				await browser.colorScheme(scheme);
+				await shot(`${name}-${scheme}`);
+			}
+		};
+		const toLook = () =>
+			browser.evaluate(`document.querySelector('[data-tidy-group="look"]').scrollIntoView({ block: "start" })`);
+		await page.open(`${list(address)}/place/${webshop}`);
+		await shows('[data-tidy-why="snoozed"]');
+		// Known to that sidebar too, by the same marks.
+		await shows('[data-snoozed-count="2"]');
+		await toLook();
+		await both("list");
+		const input = { sessions: [shop[0]!, shop[2]!, shop[4]!] };
+		await agentAsks(server.host, chat, Proposal, { input, why: "You asked me to clean up the shop." }, context);
+		await page.open(`/at/w/${chat}?app=${CodingApp}`);
+		await shows('[data-tidy-proposal] [data-tidy-why="snoozed"]');
+		await both("card");
+		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await shot("card-phone");
+		await page.open(`${list(address)}/place/${webshop}`);
+		await shows('[data-tidy-why="snoozed"]');
+		await toLook();
+		await both("list-phone");
+		await page.open(address);
+		await press("[data-tidy-edit]");
+		await browser.evaluate(
+			`(() => { const days = document.querySelector("[data-tidy-days]"); days.focus(); days.select(); document.execCommand("insertText", false, "3"); })()`,
+		);
+		await shows('[data-tidy-group="stays"] [data-tidy-why="snoozed"]');
+		await browser.evaluate(`document.querySelector('[data-tidy-group="stays"] button').click()`);
+		await browser.evaluate(`document.querySelector('[data-tidy-why="snoozed"]').scrollIntoView({ block: "center" })`);
+		await shot("rule-phone");
+		await page.close(context);
+		await rm(copies, { recursive: true, force: true });
+		await rm(work, { recursive: true, force: true });
+		process.exit(0);
+	}
 	await page.open(address);
 	await shows("[data-tidy-rail]");
 	await shows("[data-tidy-edit]");

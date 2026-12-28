@@ -8,7 +8,8 @@ import { oneOf, type Static } from "@earendil-works/pi-roam/v1";
  *
  * `working`: something runs or is queued, a command in the background too; `crew`: a captain's chat or crew; `denied`: the person may not archive there;
  * `kept`: they marked it so. `asks`: a question or an approval waits; `failed`; `unseen`: an answer they haven't seen;
- * `pinned`; `open`: on someone's page; `wakes`: something is to wake it; `terminal`: a terminal was used in it;
+ * `pinned`; `snoozed`: they put it off until later; `back`: it came back from that and they haven't opened it;
+ * `snoozeUnsure`: whether they did can't be read; `open`: on someone's page; `wakes`: something is to wake it; `terminal`: a terminal was used in it;
  * `handed`: it holds a conversation with another coding agent; `question`: its last answer asks something; `recent`:
  * something is new since the days the rule waits; `unsure`: what wakes it, or runs in it,
  * can't be known.
@@ -22,6 +23,9 @@ export const REASONS = [
 	"failed",
 	"unseen",
 	"pinned",
+	"snoozed",
+	"back",
+	"snoozeUnsure",
 	"open",
 	"wakes",
 	"terminal",

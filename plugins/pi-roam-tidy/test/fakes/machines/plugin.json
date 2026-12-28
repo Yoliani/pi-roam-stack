@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.machines",
+	"version": "0.7.0",
+	"title": "Machines sidebar",
+	"description": "Snoozes sessions, for the tests.",
+	"icon": "computer",
+	"requires": ["pi.sessions"]
+}

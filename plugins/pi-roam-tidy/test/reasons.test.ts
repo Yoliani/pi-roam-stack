@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { beyond, endsAsking, type Facts, isFixed, isStill, REASONS, reasonsIn } from "../reasons.ts";
+import { SNOOZED, snoozeIn, TERMS } from "../snoozes.ts";
 import { isSince } from "../timers.ts";
 
 const DONE: Facts = { attention: "none", run: "idle", busy: 0, answeredAt: 5, readAt: 5, pinned: false, kept: false };
@@ -52,4 +53,19 @@ it("sees a question at the end of an answer, not in code or an address", () => {
 it("knows which versions of Automations say what they wake", () => {
 	for (const version of ["0.1.3", "0.1.4", "0.2.0", "1.0.0"]) assert.equal(isSince(version), true, version);
 	for (const version of ["0.1.2", "0.0.9", "", "x"]) assert.equal(isSince(version), false, version);
+});
+
+it("knows which versions of the Machines sidebar snooze, and reads their marks", () => {
+	assert.deepEqual(
+		["0.6.0", "0.6.9", "0.7.0", "0.7.1", "1.0.0", ""].map((version) => isSince(version, [0, 7, 0])),
+		[false, false, true, true, true, false],
+	);
+	const read = (terms: unknown, on: unknown = true) => snoozeIn({ [SNOOZED]: on, [TERMS]: terms });
+	assert.deepEqual(read('{"kind":"until","at":1,"until":5,"answered":0}'), { kind: "snoozed", until: 5 });
+	assert.deepEqual(read('{"kind":"until","at":1,"until":0,"answered":0}'), { kind: "snoozed", until: 0 });
+	assert.deepEqual(read('{"kind":"back","why":"time"}'), { kind: "back" });
+	for (const odd of [undefined, "", "no JSON", "null", "7", '{"kind":"later"}', '{"kind":"until","until":"x"}'])
+		assert.deepEqual(read(odd), { kind: "snoozed" }, String(odd));
+	assert.equal(snoozeIn({}), undefined);
+	assert.equal(read('{"kind":"until","until":5}', false), undefined);
 });

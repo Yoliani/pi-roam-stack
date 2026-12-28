@@ -182,7 +182,7 @@ export function Words({ row, place }: { readonly row: Row; readonly place: strin
 				</span>
 				{row.why.length === 0 && place === undefined ? null : (
 					<span className={styles.facts}>
-						<Why why={row.why} />
+						<Why until={row.until} why={row.why} />
 						{place === undefined ? null : <span className={styles.place}>{place}</span>}
 					</span>
 				)}
@@ -192,11 +192,11 @@ export function Words({ row, place }: { readonly row: Row; readonly place: strin
 	);
 }
 
-export function Why({ why }: { readonly why: readonly Reason[] }) {
+export function Why({ why, until }: { readonly why: readonly Reason[]; readonly until?: number | undefined }) {
 	const { t } = useMessages(messages);
 	return why.map((reason) => (
 		<span className={styles.why} data-tidy-why={reason} key={reason}>
-			{t("why", reason)}
+			{reason === "snoozed" && until !== undefined ? t("snoozedUntil", until) : t("why", reason)}
 		</span>
 	));
 }

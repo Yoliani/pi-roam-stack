@@ -12,6 +12,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	Session,
 	SessionId,
@@ -49,6 +50,8 @@ export const Row = obj({
 	place: WorkspaceId,
 	touchedAt: EpochMs,
 	why: arr(Reason),
+	/** Of one snoozed: when it comes back, `0` once it needs the person; left out, unknown. */
+	until: opt(int()),
 });
 export type Row = Static<typeof Row>;
 
@@ -85,8 +88,8 @@ export const Rule = obj({
 	places: union([arr(WorkspaceId), nul()]),
 	lookedAt: EpochMs,
 	archived: int(),
-	/** Why a whole look archived nothing: `""`, `unsure` (what wakes sessions can't be known), `failed`. */
-	trouble: oneOf("", "unsure", "failed"),
+	/** Why a whole look archived nothing: `""`, `unsure` (what wakes sessions can't be known), `snoozes` (what is snoozed can't), `failed`. */
+	trouble: oneOf("", "unsure", "snoozes", "failed"),
 });
 export type Rule = Static<typeof Rule>;
 
@@ -110,7 +113,7 @@ export type Pick = Static<typeof Pick>;
  * again then. Every call acts as that person.
  */
 export const Mine = tidyPlugin.remote("mine", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: str() }),

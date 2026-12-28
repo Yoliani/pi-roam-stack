@@ -18,6 +18,7 @@ import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions
 import { agentAsks, caseServer, ids } from "@earendil-works/pi-roam/v1/testing";
 import { Proposal } from "../proposal.ts";
 import { PINNED } from "../selections.ts";
+import { SNOOZED, TERMS } from "../snoozes.ts";
 import { TidyStore } from "../store.ts";
 
 const DAY = 24 * 60 * 60_000;
@@ -75,6 +76,20 @@ export async function makeSession(
 		);
 		return sessionOf(row);
 	}, context);
+}
+
+/** Snoozes `session` for `person` as the Machines sidebar does; `terms`: until when, or that it is back. */
+export async function snooze(session: SessionId, person: PersonId, terms: object): Promise<void> {
+	const row = session as string as WorkspaceId;
+	await caseServer().host.root(
+		async (ctx) => {
+			const marks = await ctx.get(MyMarks, {});
+			await marks.set({ workspace: row, row, mark: TERMS, value: JSON.stringify(terms) }, ctx);
+			await marks.set({ workspace: row, row, mark: SNOOZED, value: true }, ctx);
+		},
+		context,
+		{ principal: { kind: "person", person, name: "Ana" } },
+	);
 }
 
 export async function isArchived(session: SessionId): Promise<boolean | undefined> {

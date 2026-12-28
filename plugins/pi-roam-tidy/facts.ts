@@ -28,6 +28,7 @@ import { MANY, type Row, type Scope } from "./own.ts";
 import { tidyPlugin } from "./plugin.ts";
 import { inOrder, type Reason, reasonsIn } from "./reasons.ts";
 import { AllSessions, CAPTAIN, Handed, PINNED } from "./selections.ts";
+import { type Snooze, snoozeIn, snoozesOn } from "./snoozes.ts";
 import type { Known } from "./store.ts";
 import { runningTerminals } from "./terminals.ts";
 import { commandsIn, timersOf } from "./timers.ts";
@@ -59,6 +60,8 @@ export type Seen = {
 	readonly touchedAt: Row["touchedAt"];
 	readonly answeredAt: number;
 	readonly why: readonly Reason[];
+	/** What the marks of the person it was read as say; no reason yet, as it is theirs alone (`judged`). */
+	readonly snooze: Snooze | undefined;
 };
 
 type Told = Pick<SelectionRow<WorkspaceId>, "touchedAt" | "attention" | "summary" | "marks">;
@@ -83,6 +86,7 @@ function seenOf(session: WorkspaceId, name: string, place: WorkspaceId, told: To
 			pinned: told.marks[PINNED] === true,
 			kept: told.marks[Keep.name] === true,
 		}),
+		snooze: snoozeIn(told.marks),
 	};
 }
 
@@ -191,6 +195,7 @@ export async function judged(sessions: readonly Seen[], person: PersonId, judge:
 		const mayArchive = async (place: WorkspaceId) =>
 			(await things.answerOf({ workspace: place, thing: place, callerKey }, root))?.ticks.includes("move") === true;
 		const found = await toldBy(sessions, judge, root);
+		const snoozes = await snoozesOn(judge.runtime, root);
 		const places = new Map<string, boolean>();
 		const all: Seen[] = [];
 		for (const each of found) {
@@ -199,6 +204,8 @@ export async function judged(sessions: readonly Seen[], person: PersonId, judge:
 			const more: Reason[] = [...each.why];
 			if (places.get(place) !== true) more.push("denied");
 			if (asking.has(session)) more.push("asks");
+			if (snoozes === "known" && each.snooze !== undefined) more.push(each.snooze.kind);
+			if (snoozes === "unknown") more.push("snoozeUnsure");
 			all.push({ ...each, why: inOrder(more) });
 		}
 		return all;
@@ -206,7 +213,7 @@ export async function judged(sessions: readonly Seen[], person: PersonId, judge:
 }
 
 /** What of a session's reasons is a person's alone. */
-const PRIVATE: ReadonlySet<Reason> = new Set(["unseen", "pinned", "kept"]);
+const PRIVATE: ReadonlySet<Reason> = new Set(["unseen", "pinned", "kept", "snoozed", "back", "snoozeUnsure"]);
 
 /** `sessions` with the reasons that are nobody's secret; `root` is the server's. */
 export const judgedForAgents = async (sessions: readonly Seen[], judge: Judge, root: Root): Promise<Seen[]> =>
@@ -266,12 +273,15 @@ async function isOpened(session: SessionId, root: Root): Promise<boolean> {
 	return (await until(count, () => true, root)) > 0;
 }
 
-export const rowOf = ({ session, name, place, touchedAt, why }: Seen): Row => ({
+export const rowOf = ({ session, name, place, touchedAt, why, snooze }: Seen): Row => ({
 	session,
 	name,
 	place,
 	touchedAt,
 	why: [...why],
+	...(why.includes("snoozed") && snooze?.kind === "snoozed" && snooze.until !== undefined
+		? { until: snooze.until }
+		: {}),
 });
 
 /** `sessions` as a list shows them, cut at the most it may have. */

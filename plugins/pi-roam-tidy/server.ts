@@ -18,6 +18,7 @@ import { serveMine } from "./mine.ts";
 import { tidyPlugin } from "./plugin.ts";
 import { Proposal } from "./proposal.ts";
 import { AllMachines, AllProjects, AllSessions, Handed } from "./selections.ts";
+import { ByMark } from "./snoozes.ts";
 import { serveStore, TidyStore } from "./store.ts";
 
 const ToolSwitches = tidyPlugin.thingValue(TidyTools, "switches", switchesValue(SWITCHES));
@@ -28,7 +29,7 @@ export default defineFacet((host, self) => {
 	serveMine(host);
 	serveAgents(host);
 	serveMarks(host, [Keep]);
-	serveSelections(host, [AllSessions, AllProjects, AllMachines, Handed]);
+	serveSelections(host, [AllSessions, AllProjects, AllMachines, Handed, ByMark]);
 	thingServer(host, TidyPage, { implement: () => ({}) });
 	serveToolSwitches(host, TidyTools, SWITCHES, ToolSwitches);
 	serveRequestTypes(self, [Proposal]);

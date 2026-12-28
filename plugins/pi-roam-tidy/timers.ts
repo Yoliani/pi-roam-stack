@@ -68,9 +68,10 @@ export async function timersOf(
 	}
 }
 
-export function isSince(version: string): boolean {
+/** Whether `version` is `since` or later. */
+export function isSince(version: string, since: readonly number[] = SINCE): boolean {
 	const parts = version.split(/[.-]/, 3).map(Number);
-	for (const [index, least] of SINCE.entries()) {
+	for (const [index, least] of since.entries()) {
 		const part = parts[index] ?? Number.NaN;
 		if (part !== least) return part > least;
 	}
