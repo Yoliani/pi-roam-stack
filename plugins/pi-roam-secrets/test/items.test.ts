@@ -96,6 +96,8 @@ describe("the owner", () => {
 			() => addLogin("Seen", { username: `demo\u200b${LOGIN.username}` }),
 			() => addLogin("Lines", { website: `${LOGIN.website}\n${LOGIN.username}` }),
 			() => addNote("Long", "é".repeat(40_000)),
+			() => addLogin("Long", { password: LOGIN.password.repeat(100) }),
+			() => addNote("Long", LOGIN.password.repeat(3000)),
 		];
 		for (const [at, attempt] of cases.entries())
 			await assert.rejects(attempt(), (error: Error) => {
