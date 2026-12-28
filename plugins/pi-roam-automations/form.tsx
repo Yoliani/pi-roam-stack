@@ -22,10 +22,12 @@ import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/pr
 import { LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import styles from "./automations.module.css";
+import { CommandPart, commandOf, typedCommandOf, useUsualFolder } from "./command-part.tsx";
 import { messages } from "./messages.ts";
 import { type Calls, ownZone, repositoryOf, useGitHub } from "./on-page.ts";
 import { type AutomationId, type AutomationRow, type GitHubState, NAME_MAX, type Target } from "./own.ts";
 import { AllSessions } from "./selections.ts";
+import { placeAt } from "./told.tsx";
 import type { GitHubWhen, When } from "./when.ts";
 
 export type Day = Extract<When, { kind: "clock" }>["days"][number];
@@ -115,11 +117,22 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 	const [typed, setTyped] = useState(() => typedOf(row?.when));
 	const [archive, setArchive] = useState(row?.archive ?? true);
 	const [target, setTarget] = useState<Target | Target["kind"]>(row?.target ?? "new");
+	const [command, setCommand] = useState(() => typedCommandOf(row?.command ?? null));
+	const usualFolder = useUsualFolder(target);
 	// What is missing is said once the person tried.
 	const [tried, setTried] = useState(false);
 	const github = useGitHub();
 	const state = github.kind === "ready" ? github.value : undefined;
 	const when = whenOf(typed);
+	// What an agent set runs none, and one that has its reason already needs none.
+	const takesCommand = row?.owner.kind !== "agent" && (typed.kind === "clock" || typed.kind === "every");
+	const first = takesCommand && command.on ? commandOf(command, usualFolder) : null;
+	const move = (next: Target | Target["kind"]) => {
+		// A folder of the place before may not be there in another.
+		if (typeof target !== "string" && (typeof next === "string" || placeAt(next) !== placeAt(target)))
+			setCommand({ ...command, location: null });
+		setTarget(next);
+	};
 	const missing =
 		name.trim() === ""
 			? "name"
@@ -133,16 +146,21 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 							? target === "new"
 								? "place"
 								: "session"
-							: undefined;
+							: typeof first === "string"
+								? first
+								: undefined;
 	const save = () => {
 		setTried(true);
-		if (missing !== undefined || typeof when === "string" || typeof target === "string") return;
+		if (missing !== undefined || typeof when === "string" || typeof target === "string" || typeof first === "string")
+			return;
 		void action.run(async (ctx) => {
 			const words = { name: name.trim(), task: task.trim(), when, archive };
-			if (row === undefined) return onSaved((await calls.make({ draft: { ...words, target } }, ctx)).automation);
+			const runs = first === null ? {} : { command: first };
+			if (row === undefined)
+				return onSaved((await calls.make({ draft: { ...words, ...runs, target } }, ctx)).automation);
 			// The target only when it changed: what its place had when it was set is judged again at each run.
 			const moved = target === row.target ? {} : { target };
-			await calls.change({ automation: row.automation, ...words, ...moved }, ctx);
+			await calls.change({ automation: row.automation, ...words, ...moved, command: first }, ctx);
 			onSaved(row.automation);
 		});
 	};
@@ -181,8 +199,11 @@ export function AutomationForm({ calls, row, onCancel, onSaved }: FormProps) {
 			{row?.owner.kind === "agent" ? (
 				<Text className={styles.quiet}>{t("byAgent")}</Text>
 			) : (
-				<WherePart archive={archive} onArchive={setArchive} onChange={setTarget} target={target} />
+				<WherePart archive={archive} onArchive={setArchive} onChange={move} target={target} />
 			)}
+			{takesCommand ? (
+				<CommandPart calls={calls} onChange={setCommand} target={target} typed={command} usual={usualFolder} />
+			) : null}
 			<Text className={styles.quiet}>{t("rights")}</Text>
 			<ErrorLine text={tried && missing !== undefined ? t("missing", missing) : action.error} />
 			<div className={styles.acts}>

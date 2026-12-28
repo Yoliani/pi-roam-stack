@@ -23,7 +23,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, LocationInput, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { LocationChoiceInput } from "@earendil-works/pi-roam/v1/sessions";
 import { automationsPlugin } from "./plugin.ts";
 import { TimedWhen, When } from "./when.ts";
@@ -77,6 +77,43 @@ export const Target = union([
 ]);
 export type Target = Static<typeof Target>;
 
+/** The longest command, and the longest text looked for in what it prints. */
+export const COMMAND_MAX = 4_000;
+export const TEXT_MAX = 200;
+
+/** How long a command may take, in seconds: the choices the form has, and the one it starts with. */
+export const LIMITS = [10, 30, 60, 120, 300, 600] as const;
+export const LIMIT = 60;
+
+/** So many times in a row that its command could not be run pause an automation. */
+export const CHECKS_MAX = 3;
+
+/**
+ * When a command starts the agent: it fails (an exit code other than 0, or its time was up), it succeeds, it prints
+ * something else than the last time, or `text` is in what it prints.
+ */
+export const WakesIf = oneOf("fails", "succeeds", "differs", "shows");
+export type WakesIf = Static<typeof WakesIf>;
+
+/**
+ * A command that is run first, on a machine and in a folder a person chose: a run whose command gives no reason to stays
+ * without an agent.
+ */
+export const Command = obj({
+	line: str({ min: 1, max: COMMAND_MAX }),
+	location: LocationInput,
+	wakes: WakesIf,
+	/** For `shows`; `""` with the others. */
+	text: str({ max: TEXT_MAX }),
+	/** Its time limit. */
+	seconds: int({ min: 1, max: LIMITS.at(-1)! }),
+});
+export type Command = Static<typeof Command>;
+
+/** How a command ended; `exit`: `null` when its time was up. What it printed isn't here. */
+export const CheckResult = obj({ exit: union([int(), nul()]), timedOut: bool(), seconds: int() });
+export type CheckResult = Static<typeof CheckResult>;
+
 /** What an automation is made from. */
 const DRAFT = {
 	name: Name,
@@ -85,9 +122,9 @@ const DRAFT = {
 	/** Whether the new sessions of its runs are archived once they are done; says nothing of a session it wakes. */
 	archive: bool(),
 };
-export const Draft = obj({ ...DRAFT, when: When });
+export const Draft = obj({ ...DRAFT, when: When, command: opt(Command) });
 export type Draft = Static<typeof Draft>;
-/** What an agent may propose: nothing that waits for GitHub. */
+/** What an agent may propose: nothing that waits for GitHub or runs a command. */
 export const TimedDraft = obj({ name: Name, task: Task, when: TimedWhen, target: Target, archive: bool() });
 export type TimedDraft = Static<typeof TimedDraft>;
 
@@ -100,7 +137,7 @@ export type Owner = Static<typeof Owner>;
 
 /**
  * Why it doesn't run: `person`, someone paused it; `agent`, the session's agent paused its own; `failures`, too many runs in a row failed; `limit`, too many new
- * sessions in a day; `often`, GitHub started too many runs in a day; `repoGone`, its repository isn't there for the account; the others, what the one it acts for can't reach any more.
+ * sessions in a day; `often`, GitHub started too many runs in a day; `repoGone`, its repository isn't there for the account; `checks`, its command could not be run too many times in a row; the others, what the one it acts for can't reach any more.
  */
 export const LOST = [
 	"sessionGone",
@@ -112,16 +149,29 @@ export const LOST = [
 	"machineAccess",
 	"modelGone",
 	"notOwner",
+	"commandAccess",
 ] as const;
 export type Lost = (typeof LOST)[number];
-export const Paused = oneOf("", "person", "agent", "failures", "limit", "often", "repoGone", ...LOST);
+export const Paused = oneOf("", "person", "agent", "failures", "limit", "often", "repoGone", "checks", ...LOST);
 export type Paused = Static<typeof Paused>;
 
 /**
- * How far a run is. `claimed`, `making` (its session), `sending` (its task) and `working` are under way; `waiting`: it
+ * How far a run is. `checking`: its command runs; `quiet`: that gave no reason to start the agent, and those that follow
+ * one another are one run (`RunRow.checks`). `claimed`, `making` (its session), `sending` (its task) and `working` are under way; `waiting`: it
  * asked a person something; the others are its end.
  */
-export const RunState = oneOf("claimed", "making", "sending", "working", "waiting", "done", "failed", "stopped");
+export const RunState = oneOf(
+	"claimed",
+	"checking",
+	"making",
+	"sending",
+	"working",
+	"waiting",
+	"done",
+	"failed",
+	"stopped",
+	"quiet",
+);
 export type RunState = Static<typeof RunState>;
 
 /** Why a run ended as it did: `""` where its state says it all; the English `detail` goes with some. */
@@ -135,6 +185,13 @@ export const RunWhy = oneOf(
 	"noAnswer",
 	"model",
 	"noModel",
+	// Of its command: `Unrun` in `checks.ts`.
+	"noKeeping",
+	"away",
+	"noFolder",
+	"notStarted",
+	"tooMuch",
+	"checkLost",
 );
 export type RunWhy = Static<typeof RunWhy>;
 
@@ -198,6 +255,10 @@ export const RunRow = obj({
 	skipped: int(),
 	tidy: Tidy,
 	left: Left,
+	/** For `quiet`: how many checks in a row it stands for, from `at` to `endedAt`; else `0`. */
+	checks: int(),
+	/** How its command ended, of several the last; `null`: it ran none, or that isn't known. */
+	result: union([CheckResult, nul()]),
 	/** The place its session is archived in, from where it can be restored; `null`: it isn't archived. */
 	away: union([WorkspaceId, nul()]),
 });
@@ -212,6 +273,7 @@ export const AutomationRow = obj({
 	when: When,
 	target: Target,
 	archive: bool(),
+	command: union([Command, nul()]),
 	/** `0`: none, a single run that is over. */
 	nextAt: EpochMs,
 	paused: Paused,
@@ -236,12 +298,28 @@ export const GitHubState = oneOf("ready", "notOwner", "noPlugin", "oldPlugin");
 export type GitHubState = Static<typeof GitHubState>;
 
 /**
+ * What came of trying a command: `why` it could not be run (`RunWhy`), else its `result` and the end of what it printed,
+ * which is kept nowhere. `starts`: whether that would start the agent; `null`: it depends on the run before.
+ */
+export const Tried = obj({
+	why: RunWhy,
+	detail: str(),
+	result: union([CheckResult, nul()]),
+	output: str(),
+	isCut: bool(),
+	starts: union([bool(), nul()]),
+	/** The same for the same output. */
+	print: str(),
+});
+export type Tried = Static<typeof Tried>;
+
+/**
  * The automations of the person who holds it: theirs, and those the agents of a session they may write to set for
  * themselves. `revision` moves with every change of any; `list` and `runs` are read again then. Each call is checked as
  * that person.
  */
 export const Mine = automationsPlugin.remote("mine", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId }),
@@ -261,8 +339,12 @@ export const Mine = automationsPlugin.remote("mine", {
 				when: opt(When),
 				target: opt(Target),
 				archive: opt(bool()),
+				/** `null`: it runs none any more. */
+				command: opt(union([Command, nul()])),
 			}),
 		),
+		/** Runs `command` once as an automation at `target` would, now, and starts no agent. */
+		tryCommand: method(obj({ target: Target, command: Command }), Tried),
 		pause: method(One),
 		resume: method(One),
 		/** Starts a run now, its next time kept; refused while one is under way. */

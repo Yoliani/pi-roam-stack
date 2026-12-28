@@ -30,6 +30,7 @@ import {
 	inOrder,
 	isOpen,
 	type ReminderCalls,
+	resultWords,
 	standingOf,
 	useMine,
 	useReminders,
@@ -40,7 +41,7 @@ import type { AutomationId, AutomationRow, RunRow } from "./own.ts";
 import type { ReminderId, ReminderRow } from "./reminder.ts";
 import { ReminderForm } from "./reminder-form.tsx";
 import { ComingReminders, DueReminders } from "./reminder-list.tsx";
-import { RunsOn, TaskText, WorksIn } from "./told.tsx";
+import { CommandText, RunsOn, TaskText, WorksIn } from "./told.tsx";
 
 /** What the page shows. */
 export type Shown =
@@ -244,7 +245,14 @@ function List({
 								{standing.words}
 							</span>
 							<span className={styles.facts}>
-								{[whenWords(row.when, t), where(row), row.model?.model].filter(Boolean).join(" · ")}
+								{[
+									whenWords(row.when, t),
+									row.command === null ? "" : t("commandFirst"),
+									where(row),
+									row.model?.model,
+								]
+									.filter(Boolean)
+									.join(" · ")}
 							</span>
 						</button>
 					</li>
@@ -340,7 +348,7 @@ function One({
 						onClick={() => act((ctx) => calls.runNow({ automation }, ctx))}
 						pending={action.pending}
 					>
-						{t("runNow")}
+						{t(row.command === null ? "runNow" : "checkNow")}
 					</Button>
 				)}
 				{row.paused !== "" ? (
@@ -365,6 +373,14 @@ function One({
 			<dl className={styles.terms}>
 				<dt>{t("when")}</dt>
 				<dd>{whenWords(row.when, t)}</dd>
+				{row.command === null ? null : (
+					<>
+						<dt>{t("command")}</dt>
+						<dd>
+							<CommandText command={row.command} target={row.target} />
+						</dd>
+					</>
+				)}
 				<dt>{t("where")}</dt>
 				<dd>
 					{where}
@@ -470,6 +486,22 @@ function Run({ run }: { readonly run: RunRow }) {
 					? t("late")
 					: "";
 	const why = [t("runWhy", run.why), run.detail].filter(Boolean).join(": ");
+	if (run.state === "quiet")
+		return (
+			<li className={styles.run} data-automation-run="quiet" data-automation-checks={run.checks}>
+				<div className={styles.runHead}>
+					<span className={styles.runState}>{t("quietChecks", run.checks)}</span>
+					<span className={styles.quiet}>
+						{run.checks === 1 ? t("ranAt", run.at) : t("quietFrom", run.at, run.endedAt)}
+					</span>
+				</div>
+				{run.result === null ? null : (
+					<Text className={styles.quiet}>
+						{t(run.checks === 1 ? "ranCommand" : "lastResult", resultWords(run.result, t))}
+					</Text>
+				)}
+			</li>
+		);
 	return (
 		<li className={styles.run} data-automation-run={run.state}>
 			<div className={styles.runHead}>
@@ -502,6 +534,11 @@ function Run({ run }: { readonly run: RunRow }) {
 						</li>
 					))}
 				</ul>
+			)}
+			{run.result === null ? null : (
+				<Text className={styles.quiet} data-automation-result="">
+					{t("ranCommand", resultWords(run.result, t))}
+				</Text>
 			)}
 			{why === "" ? null : <Text className={styles.why}>{why}</Text>}
 			{run.answer === "" ? null : (

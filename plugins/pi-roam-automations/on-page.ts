@@ -14,7 +14,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { AutomationsPage } from "./contract.ts";
 import type { messages } from "./messages.ts";
-import { type AutomationId, type AutomationRow, type GitHubState, Mine, type RunRow } from "./own.ts";
+import { type AutomationId, type AutomationRow, type CheckResult, type GitHubState, Mine, type RunRow } from "./own.ts";
 import { MyReminders, type ReminderRow } from "./reminder.ts";
 import type { GitHubWhen, When } from "./when.ts";
 
@@ -136,7 +136,7 @@ export function useNow(): number {
 	return now;
 }
 
-type Say = Translator<typeof messages.namespace, MessagesOf<typeof messages>>;
+export type Say = Translator<typeof messages.namespace, MessagesOf<typeof messages>>;
 
 /** This browser's time zone. */
 export const ownZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -154,6 +154,10 @@ export function whenWords(when: When, t: Say): string {
 			return t("github", when.event, repositoryOf(when), when.branch);
 	}
 }
+
+/** How a command ended, in words. */
+export const resultWords = ({ exit, timedOut, seconds }: CheckResult, t: Say): string =>
+	t("result", exit ?? 0, timedOut, seconds);
 
 /** A repository as people write it, with its host where that isn't GitHub's own. */
 export const repositoryOf = ({ host, owner, repo }: GitHubWhen): string =>
@@ -191,6 +195,8 @@ export function standingOf({ paused, last, nextAt, trouble, troubleDetail, when 
 			return { kind: "look", words: t("pausedLimit") };
 		case "often":
 			return { kind: "look", words: t("pausedOften") };
+		case "checks":
+			return { kind: "look", words: t("pausedChecks") };
 		case "repoGone":
 			return { kind: "look", words: t("pausedRepoGone") };
 		default:

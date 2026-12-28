@@ -316,6 +316,13 @@ export async function testPi(start: "now" | "0.1.3" = "now", pulls?: string, bes
 			off();
 			server = await testServer({ plugins, dataDir }, context);
 		},
+		/** Stops it, waits for `off`, and starts it again. */
+		whileOffFor: async (off: () => Promise<void>) => {
+			const { dataDir } = server;
+			await server.stop(context);
+			await off();
+			server = await testServer({ plugins, dataDir }, context);
+		},
 		close: async () => {
 			await server.close(context);
 			clock.reset();

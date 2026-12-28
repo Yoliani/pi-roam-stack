@@ -2,9 +2,12 @@
 // run to its end. Every step is stored before the next, so after a restart each run goes on from where it was:
 //
 //   claimed   nothing done yet: it goes on
+//   checking  its command was started: it is looked for, and not started again (`commands.ts`)
 //   making    its session was being made. Whether it was is not known, so it isn't made again: the run failed
 //   sending   its task may have arrived: sent again under the same id, a conversation takes it once
 //   working   it is only looked at
+//
+// A run with a command starts its agent only where that gives a reason (`store.checked`).
 //
 // Then its session is archived, if it made one (`tidy`): due once, taken on once (`store.archiving`), and left as it is
 // wherever that isn't plainly right.
@@ -22,17 +25,20 @@ import {
 	invalid,
 	method,
 	obj,
+	type PersonId,
 	type PiRoamPrincipal,
 	reportError,
 	sessionOf,
 	str,
 	until,
 	untilAborted,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import {
 	ROOT_MAIN,
 	SessionControl,
@@ -40,6 +46,8 @@ import {
 	type SessionSummary,
 	SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
+import { checkText, endOf, isReason, printOf, reasonText } from "./checks.ts";
+import { type On, runCommand } from "./commands.ts";
 import { onWorker } from "./control.ts";
 import { happenedText } from "./events.ts";
 import { messages } from "./messages.ts";
@@ -54,14 +62,15 @@ import {
 	RunReader,
 	type RunWhy,
 	type Seen,
+	Tried,
 } from "./own.ts";
 import { automationsPlugin } from "./plugin.ts";
-import { archivesFrom, isOwner, lostAt } from "./rights.ts";
-import { AutomationStore, ownerOf, type RunRecord } from "./store.ts";
+import { archivesFrom, isOwner, lostAt, placeOf } from "./rights.ts";
+import { AutomationStore, ownerOf, type RunRecord, StoredCommand } from "./store.ts";
 import { NEVER } from "./when.ts";
 
 export const Engine = automationsPlugin.local("engine", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Looks for what is due now. */
@@ -70,6 +79,8 @@ export const Engine = automationsPlugin.local("engine", {
 		carry: method(obj({ run: str<RunId>() })),
 		/** Ends run `run`, and stops what its session does for it. */
 		stop: method(obj({ run: str<RunId>() })),
+		/** Runs `command` once for `person`, who may do that at `at`; one at a time for each. Nothing of it is kept. */
+		tryCommand: method(obj({ person: str<PersonId>(), at: str<WorkspaceId>(), command: StoredCommand }), Tried),
 	},
 });
 
@@ -107,6 +118,9 @@ const WAITING_LOOK = 30 * 60_000;
 const SETTLE = 3_000;
 const READING = 15_000;
 
+/** The most commands that run at once: the others wait. */
+const AT_ONCE = 8;
+
 /** The waits before each look at whether a session is at rest, in ms. */
 const RESTS = [0, 3_000, 10_000];
 
@@ -123,7 +137,11 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Engine, (_params, self) => {
 		const store = self.get(AutomationStore, {});
 		const runtime = self.registry(ServerRuntime);
+		const keep = self.registry(MachineConnections);
 		const carried = new Set<RunId>();
+		/** Who tries a command now, by its id. */
+		const trying = new Map<string, PersonId>();
+		const turns = new Turns(AT_ONCE);
 		let life: Context | undefined;
 		const timer = self.open(
 			async () => ({ handle: undefined as ReturnType<typeof setTimeout> | undefined }),
@@ -149,12 +167,55 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			let found: "" | Lost = "";
 			for (const wait of LOOKS) {
 				await pause(wait, context);
-				found = await asServer((root) => lostAt(ownerOf(of), run.target, root), context);
+				found = await asServer((root) => lostAt(ownerOf(of), run.target, root, run.command), context);
 				if (found === "") return "";
 			}
-			if (found !== "modelGone" && found !== "machineAccess") return found;
+			if (found !== "modelGone" && found !== "machineAccess" && found !== "commandAccess") return found;
 			await pause(LAST_LOOK, context);
-			return asServer((root) => lostAt(ownerOf(of), run.target, root), context);
+			return asServer((root) => lostAt(ownerOf(of), run.target, root, run.command), context);
+		};
+
+		const on = (context: Context): On => ({
+			keep: () => keep.value,
+			asServer: (act) => asServer(act, context),
+			isLive: async (id) =>
+				// Cast: any text; one that is no run's finds none.
+				trying.has(id) || (await store.run({ run: id as RunId }, context))?.state === "checking",
+		});
+
+		/** Runs the command of `run`, with its person's rights of now, or finds it `again`; what comes of it is stored. */
+		const check = async (run: RunRecord, again: boolean, context: Context): Promise<void> => {
+			const command = run.command!;
+			// One found again runs already.
+			const done = again ? () => {} : await turns.take(context);
+			try {
+				const why = again ? "" : await lost(run, context);
+				if (why !== "") return void (await end(run, { state: "failed", why, pause: why }, context));
+				const startedAt = again ? run.checkedAt : epochNow();
+				if (!again && !(await store.checking({ run: run.run, now: epochNow() }, context))) return;
+				const { ran, close } = await runCommand(
+					on(context),
+					{
+						id: run.run,
+						command,
+						at: placeOf(run.target),
+						startedAt,
+						again,
+						outlives: true,
+						isWanted: () => isOpenStill(run, context),
+					},
+					context,
+				);
+				const now = epochNow();
+				if (ran?.kind === "ran") {
+					const { result, output } = ran;
+					await store.checked({ run: run.run, result, output, now }, context);
+				} else if (ran !== undefined)
+					await store.missed({ run: run.run, why: ran.why, detail: ran.detail, now }, context);
+				await close();
+			} finally {
+				done();
+			}
 		};
 
 		/** From the claim to a session with a conversation to send to. */
@@ -416,8 +477,13 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 					const run = await store.run({ run: id }, context);
 					if (run === null) return;
 					if (!run.open) return await tidy(run, context);
-					if (run.state === "claimed") await start(run, context);
-					else if (run.state === "making") {
+					if (run.state === "claimed" && run.command !== undefined && run.result === undefined)
+						await check(run, false, context);
+					else if (run.state === "claimed") await start(run, context);
+					else if (run.state === "checking") {
+						if (!first) throw new Error(`automations: the command of run ${id} is run twice`);
+						await check(run, true, context);
+					} else if (run.state === "making") {
 						if (first) await end(run, { state: "failed", why: "interrupted" }, context);
 						else throw new Error(`automations: run ${id} is being made twice`);
 					} else if (run.state === "sending") await send(run, context);
@@ -486,6 +552,39 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 				if (life !== undefined) carrySoon(run, false, life);
 				return null;
 			},
+			tryCommand: async ({ person, at, command }, ctx) => {
+				if ([...trying.values()].includes(person))
+					throw invalid("args", "automations: this person tries a command already", {
+						message: messages.message("trying"),
+					});
+				const own = life;
+				if (own === undefined) throw new Error("automations: the engine has not begun");
+				const id = `try:${uuidv7()}`;
+				trying.set(id, person);
+				try {
+					const asked = { id, command, at, startedAt: epochNow(), again: false, outlives: false };
+					const { ran, close } = await runCommand(on(own), { ...asked, isWanted: async () => true }, ctx);
+					await close();
+					// Always: it is wanted to its end.
+					if (ran?.kind !== "ran") {
+						const { why, detail } = ran ?? { why: "checkLost" as const, detail: "" };
+						return { why, detail, result: null, output: "", isCut: false, starts: null, print: "" };
+					}
+					const { text, isCut } = endOf(ran.output);
+					const starts = command.wakes === "differs" ? null : isReason(command, ran, "");
+					return {
+						why: "",
+						detail: "",
+						result: ran.result,
+						output: text,
+						isCut,
+						starts,
+						print: printOf(ran.output),
+					};
+				} finally {
+					trying.delete(id);
+				}
+			},
 			stop: async ({ run }, ctx) => {
 				const row = await store.run({ run }, ctx);
 				if (row === null || !row.open) return null;
@@ -505,7 +604,10 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 /** What a run's agent reads (English: prompts are never translated); `isLast`: GitHub starts no more of it today. */
-export function taskText({ name, task, cause, dueAt, at, events = [] }: RunRecord, isLast = false): string {
+export function taskText(
+	{ name, task, cause, dueAt, at, events = [], command, result, output, isCut }: RunRecord,
+	isLast = false,
+): string {
 	const late = at - dueAt > 5 * 60_000 ? `, due at ${new Date(dueAt).toISOString()} but started late` : "";
 	const why =
 		cause === "hand"
@@ -513,18 +615,54 @@ export function taskText({ name, task, cause, dueAt, at, events = [] }: RunRecor
 			: cause === "github"
 				? "started by what happened on GitHub"
 				: `started by its schedule${late}`;
-	const happened = events.length === 0 ? "" : `\n\n${happenedText(events)}`;
+	const checked = command === undefined || result === undefined ? undefined : { ...command, result };
+	const reason = checked === undefined ? "" : `, ${reasonText(checked.wakes)},`;
+	const happened =
+		checked !== undefined
+			? `\n\n${checkText(checked.result, { text: output, isCut })}`
+			: events.length === 0
+				? ""
+				: `\n\n${happenedText(events)}`;
 	const last = isLast
 		? `\n\nGitHub started this automation ${GITHUB_RUNS_MAX} times within a day, so it is paused now. Tell the person that.`
 		: "";
 	return (
-		`This is a run of the automation ${JSON.stringify(name)}, ${why} at ${new Date(at).toISOString()}. Nobody may be ` +
+		`This is a run of the automation ${JSON.stringify(name)}, ${why}${reason} at ${new Date(at).toISOString()}. Nobody may be ` +
 		"watching: do the task as far as you can alone, and ask a person only what you can't decide. Your final answer is " +
 		`the run's result.${happened}${last}\n\n${happened === "" ? "" : "The task:\n\n"}${task}`
 	);
 }
 
 const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
+
+/** So many turns at once; whoever comes later waits for one that ends. */
+class Turns {
+	#free: number;
+	readonly #waiting: (() => void)[] = [];
+
+	constructor(most: number) {
+		this.#free = most;
+	}
+
+	/** Waits for a turn; the answer ends it. */
+	async take(context: Context): Promise<() => void> {
+		if (this.#free > 0) this.#free--;
+		else {
+			let next = () => {};
+			const turn = new Promise<void>((done) => {
+				next = done;
+			});
+			this.#waiting.push(next);
+			await Promise.race([turn, untilAborted(context)]);
+			context.abortSignal?.throwIfAborted();
+		}
+		return () => {
+			const next = this.#waiting.shift();
+			if (next === undefined) this.#free++;
+			else next();
+		};
+	}
+}
 
 /** Waits `ms`; rejects when `context` ends. */
 async function pause(ms: number, context: Context): Promise<void> {

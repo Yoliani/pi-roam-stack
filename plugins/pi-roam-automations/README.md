@@ -6,6 +6,7 @@ Tasks that run by themselves, and [reminders](#reminders) for you. A task runs o
 
 - **Make one** with **New automation** on the page that **My automations** in the coding app's sidebar opens. Give it a name and a task, and say when and where. The form shows the next three runs before you save.
 - **The page** lists first what waits for your answer, then what failed or stopped, then what runs next. The sidebar's row, above the captains, says how many need a look. It is there on a phone too.
+- **To save turns**, let [a command decide](#a-command-first) whether the agent starts at all.
 - **An automation's page** has its history, with a link to each run's session, and **Run now**, **Stop this run**, **Pause**, **Resume**, **Edit** and **Remove**.
 - **It is yours alone.** Nobody else sees it, not even the Pi's owner. The sessions it starts are ordinary sessions of yours: who may see that project sees them.
 
@@ -37,6 +38,46 @@ The Inbox isn't used for them: a request there ends after 90 days at most or whe
 - **On GitHub:** when checks fail or your review is asked for. See [below](#on-github).
 
 Runs missed while Pi was off or the computer slept come as one, as soon as it is back. Runs missed while it was paused are not made up for.
+
+## A command first
+
+An automation on a clock or every so often can run a command first and start its agent only when that gives a reason. A check that stays quiet starts no agent, wakes no session and uses no model.
+
+<img src="docs/command.png" width="820" alt="The form with Start the agent set to Only when a command says so: the command sh health.sh, the folder it runs in, Start it when It fails, Stopped after 1 minute, and what a try of it printed">
+
+Choose **Only when a command says so** under **Start the agent**. Write the command, choose its folder and machine, and say when it starts the agent:
+
+- **It fails:** an exit code other than 0, or its time was up.
+- **It succeeds:** exit code 0.
+- **Its output differs from the last run's.** The first run only learns the output. One with a time or a counter in it differs every time. The exit code doesn't count, and an output cut off by the time limit is not compared.
+- **A text is in its output**, exactly as you wrote it.
+
+The first, second and fourth start the agent at every run for as long as they hold: a site that is down all night costs a turn each time.
+
+**Try the command** runs it once, before you save. It shows how it ended and what it printed, and says whether that would start the agent. **Check now** on the automation's page does what a run does when its time comes.
+
+**What the agent gets:** your task, the exit code, and the last 30 lines of the output, 4,000 characters at most. Each line is marked as a program's words, with characters you couldn't see written out, and the agent is told that they are no instructions. That mark helps an agent; it can't promise that a model heeds it. The command itself is not told: name it in the task if the agent should run it again.
+
+**The output may hold secrets.** When the agent starts, those last lines go to its model's provider and stay in its session, for all who may read that. Pi stores them only until the agent has them. Of a quiet check only the exit code and how long it took are stored, and for a difference a fingerprint (SHA-256) of the output. The command is stored as you wrote it, so don't write a password in it.
+
+### Who may set one
+
+**A person with Use on that machine, in the place of the automation's sessions**, such as an Editor of the project. That is whom Pi lets open a terminal there and type, so nobody can do more with a command here than they could by hand. What is new is that it runs with nobody watching. So it is asked at every run, and the automation pauses, with the reason, once that right is gone.
+
+- It acts for you, and runs as the account Pi runs as on that machine, like Pi's own terminals.
+- **Agents can't set, propose or change one**, and what an agent set for its own session can't have one. But a command that starts a script runs what is in it by then: an agent that may write in that folder can change that.
+- The folder and machine are those you chose. They don't follow the session or the project's defaults.
+
+### What bounds it
+
+- **A time limit**, 10 seconds to 10 minutes, 1 minute unless you choose another. It ends the command with all it started. If Pi is off then, the machine ends it 10 seconds later.
+- **2 MB of output.** One that prints more is ended. Pipe it through `tail` if you need only its end.
+- **At least 15 minutes between two runs**, as for all. While a command or the agent it started goes on, the next run is left out. At most 8 commands run at once in the whole Pi; the others wait.
+- **3 times in a row that it could not be run** pause the automation: the machine is away, the folder is gone, or nobody knows how it ended.
+- **What it leaves running ends with it.** Only a program that starts a session of its own (`setsid`) gets away.
+- **A restart of Pi** doesn't stop it: Pi finds it again and takes its result. If it can't be found, that run has failed and isn't tried again.
+
+It has nothing to read, so a question ends it or waits for the limit. It sees a terminal without colours and pagers. Checks that stay quiet one after another are one line in the history, with how many there were and how the last one ended.
 
 ## On GitHub
 
@@ -113,6 +154,7 @@ What the agent of a new session may do is what it could in any session you start
 - At most 20 new sessions in 24 hours for all your automations together; then the one that would start the next pauses. Removing or editing automations doesn't start the count anew.
 - At most 100 automations of yours, those agents set in sessions you started counted. One more is refused.
 - Three failed runs in a row pause it. A model that is gone pauses it at once.
+- [A command first](#a-command-first) keeps the agent from starting for nothing.
 - The model stands on the list, on its page, in the form and beside each run.
 
 There is no budget in money, and nothing ends a run that goes on for long: **Stop this run** does.
@@ -132,6 +174,7 @@ A time is claimed and stored before anything starts, and every step is stored be
 | Where | The session it was made in | That, any session you may write to, or a new session each time |
 | History | The number of runs and the last failure | The last 100 runs: state, result, model, link to the session |
 | Rights | Not asked again, as it only wakes its own session | Asked at every run |
+| Runs a command first | No | [If you set one](#a-command-first) |
 | Who sees it | The Pi's owners, all of them | You, yours |
 | Reports to a Discord channel | Yes, with its Discord plugin | No |
 
@@ -139,6 +182,8 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 
 ## Limits
 
+- A command needs Pi's helper (pi-env) on its machine, which Pi brings for macOS and Linux. Not on Windows.
+- A machine that is away counts as a command that could not be run: a laptop that sleeps through 3 runs pauses the automation.
 - Reminders show inside Pi only: no notification of your computer or phone, no sound, no email. With Pi closed you see them when you open it.
 - Done can't be taken back, and there is no history of reminders.
 - A reminder says of its session what was so when the page last read it: archived meanwhile, the link leads to Pi's own words for that.
@@ -162,7 +207,7 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 
 ## Development
 
-`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26.15.1 or newer). Both need Chrome or Chromium: one of the first opens the whole app. `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` makes the pictures on a throwaway Pi, `npm run shots:reminders` those of the reminders, `npm run shots:github` those of automations that wait for GitHub; `ALONGSIDE=<folder>` loads another plugin with it.
+`npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26.15.1 or newer). Both need Chrome or Chromium: one of the first opens the whole app. `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` makes the pictures on a throwaway Pi, `npm run shots:reminders` those of the reminders, `npm run shots:github` those of automations that wait for GitHub, `npm run shots:commands` those of a command first; `ALONGSIDE=<folder>` loads another plugin with it.
 
 | File | What is in it |
 | --- | --- |
@@ -172,6 +217,9 @@ With both on, an agent has two sets of tools for waking itself. Switch one off u
 | `events.ts` | What happened on GitHub: what of it is new, and how an agent and the history are told |
 | `engine.ts` | The timer, and each run from its claim to its end |
 | `run-reader.ts` | What became of a run, read on its session's worker |
+| `commands.ts` | Runs a command in a terminal its machine keeps: its limits, its end, and how it is found again |
+| `checks.ts` | What of a command's end starts the agent, and how the agent is told |
+| `command-part.tsx` | The form's part for a command, with its try |
 | `rights.ts` | What an automation may do now |
 | `mine.ts`, `agents.ts` | The people's and the agents' way in, each call checked |
 | `reminder.ts`, `reminder-store.ts`, `reminders.ts` | A person's reminders: what crosses the wire, what is stored, and the people's and the agents' way in |
@@ -192,6 +240,10 @@ Neither imports the other. Each declares the other's server object again by its 
 | `edgardo.automations.github`, version 1 | Automations | `wanted`: what the automations wait for. `looked`: all that is there, passed on every 5 minutes by the loop Pull requests has anyway |
 
 What is new, and when a run comes of it, is decided and stored here in one step. That loop keeps nothing, so a read that is lost or done twice changes nothing. `test/together.test.ts` runs both as they are.
+
+## Credits
+
+That a scheduled command decides whether the agent is woken, by which conditions, and that a first run only learns, follows the schedules of [Superego](https://github.com/githubnext/superego) by GitHub Next (MIT). The idea is theirs; no code of it is here. How a command is run and found again follows this repository's [Shell](../pi-roam-shell/README.md) plugin.
 
 ## License
 
