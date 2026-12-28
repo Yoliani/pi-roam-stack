@@ -37,6 +37,12 @@ function Modal() {
 	return <View close={() => closeModalRoute()} route={place as never} />;
 }
 
+/** Closes the window and waits until it is gone: while it goes, the page behind it is hidden from what looks by role. */
+async function closeWindow(page: ComponentPage) {
+	closeModalRoute();
+	await waitFor(() => assert.equal(document.querySelectorAll("[role=dialog]").length, 0));
+	await page.loaded();
+}
 const open = () => componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look] });
 const PROJECTS = "[data-machine-place], [data-remote-project]";
 const idOf = (row: Element) =>
@@ -67,8 +73,12 @@ async function menuOf(page: ComponentPage, name: RegExp): Promise<(string | null
 	await page.screen.findByRole("menuitem", { name: "Icon and colour…" });
 	return page.screen.getAllByRole("menuitem").map(({ textContent }) => textContent);
 }
-const press = async (page: ComponentPage, name: string) =>
-	page.user.click(await page.screen.findByRole("menuitem", { name }));
+const press = async (page: ComponentPage, name: string) => {
+	await page.screen.findByRole("menuitem", { name });
+	// The menu may still grow and move.
+	await page.loaded();
+	await page.user.click(page.screen.getByRole("menuitem", { name }));
+};
 /** Picks `name` as what the project shows inside, in the window that is open. */
 async function pickInside(page: ComponentPage, name: string) {
 	await page.screen.findByText(/^Only your list changes/);
@@ -106,8 +116,7 @@ it("draws Pi's own sub-projects inside their project, above its sessions, with o
 	assert.ok(!items.includes("New sub-project…") && !items.includes("Show inside a project…"));
 	await press(page, "A sub-project in Pi…");
 	await page.screen.findByText(/^This is a sub-project of Apps › Maps in Pi itself/);
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Apps" }));
 	await waitFor(() => assert.deepEqual(tree(), [apps]));
@@ -150,8 +159,7 @@ it("shows a project of several machines inside another from its menu, changes no
 		new Set(["set"]),
 	);
 	assert.deepEqual(await page.things.workspace(maps), before);
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 	// Folded, its dot tells of what is inside.
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Apps" }));
 	await waitFor(() => assert.ok(rowOf(apps)!.querySelector('[data-inside="failed"]') !== null));
@@ -169,7 +177,7 @@ it("shows a project of several machines inside another from its menu, changes no
 		),
 	);
 	await page.user.keyboard("{Escape}");
-	closeModalRoute();
+	await closeWindow(page);
 	await menuOf(page, /^Maps/);
 	await press(page, "Stop showing inside");
 	await waitFor(() => assert.deepEqual(tree(), [apps, maps, `${maps}/far`, "r-notes"]));
@@ -195,14 +203,12 @@ it("shows another machine's project inside this Pi's, and says where that Pi has
 	await menuOf(page, /^Tides/);
 	await press(page, "A sub-project in Pi…");
 	await page.screen.findByText(/^On mini this is a sub-project of Apps in Pi itself/);
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 	await page.user.click(page.screen.getByRole("button", { name: "Menu of Notes" }));
 	await press(page, "Show inside a project…");
 	await pickInside(page, "Apps › Tides");
 	await waitFor(() => assert.deepEqual(tree(), [apps, `${apps}/${tides}`, `${apps}/${tides}/r-notes`]));
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 	await page.user.click(page.screen.getByRole("button", { name: "Menu of Notes" }));
 	await press(page, "Stop showing inside");
 	await waitFor(() => assert.deepEqual(tree(), [apps, `${apps}/${tides}`, "r-notes"]));
@@ -313,8 +319,7 @@ it("goes straight to the form with one machine, and waits for all to choose from
 	await waitFor(() => assert.equal(knownNow().machines.size, 2));
 	await page.loaded();
 	page.screen.getByRole("dialog", { name: /^New in Apps/ });
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 	// In the middle of a reload the project is known and the machines aren't: no form yet, as there may be more than one.
 	page.render(null);
 	await waitFor(() => assert.equal(document.querySelectorAll("[data-machines-ready]").length, 0));

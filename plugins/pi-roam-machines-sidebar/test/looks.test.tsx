@@ -38,6 +38,12 @@ function Modal() {
 	return <View close={() => closeModalRoute()} route={place as never} />;
 }
 
+/** Closes the window and waits until it is gone: while it goes, the page behind it is hidden from what looks by role. */
+async function closeWindow(page: ComponentPage) {
+	closeModalRoute();
+	await waitFor(() => assert.equal(document.querySelectorAll("[role=dialog]").length, 0));
+	await page.loaded();
+}
 const open = (address = CODING) => componentPage({ as: "owner", address, builtIns: SIDEBAR, facets: [look] });
 /** What stands at `row`: its icon's name and colour; `folder`: Pi's own. */
 function drawn(row: string, under = '[data-sidebar-section="projects"]'): string | undefined {
@@ -58,6 +64,8 @@ async function openWindow(page: ComponentPage, name: RegExp) {
 	await page.loaded();
 	link.focus();
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
+	await page.screen.findAllByRole("menuitem");
+	await page.loaded();
 	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon and colour…" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-look-preview]") !== null));
 	await page.loaded();
@@ -194,12 +202,13 @@ it("gives a joined project one look, which both keep once put apart", async () =
 	await page.user.click(radio(page, "Shop"));
 	await waitFor(() => assert.equal(drawn(shop), "storefront"));
 	await waitFor(async () => assert.equal((await preferred(page.person, LOOKS))?.length, 2));
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 	const link = await page.screen.findByRole("link", { name: /^Shop/ });
 	await page.loaded();
 	link.focus();
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
+	await page.screen.findAllByRole("menuitem");
+	await page.loaded();
 	await page.user.click(await page.screen.findByRole("menuitem", { name: "Machines and folders…" }));
 	await page.screen.findByText("/srv/shop");
 	await page.loaded();
@@ -242,8 +251,7 @@ it("gives a project of another machine's Pi a look from its own menu, and shows 
 	await page.user.click(radio(page, "Book"));
 	await page.user.click(radio(page, "Purple"));
 	await waitFor(() => assert.equal(drawn("p-docs"), "menu-book purple"));
-	closeModalRoute();
-	await page.loaded();
+	await closeWindow(page);
 	await page.user.click(page.screen.getByRole("button", { name: "New" }));
 	await waitFor(() => assert.ok(document.querySelector("button[data-coding-where]") !== null));
 	await page.loaded();
@@ -305,6 +313,8 @@ it("shows the look under each machine and in the usual tree", async () => {
 	);
 	await page.loaded();
 	await page.user.click(await page.screen.findByRole("button", { name: "Menu of webshop" }));
+	await page.screen.findAllByRole("menuitem");
+	await page.loaded();
 	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon and colour…" }));
 	await page.screen.findByRole("dialog", { name: "Icon and colour of Shop" });
 	await page.loaded();
