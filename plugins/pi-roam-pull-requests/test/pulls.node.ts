@@ -15,7 +15,11 @@ export type Told = {
 	readonly passing?: boolean;
 	readonly sha?: string;
 	readonly file?: string;
+	/** Its changed files with their patches, in place of `file`. */
+	readonly patches?: Readonly<Record<string, string>>;
 	readonly state?: "OPEN" | "MERGED";
+	/** Whether its repository is private; left out, GitHub doesn't say. */
+	readonly isPrivate?: boolean;
 };
 
 /** From now on GitHub has these pull requests. */
@@ -27,7 +31,16 @@ export async function github(pulls: readonly Told[]): Promise<void> {
 	await rename(`${at}.new`, at);
 }
 
-function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts", state = "OPEN" }: Told) {
+function answerOf({
+	number,
+	title,
+	passing = false,
+	sha = "a",
+	file = "src/a.ts",
+	state = "OPEN",
+	isPrivate,
+	patches,
+}: Told) {
 	const check = {
 		__typename: "CheckRun",
 		name: "test",
@@ -35,6 +48,16 @@ function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts"
 		conclusion: passing ? "SUCCESS" : "FAILURE",
 		checkSuite: { workflowRun: { workflow: { name: "CI" } } },
 	};
+	const files =
+		patches === undefined
+			? [{ filename: file, status: "added", additions: 1, deletions: 0 }]
+			: Object.entries(patches).map(([filename, patch]) => ({
+					filename,
+					status: "modified",
+					additions: patch.split("\n+").length - 1,
+					deletions: patch.split("\n-").length - 1,
+					patch,
+				}));
 	const rollup = (more: object) => ({ nodes: [{ commit: { statusCheckRollup: more } }] });
 	return {
 		number,
@@ -45,16 +68,16 @@ function answerOf({ number, title, passing = false, sha = "a", file = "src/a.ts"
 		reviewDecision: passing ? "REVIEW_REQUIRED" : null,
 		additions: 1,
 		deletions: 0,
-		changedFiles: 1,
+		changedFiles: files.length,
 		headRefName: "faster-cart",
 		baseRefName: "main",
 		headRefOid: sha,
 		createdAt: "2026-01-01T00:00:00Z",
 		author: { login: "ana" },
-		repository: { name: "shop", owner: { login: "acme" } },
+		repository: { name: "shop", owner: { login: "acme" }, isPrivate },
 		commits: { totalCount: 1, ...rollup({ state: passing ? "SUCCESS" : "FAILURE" }) },
 		checks: rollup({ contexts: { nodes: [check] } }),
-		files: [{ filename: file, status: "added", additions: 1, deletions: 0 }],
+		files,
 	};
 }
 

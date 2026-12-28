@@ -242,6 +242,8 @@
 
 .tools {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-inline-start: auto;
@@ -251,6 +253,11 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* The quieter of the two ways out. */
+.outside[data-pull-diffshub] {
+	color: var(--semantic-color-text-secondary);
 }
 
 .outside svg {
@@ -455,6 +462,12 @@
 	display: block;
 }
 
+/* A file away from the screen: its lines as one text, each as high as when drawn and at the same place. */
+.diff > .plain {
+	padding-inline-start: 12ch;
+	white-space: pre;
+}
+
 .row {
 	display: grid;
 	grid-template-columns: 5ch 5ch 2ch auto;
@@ -468,6 +481,23 @@
 
 .row[data-change="remove"] {
 	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+/*
+ * The changed words of a changed line: a stronger fill, and a line under them for who can't tell the fills apart. With
+ * more fill than this, some of the code's colours fall under a contrast of 4.5.
+ */
+.word {
+	background: color-mix(in oklab, var(--semantic-color-icon-positive) 10%, transparent);
+	color: inherit;
+	text-decoration: underline 0.09375rem var(--semantic-color-text-positive);
+	text-underline-offset: 0.1875rem;
+	text-decoration-skip-ink: none;
+}
+
+.row[data-change="remove"] .word {
+	background: color-mix(in oklab, var(--semantic-color-icon-negative) 10%, transparent);
+	text-decoration-color: var(--semantic-color-text-negative);
 }
 
 .number,

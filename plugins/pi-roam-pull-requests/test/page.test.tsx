@@ -78,6 +78,137 @@ it("reads the files again once a new commit is there", async () => {
 	await page.loaded();
 });
 
+/** `count` files of 40 changed lines each, every line naming its file: far more than a screen holds. */
+const manyFiles = (count: number) =>
+	Object.fromEntries(
+		Array.from({ length: count }, (_, file) => [
+			`src/${file}.ts`,
+			[
+				"@@ -1,20 +1,20 @@",
+				...Array.from({ length: 40 }, (_, at) => `${at % 2 ? "+" : "-"}const line${at} = ${file};`),
+			].join("\n"),
+		]),
+	);
+/** The tab's files in a frame as high as a screen. */
+async function openFiles(patches: Readonly<Record<string, string>>) {
+	const page = await open();
+	await github([{ ...CART, patches }]);
+	const session = await sessionWith(page.team, { linked: [12] });
+	page.render(
+		<div style={{ display: "flex", blockSize: 600 }}>
+			<Pane conversation={main} route={here(ref)} session={session} />
+		</div>,
+	);
+	await page.user.click(await page.screen.findByRole("button", { name: `Files ${Object.keys(patches).length}` }));
+	await waitFor(() => assert.ok(document.querySelector("[data-pull-diff]") !== null));
+	await page.loaded();
+	return page;
+}
+const diffOf = (file: number) =>
+	document.querySelector<HTMLElement>(`[data-pull-file="src/${file}.ts"] [data-pull-diff]`)!;
+const shownAs = (file: number) => diffOf(file).dataset.pullDiff;
+const scrolls = () => document.querySelector<HTMLElement>("[data-pull-body]")!;
+
+it("draws only the files near the screen, the others as text of the same height that finds and copies the same", async () => {
+	await openFiles(manyFiles(30));
+	assert.deepEqual([shownAs(0), shownAs(29)], ["drawn", "plain"]);
+	assert.ok(document.querySelectorAll('[data-pull-diff="drawn"]').length < 6);
+	const { height } = diffOf(29).getBoundingClientRect();
+	/** Where a word is in the last file: what finds it scrolls there. */
+	const place = () => {
+		getSelection()!.removeAllRanges();
+		assert.ok((window as unknown as { find(text: string): boolean }).find("line21 = 29"));
+		const at = getSelection()!.getRangeAt(0).getBoundingClientRect();
+		getSelection()!.removeAllRanges();
+		const file = diffOf(29).getBoundingClientRect();
+		return [at.left - file.left, at.top - file.top].map(Math.round);
+	};
+	const found = place();
+	const whole = scrolls().scrollHeight;
+	const copied = () => {
+		getSelection()!.selectAllChildren(scrolls());
+		const text = getSelection()!.toString();
+		getSelection()!.removeAllRanges();
+		return text;
+	};
+	const before = copied();
+	assert.ok(before.includes("const line39 = 0;\n") && before.includes("const line20 = 17;\nconst line21 = 17;\n"));
+	scrolls().scrollTop = whole;
+	await waitFor(() => assert.deepEqual([shownAs(0), shownAs(29)], ["plain", "drawn"]));
+	assert.equal(diffOf(29).getBoundingClientRect().height, height);
+	assert.equal(scrolls().scrollHeight, whole);
+	assert.deepEqual(place(), found);
+	assert.equal(copied(), before);
+});
+
+it("marks a line's changed words, by more than their colour, and copies the line as it is", async () => {
+	const page = await openFiles({
+		"src/cart.ts": "@@ -1,2 +1,2 @@\n const id = 1;\n-const total = sum(items);\n+const total = round(items);",
+	});
+	const words = () => [...document.querySelectorAll<HTMLElement>("mark")];
+	assert.deepEqual(
+		words().map((word) => word.textContent),
+		["sum", "round"],
+	);
+	// Its colours came, and the marks stayed.
+	await waitFor(() => assert.ok(words()[1]!.querySelector("[style]") !== null));
+	assert.equal(getComputedStyle(words()[1]!).textDecorationLine, "underline");
+	const added = words()[1]!.closest("[data-change]")!;
+	getSelection()!.selectAllChildren(added);
+	assert.equal(getSelection()!.toString(), "const total = round(items);");
+	await page.loaded();
+});
+
+it("leaves a file as it is while an end of the selection is in it", async () => {
+	await openFiles(manyFiles(30));
+	getSelection()!.setBaseAndExtent(diffOf(0).querySelector("[data-change]")!, 0, diffOf(2), 0);
+	const selected = getSelection()!.toString();
+	scrolls().scrollTop = scrolls().scrollHeight;
+	await waitFor(() => assert.equal(shownAs(29), "drawn"));
+	assert.equal(shownAs(0), "drawn");
+	assert.equal(getSelection()!.toString(), selected);
+	getSelection()!.removeAllRanges();
+	await waitFor(() => assert.equal(shownAs(0), "plain"));
+});
+
+it("keeps what was folded and where the files are scrolled to while it reads again", async () => {
+	const patches = manyFiles(30);
+	const page = await openFiles(patches);
+	const fold = (file: number) => document.querySelector<HTMLElement>(`[data-pull-file="src/${file}.ts"] button`)!;
+	fold(1).click();
+	await waitFor(() => assert.equal(fold(1).getAttribute("aria-expanded"), "false"));
+	scrolls().scrollTop = 5000;
+	await waitFor(() => assert.equal(shownAs(0), "plain"));
+	await github([{ ...CART, title: "Read again", patches }]);
+	look();
+	await page.screen.findByText("Read again");
+	await page.loaded();
+	assert.equal(scrolls().scrollTop, 5000);
+	assert.equal(fold(1).getAttribute("aria-expanded"), "false");
+	assert.equal(fold(0).getAttribute("aria-expanded"), "true");
+});
+
+it("leads to DiffsHub only while the repository is known to be public", async () => {
+	const page = await open();
+	await github([{ ...CART, isPrivate: true }]);
+	const session = await sessionWith(page.team, { linked: [12] });
+	page.render(<Pane conversation={main} route={here(ref)} session={session} />);
+	const link = () => page.screen.queryByRole("link", { name: "Open in DiffsHub" });
+	await page.screen.findByRole("link", { name: "GitHub" });
+	assert.ok(link() === null, "private");
+	await github([{ ...CART, title: "Public now", isPrivate: false }]);
+	look();
+	await page.screen.findByText("Public now");
+	assert.equal(link()?.getAttribute("href"), "https://diffshub.com/acme/shop/pull/12");
+	assert.equal(link()?.getAttribute("target"), "_blank");
+	assert.equal(link()?.getAttribute("rel"), "noreferrer");
+	await github([{ ...CART, title: "Not said" }]);
+	look();
+	await page.screen.findByText("Not said");
+	assert.ok(link() === null, "not known");
+	await page.loaded();
+});
+
 it("turns the watch of a pull request on and off, and offers none once it is merged", async () => {
 	const page = await open();
 	await github([CART]);

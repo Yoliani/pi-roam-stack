@@ -79,7 +79,7 @@ function branchPull(at: Extract<Checkout, { kind: "branch" }>, found: Raw | null
 	return all.find((each) => each.state === "OPEN") ?? all[0];
 }
 
-const DETAIL = `${SUMMARY} headRefOid body createdAt author { login } labels(first: 20) { nodes { name } }
+const DETAIL = `${SUMMARY} repository { isPrivate } headRefOid body createdAt author { login } labels(first: 20) { nodes { name } }
 checks: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename
 	... on CheckRun { name status conclusion detailsUrl checkSuite { workflowRun { workflow { name } } } }
 	... on StatusContext { context state targetUrl } } } } } } }
@@ -211,6 +211,7 @@ export function detailOf(host: string, raw: Raw): PullDetail {
 		body: raw.body ?? "",
 		commits: raw.commits?.totalCount ?? 0,
 		...(raw.headRefOid == null ? {} : { sha: String(raw.headRefOid) }),
+		...(typeof raw.repository.isPrivate === "boolean" ? { public: !raw.repository.isPrivate } : {}),
 		labels: nodes(raw.labels).map((each) => String(each.name)),
 		allChecks: nodes(nodes(raw.checks)[0]?.commit?.statusCheckRollup?.contexts).map(checkOf),
 		reviewers: [...waiting, ...reviewed],

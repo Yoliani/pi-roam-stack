@@ -18,6 +18,11 @@ export function urlOf({ host, owner, repo, number }: PullRef): string {
 	return `https://${host}/${owner}/${repo}/pull/${number}`;
 }
 
+/** The pull request in DiffsHub; none unless everyone may read it on github.com: for others DiffsHub asks for a token. */
+export function diffsHubOf(ref: PullRef, isPublic: boolean | undefined): string | undefined {
+	return isPublic === true && ref.host === "github.com" ? urlOf({ ...ref, host: "diffshub.com" }) : undefined;
+}
+
 /** One text per pull request, whatever the case its address was written in. */
 export function keyOf(ref: PullRef): string {
 	return urlOf(ref).toLowerCase();
