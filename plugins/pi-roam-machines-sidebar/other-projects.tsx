@@ -15,7 +15,9 @@ import { CommandItem, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { Children, type ComponentType, cloneElement, isValidElement, type ReactNode, use } from "react";
+import { useKnown } from "./known.ts";
 import { messages } from "./messages.ts";
+import { type Nest, placeNames } from "./nesting.ts";
 import { useThisDevice } from "./new-elsewhere.tsx";
 import { iconOf } from "./project-icon.tsx";
 import { Elsewhere } from "./remote-host.tsx";
@@ -29,10 +31,11 @@ const PLACES = codingMessages.message("whereTitle");
 
 export function groupOver(BuiltIn: ComponentType<GroupProps>) {
 	return function CommandGroupWithMachines(props: GroupProps) {
+		const { nest } = useKnown();
 		const isPlaces = props.title.namespace === PLACES.namespace && props.title.key === PLACES.key;
 		return isPlaces ? (
 			<>
-				<BuiltIn {...props}>{withIcons(props.children)}</BuiltIn>
+				<BuiltIn {...props}>{withProjects(props.children, nest)}</BuiltIn>
 				<OtherProjects Group={BuiltIn} />
 			</>
 		) : (
@@ -42,13 +45,20 @@ export function groupOver(BuiltIn: ComponentType<GroupProps>) {
 }
 
 /**
- * Pi's own choices with their projects' icons. Its list keys each by the place's id, which is all that says whose it is:
- * should that change, they have the folder. The chosen one keeps its check mark.
+ * Pi's own choices with their projects' icons and places. Its list keys each by the place's id, which is all that says whose it is:
+ * should that change, they have the folder. The chosen one keeps its check mark. The hint says what a project is inside.
  */
-function withIcons(children: ReactNode): ReactNode {
+function withProjects(children: ReactNode, nest: Nest): ReactNode {
 	return Children.map(children, (child) => {
-		if (!isValidElement<{ readonly icon?: ComponentType }>(child) || child.key === null) return child;
-		return child.props.icon === FolderIcon ? cloneElement(child, { icon: iconOf(child.key) }) : child;
+		if (!isValidElement<{ readonly icon?: ComponentType; readonly hint?: string }>(child) || child.key === null)
+			return child;
+		// React's own way with a key from a list within a list: ".$<key>".
+		const project = child.key.replace(/^.*\$/, "");
+		const hint = placeNames(nest, project);
+		return cloneElement(child, {
+			...(child.props.icon === FolderIcon ? { icon: iconOf(project) } : {}),
+			...(hint === "" ? {} : { hint }),
+		});
 	});
 }
 
@@ -66,6 +76,7 @@ function Projects({ Group, root }: { readonly Group: ComponentType<GroupProps>; 
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
 	const query = useCommandMenuQuery();
+	const { nest } = useKnown();
 	const here = useThisDevice(root);
 	const machines = useMachines(root);
 	const lists = useRemoteLists();
@@ -75,7 +86,10 @@ function Projects({ Group, root }: { readonly Group: ComponentType<GroupProps>; 
 			answer.projects.map((project) => {
 				const title = `${project.name} · ${name}`;
 				const why = offline ? t("offline") : answer.server === undefined ? t("notSignedIn") : undefined;
-				return { machine, project, title, why, score: rankLabel(query, title) };
+				const above = placeNames(nest, project.id);
+				const score = Math.max(rankLabel(query, title), above === "" ? 0 : rankLabel(query, `${above} › ${title}`));
+				const hint = [above, why ?? project.folder].filter(Boolean).join(" · ");
+				return { machine, project, title, why, hint, score };
 			}),
 		)
 		.filter(({ score }) => score > 0)
@@ -88,10 +102,10 @@ function Projects({ Group, root }: { readonly Group: ComponentType<GroupProps>; 
 			{rows.map(({ machine }) => (machine === here ? null : <Reads key={machine} machine={machine} root={root} />))}
 			{found.length === 0 ? null : (
 				<Group title={messages.message("onOtherMachines")}>
-					{found.map(({ machine, project, title, why }) => (
+					{found.map(({ machine, project, title, why, hint }) => (
 						<CommandItem
 							disabled={why !== undefined}
-							hint={why ?? project.folder}
+							hint={hint}
 							icon={iconOf(project.id)}
 							key={project.id}
 							onPick={() => open(machine, project.id)}

@@ -67,7 +67,13 @@ export async function session(
 	return sessionOf(await things.makeWorkspace({ kind: SessionWorkspace.name, workspace, name, input, by: BY }));
 }
 
-/** A project in Pi whose folder is `folder` on `machine`. */
-export async function project({ things, pi }: ComponentPage, name: string, machine: MachineId, folder: string) {
-	return things.makeWorkspace({ kind: Project.name, workspace: pi, name, input: { machine, folder }, by: BY });
+/** A project in Pi, or in the project `inside`, whose folder is `folder` on `machine`. */
+export async function project(
+	{ things, pi }: ComponentPage,
+	name: string,
+	machine: MachineId,
+	folder: string,
+	inside: ComponentPage["pi"] = pi,
+) {
+	return things.makeWorkspace({ kind: Project.name, workspace: inside, name, input: { machine, folder }, by: BY });
 }

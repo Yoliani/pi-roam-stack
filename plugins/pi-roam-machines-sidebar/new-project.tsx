@@ -16,18 +16,36 @@ import { RemotePlace, remoteRoute } from "./remote-route.ts";
 /** The add sheet's start: the project's make form. */
 const MAKE_PROJECT = { kind: Project.name } as const;
 
+type Inside = {
+	/** The project it is made in, of the same Pi; left out: that Pi's top. */
+	readonly inside?: WorkspaceId | undefined;
+	/** Gets the new project's id. */
+	readonly onMade?: ((project: string) => void) | undefined;
+};
+
 export function NewProjectHere({
 	root,
 	onClose,
 	onElsewhere,
-}: {
+	inside,
+	onMade,
+}: Inside & {
 	readonly root: WorkspaceId;
 	readonly onClose: () => void;
 	readonly onElsewhere: (machine: MachineId) => void;
 }) {
 	return (
 		<OtherMachine value={onElsewhere}>
-			<AddThing onAdded={onClose} onClose={onClose} opens start={MAKE_PROJECT} workspace={root} />
+			<AddThing
+				onAdded={(added) => {
+					if (added.kind === "workspace") onMade?.(added.workspace);
+					onClose();
+				}}
+				onClose={onClose}
+				opens
+				start={MAKE_PROJECT}
+				workspace={inside ?? root}
+			/>
 		</OtherMachine>
 	);
 }
@@ -36,7 +54,9 @@ export function NewProjectThere({
 	root,
 	machine,
 	onClose,
-}: {
+	inside,
+	onMade,
+}: Inside & {
 	readonly root: WorkspaceId;
 	readonly machine: MachineId;
 	readonly onClose: () => void;
@@ -54,6 +74,7 @@ export function NewProjectThere({
 					onClose();
 					if (added.kind !== "workspace") return;
 					const id = added.workspace;
+					onMade?.(id);
 					// Listed first: the panel shows only what the list has.
 					void readAgain(machine).then(() =>
 						navigate(href(RemotePlace, remoteRoute.format({ kind: "project", root, machine, id }))),
@@ -61,7 +82,7 @@ export function NewProjectThere({
 				}}
 				onClose={onClose}
 				start={MAKE_PROJECT}
-				workspace={answer.root as WorkspaceId}
+				workspace={inside ?? (answer.root as WorkspaceId)}
 			/>
 		</RemoteHost>
 	);

@@ -83,39 +83,3 @@
 		min-block-size: 40px;
 	}
 }
-
-/* What a harness tells of itself, under a session's message box (`now-line.tsx`). */
-.now {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 0 var(--semantic-dimension-space-gap-medium);
-	inline-size: 100%;
-	text-align: center;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.now [data-full] {
-	color: var(--semantic-color-text-primary);
-}
-
-.now summary {
-	cursor: pointer;
-}
-
-.now ol {
-	text-align: start;
-	max-block-size: 14rem;
-	margin: 0;
-	padding-inline-start: 1.5rem;
-	overflow: auto;
-}
-
-.now li[data-state="done"] {
-	text-decoration: line-through;
-}
-
-.now li[data-state="doing"] {
-	color: var(--semantic-color-text-primary);
-}

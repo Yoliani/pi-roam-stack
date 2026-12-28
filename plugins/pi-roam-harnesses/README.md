@@ -36,31 +36,13 @@ To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_
   - **To a harness:** it is told the messages and answers so far, not what tools gave. That text goes to its company. Pi's skills, subagents, checklist and other plugins aren't there.
   - **To Pi:** it reads the whole chat, also what the harness said and did.
   - **Back to a harness:** it still knows its part and is told what was said meanwhile, also by another harness.
-- **Its own models:** once a harness worked on this Pi, the model picker lists its models with their effort, on New and in the chat. Until then it takes its default: no harness is started just to ask for them. The list has what the harness told on any of your machines in the last month; where one lacks a model, it says so. A harness tells the efforts of the model it has at the moment only: so a model offers its efforts once it was at work here, and until then takes a middle one, or the one you had before. The list holds 1,000 models of a harness: of more, the first in the harness's own order, and those that were at work; the others can be chosen as the default in the harness's own settings. Codex's efforts above `max` aren't offered, as Pi has no names for them.
 - A subagent keeps the one it was started with.
-- **Change model…** in the command menu offers Pi's models, or while a harness works, its own.
+- **Change model…** in the command menu offers Pi's models only.
 - **Beside another plugin with a model picker of its own**, that picker shows where Pi is chosen, on New and in a chat, and the row works. Pi then reports in the browser's console that two plugins replace the picker; nothing is broken. Pi goes by the folders' names: where the other plugin's comes before this one's, the row isn't there and the harnesses stand among the models.
-
-## In a chat with a harness
-
-<img src="docs/session.png" width="820" alt="A chat on Claude Code: its commands under the slash, its model, context and cost under the message box, and a line with its mode, its limits and its plan">
-
-Everything here is what the harness tells. What it doesn't tell isn't shown.
-
-| | Claude Code | Codex | OpenCode | Antigravity |
-| --- | --- | --- | --- | --- |
-| A message while it works | goes into its turn | goes into its turn | goes into its turn | ends its turn after the step, then it goes on with your message |
-| Limits of your plan | yes | yes | not told | not told |
-| Cost | yes | not told | yes | not told |
-
-- **Context and cost** are Pi's own figures under the message box. The cost is at list price, also where your plan covers it.
-- **`/`** lists the harness's own commands once it started in the chat. `/compact` is Pi's and does nothing here: a harness makes room by itself.
-- **Pictures and files:** a picture goes to the harness as a picture, a file as its text and path. If its model takes no pictures, it says so.
-- **The line below the message box** has its mode, the two fullest limits, and its plan with what is done. Only an Admin changes how a harness starts, in the settings.
 
 ## It asks first
 
-A harness asks before it changes files or runs commands. By its own rules a command that only looks may run without a question: Claude Code and Codex listed a folder so when they were tried. The question stands under its step in the chat and in the Inbox, and work waits until somebody answers.
+A harness asks before it changes files or runs commands. The question stands under its step in the chat and in the Inbox, and work waits until somebody answers.
 
 <img src="docs/question.png" width="820" alt="A harness's question in the Inbox: the command it wants to run, with Allow and Deny">
 
@@ -81,20 +63,14 @@ A place can switch the harnesses off for itself and what is below it, as any mod
 
 - It works in the folder and on the machine of its session, only while the session's agents may work there.
 - It keeps its own tools, rules, hooks, MCP servers and memory. Pi's tools, skills and AGENTS.md aren't passed on; most harnesses read the folder's own.
-- **It runs with your own settings, hooks and memory, as in a terminal.** Where Claude Code is set to turn on Remote Control at startup, it connects at each start from Pi too, so the chat may show in your Claude account. Hooks, such as a memory tool's, may save a row, and your prompt too, before the harness reads it; asking it not to save can't prevent that. A harness's own plugins load too when Pi starts it, and may renew their sign-ins or contact their services.
+- **It runs with your own settings, hooks and memory, as in a terminal.** Where Claude Code is set to turn on Remote Control at startup, it connects at each start from Pi too, so the chat may show in your Claude account. Hooks, such as a memory tool's, may save a row before the prompt is read; asking it not to save can't prevent that.
 - A subagent gets its task alone, never the chat. When you switch a session to a harness, it is told what was said before, without what tools gave.
 - What it writes goes to its own company, as in a terminal.
 
 ## Limits
 
-- **A message you send while it works** reaches it after the step that runs. A harness that says it can takes it into its turn (Claude Code, Codex, OpenCode 2.5). Antigravity 1.6 doesn't: it ends its turn there and goes on in a new one, and the chat says so while it works.
-  - It is given once and never cuts the turn. If the harness doesn't take it, it gets it when the turn is over, or with your next message if you stop the turn.
-  - If the harness never says whether it took it, the chat tells you, and it isn't sent again by itself: look whether the answer covers it. Do the same if Pi restarts or the harness ends at that very moment.
-  - A picture for a harness that takes none leaves out that one message; the chat says so, and the work goes on.
-- **A captain** (Captains plugin) can have harnesses in its crew, but its own chat should stay on Pi: a harness has none of the tools that start and lead a crew.
-- What a harness told on one machine, such as its models, may be older than what it has now: it is learned anew each time it works.
-- Tried with the real ones: one short question each to Claude Code, Codex and OpenCode on 2026-12-27. A message in the middle of a turn, pictures and choosing another model were tried with a stand-in only, and Antigravity not at all in this version.
-- Questions with fields to fill in, which some harnesses can ask, aren't offered to them.
+- Text only, for now: no pictures, and not the harness's own slash commands, models, effort, context or cost.
+- A message you send while it works is told at its next step: its turn ends there and goes on in the next one.
 - A turn cut by a restart goes on in the harness's own session, which looks first at what is done. A question from before is asked again.
 - A subagent can't be held to a list of tools, so a harness is refused with one.
 - `/compact` does nothing: a harness makes room in its context itself.
@@ -146,9 +122,6 @@ engine/prompt.ts       what a harness is told of the conversation
 engine/slots.ts        how many work at once
 engine/here.ts, engine/here-server.ts
                        which harnesses can work on a place's machines
-engine/now.ts, engine/now-doc.ts, engine/reading.ts
-                       what a harness tells of itself: read, kept, given to the page
-engine/now-line.tsx    the line under a chat's message box, and its commands
 engine/start-row.tsx   the row on New, and Pi's model picker without the harnesses
 harness-button.tsx     the button in a session's composer, and what a switch does
 engine/page.tsx        the settings, a step's card and the question's form

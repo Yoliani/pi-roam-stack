@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0]
+
+- **Projects inside projects.** A project's sub-projects stand inside it, above its sessions, and fold with it. The dot of
+  a folded project tells of all that is in it.
+- **New sub-project…** in a project's menu makes one: choose the machine, then the folder. Where that machine's Pi has the
+  project, it is made inside it. Where it hasn't, it is a project of its own that only you see inside.
+- **Show inside a project…** puts a project you have inside another, across machines too, and **Stop showing inside** takes
+  it out. Only your list changes; nothing moves in Pi. Kept for each person, the same on each of their devices.
+- New's choice of a project says what each is inside, and so do the choices in **Machines and folders…**.
+- Grouped by machine, sub-projects stand inside their project as well.
+- Two projects of one name that are in different projects are no longer taken for one.
+
 ## [0.5.0]
 
 - **Icon and colour…** in a project's menu gives the project an icon, a colour, or both. There are 107 icons with a

@@ -10,17 +10,14 @@ import {
 	contribute,
 	type defineFacet,
 	type FacetHost,
-	isChordError,
 	type PiRoamPrincipal,
 	type RegistryValue,
-	reportError,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CompactionTask,
 	type ConversationId,
-	chord,
 	createProvider,
 	defineDoc,
 	defineExtension,
@@ -41,7 +38,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { explained, type Json } from "../acp/acp.ts";
+import { explained } from "../acp/acp.ts";
 import { type Launch, withLoginPath } from "../acp/launch.ts";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
@@ -52,15 +49,12 @@ import {
 	type EngineSettings,
 	FIRST_SETTINGS,
 	HarnessProvider,
-	harnessIn,
-	ownModelIn,
+	isHarness,
 	PROVIDER_NAME,
 	SETTINGS_ENV,
 	STEP_TOOL,
 } from "./contract.ts";
-import { HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
-import { NowDoc, serveNow } from "./now-doc.ts";
-import { CUT, endsInMessage, FOR_AN_AGENT, type Told, toldOf } from "./prompt.ts";
+import { CUT, endsInMessage, FOR_AN_AGENT, toldOf } from "./prompt.ts";
 import { Slots } from "./slots.ts";
 import { stepTool } from "./step.ts";
 import { HarnessTurns } from "./turn.ts";
@@ -82,9 +76,6 @@ const SessionsDoc = defineDoc<{
 });
 const NEW_SESSION = { session: "", told: 0, isOpen: false };
 
-/** How often what a harness tells of itself is kept, at most. */
-const KEEP_MS = 300;
-
 type Model = { readonly id: string; readonly api: string; readonly provider: string };
 
 export function serveEngineWorker(
@@ -92,7 +83,6 @@ export function serveEngineWorker(
 	facet: Parameters<Parameters<typeof defineFacet>[0]>[1],
 ): void {
 	thingHarness(facet, HarnessProvider, () => ({}));
-	serveNow(host);
 	contribute(host, harnessesPlugin.id("engine"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const engine = new Engine(self.registry(SessionHarness), self.registry(MachineProcesses), runtime);
@@ -153,8 +143,6 @@ class Engine {
 	readonly #runtime: RegistryValue<WorkerRuntime>;
 	readonly #turns = new Map<ConversationId, HarnessTurns>();
 	readonly #slots = new Slots();
-	/** What was told to the server of each harness's models already. */
-	readonly #learned = new Map<HarnessId, Known>();
 	/** This code goes (a reload, the worker's end) while what it does goes on. */
 	#isEnding = false;
 
@@ -180,9 +168,8 @@ class Engine {
 	provider() {
 		const stream = (model: Model, context: TranscriptContext, options?: SimpleStreamOptions) => {
 			const out = new Answer(model);
-			const harness = harnessIn(model.id);
-			this.#answer(harness, ownModelIn(model.id), context.messages, options, out).catch((error: unknown) => {
-				const why = harness !== undefined ? explained(harness, error) : String(error);
+			this.#answer(model.id, context.messages, options, out).catch((error: unknown) => {
+				const why = isHarness(model.id) ? explained(model.id, error) : String(error);
 				// Worded so that Pi asks again: the code that takes over goes on with the turn.
 				if (this.#isEnding) out.failed(false, "Connection closed: the harness was ended by a reload.", true);
 				else out.failed(options?.signal?.aborted === true, why);
@@ -203,15 +190,14 @@ class Engine {
 	}
 
 	async #answer(
-		harness: HarnessId | undefined,
-		ownModel: string,
+		harness: string,
 		messages: readonly Message[],
 		options: SimpleStreamOptions | undefined,
 		out: Answer,
 	): Promise<void> {
 		const signal = options?.signal;
 		out.start();
-		if (harness === undefined) throw new Error("There is no such harness.");
+		if (!isHarness(harness)) throw new Error(`There is no harness ${harness}.`);
 		const { title } = HARNESSES[harness];
 		// Our hook says whose request it is; one beside a conversation (a summary, a council) has none.
 		const asked = (await options?.onPayload?.({}, { id: harness } as never)) as
@@ -252,28 +238,16 @@ class Engine {
 				const { sessions } = await tx.doc(SessionsDoc, conversation);
 				sessions[harness] = { ...(sessions[harness] ?? NEW_SESSION), ...change };
 			}, BACKGROUND_CONTEXT);
-		const newest = Math.max(stored.told, ...messages.map(({ timestamp }) => timestamp));
-		const news = isNewIn(messages, stored.told);
+		const news = messages.some(({ role, timestamp }) => role === "user" && timestamp > stored.told);
 		// Stopped while it starts: nothing to ask it, its process goes.
 		const abort = () => void (turn?.running === true ? turn.cancel() : turn?.close());
 		signal?.addEventListener("abort", abort, { once: true });
 		try {
 			signal?.throwIfAborted();
-			// In the middle of a turn a picture it can't take leaves out that one message; the work goes on.
-			const fitting =
-				turn?.running !== true || turn.takesPictures
-					? messages
-					: messages.filter((one) => one.timestamp <= stored.told || !hasPictures(one));
-			const isNews = fitting.length === messages.length ? news : isNewIn(fitting, stored.told);
-			if (fitting.length < messages.length)
-				out.note(`${title} takes no pictures, so it wasn't given that message. Send it again without them.\n\n`);
-			if (turn?.running === true && (turn.steers || !isNews)) {
-				if (isNews) await turn.steer(promptOf(toldOf(fitting, stored.told, harness), title, turn), stored.told);
-				if (news) await keep({ told: newest });
-			} else if (turn?.unread !== true || isNews) {
+			if (turn?.unread !== true || news) {
 				if (stored.told === 0) this.#checkStart(harness, asks, messages, isSubagent);
-				// One that takes nothing in the middle of a turn: what was written meanwhile ends it at this step, and goes
-				// on in the next one of the same session.
+				// Nothing can be added to a turn under way: what was written meanwhile ends it at this step, and goes on in
+				// the next one of the same session.
 				const isSteered = turn?.unread === true;
 				if (turn !== undefined && isSteered) {
 					await turn.cancel();
@@ -288,23 +262,24 @@ class Engine {
 				await this.#slots.take(conversation, settings.atOnce, signal);
 				try {
 					if (turn === undefined) {
-						const started = await this.#start(harness, asks, conversation, signal);
-						turn = started;
-						this.#turns.set(conversation, started);
-						this.#follow(started, conversation);
+						turn = await this.#start(harness, asks, conversation, signal);
+						this.#turns.set(conversation, turn);
 					}
 					const opened = await turn.open(stored.session);
 					signal?.throwIfAborted();
-					await this.#choose(turn, conversation, ownModel, options?.reasoning);
-					const told = toldOf(fitting, opened.fresh ? 0 : stored.told, harness);
+					const told = toldOf(messages, opened.fresh ? 0 : stored.told, harness);
 					const isCut = stored.isOpen && !isSteered;
+					const newest = Math.max(stored.told, ...messages.map(({ timestamp }) => timestamp));
 					await keep({ session: opened.session, told: newest, isOpen: true });
-					const prompt = promptOf(told, title, turn, [
-						told.isTask && opened.fresh ? FOR_AN_AGENT : "",
+					const prompt = [
+						told.isForAgent && opened.fresh ? FOR_AN_AGENT : "",
 						told.before,
 						isCut ? CUT : "",
-					]);
-					turn.start(prompt, () => this.#slots.give(conversation));
+						// A first word such as "/mode" would be a command of the harness: only a person gives those.
+						told.isForAgent && /^\s*[/!#]/.test(told.now) ? `The message:\n${told.now}` : told.now,
+					];
+					const text = prompt.filter((part) => part !== "").join("\n\n") || "Go on from where you stopped.";
+					turn.start(text, () => this.#slots.give(conversation));
 				} catch (error) {
 					this.#slots.give(conversation);
 					throw error;
@@ -313,144 +288,22 @@ class Engine {
 			const under = turn!;
 			for (;;) {
 				const event = await under.next(signal);
-				if (event.kind === "text" || event.kind === "thought") {
-					out.said(event.kind, event.text);
-					continue;
+				if (event.kind === "text" || event.kind === "thought") out.said(event.kind, event.text);
+				else if (event.kind === "step") return out.steps([event.step, ...under.together()], harness);
+				else if (event.kind === "failed") throw event.error;
+				else {
+					await keep({ isOpen: false });
+					if (event.reason !== "end_turn") out.note(endOf(title, event.reason, under));
+					return out.done(event.reason === "max_tokens" ? "length" : "stop");
 				}
-				if (under.usage !== undefined) out.used(under.usage.used, await this.#spent(under, conversation));
-				if (event.kind === "step") return out.steps([event.step, ...under.together()], harness);
-				if (event.kind === "failed") throw event.error;
-				if (event.reason === "cancelled") {
-					await this.#endTurn(under, keep);
-					out.note(endOf(title, event.reason, under));
-					return out.done("stop");
-				}
-				const { left, isUnsure } = await under.givenBack();
-				if (left.length > 0) {
-					await this.#slots.take(conversation, settings.atOnce, signal);
-					under.start(left, () => this.#slots.give(conversation));
-					continue;
-				}
-				if (isUnsure)
-					out.note(
-						`${title} didn't say whether it took what you wrote while it worked. If its answer leaves it out, send it again.`,
-					);
-				await keep({ isOpen: false });
-				if (event.reason !== "end_turn") out.note(endOf(title, event.reason, under));
-				return out.done(event.reason === "max_tokens" ? "length" : "stop");
 			}
 		} catch (error) {
 			// Stopped or failed is over for good: the next message starts a turn of its own.
-			if (!this.#isEnding) await this.#endTurn(turn, keep);
+			if (!this.#isEnding) await keep({ isOpen: false });
 			throw error;
 		} finally {
 			signal?.removeEventListener("abort", abort);
 		}
-	}
-
-	/** The turn is over early: a message given in it that the harness didn't take is told again with the next one. */
-	async #endTurn(
-		turn: HarnessTurns | undefined,
-		keep: (change: Partial<typeof NEW_SESSION>) => Promise<unknown>,
-	): Promise<void> {
-		const told = await turn?.toldUntil();
-		await keep({ isOpen: false, ...(told !== undefined && { told }) });
-	}
-
-	/** Keeps what `turn`'s harness tells of itself for the page, and tells the server of its models. */
-	#follow(turn: HarnessTurns, conversation: ConversationId): void {
-		let timer: NodeJS.Timeout | undefined;
-		let kept = "";
-		const keep = async () => {
-			timer = undefined;
-			if (this.#isEnding || this.#turns.get(conversation) !== turn) return;
-			this.#learn(turn);
-			const now: Now = {
-				harness: turn.harness,
-				commands: [...turn.commands],
-				limits: [...turn.limits],
-				plan: [...turn.plan],
-				mode: turn.mode,
-				steers: turn.steers ? "yes" : "no",
-			};
-			if (kept === JSON.stringify(now)) return;
-			kept = JSON.stringify(now);
-			await this.#harness.value?.durable.commit(async (tx) => {
-				(await tx.doc(NowDoc, conversation)).now = now;
-			}, BACKGROUND_CONTEXT);
-		};
-		turn.changed = () => {
-			timer ??= setTimeout(
-				() => void keep().catch((error: unknown) => reportError("harnesses: news", error, BACKGROUND_CONTEXT)),
-				KEEP_MS,
-			);
-			timer.unref();
-		};
-	}
-
-	/** Tells the server what is new of the harness's models: the pickers list them from then on. */
-	#learn(turn: HarnessTurns): void {
-		const { harness, known, usage, chosen } = turn;
-		const size = usage?.size ?? 0;
-		const before = this.#learned.get(harness);
-		const now = learned(
-			before ?? UNKNOWN,
-			{
-				...known,
-				models: known.models.map((one) => (one.id === chosen.model ? { ...one, window: size } : one)),
-				window: turn.isByItself ? size : 0,
-			},
-			0,
-		);
-		if (JSON.stringify(before) === JSON.stringify(now)) return;
-		this.#learned.set(harness, now);
-		const context = withChordHost(this.#runtime.value.host, BACKGROUND_CONTEXT);
-		chord(async (ctx) => (await ctx.get(HarnessModels, {})).learn({ harness, known: now }, ctx), context).catch(
-			(error: unknown) => {
-				this.#learned.delete(harness);
-				// The session is over: the next one tells it.
-				const isOver = this.#isEnding || (isChordError(error) && error.code === "released");
-				if (!isOver) reportError("harnesses: its models", error, BACKGROUND_CONTEXT);
-			},
-		);
-	}
-
-	/** Has the harness answer with its model `model` (`""`: the one it had by itself) at the effort asked for. */
-	async #choose(
-		turn: HarnessTurns,
-		conversation: ConversationId,
-		model: string,
-		level: SimpleStreamOptions["reasoning"],
-	): Promise<void> {
-		const { harness, chosen } = turn;
-		const itself = await this.#harness.value!.durable.commit(async (tx) => {
-			const { own } = await tx.doc(NowDoc, conversation);
-			own[harness] ??= chosen;
-			return { ...own[harness] };
-		}, BACKGROUND_CONTEXT);
-		turn.isByItself = model === "";
-		if (model === "") return turn.choose(itself);
-		await turn.choose({ model, effort: "" });
-		// None asked for: as it does by itself, where the model has that.
-		if (level === undefined) return turn.choose({ model, effort: itself.effort });
-		// As the picker shows it: the level asked for, else the next one up, else the highest.
-		const { efforts } = turn;
-		const from = THINKING_LEVELS.indexOf(level);
-		const effort = efforts.find((one) => THINKING_LEVELS.indexOf(one) >= from) ?? efforts.at(-1);
-		await turn.choose({ model, effort: effort ?? "" });
-	}
-
-	/** What the harness's session cost since it was last asked, in dollars. */
-	#spent({ harness, usage }: HarnessTurns, conversation: ConversationId): Promise<number> {
-		const cost = usage?.cost;
-		if (cost === undefined) return Promise.resolve(0);
-		return this.#harness.value!.durable.commit(async (tx) => {
-			const { spent } = await tx.doc(NowDoc, conversation);
-			const before = spent[harness] ?? 0;
-			spent[harness] = cost;
-			// A session opened again may count from nothing.
-			return cost >= before ? cost - before : cost;
-		}, BACKGROUND_CONTEXT);
 	}
 
 	/**
@@ -509,23 +362,6 @@ class Engine {
 		};
 		return new HarnessTurns(harness, asks, env.cwd, launch);
 	}
-}
-
-const isNewIn = (messages: readonly Message[], told: number) =>
-	messages.some(({ role, timestamp }) => role === "user" && timestamp > told);
-
-const hasPictures = ({ role, content }: Message): boolean =>
-	role === "user" && Array.isArray(content) && content.some((part) => part.type === "image");
-
-/** What a harness is given: `before`, then the words and the pictures of what was told now. */
-function promptOf(told: Told, title: string, turn: HarnessTurns, before: readonly string[] = []): Json[] {
-	if (told.pictures.length > 0 && !turn.takesPictures)
-		throw new Error(`${title} takes no pictures. Send your message again without them.`);
-	// A first word such as "/mode" would be a command of the harness: only a person gives those.
-	const now = told.isForAgent && /^\s*[/!#]/.test(told.now) ? `The message:\n${told.now}` : told.now;
-	const text = [...before, now].filter((part) => part !== "").join("\n\n");
-	const words = text === "" && told.pictures.length === 0 ? "Go on from where you stopped." : text;
-	return [...told.pictures, ...(words === "" ? [] : [{ type: "text", text: words }])];
 }
 
 /** Why a turn ended before the harness was done, as the last words of its answer. */

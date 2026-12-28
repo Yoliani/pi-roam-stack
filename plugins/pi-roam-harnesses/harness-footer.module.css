@@ -123,12 +123,7 @@ button.lead[data-popup-open] {
 	}
 }
 
-/* On the row's middle, as the pickers beside it. */
-.lead:has(> .who) {
-	align-self: center;
-}
-
-/* A harness that works here: its logo and name, before its own models. */
+/* A harness that works here: its logo and name, in the place of Pi's model picker. */
 .who {
 	display: inline-flex;
 	align-items: center;

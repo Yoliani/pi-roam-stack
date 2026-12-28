@@ -44,6 +44,25 @@ export const messages = machinesPlugin.messages({
 		noProjects: "No projects yet",
 		project: "Project",
 		projectPlaces: "Machines and folders…",
+		newSubProject: "New sub-project…",
+		newInside: (project: string) => `New sub-project in ${project}`,
+		whichMachine: "Choose its machine, then its folder there.",
+		chooseFolder: "Choose folder…",
+		asReal: (project: string) => `Made in ${project}, in Pi itself: with its settings and people.`,
+		asShown: (project: string) =>
+			`${project} isn't on this machine: made as a project of its own, which only you see inside ${project}.`,
+		showInside: "Show inside a project…",
+		stopInside: "Stop showing inside",
+		shownInside: "Shown inside",
+		onItsOwn: "No project",
+		insideHint:
+			"Only your list changes, on each of your devices. In Pi the project stays where it is, with its folder, settings, people and sessions.",
+		realInside: "A sub-project in Pi…",
+		isReal: (project: string, machine: string | undefined) =>
+			machine === undefined
+				? `This is a sub-project of ${project} in Pi itself: it has its settings and people, and is archived with it.`
+				: `On ${machine} this is a sub-project of ${project} in Pi itself, so it stands there.`,
+		moveReal: "To put it elsewhere, use Move… in its menu on that Pi. That moves it for everyone.",
 		projectLook: "Icon and colour…",
 		look: "Icon and colour",
 		lookOf: (project: string) => `Icon and colour of ${project}`,
@@ -132,6 +151,25 @@ export const messages = machinesPlugin.messages({
 		noProjects: "Aún no hay proyectos",
 		project: "Proyecto",
 		projectPlaces: "Máquinas y carpetas…",
+		newSubProject: "Nuevo subproyecto…",
+		newInside: (project: string) => `Nuevo subproyecto en ${project}`,
+		whichMachine: "Elige su máquina y luego su carpeta allí.",
+		chooseFolder: "Elegir carpeta…",
+		asReal: (project: string) => `Se crea en ${project}, en el propio Pi: con sus ajustes y personas.`,
+		asShown: (project: string) =>
+			`${project} no está en esta máquina: se crea como proyecto aparte, que solo tú ves dentro de ${project}.`,
+		showInside: "Mostrar dentro de un proyecto…",
+		stopInside: "Dejar de mostrar dentro",
+		shownInside: "Se muestra dentro de",
+		onItsOwn: "Ningún proyecto",
+		insideHint:
+			"Solo cambia tu lista, en todos tus dispositivos. En Pi el proyecto sigue donde está, con su carpeta, ajustes, personas y sesiones.",
+		realInside: "Un subproyecto en Pi…",
+		isReal: (project: string, machine: string | undefined) =>
+			machine === undefined
+				? `Es un subproyecto de ${project} en el propio Pi: tiene sus ajustes y personas, y se archiva con él.`
+				: `En ${machine} es un subproyecto de ${project} en el propio Pi, así que está ahí.`,
+		moveReal: "Para ponerlo en otro lugar, usa Mover… en su menú en ese Pi. Eso lo mueve para todos.",
 		projectLook: "Icono y color…",
 		look: "Icono y color",
 		lookOf: (project: string) => `Icono y color de ${project}`,

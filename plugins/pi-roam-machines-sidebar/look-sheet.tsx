@@ -2,10 +2,8 @@
 // search. Each choice is kept and shown at once, for every machine the project is on. Opened from the project's menu.
 
 import { Button, Field, Input, Text } from "@earendil-works/elanor-react";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import { CloseIcon, ErrorLine, SearchField, SheetFrame, useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ModalRouteProps, openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { ICON_WORDS } from "./icon-words.ts";
@@ -20,17 +18,6 @@ import { LookIcon } from "./project-icon.tsx";
 
 export const ProjectLook = web.modalRoute("project-look");
 export const openLook = (id: string) => openModalRoute(ProjectLook, [id]);
-
-/** The item in the coding app's menu of a project's row. */
-export const PROJECT_LOOK: RailAction = {
-	id: web.id("project-look"),
-	title: messages.message("projectLook"),
-	order: 77,
-	icon: iconNamed("palette"),
-	appliesTo: (row) =>
-		row.kind === "workspace" && row.workspaceKind === Project.name && row.presence.kind === "present",
-	run: async (row) => openLook(row.workspace),
-};
 
 export function LookSheet({ route, close }: ModalRouteProps<string>) {
 	const { t } = useMessages(messages);

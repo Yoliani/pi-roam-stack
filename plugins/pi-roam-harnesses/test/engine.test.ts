@@ -130,9 +130,7 @@ it("takes a message while it works, in the same harness session", async () => {
 	await writeFile(file("go"), "");
 	// Its step ended: the message reaches it there.
 	await eventually(async () => (await reports(session)).length === 1);
-	assert.deepEqual(await reports(session), [
-		'worker answered: heard: Written by another agent, "main", not by a person:\n> Also the docs.',
-	]);
+	assert.deepEqual(await reports(session), ["worker answered: heard: Also the docs."]);
 	assert.equal((await log()).filter(({ method }) => method === "session/new").length, 1);
 });
 
@@ -350,7 +348,7 @@ it("starts every harness so that it asks, and only an Admin changes that", async
 	assert.deepEqual(await start("codex"), ["codex", "read-only", false]);
 	const row = (await offered(root)).find(({ provider }) => provider === engines)!;
 	assert.deepEqual(
-		row.models.flatMap(({ model, name }) => (model.includes("/") ? [] : [name])),
+		row.models.map(({ name }) => name),
 		[
 			"Antigravity, its own agent (changes files unasked)",
 			"Claude Code, its own agent",

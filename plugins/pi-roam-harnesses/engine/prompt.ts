@@ -2,8 +2,7 @@
 // Failed and stopped answers aren't among a request's messages, so its own last answer can't mark the place.
 
 import type { Message } from "@earendil-works/pi-roam/v1/worker";
-import type { Json } from "../acp/acp.ts";
-import { ENGINE_API, harnessIn } from "./contract.ts";
+import { ENGINE_API } from "./contract.ts";
 
 /** Told to a harness whose turn a restart cut: its own session still knows what it did. */
 export const CUT =
@@ -31,37 +30,13 @@ export function isByPerson({ content }: User): boolean {
 	return first?.type === "text" && SENDER.exec(first.text)?.[1] === "person";
 }
 
-/** Who wrote `message`, for one no person wrote: an agent, a plugin, by the name Pi gives. */
-function writerOf({ content }: User): string {
-	const [first] = typeof content === "string" ? [] : content;
-	const block = first?.type === "text" ? first.text : "";
-	const by = SENDER.exec(block)?.[1];
-	if (by === undefined) return "Pi";
-	const kind = by === "plugin" ? "a plugin" : "another agent";
-	const name = / name="([^"]*)"/.exec(block)?.[1];
-	return name === undefined || name === "" ? kind : `${kind}, "${name}"`;
-}
-
-/**
- * What `message` says; under its writer where that is no person, else its words would pass for a person's. Quoted line by
- * line, so nothing in it can look like the end of it.
- */
-const signed = (message: User): string =>
-	isByPerson(message)
-		? saidIn(message)
-		: `Written by ${writerOf(message)}, not by a person:\n${saidIn(message).replace(/^/gm, "> ")}`;
-
 export type Told = {
 	/** What was said before, retold; none when there is nothing it doesn't know. */
 	readonly before: string;
 	/** What to answer now. */
 	readonly now: string;
-	/** The pictures in what to answer now, as ACP gives them. */
-	readonly pictures: readonly Json[];
 	/** Whether another agent or a plugin wrote any of it. */
 	readonly isForAgent: boolean;
-	/** Whether no person wrote any of it: a task of an agent's, or a plugin's. */
-	readonly isTask: boolean;
 };
 
 /** What of `messages` came after `told` (0: all of it) and isn't of `harness` itself. */
@@ -70,30 +45,20 @@ export function toldOf(messages: readonly Message[], told: number, harness: stri
 		(one) =>
 			one.timestamp > told &&
 			(one.role === "user" ||
-				(one.role === "assistant" && (told === 0 || one.api !== ENGINE_API || harnessIn(one.model) !== harness))),
+				(one.role === "assistant" && (told === 0 || one.api !== ENGINE_API || one.model !== harness))),
 	);
 	const last = since.findLastIndex(({ role }) => role !== "user");
 	const now = since.slice(last + 1).filter((one) => one.role === "user");
 	const before = since.slice(0, last + 1).flatMap((one) => {
-		if (one.role === "user") return [`User: ${signed(one)}`];
+		if (one.role === "user") return [`User: ${saidIn(one)}`];
 		if (one.role !== "assistant") return [];
 		const text = one.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 		return text === "" ? [] : [`Assistant: ${text}`];
 	});
-	const isTask = now.length > 0 && now.every((one) => !isByPerson(one));
 	return {
 		before: before.length === 0 ? "" : `What was said before you joined this conversation:\n${before.join("\n")}`,
-		// A first task says who gives it by itself (`FOR_AN_AGENT`).
-		now: now.map(told === 0 && isTask ? saidIn : signed).join("\n\n"),
-		pictures: now.flatMap(({ content }) =>
-			typeof content === "string"
-				? []
-				: content.flatMap((part) =>
-						part.type === "image" ? [{ type: "image", data: part.data, mimeType: part.mimeType }] : [],
-					),
-		),
+		now: now.map(saidIn).join("\n\n"),
 		isForAgent: now.some((one) => !isByPerson(one)),
-		isTask,
 	};
 }
 

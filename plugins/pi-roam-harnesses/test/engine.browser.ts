@@ -61,7 +61,7 @@ it("asks under the step and takes the answer there", async () => {
 
 it("lets an Admin change how a harness starts, and says that OpenCode then asks nothing", async () => {
 	await pi.openThing(pi.root, pi.engines);
-	await shows("OpenCode asks before it changes files or runs commands;");
+	await shows("OpenCode asks before it changes files or runs commands.");
 	await pi.browser.click("[data-harness-start=opencode] button, button[data-harness-start=opencode]");
 	await shows("By its own settings");
 	await press("By its own settings");

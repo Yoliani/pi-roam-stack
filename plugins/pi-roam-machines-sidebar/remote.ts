@@ -34,8 +34,16 @@ export const RemoteProject = obj({
 	folder: opt(str()),
 	/** That folder's git remote (`repoOf`). */
 	repo: opt(str()),
+	/** The project it is a sub-project of. */
+	parent: opt(str()),
 });
-export type RemoteProject = { id: string; name: string; folder?: string | undefined; repo?: string | undefined };
+export type RemoteProject = {
+	id: string;
+	name: string;
+	folder?: string | undefined;
+	repo?: string | undefined;
+	parent?: string | undefined;
+};
 
 /** What a machine's Pi answered: its sessions, or why they can't be read. */
 export const RemoteAnswer = obj({

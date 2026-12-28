@@ -14,8 +14,6 @@ export type AcpHandlers = {
 	permission(request: Json): Promise<string | undefined>;
 	/** The process ended on its own. */
 	exited(why: string): void;
-	/** Any other notification: its limits, for one. */
-	told?(method: string, params: Json): void;
 };
 
 /** A JSON-RPC error the harness answered. */
@@ -161,7 +159,8 @@ export class AcpProcess {
 			this.#handlers.update(asRecord(asRecord(params).update));
 			return;
 		}
-		if (id === undefined) return void this.#handlers.told?.(method, asRecord(params));
+		// Other notifications (quota, auth status) say nothing a conversation shows.
+		if (id === undefined) return;
 		if (method !== "session/request_permission") {
 			this.#send({ id, error: { code: -32601, message: `Not supported: ${method}` } });
 			return;
@@ -193,7 +192,7 @@ export class AcpProcess {
 export function initialize(process: AcpProcess): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
-		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.6.0" },
+		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.5.0" },
 		clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
 	});
 }

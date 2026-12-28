@@ -10,6 +10,8 @@ export type Member = {
 	readonly machine: string | null;
 	/** Its git remote (`repoOf`), where that is known. */
 	readonly repo?: string | undefined;
+	/** The place it is in on its Pi: a project for a sub-project. */
+	readonly parent?: string | undefined;
 };
 
 /** What the person said of a project: it is in this group, or stands alone (`ALONE`). */
@@ -24,8 +26,18 @@ export const ALONE = "";
  *    projects, and a third of the same remote goes to the one of its name, or to neither;
  * 3. those with the same name, unless both remotes are known and differ. One whose remote isn't known goes to the only
  *    project of its name; with several, to none.
+ *
+ * Sub-projects often share a name ("web" in two projects): those inside projects of two names are two, and so are two of
+ * one Pi in two places. Of several with the same name, one in the same project goes first.
  */
 export function join<M extends Member>(members: readonly M[], said: readonly Said[]): readonly (readonly M[])[] {
+	const names = new Map(members.map(({ id, name }) => [id, name.trim().toLowerCase()]));
+	const above = ({ parent }: Member) => (parent === undefined ? undefined : names.get(parent));
+	const placeOf = ({ parent }: Member) => (parent !== undefined && names.has(parent) ? parent : undefined);
+	/** Two of one Pi, made as two: by another name, or in another place. */
+	const areTwo = (a: Member, b: Member) => a.machine === b.machine && (!sameName(a, b) || placeOf(a) !== placeOf(b));
+	const mayBeOne = (a: Member, b: Member) =>
+		!areTwo(a, b) && (above(a) === undefined || above(b) === undefined || above(a) === above(b));
 	const told = new Map(said.map(({ project, group }) => [project, group]));
 	const alone: M[][] = [];
 	const groups: M[][] = [];
@@ -48,13 +60,17 @@ export function join<M extends Member>(members: readonly M[], said: readonly Sai
 	for (const member of [...known, ...open.filter(({ repo }) => repo === undefined)]) {
 		const same =
 			member.repo === undefined ? [] : groups.filter((group) => group.some(({ repo }) => repo === member.repo));
-		const alike = groups.filter((group) => group.some((each) => sameName(each, member)));
+		const alike = groups.filter(
+			(group) =>
+				group.some((each) => sameName(each, member)) &&
+				group.every((each) => mayBeOne(each, member) || told.has(each.id)),
+		);
 		const byRepo = same.find((group) => alike.includes(group)) ?? (same.length === 1 ? same[0] : undefined);
-		// Two of one Pi with two names were made as two.
-		const fits =
-			byRepo !== undefined && !byRepo.some((each) => each.machine === member.machine && !sameName(each, member));
+		const fits = byRepo !== undefined && !byRepo.some((each) => areTwo(each, member));
 		const free = alike.filter((group) => member.repo === undefined || group.every(({ repo }) => repo === undefined));
-		const target = fits ? byRepo : same.length === 0 && free.length === 1 ? free[0] : undefined;
+		const beside = free.filter((group) => group.some((each) => above(each) === above(member)));
+		const [only, ...more] = beside.length === 1 ? beside : free;
+		const target = fits ? byRepo : same.length === 0 && more.length === 0 ? only : undefined;
 		if (target === undefined) groups.push([member]);
 		else target.push(member);
 	}

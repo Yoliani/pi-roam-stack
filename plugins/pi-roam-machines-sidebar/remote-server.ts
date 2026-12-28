@@ -34,7 +34,7 @@ export async function readRemotePi(host: MachineHost, ctx: Context): Promise<Rem
 		const parsed = JSON.parse(line) as {
 			sessions?: RemoteSession[];
 			archived?: RemoteArchived[];
-			projects?: { id: string; name: string; folder?: string; config?: string }[];
+			projects?: { id: string; name: string; folder?: string; config?: string; parent?: string }[];
 			server?: string;
 			root?: string;
 			why?: string;
@@ -69,7 +69,7 @@ if path is None:
     sys.exit(0)
 try:
     con = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
-    places = {r[0]: (r[1], r[2]) for r in con.execute('select workspace, name, kind from "pi.things.store:pi.things.workspaces" where archivedAt = 0')}
+    places = {r[0]: (r[1], r[2], r[3]) for r in con.execute('select workspace, name, kind, parent from "pi.things.store:pi.things.workspaces" where archivedAt = 0')}
     rows = []
     for wid, name, parent, touchedAt, attention in con.execute('select workspace, name, parent, touchedAt, attention from "pi.things.store:pi.things.workspaces" where kind = ? and archivedAt = 0', ("pi.sessions.session",)):
         par = places.get(parent)
@@ -83,7 +83,7 @@ try:
             item["parent"] = parent
         rows.append(item)
     rows.sort(key=lambda r: int(r["touchedAt"] or 0), reverse=True)
-    projects = [{"id": wid, "name": name} for wid, (name, kind) in sorted(places.items(), key=lambda kv: kv[1][0].lower()) if kind == "pi.coding.project"]
+    projects = [{"id": wid, "name": name, **({"parent": parent} if places.get(parent, ("", ""))[1] == "pi.coding.project" else {})} for wid, (name, kind, parent) in sorted(places.items(), key=lambda kv: kv[1][0].lower()) if kind == "pi.coding.project"]
     # Where each project works and its repository's config; without them the projects are still there.
     try:
         kinds = {r[0]: r[1] for r in con.execute('select thing, kind from "pi.things.store:pi.things.places"')}
@@ -125,7 +125,7 @@ try:
             continue
         archived.append({"id": wid, "name": name, "archivedAt": str(at), **({"parent": parent} if par[1] != "pi.things.pi" else {})})
     answer = {"sessions": rows, "projects": projects, "archived": archived}
-    root = next((wid for wid, (name, kind) in places.items() if kind == "pi.things.pi"), None)
+    root = next((wid for wid, (name, kind, parent) in places.items() if kind == "pi.things.pi"), None)
     if root is not None:
         answer["root"] = root
     for (content,) in con.execute('select r.content from chord_documents d join chord_revisions r on r.document_id = d.id where d.kind = ? and d.retired_at is null order by r.seq desc limit 1', ("pi.radius.remote",)):

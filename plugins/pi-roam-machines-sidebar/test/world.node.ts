@@ -106,3 +106,11 @@ export async function preferred(person: PersonId, key: string) {
 export async function another(name: string): Promise<PersonId> {
 	return (await newPerson(caseServer(), { name }, BACKGROUND_CONTEXT)).person;
 }
+
+/** Brings back what `archive` put away. */
+export async function restore(workspace: WorkspaceId, parent: WorkspaceId): Promise<void> {
+	await caseServer().host.root(async (ctx) => {
+		const place = withTicks(await ctx.get(Workspace, { workspace: parent }), "move")!;
+		await place.archiveWorkspace({ workspace, archived: false }, ctx);
+	}, BACKGROUND_CONTEXT);
+}

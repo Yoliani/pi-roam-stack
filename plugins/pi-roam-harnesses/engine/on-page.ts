@@ -6,8 +6,8 @@ import type { ModelId, ProviderId, ProviderRows } from "@earendil-works/pi-roam/
 import { useAction, useHeld, useThings } from "@earendil-works/pi-roam/v1/web";
 import { firstOffered } from "@earendil-works/pi-roam/v1/web/providers";
 import { useCallback, useEffect, useState } from "react";
-import { HARNESSES, type HarnessId } from "../harnesses.ts";
-import { HarnessProvider, harnessIn, ownModelIn } from "./contract.ts";
+import type { HarnessId } from "../harnesses.ts";
+import { HarnessProvider, isHarness } from "./contract.ts";
 import { HarnessesHere, type MachineHarnesses } from "./here.ts";
 
 /** The harnesses' provider at `workspace`: `undefined` while loading, `null` where there is none. */
@@ -19,7 +19,7 @@ export function useProvider(workspace: WorkspaceId): ProviderId | null | undefin
 }
 
 export const harnessOf = (choice: ModelChoice | null | undefined, provider: ProviderId | null | undefined) =>
-	choice != null && choice.provider === provider ? harnessIn(choice.model) : undefined;
+	choice != null && choice.provider === provider && isHarness(choice.model) ? choice.model : undefined;
 
 /** A session's or a new session's model that is `harness`. */
 export const choiceOf = (provider: ProviderId, harness: HarnessId): ModelChoice => ({
@@ -27,35 +27,6 @@ export const choiceOf = (provider: ProviderId, harness: HarnessId): ModelChoice 
 	model: harness as string as ModelId,
 	thinking: "off",
 });
-
-/**
- * The rows of `harness` alone, named by its own models: `itself` is the choice of the one it has by itself.
- */
-export const onlyOf = (
-	rows: readonly ProviderRows[],
-	provider: ProviderId | null | undefined,
-	harness: HarnessId,
-	itself: string,
-): ProviderRows[] =>
-	rows
-		.filter((row) => row.provider === provider)
-		.map((row) => ({
-			...row,
-			name: HARNESSES[harness].title,
-			models: row.models
-				.filter(({ model }) => harnessIn(model) === harness)
-				.map((one) => ({
-					...one,
-					name: ownModelIn(one.model) === "" ? itself : one.name.slice(one.name.indexOf(": ") + 2),
-				})),
-		}));
-
-/**
- * `next` as picked for a harness: one of its own models takes a middle effort where none was chosen yet, not the lowest,
- * also while its efforts aren't known: the harness gets the nearest it has.
- */
-export const atMiddleEffort = (next: ModelChoice): ModelChoice =>
-	ownModelIn(next.model) === "" || next.thinking !== "off" ? next : { ...next, thinking: "medium" };
 
 /** `rows` without the harnesses. */
 export const withoutHarnesses = (rows: readonly ProviderRows[], provider: ProviderId | null | undefined) =>
