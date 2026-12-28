@@ -8,10 +8,15 @@ import { useEffect, useSyncExternalStore } from "react";
 type Question = { readonly words: string | MessageData | undefined };
 
 const REVISION = ["revision"] as const;
-/** The Inbox page read: more open requests than this are the Inbox's to show. */
+/** How many open requests are read at once, and in how many reads at most. */
 const LIMIT = 50;
+const PAGES = 40;
 
 let asked: ReadonlyMap<WorkspaceId, Question> = new Map();
+/** Whether `asked` is all there is: not read yet, or that it can't be read. */
+let told: "reading" | "all" | "unknown" = "reading";
+/** How long the first read may take before nobody counts on it, in ms. */
+const PATIENCE = 5_000;
 const readers = new Set<() => void>();
 
 function subscribe(reader: () => void): () => void {
@@ -19,8 +24,11 @@ function subscribe(reader: () => void): () => void {
 	return () => readers.delete(reader);
 }
 
-function tell(next: ReadonlyMap<WorkspaceId, Question>): void {
+function tell(next: ReadonlyMap<WorkspaceId, Question>, how: typeof told): void {
 	asked = next;
+	told = how;
+	// Another function for each answer, so that who asks by it asks again.
+	asker = (session) => asksOf(session);
 	for (const reader of readers) reader();
 }
 
@@ -28,6 +36,17 @@ function tell(next: ReadonlyMap<WorkspaceId, Question>): void {
 export function useQuestion(session: WorkspaceId): Question | undefined {
 	return useSyncExternalStore(subscribe, () => asked.get(session));
 }
+
+/** Whether `session` waits for this person's answer; `undefined`: that can't be told now. */
+export const asksOf = (session: WorkspaceId): boolean | undefined =>
+	asked.has(session) || (told === "unknown" ? undefined : false);
+let asker = (session: WorkspaceId) => asksOf(session);
+
+/** `asksOf`, another function whenever what it answers may have changed. */
+export const useAsks = (): typeof asksOf => useSyncExternalStore(subscribe, () => asker);
+/** What it answers for one session; `undefined` for none. */
+export const useAsksOf = (session: WorkspaceId | undefined): boolean | undefined =>
+	useSyncExternalStore(subscribe, () => (session === undefined ? undefined : asksOf(session)));
 
 /** Every session waiting for this person. */
 export function useAsking(): ReadonlyMap<WorkspaceId, Question> {
@@ -43,23 +62,39 @@ export function AskedHold() {
 	const connection = useRegistry(PageConnection);
 	const connected = connection === undefined || connection === "connected";
 	const { overlap } = useAction(held);
+	useEffect(() => {
+		const timer = setTimeout(() => told === "reading" && tell(asked, "unknown"), PATIENCE);
+		return () => clearTimeout(timer);
+	}, []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision is what asks for another read
 	useEffect(() => {
-		if (refused) return tell(new Map());
+		if (refused) return tell(new Map(), "unknown");
 		if (held === undefined || !connected) return;
 		let current = true;
-		const read = () => overlap((ctx) => held.plain.actionablePage({ limit: LIMIT }, ctx));
+		const read = () =>
+			overlap(async (ctx) => {
+				let page = await held.plain.actionablePage({ limit: LIMIT }, ctx);
+				const rows = [...page.rows];
+				for (let pages = 1; page.next !== undefined && pages < PAGES && current; pages++) {
+					page = await held.plain.actionablePage({ limit: LIMIT, after: page.next }, ctx);
+					rows.push(...page.rows);
+				}
+				return { rows, all: page.next === undefined };
+			});
 		void (async () => {
 			let reply = await read();
 			if (current && reply.kind === "failed") reply = await read();
 			if (!current) return;
 			// Refused twice: no question rather than one that may be answered already. The Inbox still has them.
-			if (reply.kind === "failed") return tell(new Map());
+			if (reply.kind === "failed") return tell(new Map(), "unknown");
+			if (reply.kind !== "done") return;
 			const next = new Map<WorkspaceId, Question>();
-			for (const { conversation, title, input } of reply.value.rows)
-				if (conversation !== undefined && !next.has(conversation.session))
-					next.set(conversation.session, { words: title ?? questionIn(input) });
-			tell(next);
+			for (const { conversation, workspace, title, input } of reply.value.rows) {
+				// One that no conversation raised is of the place it stands in.
+				const session = (conversation?.session ?? workspace) as WorkspaceId;
+				if (!next.has(session)) next.set(session, { words: title ?? questionIn(input) });
+			}
+			tell(next, reply.value.all ? "all" : "unknown");
 		})();
 		return () => {
 			current = false;

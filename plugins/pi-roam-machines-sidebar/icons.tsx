@@ -44,10 +44,10 @@ import {
 	TerminalIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
-import { ICON_PATHS } from "./icon-paths.ts";
+import { ICON_PATHS, OTHER_PATHS } from "./icon-paths.ts";
 
-const own = (name: keyof typeof ICON_PATHS): ComponentType => {
-	const path = ICON_PATHS[name];
+const own = (name: keyof typeof ICON_PATHS): ComponentType => drawn(ICON_PATHS[name]);
+function drawn(path: string): ComponentType {
 	return function MaterialIcon() {
 		return (
 			<svg aria-hidden="true" fill="currentColor" height="20" viewBox="0 -960 960 960" width="20">
@@ -55,7 +55,10 @@ const own = (name: keyof typeof ICON_PATHS): ComponentType => {
 			</svg>
 		);
 	};
-};
+}
+
+/** No choice for a project: a snoozed session's. */
+export const SnoozeIcon = drawn(OTHER_PATHS.snooze);
 
 const ALL = {
 	code: CodeIcon,

@@ -69,6 +69,9 @@ async function openWindow(page: ComponentPage, name: RegExp) {
 	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon and colour…" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-look-preview]") !== null));
 	await page.loaded();
+	// The closing menu gives the focus back to the row a moment later: typing before then would lose letters to it.
+	for (let tries = 0; document.activeElement !== link && tries < 50; tries++)
+		await new Promise((done) => setTimeout(done, 20));
 }
 
 /** Shop on this Pi and on vps, and Docs on vps alone. */

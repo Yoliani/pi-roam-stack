@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0]
+
+- **Snooze a session.** **Snooze…** in a session's menu, or **Snooze session…** in the command menu, takes it out of your
+  list: for an hour, until this evening, tomorrow morning or next Monday, until a day and time of your own, or only until
+  it needs you. It goes on working, and nothing changes for others who see it.
+- It comes back at its time, or at once when it asks something, waits for an approval, fails or has a new answer. It then
+  stands at the top of its list, marked **Back** until you open it. Opening or writing in a snoozed session ends the snooze.
+- **Snoozed**, a folded group at the end of the lists, counts them and says when each returns, with **Bring back now**.
+  Search finds them too.
+- Snoozed sessions are the same on each of your devices.
+- A session that asks something is marked as waiting also when more than 50 questions are open. Before, only the first 50
+  were read.
+
 ## [0.6.0]
 
 - **Projects inside projects.** A project's sub-projects stand inside it, above its sessions, and fold with it. The dot of

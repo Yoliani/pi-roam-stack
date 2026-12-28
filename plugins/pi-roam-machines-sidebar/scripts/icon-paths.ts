@@ -13,17 +13,22 @@ const NAMES = (
 	"medical-services gavel translate work diamond celebration"
 ).split(" ");
 
+/** No choice for a project: this plugin's own use. */
+const APART = ["snooze"];
+
 const here = join(import.meta.dirname, "..");
 const from = join(here, "node_modules/@earendil-works/elanor-icons-react/dist");
-const paths = await Promise.all(
-	NAMES.map(async (name) => {
-		const path = /createIcon\("[^"]+", "0 -960 960 960", "([^"]+)"\)/.exec(
-			await readFile(join(from, `${name}.js`), "utf8"),
-		)?.[1];
-		if (path === undefined) throw new Error(`no outline of ${name}`);
-		return `\t"${name}": "${path}",`;
-	}),
-);
+const outlines = (names: readonly string[]) =>
+	Promise.all(
+		names.map(async (name) => {
+			const path = /createIcon\("[^"]+", "0 -960 960 960", "([^"]+)"\)/.exec(
+				await readFile(join(from, `${name}.js`), "utf8"),
+			)?.[1];
+			if (path === undefined) throw new Error(`no outline of ${name}`);
+			return `\t"${name}": "${path}",`;
+		}),
+	);
+const [paths, apart] = [await outlines(NAMES), await outlines(APART)];
 const { revision } = JSON.parse(await readFile(join(from, "provenance.json"), "utf8")) as { revision: string };
 await writeFile(
 	join(here, "icon-paths.ts"),
@@ -33,6 +38,10 @@ await writeFile(
 
 export const ICON_PATHS = {
 ${paths.join("\n")}
+} as const;
+
+export const OTHER_PATHS = {
+${apart.join("\n")}
 } as const;
 `,
 );

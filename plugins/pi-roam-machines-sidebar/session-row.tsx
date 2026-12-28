@@ -32,6 +32,8 @@ import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { machinesPlugin } from "./plugin.ts";
 import { lasted, type Progress, progressOf } from "./progress.ts";
+import { BackMark, SnoozedLine } from "./snooze-group.tsx";
+import { useSnoozeOf } from "./snooze-store.ts";
 
 /** The pull requests plugin's badge, by its name: it draws nothing while that plugin is off or not installed. */
 const PullBadge = plugin("edgardo.pulls").component<{ readonly session: SessionId; readonly working: boolean }>(
@@ -81,8 +83,12 @@ function Detail({ row }: { readonly row: SessionRow }) {
 	const session = sessionOf(row.workspace);
 	const status = markOf(row.presence);
 	const question = useQuestion(row.workspace);
+	const snooze = useSnoozeOf(row);
+	if (snooze.kind === "snoozed") return <SnoozedLine row={row} snooze={snooze} />;
+	const quiet = question === undefined && status === "idle";
 	return (
 		<div className={styles.detail} data-session-detail={question === undefined ? status : "asks"}>
+			{snooze.kind === "back" ? <BackMark alone={quiet} snooze={snooze} /> : null}
 			{question !== undefined ? (
 				<Asks words={question.words} />
 			) : status === "working" ? (
