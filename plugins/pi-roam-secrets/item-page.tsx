@@ -12,7 +12,7 @@ import {
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ChangeItem } from "./item-form.tsx";
 import type { HeldItems } from "./key-list.tsx";
 import { LoginAgents } from "./login-agents.tsx";
@@ -50,8 +50,7 @@ export function ItemPage({
 			{asks === "change" ? (
 				<ChangeItem held={held} onCancel={done} onDone={done} row={row} />
 			) : (
-				<>
-					<Values held={held} key={row.savedAt} row={row} />
+				<Values held={held} key={row.savedAt} row={row}>
 					<RowList>
 						<ActionRow
 							data={{ "data-secrets-change": "" }}
@@ -70,7 +69,7 @@ export function ItemPage({
 					<span className={styles.muted} data-secrets-times="">
 						{row.usedAt === 0 ? t("itemSaved", row.savedAt) : t("itemUsed", row.savedAt, row.usedAt)}
 					</span>
-				</>
+				</Values>
 			)}
 			{asks === "remove" ? (
 				<ConfirmSheet
@@ -89,8 +88,16 @@ export function ItemPage({
 	);
 }
 
-/** What is kept of it. A login's website and user name show at once, as they say which login this is. */
-function Values({ held, row }: { readonly held: HeldItems; readonly row: ItemRow }) {
+/** What is kept of it, and `children` under it once that is known: nothing moves under a press. A login's website and user name show at once, as they say which login this is. */
+function Values({
+	held,
+	row,
+	children,
+}: {
+	readonly held: HeldItems;
+	readonly row: ItemRow;
+	readonly children: ReactNode;
+}) {
 	const { t } = useMessages(messages);
 	const { overlap, error } = useAction(held);
 	const [opened, setOpened] = useState<Opened>();
@@ -100,12 +107,14 @@ function Values({ held, row }: { readonly held: HeldItems; readonly row: ItemRow
 			if (read.kind === "done") setOpened(read.value);
 		});
 	}, [overlap, plain, row.key]);
-	// Its place is kept while it loads: nothing moves under a press.
 	if (opened === undefined)
-		return (
-			<div className={row.kind === "login" ? styles.loginLoading : styles.noteLoading}>
+		return error === undefined ? (
+			<div className={row.kind === "login" ? styles.loginLoading : styles.noteLoading} />
+		) : (
+			<>
 				<ErrorLine text={error} />
-			</div>
+				{children}
+			</>
 		);
 	const part = (name: Part, label: string, start?: string) => (
 		<ShownValue
@@ -131,6 +140,7 @@ function Values({ held, row }: { readonly held: HeldItems; readonly row: ItemRow
 			) : (
 				<span className={styles.muted}>{t("notePrivate")}</span>
 			)}
+			{children}
 		</>
 	);
 }

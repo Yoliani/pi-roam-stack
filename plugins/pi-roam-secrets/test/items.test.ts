@@ -16,6 +16,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { person, refused } from "@earendil-works/pi-roam/v1/testing";
 import { EVERYWHERE, OwnItems, type Scope } from "../own.ts";
+import { KeyStore } from "../store.ts";
 import { type TestPi, testPi } from "./pi.ts";
 import { tracesOf } from "./traces.ts";
 
@@ -217,6 +218,18 @@ describe("a login allowed for agents", () => {
 		await assert.rejects(run(inShop, "true", ["SHOP_ADMIN"]), /there is no key/);
 		await share(key, "SHOP_ADMIN");
 		assert.deepEqual((await listed())[0]!.agents!.machines, [], "allowed anew, on no machine from before");
+	});
+
+	it("not once it was made private or renamed, though a command had asked for it before", async () => {
+		const key = await addLogin("Shop admin");
+		await share(key, "SHOP_ADMIN");
+		const forAgents = (name: string) =>
+			pi.server().host.root(async (ctx) => (await ctx.get(KeyStore, {})).partsFor({ key, name }, ctx), context);
+		assert.equal((await forAgents("SHOP_ADMIN")).password, LOGIN.password);
+		await share(key, "STORE_ADMIN");
+		await assert.rejects(forAgents("SHOP_ADMIN"), /any more/);
+		await items((own, ctx) => own.unshare({ key }, ctx));
+		await assert.rejects(forAgents("STORE_ADMIN"), /any more/);
 	});
 
 	it("never with a password that can't be hidden, and says why; nor a note", async () => {

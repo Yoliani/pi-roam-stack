@@ -1,6 +1,6 @@
 // The logins and notes on the server: a row each with its title, and one encrypted value with everything else of it.
 // Part of the key store's object, so that a login's name for agents is checked against the keys' in one transaction.
-// Only `logins` and `parts` are for agents' commands, and `logins` answers what the owner allowed.
+// Only `logins` and `partsFor` are for agents' commands: both answer what the owner allowed and nothing else.
 
 import {
 	arr,
@@ -63,6 +63,8 @@ export const ITEM_MEMBERS = {
 	logins: method(obj({}), arr(Login)),
 	/** Everything encrypted of one, decrypted now. */
 	parts: method(Named, Parts),
+	/** The same for a command of agents, only while they may use the login as `name`. */
+	partsFor: method(obj({ key: str(), name: str() }), Parts),
 	readPart: method(obj({ key: str(), part: Part }), str()),
 	addItem: method(obj({ kind: oneOf("login", "note"), title: str(), parts: Parts }), Named),
 	/** Without `password` that one stays. */
@@ -160,6 +162,12 @@ export function itemStore(
 		),
 		logins: (_args, ctx) => self.tx(shared, ctx),
 		parts: async ({ key }, ctx) => partsOf(await self.tx((tx) => found(tx, key), ctx), ctx),
+		partsFor: async ({ key, name }, ctx) => {
+			const row = await self.tx((tx) => tx.get(items, { key }), ctx);
+			if (row === undefined || row.kind !== "login" || row.name !== name)
+				throw refuse(`there is no key ${name} for this session any more`, messages.message("itemPrivate"));
+			return partsOf(row, ctx);
+		},
 		readPart: async ({ key, part }, ctx) => (await partsOf(await self.tx((tx) => found(tx, key), ctx), ctx))[part],
 		addItem: async ({ kind, title: given, parts }, ctx) => {
 			const title = titled(given);

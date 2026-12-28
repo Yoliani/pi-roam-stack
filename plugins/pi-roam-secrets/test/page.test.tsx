@@ -500,6 +500,33 @@ it("a login is allowed for agents only by its owner's choice of a name and a pla
 	assert.equal(await agents(), null);
 });
 
+it("after 30 seconds what shows is hidden, and a form nobody types in is covered", async () => {
+	const page = await componentPage({ as: "owner" });
+	await addItem("login", "Shop admin", LOGIN);
+	// The page's 30 seconds pass in one here; every other time stays as it is.
+	const real = window.setTimeout;
+	const asked: number[] = [];
+	window.setTimeout = ((act: () => void, ms = 0) => {
+		if (ms === 30_000) asked.push(ms);
+		return real(act, ms === 30_000 ? 1000 : ms);
+	}) as typeof window.setTimeout;
+	try {
+		await openList(page);
+		await page.user.click(await find("[data-secrets-name='Shop admin']"));
+		await find("[data-secrets-shown=username]");
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-secrets-shown]").length, 0), { timeout: 5000 });
+		await page.user.click(await find("[data-secrets-show=password]"));
+		await find("[data-secrets-shown=password]");
+		await waitFor(() => assert.ok(!holds(PASSWORD)), { timeout: 5000 });
+		await page.user.click(await find("[data-secrets-change]"));
+		await find("[data-secrets-covered]");
+		for (const value of Object.values(LOGIN)) assert.ok(!holds(value));
+		assert.ok(asked.length >= 4);
+	} finally {
+		window.setTimeout = real;
+	}
+});
+
 it("a login with a password too short to hide says why agents can't have it", async () => {
 	const page = await componentPage({ as: "owner" });
 	await addItem("login", "Alarm", { ...LOGIN, password: "4711" });

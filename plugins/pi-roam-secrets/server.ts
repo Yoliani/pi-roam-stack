@@ -216,7 +216,7 @@ export default defineFacet((host, self) => {
 					const given: Given[] = [];
 					for (const { key, name, title } of rows)
 						if (title === undefined) given.push({ name, value: await store.read({ key }, ctx), hidden: true });
-						else given.push(...loginGives(name, await store.parts({ key }, ctx)));
+						else given.push(...loginGives(name, await store.partsFor({ key, name }, ctx)));
 					const twice = given.find(({ name }, at) => given.findIndex((each) => each.name === name) !== at);
 					if (twice !== undefined)
 						throw invalid("args", `secrets: two of these give ${twice.name}; use them in separate commands`);
