@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
-import { BACKGROUND_CONTEXT as context, RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, RequestInbox, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -216,7 +216,9 @@ for (const [size, viewport, language] of [
 		await addItem("login", texts.shop, { ...login, note: "demo_recovery_word" });
 		await addItem("login", texts.bank, { username: "coffee-shop", password: "demo_paper_1Ab8Cd3E" });
 		await addItem("note", texts.room, { note: texts.note });
-		await addItem("note", texts.recipe, { note: "demo_recipe" });
+		const recipe = await addItem("note", texts.recipe, {
+			note: language === "es" ? "70 g de café por litro." : "70 g of coffee a litre.",
+		});
 		await browser.wait(`document.querySelectorAll("[data-secrets-key]").length === 9`);
 		await shot("2-list");
 		await browser.type("[data-secrets-find]", texts.find);
@@ -231,6 +233,28 @@ for (const [size, viewport, language] of [
 		await browser.click("[data-secrets-show=note]");
 		await there("[data-secrets-shown=note]");
 		await shot("9-note");
+		await browser.click("[data-secrets-back]");
+		// The same note, changed in another tab while somebody types.
+		await browser.click(byName(texts.recipe));
+		await there("[data-secrets-change]");
+		await wait(500);
+		await browser.click("[data-secrets-change]");
+		await there("[data-secrets-note-field]");
+		await browser.type("[data-secrets-note-field]", language === "es" ? " Dos cubitos." : " Two ice cubes.");
+		await (await server.client(page.as, context)).root(async (ctx) => {
+			const items = await ctx.get(OwnItems, {});
+			const { rev, title } = await items.form({ key: recipe }, ctx);
+			const note = language === "es" ? "80 g de café por litro, 16 horas." : "80 g of coffee a litre, 16 hours.";
+			await items.change({ key: recipe, rev, title, website: "", username: "", note }, ctx);
+		}, context);
+		await browser.click("[data-secrets-save]");
+		await there("[data-secrets-changed]");
+		await shot("15-changed");
+		await browser.click("[data-secrets-take]");
+		await browser.evaluate(
+			`[...document.querySelectorAll("form button")].find((each) => each.nextElementSibling?.matches("[data-secrets-save]")).click()`,
+		);
+		await there("[data-secrets-show]");
 		await browser.click("[data-secrets-back]");
 		await browser.click(byName(texts.shop));
 		await there("[data-secrets-shown=username]");
@@ -271,8 +295,23 @@ for (const [size, viewport, language] of [
 			// In no project, and a key that isn't there yet.
 			await plugin.request({ name: "NEWS_API_KEY", why }, ctx);
 		}, context);
+		// A plugin reads this one already: the card that offers it to one project more says so.
+		await (await server.client(page.as, context)).root(async (ctx) => {
+			const own = await ctx.get(OwnKeys, {});
+			const { rows } = await until(own.keys, () => true, ctx);
+			const { key, rev } = rows.find(({ name }) => name === "MAPS_TOKEN")!;
+			await own.extend({ key, rev, plugin: "acme.routes" }, ctx);
+		}, context);
 		await browser.click("[data-secrets-name=OPENWEATHER_API_KEY]");
 		await there("[data-secrets-page]");
+		await browser.click("[data-secrets-replace]");
+		await there("[data-secrets-used]");
+		await browser.type("[data-secrets-value]", VALUE);
+		await shot("16-replace");
+		await browser.evaluate(
+			`[...document.querySelectorAll("form button")].find((each) => each.nextElementSibling?.matches("[data-secrets-save]")).click()`,
+		);
+		await there("[data-secrets-show]");
 		await browser.click("[data-secrets-show]");
 		await there("[data-secrets-shown]");
 		await shot("3-key");
