@@ -130,6 +130,10 @@ it("keeps both when an icon and a colour are pressed one after the other without
 	assert.equal(drawn(shop), "rocket-launch teal");
 });
 
+// Known to fail now and then: 3 of about 24 runs of the whole suite, with other work on the Mac, ended with "buyzz" in the
+// search after "zzz" was typed right after an icon was picked. Not seen in 52 whole runs that looked at the field's events
+// or value after the typing, nor in 540 rounds of only this, 360 of them beside another file. The cause isn't known, nor
+// whether a person could meet it.
 it("finds icons by other words, takes an emoji or letters, and says what it can't take", async () => {
 	const page = await open();
 	const shop = await project(page, "Shop", await thisDevice(page), await folder("shop"));

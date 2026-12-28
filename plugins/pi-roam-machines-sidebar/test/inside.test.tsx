@@ -9,7 +9,7 @@ import { waitFor } from "@testing-library/dom";
 import { knownNow, tellKnown } from "../known.ts";
 import { SubProjectSheet } from "../sub-project-sheet.tsx";
 import { look } from "./look.ts";
-import { archive, folder, prefer, preferred, restore } from "./world.node.ts";
+import { archive, defaultsOf, folder, prefer, preferred, restore } from "./world.node.ts";
 import { CODING, otherMachine, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
 const INSIDE = "edgardo.machines.inside";
@@ -142,23 +142,39 @@ it("shows a project of several machines inside another from its menu, changes no
 	await prefer(page.person, "edgardo.machines.looks", [{ project: maps, icon: "icon:map", color: "teal" }]);
 	page.render(<Page />);
 	await waitFor(() => assert.deepEqual(tree(), [apps, maps, `${maps}/far`, "r-notes"]));
-	const before = await page.things.workspace(maps);
+	const plan = await session(page, maps, "Plan", mac);
+	await waitFor(() => assert.ok(tree().includes(`${maps}/${plan}`)));
+	/** All that Pi has of it: its place, name and path, who may do what, what lives in it, its folder, and its sessions. */
+	const inPi = async () => ({
+		place: await page.things.workspace(maps),
+		people: await page.things.rolesAt(maps),
+		things: await page.things.placesIn(maps),
+		defaults: await defaultsOf(maps),
+		sessions: (await page.things.children(maps)).map(({ workspace, path }) => [workspace, path]),
+	});
+	await page.loaded();
+	const before = await inPi();
+	const calls = page.calls.log.length;
 	const items = await menuOf(page, /^Maps/);
 	assert.ok(items.includes("Show inside a project…") && !items.includes("Stop showing inside"));
 	await press(page, "Show inside a project…");
 	await pickInside(page, "Apps");
-	await waitFor(() => assert.deepEqual(tree(), [apps, `${apps}/${maps}`, `${apps}/${maps}/far`, "r-notes"]));
+	await waitFor(() =>
+		assert.deepEqual(tree(), [apps, `${apps}/${maps}`, `${apps}/${maps}/${plan}`, `${apps}/${maps}/far`, "r-notes"]),
+	);
 	assert.ok(rowOf(maps)!.querySelector('[data-project-look="map"]') !== null);
 	assert.deepEqual(await preferred(page.person, INSIDE), [
 		{ project: maps, parents: [apps] },
 		{ project: "r-maps", parents: [apps] },
 	]);
-	// Only the preference was written.
+	// The page wrote the preference and nothing else, and Pi has the project as it was.
+	const wrote = page.calls.log.slice(calls).map(({ method }) => method);
+	assert.ok(wrote.includes("set"));
 	assert.deepEqual(
-		new Set(page.calls.log.map(({ method }) => method).filter((each) => /move|make|rename|set/i.test(each))),
-		new Set(["set"]),
+		wrote.filter((each) => /^(move|make|rename|remove|archive|unset|hide|invite|set.)/i.test(each)),
+		[],
 	);
-	assert.deepEqual(await page.things.workspace(maps), before);
+	assert.deepEqual(await inPi(), before);
 	await closeWindow(page);
 	// Folded, its dot tells of what is inside.
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Apps" }));
@@ -180,7 +196,8 @@ it("shows a project of several machines inside another from its menu, changes no
 	await closeWindow(page);
 	await menuOf(page, /^Maps/);
 	await press(page, "Stop showing inside");
-	await waitFor(() => assert.deepEqual(tree(), [apps, maps, `${maps}/far`, "r-notes"]));
+	await waitFor(() => assert.deepEqual(tree(), [apps, maps, `${maps}/${plan}`, `${maps}/far`, "r-notes"]));
+	assert.deepEqual(await inPi(), before);
 	await page.loaded();
 });
 

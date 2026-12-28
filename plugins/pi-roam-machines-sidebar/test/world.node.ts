@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { Things } from "@earendil-works/pi-roam/v1/server";
+import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { agentAsks, caseServer, person as newPerson, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LastLists } from "../last-lists.ts";
 import { Question } from "./other-machine/contract.ts";
@@ -113,4 +114,9 @@ export async function restore(workspace: WorkspaceId, parent: WorkspaceId): Prom
 		const place = withTicks(await ctx.get(Workspace, { workspace: parent }), "move")!;
 		await place.archiveWorkspace({ workspace, archived: false }, ctx);
 	}, BACKGROUND_CONTEXT);
+}
+
+/** What new sessions in `workspace` start with: its machine and folder, its model. */
+export async function defaultsOf(workspace: WorkspaceId) {
+	return caseServer().host.root((ctx) => nearestDefaults(workspace, ctx), BACKGROUND_CONTEXT);
 }
