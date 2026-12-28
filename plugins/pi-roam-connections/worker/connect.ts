@@ -34,7 +34,7 @@ const MOST_CARDS = 3;
 const COMES_MS = 20_000;
 
 const all = (sources: readonly Source[]) => sources.flatMap(({ connections }) => connections);
-const nameOf = (one: Connection): string =>
+export const nameOf = (one: Connection): string =>
 	CONNECTABLE.find((service) => isOf(service, one))?.name ?? titleOf(one.service, one.added?.title);
 
 /** What an agent can ask for here: services without an account, and those whose sign-in ended. */

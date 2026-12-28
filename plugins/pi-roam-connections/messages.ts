@@ -347,6 +347,8 @@ export const messages = connectionsPlugin.messages({
 		unclaimedLine:
 			"Off. Pi doesn't know who connected this account. Whoever it was signs in with it again and gets it back, with its rules.",
 
+		appChip: "connected service, for this message",
+		appNotHere: "doesn't work in this chat",
 		connectAsk: (name: string) => `Your agent would like to use ${name}`,
 		connectAskAgain: (name: string) => `Sign in to ${name} again`,
 		connectAskLine:
@@ -757,6 +759,8 @@ export const messages = connectionsPlugin.messages({
 		unclaimedLine:
 			"Aus. Pi weiß nicht, wer dieses Konto verbunden hat. Wer es war, meldet sich damit neu an und bekommt es samt Regeln zurück.",
 
+		appChip: "verbundener Dienst, für diese Nachricht",
+		appNotHere: "geht in diesem Chat nicht",
 		connectAsk: (name: string) => `Dein Agent möchte ${name} nutzen`,
 		connectAskAgain: (name: string) => `Bei ${name} neu anmelden`,
 		connectAskLine:
@@ -1169,6 +1173,8 @@ export const messages = connectionsPlugin.messages({
 		unclaimedLine:
 			"Desactivada. Pi no sabe quién conectó esta cuenta. Quien la conectó vuelve a iniciar sesión con ella y la recupera, con sus reglas.",
 
+		appChip: "servicio conectado, para este mensaje",
+		appNotHere: "no funciona en este chat",
 		connectAsk: (name: string) => `Tu agente quiere usar ${name}`,
 		connectAskAgain: (name: string) => `Volver a iniciar sesión en ${name}`,
 		connectAskLine:

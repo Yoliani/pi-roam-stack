@@ -3,6 +3,7 @@
 ## [0.2.0] - 2026-12-27
 
 - **Connect from the chat.** When an agent needs a service that isn't connected, or whose sign-in ended, the chat shows a card. You choose the account and who may use it and sign in there, and the agent goes on by itself. It can only ask for the card, one at a time, and shows no other after you said no until you write again.
+- **`@` a service.** The `@` list in the message box has your connected accounts under Connections. Picking one tells the agent to use that one for this message. It changes no rule and gives no right.
 
 ## [0.1.0] - 2026-12-27
 

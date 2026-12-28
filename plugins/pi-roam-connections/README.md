@@ -58,6 +58,17 @@ Pi keeps it in its Secrets. Neither the personal mode nor any other sign-in was 
 
 Pi asks Google for `gmail.readonly`, `gmail.drafts.create` and `drive.readonly`, and for `gmail.send` only once you switch sending on. **Disconnect** deletes the sign-in from Pi. To take the access back at Google as well, use your Google account's page for connected apps.
 
+## Name a service with @
+
+<img src="docs/at.png" width="820" alt="The @ list in the message box with gm typed: under Connections, the two Gmail accounts, each with Only for you">
+
+Type `@` in the message box and part of a service's name or address. Under **Connections** stand the accounts that work in this chat, each with its logo and whose it is. Pick one, and the agent is told to use that account for this message, and no other of the same service.
+
+- **It changes no rule and gives no right.** Where a rule says **Ask first**, Pi still asks. It is an instruction to the agent, not a lock: to keep it from an account, set its rules to **Never**.
+- **What isn't listed doesn't work here:** your own accounts in a chat others can open, and those of other places. Before a chat has begun nobody knows who will be in it, so there your own are listed; the agent says so if one doesn't work.
+- **Not connected yet:** type at least three letters, such as `@not` for Notion. The agent then gets you [a card to connect it](#from-the-chat) when it needs it.
+- People, captains and guests stand above, under **People and agents**. Only they hear a message; a service hears nothing until the agent uses it.
+
 ## Personal and shared
 
 <img src="docs/connect.png" width="820" alt="Connecting Google Drive: Only me, or Share with the team">
@@ -158,7 +169,7 @@ Use Secrets for a key a command needs, Pi's MCP servers for a tool without risk 
 - **The return address** has port 21837 instead of 21847, because two programs can't listen on one port. Services compare the address letter by letter, so an app you registered for the original needs this one added.
 - **Reading asks first.** In the original, agents read mail and files without a question from the start. The question here also says which mail or file it is about, what the agent then sees, and where to change the rule.
 - **gSales was taken out**, and with it all that only it used: services at an address of your own, with a key from their pack. So private networks are never reached, without exception.
-- **An agent can ask you to connect a service**, with a card in the chat.
+- **An agent can ask you to connect a service**, with a card in the chat, and **`@` lists your connected services**.
 - **Spanish** beside English and German, also in the connector packs.
 - **Three fixes**, each with a test: sending set to Never counts until the mail goes out; a service's own question shows where links go and unseen characters; Drive's text is named as data too.
 - **Left out:** taking over the sign-ins of versions before accounts (they lie under the original's name, so there can be none here), and the original's release tools, website and pictures.
@@ -211,6 +222,7 @@ The tests use a fake Google, a fake directory and fake servers (`test/fake-googl
 | `server/packs.ts`, `packs/` | Connector packs |
 | `mail.ts` | A mail as the card shows it, or no mail at all |
 | `worker/tools.ts` | The agents' tools |
+| `app-mention.ts`, `web/app-mention.tsx`, `worker/mention.ts` | A service named with `@`: the list, and what the agent reads |
 | `connectable.ts`, `worker/connect.ts`, `web/connect-card.tsx` | An agent asks for a service: which ones, the tool, the card |
 | `web/` | The pages and cards |
 

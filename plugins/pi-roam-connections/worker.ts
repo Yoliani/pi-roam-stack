@@ -3,10 +3,18 @@ import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/wo
 import { Accounts, ConnectionsKind, PersonalKind } from "./contract.ts";
 import { Authors } from "./worker/authors.ts";
 import { connectLines, connectTool, wanting } from "./worker/connect.ts";
+import { appExpander } from "./worker/mention.ts";
 import { privateTool, type Source, serviceTools, skillLines, skillTool } from "./worker/tools.ts";
 
 export default defineFacet((_host, self) => {
 	const authors = new Authors();
+	/** What the agents hold now. */
+	let here: { readonly sources: () => readonly Source[]; readonly shut: () => boolean } | undefined;
+	appExpander(
+		self,
+		() => here?.sources() ?? [],
+		() => here?.shut() ?? false,
+	);
 	thingHarness(self, ConnectionsKind);
 	thingHarness(self, PersonalKind);
 	thingHarness(self, Accounts, (things) => {
@@ -19,6 +27,7 @@ export default defineFacet((_host, self) => {
 			const use = withTicks(one?.ref, "use");
 			return one && use ? [{ ref: one.ref, use }] : [];
 		});
+		here = undefined;
 		if (held.length === 0) return {};
 		const shut = held.some(({ use }) => use.shut.value);
 		const sources = () =>
@@ -33,6 +42,7 @@ export default defineFacet((_host, self) => {
 					},
 				}),
 			);
+		here = { sources, shut: () => held.some(({ use }) => use.shut.value) };
 		const now = sources();
 		return {
 			tools: [

@@ -7,6 +7,7 @@ import { PrivateNote, ResultNote, UnclearNote, WithheldNote } from "./entries.ts
 import { messages } from "./messages.ts";
 import { connectionsPlugin } from "./plugin.ts";
 import { ApprovalRequest, ConnectRequest, ConsentRequest } from "./requests.ts";
+import { appsOnPage } from "./web/app-mention.tsx";
 import { CableIcon } from "./web/cable-icon.tsx";
 import { connectionCommands } from "./web/commands.tsx";
 import { ConnectDescription, ConnectForm } from "./web/connect-card.tsx";
@@ -42,6 +43,7 @@ export default defineFacet((_host, self) => {
 		component: MyConnections,
 	});
 	connectionCommands(self);
+	appsOnPage(self);
 	composerPart(self, { slot: "below", part: connectionsPlugin.id("first"), component: FirstConnection });
 	requestForm(self, ApprovalRequest, QuestionForm, {
 		title: messages.message("questionTitle"),

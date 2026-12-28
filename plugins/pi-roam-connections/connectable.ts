@@ -9,6 +9,8 @@ export interface Connectable {
 	readonly service?: BuiltInId;
 	readonly url?: string;
 	readonly pack?: string;
+	/** Its site, for its logo, where `url` doesn't say it. */
+	readonly site?: string;
 }
 export const CONNECTABLE: readonly Connectable[] = [
 	{ name: "Gmail", service: "gmail" },
@@ -17,8 +19,8 @@ export const CONNECTABLE: readonly Connectable[] = [
 	{ name: "Linear", url: "https://mcp.linear.app/mcp" },
 	{ name: "Canva", url: "https://mcp.canva.com/mcp" },
 	{ name: "monday", url: "https://mcp.monday.com/mcp" },
-	{ name: "X", pack: "x" },
-	{ name: "LinkedIn", pack: "linkedin" },
+	{ name: "X", pack: "x", site: "https://x.com" },
+	{ name: "LinkedIn", pack: "linkedin", site: "https://www.linkedin.com" },
 ];
 export const connectable = (name: string): Connectable | undefined => CONNECTABLE.find((one) => one.name === name);
 

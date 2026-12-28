@@ -125,7 +125,12 @@ for (const [size, viewport, language] of [
 					for (const each of document.querySelectorAll("[role=dialog] *, header *, nav *"))
 						if (each.childElementCount === 0 && each.textContent === ${JSON.stringify(userInfo().username.slice(0, 1).toUpperCase())}) each.textContent = "A";
 					const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-					while (texts.nextNode()) texts.currentNode.data = texts.currentNode.data.replace(new RegExp(${JSON.stringify(userInfo().username)}, "gi"), "Alex");
+					while (texts.nextNode()) {
+						const { data } = texts.currentNode;
+						const said = data.replace(new RegExp(${JSON.stringify(userInfo().username)}, "gi"), "Alex");
+						// Written anew, the message box would lose its caret.
+						if (said !== data) texts.currentNode.data = said;
+					}
 				})()`);
 				await browser.screenshot(join(folder, `${size}-${scheme}-${name}.png`));
 			}
@@ -239,6 +244,30 @@ for (const [size, viewport, language] of [
 		await page.open(`/at/w/${notes}`);
 		await says_("Kick-off with Brook & Sons");
 		await shot("8-ask");
+
+		const empty = await chat(page.as, false);
+		await page.open(`/at/w/${empty}`);
+		await browser.wait(`document.querySelector("[data-composer-field] [contenteditable]") !== null`);
+		await browser.type(
+			"[data-composer-field] [contenteditable]",
+			language === "es" ? "Busca la oferta en @gm" : "Find the offer in @gm",
+		);
+		await says_(language === "es" ? "Solo para ti" : "Only for you");
+		await shot("12-at");
+		await browser.call("Input.dispatchKeyEvent", {
+			type: "rawKeyDown",
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+		});
+		await browser.call("Input.dispatchKeyEvent", {
+			type: "keyUp",
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+		});
+		await says_("@Gmail alex@example.com");
+		await shot("13-at-picked");
 		if (page.browser.errors.length > 0) wrong.push(`${size}: ${page.browser.errors.join("\n")}`);
 	} finally {
 		await page.close(context);

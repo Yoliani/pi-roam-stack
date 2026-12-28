@@ -6,12 +6,12 @@ What was found while copying the code, on 2026-12-27, by reading all of its serv
 
 ## Where sign-ins and keys are, and who can read them
 
-- **Kept in Pi's Secrets**, encrypted with AES-256-GCM: Google's tokens and client, other services' tokens, keys and apps (`server/sign-ins.ts:112`, `server/secret.ts:60`). Each is bound to a thing: a place's connections, or the one thing all personal accounts share (`server/secret.ts:22`).
+- **Kept in Pi's Secrets**, encrypted with AES-256-GCM: Google's tokens and client, other services' tokens, keys and apps (`server/sign-ins.ts:116`, `server/secret.ts:60`). Each is bound to a thing: a place's connections, or the one thing all personal accounts share (`server/secret.ts:22`).
 - **In the plugin's tables, in the clear:** each account's address or name, its server, its rules, and an opaque ticket for its secret (`server/book.ts:42`). Also the log.
 - **In memory, in the clear:** the tokens in use, in Pi's server (`server/account.ts:106`).
 - **Not on the page, in a chat or a worker.** The page types a key or client file and hands it to Pi's own sign-in as a secret answer (`web/use-connect.ts`). No state or method gives one back.
 - **Who can read them:** Pi's server, so every installed plugin with server code. And any program run as you, an agent's command included: Pi's data and the vault's key lie beside each other. With macOS Keychain, such a program can ask for the key too.
-- **Other people in this Pi** don't get your personal accounts listed, not even as Admins (`server.ts:177`, `test/people.test.ts`).
+- **Other people in this Pi** don't get your personal accounts listed, not even as Admins (`server.ts:185`, `test/people.test.ts`).
 - **Disconnect** deletes the secret here. It doesn't tell Google: take the access back there too.
 
 ## Every address it talks to, and when
@@ -67,7 +67,7 @@ With the first rules, and once you have connected the account:
 - **An account you set to Allow** is read without a question from then on, for every mail or file it can see.
 - It can also show the button for a private chat, read a pack's skill, and [ask for a service](#an-agent-asks-for-a-service).
 
-An agent can't connect, sign in, change a rule, answer a question or read the log: only people have those rights (`contract.ts:253`).
+An agent can't connect, sign in, change a rule, answer a question or read the log: only people have those rights (`contract.ts:257`).
 
 ## An agent asks for a service
 
@@ -77,6 +77,12 @@ An agent can't connect, sign in, change a rule, answer a question or read the lo
 - **The answer gives nothing.** It names an account; the agent then gets only what it holds here anyway. A made-up or foreign account brings it nothing (`test/connect-ask.test.ts`).
 - **The limit is counted in the session's worker**, from the requests Pi has of that session. An agent with a command line could write to Pi's data and get round it, as with everything here.
 - Agents are told on every turn which of the services aren't connected or are signed out. In a chat others can open, someone reading along could learn from the agent which of the place's shared services those are. Your own accounts aren't among them there.
+
+## A service named with @
+
+- **The message carries an account's ID and the words on the chip**, nothing else. What the agent reads is made in its own session from the accounts it holds there (`worker/mention.ts`), so an ID of somebody else's account, or of one that doesn't work in this chat, gets it only that it can't be used.
+- **It gives nothing.** The call goes the same way as any other, with every check of [the rules](#the-rules).
+- The chip's words can be an address. Whoever can read the chat reads them, and they stay there.
 
 ## Text from mails and services
 
@@ -112,7 +118,7 @@ The first three have a test each that fails without the fix.
 
 None lets an agent do more than its rules say.
 
-- **"Editors and Admins of the place" answer for a shared account**, says the original's README. It is those of the chat that asks (`requests.ts:92`), so also someone who is Editor in that one chat only. This README says so.
+- **"Editors and Admins of the place" answer for a shared account**, says the original's README. It is those of the chat that asks (`requests.ts:104`), so also someone who is Editor in that one chat only. This README says so.
 - **"Lines go after 90 days"**: they go with the next call after that (`server/log.ts:154`). Without one they stay.
 - **A post nobody knows about shows as "failed" in Latest.** When X or LinkedIn breaks off, the agent is told that it is unclear and not to try again, but the log has no word for it there (`server/rest.ts:373`, `server/calls.ts:336`).
 - **A mail's attachments show by name only**, not what is in them. The README says so, the card doesn't.
