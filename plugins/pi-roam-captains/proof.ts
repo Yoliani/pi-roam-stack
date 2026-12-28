@@ -51,6 +51,8 @@ export type Fact = { readonly entry: number; readonly at: EpochMs | null } & (
 			readonly call: string;
 			readonly end: End;
 			readonly ran: boolean;
+			/** Its output says that nothing was there to check. */
+			readonly empty?: true;
 			readonly moved?: string;
 			readonly nested?: readonly Nested[];
 			readonly told?: readonly Told[];
@@ -115,6 +117,14 @@ function toldIn(value: Args): Told[] {
 	});
 }
 
+/** Whether `output` says that nothing was checked. It can only take a 0 its meaning, never give it one. */
+export const saysEmpty = (output: string): boolean =>
+	/^make(?:\[\d+\])?: (?:.* is up to date\.|Nothing to be done for .*)$/m.test(output) ||
+	/^(?:ℹ|#) tests 0$/m.test(output) ||
+	/\bNo tests? (?:files? )?(?:were )?found\b/i.test(output) ||
+	(/^running 0 tests$/m.test(output) && !/^running [1-9]\d* tests?$/m.test(output)) ||
+	(/\[no test(?:s to run| files)\]/.test(output) && !/^ok\s(?!.*\[no tests to run\])/m.test(output));
+
 /** What entry `entry` holds for a proof; `undefined`: nothing. */
 export function factOf(entry: EntryRecord): Fact | undefined {
 	const message = entry.model?.[0];
@@ -143,6 +153,7 @@ export function factOf(entry: EntryRecord): Fact | undefined {
 			call: message.toolCallId,
 			end: endOf(message.isError, errors),
 			ran: !errors.some(({ code }) => ["blocked", "invalid_arguments", "tool_unavailable"].includes(code ?? "")),
+			...(name === "bash" && saysEmpty(text) ? { empty: true as const } : {}),
 			...(name === "bash" && moved !== undefined ? { moved } : {}),
 			// Cast: code mode's own details, as Pi's schema of them says; each is read with care.
 			...(Array.isArray(details.calls) ? { nested: details.calls as unknown as Nested[] } : {}),
@@ -201,13 +212,14 @@ export function proofOf(conversations: readonly Conversation[], isWhole: boolean
 	}[] = [];
 	type Source = { readonly from: number; readonly at: EpochMs | null; readonly by: string; readonly home: string };
 
-	const line = (command: string, end: End, folder: string, source: Source) => {
+	const line = (command: string, end: End, folder: string, source: Source, isEmpty = false) => {
 		for (const word of wordsOf(command)) words.add(word);
 		const isLong = command.length > COMMAND_READ;
 		clock++;
 		for (const [place, found] of readLine(command.slice(0, COMMAND_READ), isLong ? { why: "cut" } : end, {
 			folder,
 			home: source.home,
+			why: isEmpty ? "empty" : undefined,
 		}).entries())
 			if (found.type === "check") runs.push({ ...found, by: source.by, at: source.at, from: source.from, place });
 			else changes.push({ sure: found.sure, from: source.from, place, at: clock });
@@ -239,10 +251,18 @@ export function proofOf(conversations: readonly Conversation[], isWhole: boolean
 		}
 	};
 	/** One tool's call with its end; `isKept`: its answer stands in the transcript. */
-	const took = (name: string, args: Args, end: End, source: Source, told: readonly Told[], isKept: boolean) => {
+	const took = (
+		name: string,
+		args: Args,
+		end: End,
+		source: Source,
+		told: readonly Told[],
+		isKept: boolean,
+		isEmpty = false,
+	) => {
 		const folder = typeof args.cwd === "string" ? folderOf(source.home, args.cwd) : source.home;
 		const command = asText(args.command);
-		if (name === "bash") line(command, end, folder, source);
+		if (name === "bash") line(command, end, folder, source, isEmpty);
 		else if (EDITS.has(name)) {
 			// One that failed changed nothing.
 			if ("exit" in end && end.exit === 0) change(asText(args.path), true, source);
@@ -314,7 +334,7 @@ export function proofOf(conversations: readonly Conversation[], isWhole: boolean
 			}
 		} else if (fact.moved !== undefined)
 			behind.push({ ...call, id: fact.moved, command: asText(args.command), folder: home });
-		else took(name, args, fact.end, call, fact.told ?? [], true);
+		else took(name, args, fact.end, call, fact.told ?? [], true, fact.empty);
 	}
 	for (const { name, args, ...source } of calls.values())
 		if (name === "bash") line(asText(args.command), { why: "background" }, source.home, source);
@@ -419,20 +439,45 @@ export function claimsIn(text: string): readonly { readonly said: string; readon
 	return found.slice(0, 5);
 }
 
-/** A name with its value: an option's or a variable's. Each pattern here reads a long line once, however it is made. */
-const NAMED = /(?<![\w-])(-{0,2}[\w-]+)(=| +(?!-))(?!\$)('[^']*'|"[^"]*"|[^\s'"]+)/g;
-const KEY_NAME = /token|key|secret|passw|auth|credential/i;
+// Each pattern here reads a long line once, however it is made.
+
+/** A variable or an option with its value; in quotes of its own, up to their end. */
+const ASSIGNED = /(?<![\w-])(-{0,2}[\w-]+)=(?!\$)('[^']*'|"[^"]*"|[^\s'"]+)/g;
+const QUOTED = /(['"])([\w-]+)=(?!\$)[^'"]+\1/g;
+/** An option with its value after it. */
+const OPTION = /(?<![\w-])(--?[\w-]+)( +)(?![-$])('[^']*'|"[^"]*"|[^\s'"]+)/g;
+/** A header's, up to the quote it stands in: `x-api-key: …`. Without a space only a name of several parts is one. */
+const HEADER = /(?<![\w-])([\w-]+)(: +|(?<=-[\w]+):(?=[^\s:/]))(?:(Bearer|Basic) +)?(?!\$)[^'"]+/gi;
+/** And in JSON. */
+const FIELD = /(?<![\w-])([\w-]+)(["'] ?: ?["'])[^"']+/g;
+/** A name and password, as `curl` takes them. */
+const LOGIN = /(?<!\S)(-u ?|--(?:proxy-)?user(?:=| ))(?:'[^']*:[^']*'|"[^"]*:[^"]*"|[^\s'":]*:[^\s'"]*)/g;
 const AUTHORISED = /\b(Bearer|Basic) +(?!\$)[^\s'"]+/gi;
+/** Beginnings that services give their keys. */
+const KEY_START =
+	/(?<![A-Za-z0-9])(?:(?:sk-|gh[opsur]_|github_pat_|xox[a-z]-|A[KS]IA|glpat-|AIza|hf_|[spr]k_(?:live|test)_)[\w-]{4,}|npm_[A-Za-z0-9]{6,}(?!\w)|eyJ[\w-]+\.[\w.-]+)/g;
+
+const isKeyName = (name: string) =>
+	/token|key|secret|passwo?r?d|passphrase|auth|credential|cookie|pwd?$/i.test(name) ||
+	/(?:(?:^|[-_])pass|Pass|PASS)$/.test(name);
 
 /** `command` as it is shown: one line, short, and without what could be a key. */
 export function shown(command: string): string {
 	const text = command
 		.replace(/[\p{C}\s]+/gu, " ")
 		.replace(/:\/\/[^\s/@]+@/g, "://[hidden]@")
-		.replace(AUTHORISED, "$1 [hidden]")
-		.replace(NAMED, (all, name: string, sign: string) =>
-			KEY_NAME.test(name) && (sign === "=" || name.startsWith("-")) ? `${name}${sign}[hidden]` : all,
+		.replace(FIELD, (all, name: string, sign: string) => (isKeyName(name) ? `${name}${sign}[hidden]` : all))
+		.replace(HEADER, (all, name: string, sign: string, scheme?: string) =>
+			isKeyName(name) ? `${name}${sign}${scheme === undefined ? "" : `${scheme} `}[hidden]` : all,
 		)
+		.replace(AUTHORISED, "$1 [hidden]")
+		.replace(LOGIN, "$1[hidden]")
+		.replace(QUOTED, (all, quote: string, name: string) =>
+			isKeyName(name) ? `${quote}${name}=[hidden]${quote}` : all,
+		)
+		.replace(ASSIGNED, (all, name: string) => (isKeyName(name) ? `${name}=[hidden]` : all))
+		.replace(OPTION, (all, name: string, gap: string) => (isKeyName(name) ? `${name}${gap}[hidden]` : all))
+		.replace(KEY_START, "[hidden]")
 		.replace(/[\w+=-]{24,}/g, (word) => (/\d/.test(word) && /[a-z]/i.test(word) ? "[hidden]" : word))
 		.trim();
 	return text.length <= COMMAND_SHOWN ? text : `${text.slice(0, COMMAND_SHOWN - 1)}…`;
@@ -448,6 +493,8 @@ const WHY: Record<Unknown, string> = {
 	background: "it was running, or nobody told how it ended",
 	noEnd: "it was stopped or ran out of time",
 	notStarted: "its line says a command wasn't found or couldn't start",
+	option: "it ended with 0, but an option or a variable in its line may change what 0 means",
+	empty: "it ended with 0, but may have found nothing to check",
 	cut: "Pi keeps only the start of so long a command from a script",
 	harness: "a harness's steps have no exit code",
 	unseen: "it ran where its exit code isn't kept",

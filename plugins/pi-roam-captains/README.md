@@ -135,9 +135,11 @@ A report says "all tests pass". Under it the captain reads what the session's tr
 
 **How it ended** comes from exit codes alone, never from what the output seems to say:
 
-- *Passed:* exit code 0, and the command line lets that 0 speak for the check.
+- *Passed:* exit code 0, the command line lets that 0 speak for the check, and each of its options is known to leave the 0 its meaning.
 - *Failed:* another exit code, and nothing else in the line is likely to have caused it.
 - *Unknown:* everything else, with the reason. A pipe without `pipefail`, `; next` or `|| true`, a loop, several commands of which one failed, a stop or a time limit, a command that wasn't found, one still running.
+
+**Options** can turn a 0 into nothing: `ruff check --exit-zero` says 0 whatever it finds, `jest --passWithNoTests` also without a test, and `make -n test` runs nothing. For each tool the plugin has a list of the options that leave its exit code alone (`check-options.ts`). One that isn't on the list makes a 0 *unknown*, never *passed*; one known to check nothing makes it no check at all. A 0 is *unknown* too where nothing may have been there to check: tests picked by name (`-t login`), `xargs`, `eslint` without a file, `node --test` without one, `ctest`, or output such as "No tests found". A failure stays a failure, whatever the options.
 
 **A change of files** is an edit by the file tools or a command that writes (`sed -i`, `>`, `mv`, `rm`, `--fix`). What may have changed some, such as `git pull`, an install or a line of Python, says *may have*. Temporary folders don't count, and `.md`, `.txt`, `.rst` and `.log` files only where builds or tests read them: `requirements*.txt`, `constraints*.txt`, `CMakeLists.txt`, and what lies in a folder for tests, fixtures or snapshots.
 
@@ -149,9 +151,11 @@ What it can't know:
 - **Scripts** of the agent: Pi keeps 200 characters of each command in them. A longer one is *unknown*.
 - **Terminals, and keys from the Secrets plugin used inside a script:** their exit codes aren't in the transcript. Commands of the Shell plugin count once a message or a look says how they ended.
 - **What others did for it,** in another session or a harness conversation beside it, isn't read. Its own subagents are, and are named.
+- **What a project's own script does:** `npm test` counts by its name and exit code. If the script behind it is `echo ok` or has `--passWithNoTests` inside, it still says *passed*. So do settings that switch rules off, and a folder or file given to a tool that holds little.
+- **Tools it doesn't know,** such as `docker compose run app npm test` or `coverage run`: no check is seen there.
 - **A script it wrote itself** can be called `test.sh` and do nothing. This shows what ran, not that the work is right: a verifier does that.
 
-**Who sees it:** whoever may read the session's transcript, and nobody else. Of a command 160 characters are shown, without what looks like a key; its output is never passed on. A key in a form that nothing gives away can't be recognised. The server keeps only counts for the card, and up to which entry they were read.
+**Who sees it:** whoever may read the session's transcript, and nobody else. Of a command 160 characters are shown, without what looks like a key; its output is never passed on. Hidden are values after names such as `--token`, `--pw` or `API_KEY=`, name and password after `-u`, headers such as `x-api-key: …`, and the beginnings services give their keys (`sk-`, `ghp_`, `AKIA` and others). A key in a form that nothing gives away, such as a bare word or after `-p`, can't be recognised. The server keeps only counts for the card, and up to which entry they were read.
 
 **When it is read:** as a report goes to the captain, and when asked for. A report waits up to 15 seconds for it, then goes without it and says so. Asking may start the session's worker process, as reading its transcript does, but starts no run of its agent and doesn't count as activity. That works for a session at rest, one whose run failed, and one whose machine is away, because transcripts are on this Pi. An archived session can't be read. Where it can't be read, it says so and shows nothing from before; once a session went on after its last report, the card's line says "At its last report". The newest 20,000 entries are read, 100 at a time; the next time only new ones.
 
@@ -269,7 +273,7 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 ```text
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
-proof.ts         a session's checks from its transcript, by rule; shell-line.ts what a command line runs and how each part ended; proof-worker.ts reads them in the session, proof-server.ts asks for them and counts them, crew-checks.tsx shows them
+proof.ts         a session's checks from its transcript, by rule; shell-line.ts what a command line runs and how each part ended; check-options.ts which options leave an exit code its meaning; proof-worker.ts reads them in the session, proof-server.ts asks for them and counts them, crew-checks.tsx shows them
 rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
 learn.ts         a rule from a correction: the captain's tool, and what keeps its rules from other words; rules.ts the same on the server; rule-text.ts the page as text
 decisions.ts     the Decisions page: how a line gets in and is found

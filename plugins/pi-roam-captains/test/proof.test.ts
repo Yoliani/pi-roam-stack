@@ -76,7 +76,7 @@ it("says passed only where the exit code speaks for the check", () => {
 		["for f in a b; do npx vitest run $f; done", 0, "tests shape: vitest run $f"],
 		["echo $(npm test)", 0, "tests shape: npm test"],
 		["exit 0; npm test", 0, "tests shape: npm test"],
-		["npm run test --if-present", 0, "tests shape: npm run test --if-present"],
+		["npm run test --if-present", 0, "tests empty: npm run test --if-present"],
 	]);
 });
 
@@ -142,6 +142,7 @@ type Step = Partial<{
 	exit: number;
 	why: "noEnd";
 	blocked: boolean;
+	empty: true;
 	nested: object[];
 	moved: string;
 	told: object[];
@@ -219,6 +220,11 @@ it("reads scripts, whose calls are kept cut, and calls that never ran", () => {
 	assert.equal(proof([long]).whole, false);
 	assert.deepEqual(lines([{ ...run("npm test"), blocked: true }]), []);
 	assert.deepEqual(lines([{ args: { command: "npm test" }, why: "noEnd" }]), ["npm test unknown noEnd"]);
+});
+
+it("takes what the output says of nothing found, and only for a 0", () => {
+	assert.deepEqual(lines([{ ...run("make test"), empty: true }]), ["make test unknown empty"]);
+	assert.deepEqual(lines([{ ...run("make test", 2), empty: true }]), ["make test failed"]);
 });
 
 it("says nothing of how a command ended that is too long to be read whole", () => {

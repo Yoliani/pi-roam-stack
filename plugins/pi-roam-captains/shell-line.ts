@@ -5,6 +5,28 @@
 // (https://github.com/githubnext/superego, `profiles/lead/intent.ts` and `proof.ts`), Copyright (c) 2026 GitHub Next,
 // MIT: see LICENSE-superego.
 
+import {
+	graver,
+	isOff,
+	MANAGED,
+	MANAGER,
+	NODE_TESTS,
+	PASSED_ON,
+	PROGRAMS,
+	RUNNERS,
+	read,
+	SCRIPT as SCRIPT_OPTIONS,
+	SHELL,
+	SSH,
+	SWAYING,
+	sways,
+	TARGETS,
+	TELLS,
+	TOOLS as TOOL_OPTIONS,
+	UNITTEST,
+	VERBS as VERB_OPTIONS,
+	WRAPPERS,
+} from "./check-options.ts";
 import type { CheckKind, Unknown } from "./contract.ts";
 
 /** How a command ended: with this exit code, or nobody can say, and why. */
@@ -273,25 +295,7 @@ function endsOf(parts: readonly Part[], end: End): readonly End[] {
 	);
 }
 
-/** What runs the rest of its words as a command, with its options that take a value. */
-const WRAPPERS: Readonly<Record<string, readonly string[]>> = {
-	env: ["-u", "--unset", "-C", "--chdir"],
-	timeout: ["-s", "--signal", "-k", "--kill-after"],
-	gtimeout: ["-s", "--signal", "-k", "--kill-after"],
-	nice: ["-n"],
-	nohup: [],
-	time: [],
-	exec: [],
-	command: [],
-	caffeinate: ["-t", "-w"],
-	sudo: ["-u", "-g"],
-	stdbuf: ["-i", "-o", "-e"],
-	npx: ["-p", "--package"],
-	pnpx: [],
-	bunx: ["-p", "--package"],
-	xargs: ["-n", "-I", "-L", "-P", "-d", "-s", "-a"],
-};
-/** The same, once their second word is this one. */
+/** What runs the rest of its words as a command once their first is one of these; `WRAPPERS` does so always. */
 const RUNS: Readonly<Record<string, readonly string[]>> = {
 	uv: ["run"],
 	poetry: ["run"],
@@ -316,33 +320,55 @@ function past(words: readonly string[], valued: readonly string[] = []): readonl
 	return words.slice(at);
 }
 
-/** A command without what only wraps it; `line`: a whole line it hands to a shell. */
-export function unwrap(all: readonly string[]): { readonly words: readonly string[]; readonly line?: string } {
+type Inside = {
+	/** None: what wraps it doesn't run it. */
+	readonly words: readonly string[];
+	/** A whole line it hands to a shell. */
+	readonly line?: string;
+	/** What its wrapping leaves open where it ended with 0. */
+	readonly why?: Unknown | undefined;
+};
+
+/** A command without what only wraps it. */
+export function unwrap(all: readonly string[]): Inside {
 	let words = all;
+	let why: Unknown | undefined;
 	for (;;) {
-		while (words.length > 0 && ASSIGNED.test(words[0]!)) words = words.slice(1);
+		while (words.length > 0 && ASSIGNED.test(words[0]!)) {
+			if (SWAYING.test(words[0]!)) why = "option";
+			words = words.slice(1);
+		}
 		const [first, ...args] = words;
 		if (first === undefined) return { words };
-		const name = base(first);
-		if (Object.hasOwn(WRAPPERS, name)) {
-			words = past(args, WRAPPERS[name]);
-			if (name.endsWith("timeout")) words = words.slice(1);
-			continue;
-		}
-		if (Object.hasOwn(RUNS, name) && RUNS[name]!.includes(args[0] ?? "")) {
-			words = past(args.slice(1), ["-p", "--package", "--with", "--env-file"]);
+		const known = base(first);
+		const name = known === "gtimeout" ? "timeout" : known === "pnpx" || known === "bunx" ? "npx" : known;
+		const isRunner = Object.hasOwn(RUNS, name) && RUNS[name]!.includes(args[0] ?? "");
+		if (Object.hasOwn(WRAPPERS, name) || isRunner) {
+			const {
+				isNone,
+				why: own,
+				rest,
+			} = isRunner ? read(args.slice(1), RUNNERS, true) : read(args, WRAPPERS[name]!, true);
+			if (isNone) return { words: [] };
+			// Without input some run nothing, and say 0.
+			why = graver(graver(why, own), name === "xargs" ? "empty" : undefined);
+			words = name === "timeout" ? rest.slice(1) : rest;
 			continue;
 		}
 		if (SHELLS.has(name)) {
 			const at = args.findIndex((arg) => /^-\w*c$/.test(arg));
-			const line = at < 0 ? undefined : past(args.slice(at + 1))[0];
-			if (line !== undefined) return { words, line };
+			const line = at < 0 ? undefined : past(args.slice(at + 1), ["-o", "-O"])[0];
+			if (line !== undefined) {
+				const { isNone, why: own } = read(args.slice(0, args.indexOf(line)), SHELL);
+				return isNone ? { words: [] } : { words, line, why: graver(why, own) };
+			}
 		}
 		if (name === "ssh") {
-			const rest = past(args, ["-i", "-p", "-o", "-l", "-F", "-J"]).slice(1);
-			if (rest.length > 0) return { words, line: rest.join(" ") };
+			const { isNone, why: own, rest } = read(args, SSH, true);
+			if (isNone) return { words: [] };
+			if (rest.length > 1) return { words, line: rest.slice(1).join(" "), why: graver(why, own) };
 		}
-		return { words };
+		return { words, why };
 	}
 }
 
@@ -352,18 +378,17 @@ const kinds = (kind: CheckKind, names: string): Kinds =>
 
 /** Programs that check, whatever they are given. */
 const TOOLS: Kinds = {
-	...kinds("tests", "vitest jest mocha ava tap uvu karma pytest py.test tox nox rspec phpunit pest bats ctest"),
+	...kinds("tests", "vitest jest mocha ava tap uvu pytest py.test tox nox rspec phpunit pest bats ctest"),
 	...kinds("types", "tsc tsgo vue-tsc svelte-check mypy pyright"),
-	...kinds(
-		"lint",
-		"eslint oxlint stylelint shellcheck swiftlint rubocop flake8 pylint golangci-lint actionlint hadolint",
-	),
+	...kinds("lint", "eslint oxlint stylelint shellcheck swiftlint rubocop flake8 pylint actionlint hadolint"),
 };
 /** Programs that check with one of these as their first word. */
 const VERBS: Readonly<Record<string, Kinds>> = {
 	playwright: { test: "pages" },
 	cypress: { run: "pages" },
+	karma: { start: "tests" },
 	biome: kinds("lint", "check lint ci"),
+	"golangci-lint": { run: "lint" },
 	ruff: { check: "lint" },
 	cargo: { test: "tests", nextest: "tests", check: "types", clippy: "lint" },
 	go: { test: "tests", vet: "lint" },
@@ -376,33 +401,8 @@ const VERBS: Readonly<Record<string, Kinds>> = {
 	dart: { test: "tests", analyze: "lint" },
 	"pre-commit": { run: "lint" },
 };
-/** What runs a target by its name. */
-const TARGETS = new Set([
-	"make",
-	"gmake",
-	"just",
-	"task",
-	"rake",
-	"gradle",
-	"gradlew",
-	"mvn",
-	"turbo",
-	"nx",
-	"xcodebuild",
-]);
 const MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
 const MANAGER_VALUED = ["-w", "--workspace", "--prefix", "-C", "--dir", "--cwd", "--filter", "-F"];
-const PROGRAMS: Readonly<Record<string, readonly string[]>> = {
-	node: ["-r", "--require", "--import", "--loader", "-C", "--conditions"],
-	tsx: [],
-	"ts-node": [],
-	python: ["-W", "-X"],
-	python3: ["-W", "-X"],
-	ruby: ["-r", "-I"],
-	sh: ["-o"],
-	bash: ["-o", "-O"],
-	zsh: ["-o"],
-};
 /** With one of these a check only says something of itself. */
 const NO_RUN = new Set(
 	"--help -h --version --list --listTests --collect-only --showConfig --print-config --dry-run --init".split(" "),
@@ -410,11 +410,16 @@ const NO_RUN = new Set(
 
 const SCRIPT = /\.(?:sh|bash|zsh|[cm]?[jt]sx?|py|rb)$/;
 
+/** What a script does that is only named after a check: `test:setup`. */
+const NO_CHECK =
+	/^(?:setup|clean|build|prepare|install|init|reset|seed|generate|gen|up|down|start|stop|serve|list|help|report|update)$/;
+
 /** What a script or target of a project checks, by its name: `test:unit`, `check`, `scripts/lint.sh`. */
 function kindOfScript(name: string): CheckKind | undefined {
 	const whole = base(name).toLowerCase();
 	const bare = whole.replace(SCRIPT, "");
 	const [head = "", ...rest] = bare.split(/[:._-]/);
+	if (rest.some((each) => NO_CHECK.test(each))) return undefined;
 	if (["e2e", "smoke"].includes(head)) return "pages";
 	if (
 		/^(?:tests?|specs?)$/.test(head) ||
@@ -427,74 +432,182 @@ function kindOfScript(name: string): CheckKind | undefined {
 	return ["check", "checks", "verify", "validate", "ci"].includes(head) ? "project" : undefined;
 }
 
-type Known = { readonly kind: CheckKind; readonly word: string; readonly runs: number };
+type Known = {
+	readonly kind: CheckKind;
+	readonly word: string;
+	/** How many of the words say what runs, the rest what it runs on. */
+	readonly runs: number;
+	/** What its options leave open where it ended with 0. */
+	readonly why?: Unknown | undefined;
+};
 
-/** What check `words` runs; `runs`: how many of them say what runs, the rest what it runs on. */
+/** What check `words` runs; `undefined`: none. */
 function checkIn(words: readonly string[], where: Where): Known | undefined {
 	const [first, ...args] = words;
 	if (first === undefined || args.some((arg) => NO_RUN.has(arg))) return undefined;
-	if (args.length === 1 && /^-[vV]$/.test(args[0]!)) return undefined;
 	const name = base(first);
 	const at = (rest: readonly string[]) => words.length - rest.length;
-	if (Object.hasOwn(TOOLS, name)) {
-		if (/^(?:bench|list|init)$/.test(args[0] ?? "")) return undefined;
-		return { kind: TOOLS[name]!, word: name, runs: args[0] === "run" ? 2 : 1 };
-	}
-	if (name === "prettier")
-		return args.some((arg) => arg === "--check" || arg === "-c") ? { kind: "lint", word: name, runs: 1 } : undefined;
-	if (Object.hasOwn(VERBS, name)) {
-		const rest = past(args);
+	/** A project's own script or file, which gets `given`. */
+	const script = (
+		kind: CheckKind,
+		word: string,
+		runs: number,
+		given: readonly string[],
+		options = SCRIPT_OPTIONS,
+		before?: Unknown,
+	) => {
+		const own = read(given, options);
+		const passed = read(own.after, SCRIPT_OPTIONS);
+		if (own.isNone || passed.isNone) return undefined;
+		const isSwayed = given.some(sways) ? "option" : undefined;
+		return { kind, word, runs, why: graver(graver(before, isSwayed), graver(own.why, passed.why)) };
+	};
+	if (Object.hasOwn(TOOLS, name) || (name === "prettier" && args.some((arg) => arg === "--check" || arg === "-c"))) {
+		const kind = TOOLS[name] ?? "lint";
+		// Asked not to ask, it checks too.
+		const isBoth = name === "mypy" && args.includes("--non-interactive");
+		const { isNone, why, rest, after } = read(
+			isBoth ? args.filter((arg) => arg !== "--install-types") : args,
+			TOOL_OPTIONS[name]!,
+		);
+		if (isNone) return undefined;
 		const verb = rest[0] ?? "";
-		return Object.hasOwn(VERBS[name]!, verb)
-			? { kind: VERBS[name]![verb]!, word: `${name} ${verb}`, runs: at(rest) + 1 }
-			: undefined;
+		if (name === "vitest" && /^(?:bench|list|init)$/.test(verb)) return undefined;
+		if (name === "ava" && verb === "reset-cache") return undefined;
+		if (name === "tox" && /^(?:l|list|c|config|d|devenv|de|depends|q|quickstart)$/.test(verb)) return undefined;
+		if (name === "swiftlint" && /^(?:rules|docs|version|generate-docs|reporters)$/.test(verb)) return undefined;
+		const passed = read(after, SCRIPT_OPTIONS).why;
+		const own = ((): Unknown | undefined => {
+			if (isOff(args) || (name === "vitest" && /^(?:watch|dev)$/.test(verb))) return "option";
+			const mayBeEmpty =
+				(name === "vitest" && verb === "related") ||
+				// Without a file some versions only say how they are used.
+				((name === "eslint" || name === "stylelint") && rest.length + after.length === 0) ||
+				(name === "ctest" && !args.includes("--no-tests=error")) ||
+				(name === "uvu" && rest.length > 1);
+			return mayBeEmpty ? "empty" : undefined;
+		})();
+		return { kind, word: name, runs: args[0] === "run" ? 2 : 1, why: graver(graver(why, passed), own) };
+	}
+	if (Object.hasOwn(VERBS, name)) {
+		const rest = past(args[0]?.startsWith("+") === true ? args.slice(1) : args);
+		const [verb = "", ...given] = rest;
+		if (!Object.hasOwn(VERBS[name]!, verb)) return undefined;
+		const word = `${name} ${verb}`;
+		const { isNone, why, rest: on, after } = read(given, VERB_OPTIONS[name]![verb]!);
+		const passed = read(after, PASSED_ON[word] ?? SCRIPT_OPTIONS);
+		if (isNone || passed.isNone) return undefined;
+		if (/^(?:cargo nextest|swift test)$/.test(word) && on[0] === "list") return undefined;
+		if (word === "cargo nextest" && on[0] !== "run") return undefined;
+		const mayBeEmpty =
+			// A name to look for that no test has.
+			(word === "cargo nextest" && on.length > 1) ||
+			(word === "cargo test" && (on.length > 0 || passed.rest.length > 0)) ||
+			(name === "go" &&
+				given.some(
+					(arg, index) => /^--?count=0$/.test(arg) || (/^--?count$/.test(arg) && given[index + 1] === "0"),
+				)) ||
+			(name === "pre-commit" && !given.some((arg) => arg === "-a" || arg === "--all-files"));
+		// What stands before the verb is the program's own: seldom there, and not looked into.
+		const before =
+			args.slice(0, args.indexOf(verb)).some((arg) => arg.startsWith("-")) || isOff(given) ? "option" : undefined;
+		const why2 = graver(graver(before, why), graver(passed.why, mayBeEmpty ? "empty" : undefined));
+		return { kind: VERBS[name]![verb]!, word, runs: at(rest) + 1, why: why2 };
 	}
 	if (MANAGERS.has(name)) {
-		let rest = past(args, MANAGER_VALUED);
+		const own = read(args, MANAGER, true);
+		if (own.isNone) return undefined;
+		let { rest, why } = own;
 		if (name === "npm" && /^(?:t|tst|test)$/.test(rest[0] ?? ""))
-			return { kind: "tests", word: "test", runs: at(rest) + 1 };
+			return script("tests", "test", at(rest) + 1, rest.slice(1), MANAGED, why);
 		const isRun = rest[0] === "run" || rest[0] === "run-script";
 		// npm runs a script only with `run`.
 		if (!isRun && name === "npm") return undefined;
-		if (isRun) rest = past(rest.slice(1), MANAGER_VALUED);
-		const [script] = rest;
-		if (script === undefined) return undefined;
-		const kind = kindOfScript(script);
-		if (kind !== undefined) return { kind, word: script, runs: at(rest) + 1 };
-		const tool = isRun ? undefined : checkIn(rest, where);
-		return tool && { ...tool, runs: at(rest) + tool.runs };
-	}
-	if (TARGETS.has(name)) {
-		for (const [index, arg] of args.entries()) {
-			const kind = arg.startsWith("-") ? undefined : kindOfScript(arg.replace(/^.*:/, ""));
-			if (kind !== undefined) return { kind, word: arg, runs: index + 2 };
+		if (isRun) {
+			const next = read(rest.slice(1), MANAGER, true);
+			if (next.isNone) return undefined;
+			rest = next.rest;
+			why = graver(why, next.why);
 		}
-		return undefined;
+		const [called] = rest;
+		if (called === undefined) return undefined;
+		const kind = kindOfScript(called);
+		if (kind !== undefined) return script(kind, called, at(rest) + 1, rest.slice(1), MANAGED, why);
+		const tool = isRun ? undefined : checkIn(rest, where);
+		return tool && { ...tool, runs: at(rest) + tool.runs, why: graver(why, tool.why) };
+	}
+	const runner = name === "gmake" ? "make" : name === "gradlew" ? "gradle" : name === "mvnw" ? "mvn" : name;
+	if (Object.hasOwn(TARGETS, runner)) {
+		const { isNone, why, rest, after } = read(args, TARGETS[runner]!);
+		const [verb = ""] = rest;
+		if (isNone || TELLS.test(verb)) return undefined;
+		// nx names its targets by an option.
+		const named =
+			runner === "nx" ? args.filter((_arg, index) => /^(?:-t|--targets?)$/.test(args[index - 1] ?? "")) : [];
+		const target = [...rest, ...named].find((arg) => kindOfScript(arg.replace(/^.*:/, "")) !== undefined);
+		if (target === undefined) return undefined;
+		const kind = kindOfScript(target.replace(/^.*:/, ""))!;
+		const isSwayed = args.some(sways) ? "option" : undefined;
+		const affected =
+			runner === "nx" && (verb === "affected" || (verb === "format:check" && !args.includes("--all")))
+				? "empty"
+				: undefined;
+		const passed = read(after, SCRIPT_OPTIONS).why;
+		return {
+			kind,
+			word: target,
+			runs: args.indexOf(target) + 2,
+			why: graver(graver(isSwayed, why), graver(passed, affected)),
+		};
 	}
 	if (Object.hasOwn(PROGRAMS, name)) {
-		if (name === "node" && args.includes("--test")) return { kind: "tests", word: "--test", runs: 1 };
-		if (/^(?:sh|bash|zsh)$/.test(name) && args.includes("-n")) return undefined;
-		const module = name.startsWith("python") ? args.indexOf("-m") : -1;
-		if (module >= 0) {
-			const rest = args.slice(module + 1);
-			if (rest[0] === "unittest") return { kind: "tests", word: "unittest", runs: at(rest) + 1 };
-			const tool = checkIn(rest, where);
-			return tool && { ...tool, runs: at(rest) + tool.runs };
+		if ((name === "node" || name === "tsx") && args.includes("--test")) {
+			const { isNone, why, rest } = read(args, NODE_TESTS);
+			// A file by its name has to be there; a folder or a pattern may hold no test, and then it says 0.
+			const mayBeEmpty = rest.some((file) => /^[^*?[{]+\.[cm]?[jt]sx?$/.test(file)) ? undefined : "empty";
+			return isNone ? undefined : { kind: "tests", word: "--test", runs: 1, why: graver(why, mayBeEmpty) };
 		}
-		const rest = past(args, PROGRAMS[name]);
+		const module = name.startsWith("python") ? args.indexOf("-m") : -1;
+		const own = read(module < 0 ? args : args.slice(0, module), PROGRAMS[name]!, true);
+		if (own.isNone) return undefined;
+		if (module >= 0) {
+			// A file before it: that one runs, and gets the rest.
+			if (own.rest.length > 0) return undefined;
+			const rest = args.slice(module + 1);
+			if (rest[0] === "unittest") {
+				const { isNone, why, rest: on } = read(rest.slice(1), UNITTEST);
+				if (isNone) return undefined;
+				// Without a test it said 0 before Python 3.12.
+				const mayBeEmpty = on.length === 0 || on[0] === "discover" ? "empty" : undefined;
+				return {
+					kind: "tests",
+					word: "unittest",
+					runs: at(rest) + 1,
+					why: graver(graver(own.why, why), mayBeEmpty),
+				};
+			}
+			const tool = checkIn(rest, where);
+			return tool && { ...tool, runs: at(rest) + tool.runs, why: graver(own.why, tool.why) };
+		}
+		const { rest } = own;
 		const [file] = rest;
 		const kind =
 			file === undefined || !SCRIPT.test(file) || isTemporary(file, where) ? undefined : kindOfScript(file);
-		return kind && { kind, word: base(file!), runs: at(rest) + 1 };
+		return kind && script(kind, base(file!), at(rest) + 1, rest.slice(1), SCRIPT_OPTIONS, own.why);
 	}
 	const isFile = first.includes("/") || SCRIPT.test(first);
 	const kind = isFile && !isTemporary(first, where) ? kindOfScript(first) : undefined;
-	return kind && { kind, word: name, runs: 1 };
+	return kind && script(kind, name, 1, args);
 }
 
 const TEMPORARY = /^(?:\/tmp|\/private\/tmp|\/var\/folders|\/private\/var\/folders|\/dev|\$\{?TMPDIR\}?)(?:\/|$)/;
 /** Where a command runs, and the folder its session works in; `""`: not known. */
-export type Where = { readonly folder: string; readonly home: string };
+export type Where = {
+	readonly folder: string;
+	readonly home: string;
+	/** What stands around the command leaves open where it ended with 0. */
+	readonly why?: Unknown | undefined;
+};
 const NOWHERE: Where = { folder: "", home: "" };
 
 /** Whether `path` is nobody's work: a device, or a temporary file outside the session's own folder. */
@@ -623,21 +736,28 @@ export function readLine(line: string, end: End, where: Where = NOWHERE, depth =
 	for (const [index, { words: all, writes, inner, fed }] of parts.entries()) {
 		const own = ends[index]!;
 		for (const each of inner) found.push(...readLine(each, { why: "shape" }, at, depth + 1));
-		const { words, line: whole } = unwrap(all);
+		const { words, line: whole, why } = unwrap(all);
+		// Set for all that follows.
+		if ((all[0] === "export" || all.every((word) => ASSIGNED.test(word))) && all.some((word) => SWAYING.test(word)))
+			at = { ...at, why: "option" };
+		// From here on the shell only reads.
+		if (all[0] === "set" && all.some((word) => /^-[a-z]*n/.test(word) || word === "noexec"))
+			at = { ...at, why: "option" };
 		if (words[0] === "cd" && words[1] !== undefined) {
-			at = { ...where, folder: folderOf(at.folder, words[1]) };
+			at = { ...at, folder: folderOf(at.folder, words[1]) };
 			continue;
 		}
 		if (writes.some((file) => matters(file, at)))
 			found.push({ type: "change", sure: ran && !writes.every((file) => file.startsWith("$")) });
 		if (whole !== undefined) {
-			found.push(...readLine(whole, own, at, depth + 1));
+			found.push(...readLine(whole, own, { ...at, why: graver(at.why, why) }, depth + 1));
 			continue;
 		}
 		const change = changeIn(words, fed, at);
 		if (change !== undefined) found.push({ type: "change", sure: change && ran });
 		const check = checkIn(words, at);
 		if (check === undefined) continue;
+		const open = graver(graver(at.why, why), check.why);
 		found.push({
 			type: "check",
 			kind: check.kind,
@@ -645,8 +765,7 @@ export function readLine(line: string, end: End, where: Where = NOWHERE, depth =
 			command: words.map(inQuotes).join(" "),
 			base: words.slice(0, check.runs).map(inQuotes).join(" "),
 			folder: at.folder,
-			// It passes too where there is no such script.
-			end: "exit" in own && own.exit === 0 && words.includes("--if-present") ? { why: "shape" } : own,
+			end: "exit" in own && own.exit === 0 && open !== undefined ? { why: open } : own,
 		});
 	}
 	return found;

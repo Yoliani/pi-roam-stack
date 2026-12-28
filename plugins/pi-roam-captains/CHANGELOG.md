@@ -3,7 +3,7 @@
 ## [0.14.0]
 
 - **Proof of work.** Under a crew session's report the captain now reads which checks really ran (tests, type checks, linters, page tests and a project's own check), how each last ended, and whether files changed after it. It is read from the session's transcript, not from what the session says, and by fixed rules: no model is asked and nothing is spent.
-- A check has *passed* or *failed* only where its exit code says so. Everything else is *unknown*, with the reason: `npm test | tail`, for one, hides how the tests ended.
+- A check has *passed* or *failed* only where its exit code says so. Everything else is *unknown*, with the reason: `npm test | tail`, for one, hides how the tests ended, and an option the plugin doesn't know may change what an exit code means.
 - If a report says that a command passed and its transcript has no such command, the captain is told that too, where it is certain.
 - On the crew's card each session has a line for it. Press the line to see each check.
 - It informs and stops nothing. The captain can ask for it at any time for a session it may read; that starts no run and doesn't count as activity.

@@ -318,7 +318,8 @@ export type CheckKind = Static<typeof CheckKind>;
 /**
  * Why nobody can say how a check ended. By its line: a `pipe`, a command after it (`next`), an `or`, a `shape` such as a
  * loop, `several` that could have failed. By how it went: in the `background`, with no end of its own (`noEnd`: stopped,
- * out of time), never `notStarted`. By what is kept of it: `cut` short, a `harness`'s step, or its exit code `unseen`.
+ * out of time), never `notStarted`. By what 0 means: an `option` that may change it, or it may have found nothing (`empty`).
+ * By what is kept of it: `cut` short, a `harness`'s step, or its exit code `unseen`.
  */
 export const Unknown = oneOf(
 	"pipe",
@@ -329,6 +330,8 @@ export const Unknown = oneOf(
 	"background",
 	"noEnd",
 	"notStarted",
+	"option",
+	"empty",
 	"cut",
 	"harness",
 	"unseen",
