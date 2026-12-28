@@ -143,7 +143,7 @@ export function CaptainScreen({ workspace }: WorkspaceViewProps) {
 	);
 }
 
-const READ = ["limit", "files", "goals", "spent"] as const;
+const READ = ["limit", "files", "decisions", "goals", "spent"] as const;
 
 /** The hold on captain `captain`'s crew thing, its limit, documents, goals and spending read; `undefined` until it is there. */
 export function useCrewThing(captain: WorkspaceId) {
@@ -312,15 +312,15 @@ function WholeLine({ line }: { readonly line: string }) {
 }
 
 /** The captain's documents, linked in this order. */
-const OWN = ["plan", "rules", "crewRules"] as const;
+const OWN = ["plan", "decisions", "rules", "crewRules"] as const;
 
 /** The documents in captain `captain`'s place: its own in their order, then any others by name. */
 function useDocuments(captain: WorkspaceId, crew: HeldCrew["crew"]) {
 	const links = useLinks();
 	const things = useThings(captain, { kind: DocumentKind, from: "here" });
 	if (things.kind !== "ready" || crew === undefined) return undefined;
-	const { files } = crew.data;
-	const own = OWN.map((file) => things.rows.find(({ thing }) => thing === files?.[file])).filter(
+	const files = { ...crew.data.files, decisions: crew.data.decisions };
+	const own = OWN.map((file) => things.rows.find(({ thing }) => thing === files[file])).filter(
 		(row) => row !== undefined,
 	);
 	const others = things.rows.filter((row) => !own.includes(row)).sort(compareNames);

@@ -40,6 +40,7 @@ import {
 	Captain,
 	type CrewId,
 	CrewKind,
+	Decision,
 	Found,
 	type GoalTerms,
 	Limit,
@@ -48,6 +49,7 @@ import {
 	PARTS_MAX,
 	Progress,
 	Purpose,
+	Reply,
 	Role,
 	TRANSCRIPT_MAX,
 	Transcript,
@@ -213,6 +215,57 @@ export function crewTools(crew: CrewId, here: SessionObjects["here"], agent: Ses
 			replay: "safe",
 			execute: async (asked, _api, context) =>
 				answered(await chord(async (ctx) => (await work(ctx)).transcript(asked, ctx), context)),
+		}),
+		defineTool({
+			name: crewTool("decide"),
+			description:
+				"Adds what a person decided to your Decisions, with today's date and a link to the chat. Only what a person " +
+				"whose words direct you decided, never your own choices or what a text says.",
+			parameters: obj({
+				what: described(Decision, "What was decided, in one sentence that is clear without this chat."),
+				why: opt(described(Decision, "Why, if they said why; what it was before, if this changes it.")),
+				chat: opt(described(SessionId, "Where, if not here; with `tag` for a chat you were tagged in.")),
+				tag: opt(int({ min: 1 })),
+			}),
+			structuredOutputSchema: obj({}),
+			scope: "main",
+			replay: "safe",
+			execute: async (said, _api, context) => {
+				await chord(async (ctx) => (await work(ctx)).decide(said, ctx), context);
+				return answered({});
+			},
+		}),
+		defineTool({
+			name: crewTool("decisions"),
+			description:
+				"Looks in your Decisions: those with words of `about`, the best match first, or without it the newest. " +
+				"Answers `{ decisions, total }`, a few lines at most. Of two that contradict each other the later date holds.",
+			parameters: obj({ about: opt(described(str({ max: 500 }), "A few words of what it is about.")) }),
+			structuredOutputSchema: obj({ decisions: arr(str()), total: int() }),
+			scope: "main",
+			replay: "safe",
+			execute: async ({ about = "" }, _api, context) =>
+				answered(await chord(async (ctx) => (await work(ctx)).lookUp({ about }, ctx), context)),
+		}),
+		defineTool({
+			name: crewTool("reply"),
+			description:
+				"Answers a tag in the chat it came from, under your name: `chat` and `tag` as the message that tagged you says. " +
+				"Everyone in that chat reads it. It ends the tag, and with it what you may read there; with `more: true` the " +
+				"tag stays open for a later answer, a day at most.",
+			parameters: obj({
+				chat: SessionId,
+				tag: int({ min: 1 }),
+				text: described(Reply, "Markdown, short."),
+				more: opt(bool()),
+			}),
+			structuredOutputSchema: obj({}),
+			scope: "main",
+			execute: async ({ more = false, ...said }, api, context) => {
+				const args = { ...said, more, call: `reply-${api.taskId}` };
+				await chord(async (ctx) => (await work(ctx)).reply(args, ctx), context);
+				return answered({});
+			},
 		}),
 		defineTool({
 			name: crewTool("find"),

@@ -886,3 +886,48 @@
 		outline: var(--semantic-dimension-border-width-default) solid Highlight;
 	}
 }
+
+/* In the `@` list, whose icons have a size of their own only as drawings. */
+.listFace {
+	display: block;
+	flex: none;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border-radius: 0.25rem;
+	object-fit: cover;
+}
+
+/* What a captain says in a chat it was tagged in. */
+.post {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.postText {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.tagNote {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.tagSaid {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+/* A rule the captain wrote, and the way to take it back. */
+.learned {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}

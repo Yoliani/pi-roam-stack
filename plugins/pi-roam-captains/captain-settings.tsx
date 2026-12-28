@@ -94,7 +94,7 @@ export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | 
 }
 
 const INFO = ["info"] as const;
-const CREW = ["limit", "files"] as const;
+const CREW = ["limit", "files", "decisions", "restAfter"] as const;
 const NO_READ = [] as const;
 
 type Place = { readonly workspace: WorkspaceId };
@@ -151,6 +151,7 @@ function Settings({ workspace }: Place) {
 			<section data-captain-settings-part="chat">
 				<RowHeading>{t("itself")}</RowHeading>
 				<ChatRows captain={captain} />
+				<RestRow after={crew.data.restAfter} crew={crew} edit={edit} />
 			</section>
 			<section data-captain-settings-part="crew">
 				<RowHeading>{t("crew")}</RowHeading>
@@ -171,8 +172,46 @@ function Settings({ workspace }: Place) {
 			</section>
 			{edit === undefined ? null : <AccessPart captain={captain} crew={crew} edit={edit} />}
 			{edit === undefined ? null : <Followed crew={crew} edit={edit} />}
-			<Documents files={crew.data.files} workspace={workspace} />
+			<Documents files={{ ...crew.data.files, decisions: crew.data.decisions }} workspace={workspace} />
 		</div>
+	);
+}
+
+/** The times a person can choose from, in hours. */
+const REST_HOURS = [1, 2, 4, 8, 24];
+const HOUR = 3_600_000;
+
+/** Whether its context starts fresh once it is quiet, and after how long. */
+function RestRow({
+	crew,
+	after: now,
+	edit,
+}: {
+	readonly crew: Owned;
+	readonly after: number;
+	readonly edit: Edit | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const after = usePick(crew, now, async (next: number, ctx) => edit?.setRest({ after: next }, ctx));
+	const times = [...new Set([...REST_HOURS.map((hours) => hours * HOUR), ...(after.shown > 0 ? [after.shown] : [])])];
+	return (
+		<>
+			<RowList>
+				<PickRow
+					data={{ "data-captain-settings-rest": String(now) }}
+					description={t("restHint")}
+					label={t("rest")}
+					onPick={edit === undefined ? undefined : (next) => after.pick(Number(next))}
+					options={[
+						{ value: "0", label: t("restNever") },
+						...times.sort((a, b) => a - b).map((ms) => ({ value: String(ms), label: t("restAfter", ms / HOUR) })),
+					]}
+					presentation="dropdown"
+					value={String(after.shown)}
+				/>
+			</RowList>
+			<ErrorLine text={after.error} />
+		</>
 	);
 }
 
@@ -441,18 +480,18 @@ function Followed({ crew, edit }: { readonly crew: Owned; readonly edit: Edit })
 }
 
 /** The captain's documents as the window lists them: how it works, then its notes. */
-const OWN = ["rules", "crewRules", "plan"] as const;
+const OWN = ["rules", "crewRules", "plan", "decisions"] as const;
 
 /** Links to the captain's own documents: what a person changes how it works with. */
 function Documents({
 	workspace,
 	files,
-}: Place & { readonly files: Readonly<Record<(typeof OWN)[number], ThingId>> | null }) {
+}: Place & { readonly files: { readonly [file in (typeof OWN)[number]]?: ThingId | null } }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const things = useThings(workspace, { kind: DocumentKind, from: "here" });
 	const rows = things.kind === "ready" ? things.rows : [];
-	const own = OWN.map((file) => rows.find(({ thing }) => thing === files?.[file])).filter((row) => row !== undefined);
+	const own = OWN.map((file) => rows.find(({ thing }) => thing === files[file])).filter((row) => row !== undefined);
 	if (own.length === 0) return null;
 	return (
 		<section data-captain-settings-part="documents">

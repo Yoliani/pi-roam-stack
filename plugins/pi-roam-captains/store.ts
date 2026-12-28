@@ -30,6 +30,7 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
 	type AccessRole,
 	AccessWish,
@@ -41,6 +42,7 @@ import {
 	GoalStep,
 	GoalTerms,
 	Progress,
+	REST_AFTER,
 	type Role,
 	type StepKind,
 } from "./contract.ts";
@@ -63,6 +65,11 @@ export const CaptainRow = obj({
 	/** What its crew spent, in millionths of a dollar, and whether some of it used a model without a price. */
 	spent: int(),
 	unpriced: bool(),
+	/** Its Decisions; `""` until they are made. */
+	decisions: str<DocumentId | "">(),
+	/** How long it is quiet before it starts fresh, in ms; 0: never. And whether it has its quiet turn for that now. */
+	restAfter: int(),
+	resting: bool(),
 });
 
 /** A captain as stored (see `CaptainRow`). */
@@ -143,6 +150,28 @@ export type AccessRow = Static<typeof AccessRow>;
 /** What a person chose as they made a captain, until it is given. */
 const WishRow = obj({ crew: CrewId, person: str<PersonId>(), access: AccessWish, at: EpochMs });
 
+/**
+ * A captain tagged in a chat, as stored: the entry that does it, by whom and when, how often it answered, and where that
+ * stands: `sending`, `sent` to the captain, `told` there that no answer came yet, or `closed`.
+ */
+export const TagRow = obj({
+	chat: SessionId,
+	tag: int(),
+	captain: WorkspaceId,
+	person: str<PersonId>(),
+	at: EpochMs,
+	posts: int(),
+	state: str<"sending" | "sent" | "told" | "closed">(),
+});
+
+/** A captain tagged in a chat (see `TagRow`). */
+export type TagRow = Static<typeof TagRow>;
+
+const TagKey = { chat: SessionId, tag: int(), captain: WorkspaceId };
+
+/** How long a tag is remembered, in ms: longer than it is open. */
+const TAGS_KEPT = 7 * 24 * 3_600_000;
+
 /** The most sessions a captain follows; past that the oldest goes. */
 export const FOLLOWED_MAX = 50;
 
@@ -190,7 +219,7 @@ const Report = obj({
 
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 6,
+	version: 9,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -198,8 +227,13 @@ export const CaptainStore = captainsPlugin.local("store", {
 		of: method(obj({ captain: WorkspaceId }), union([CaptainRow, nul()])),
 		add: method(obj({ captain: WorkspaceId, crew: CrewId, name: str(), purpose: str(), face: str() })),
 		setMade: method(obj({ captain: WorkspaceId, session: SessionId, files: Files })),
+		setDecisions: method(obj({ captain: WorkspaceId, decisions: DocumentId })),
+		/** The captains made whole that have no Decisions yet. */
+		withoutDecisions: method(obj({}), arr(WorkspaceId)),
 		setGreeted: method(obj({ captain: WorkspaceId })),
 		setFace: method(obj({ crew: CrewId, face: str() })),
+		setRest: method(obj({ crew: CrewId, after: int() })),
+		setResting: method(obj({ crew: CrewId, on: bool() })),
 		setLimit: method(obj({ crew: CrewId, limit: int() })),
 		setAbout: method(obj({ captain: WorkspaceId, about: str() })),
 		remove: method(obj({ crew: CrewId })),
@@ -247,6 +281,17 @@ export const CaptainStore = captainsPlugin.local("store", {
 		wish: method(WishRow),
 		wishOf: method(obj({ crew: CrewId }), union([WishRow, nul()])),
 		dropWish: method(obj({ crew: CrewId })),
+		tag: method(obj(TagKey), union([TagRow, nul()])),
+		/** The tags of a captain that aren't closed. */
+		tagsOf: method(obj({ captain: WorkspaceId }), arr(TagRow)),
+		/** Those on their way to their captains. */
+		tagsSending: method(obj({}), arr(TagRow)),
+		/** Stores a tag, and forgets that captain's old ones. */
+		putTag: method(TagRow),
+		/** It reached the captain, which may have answered already. */
+		tagSent: method(obj(TagKey)),
+		tagTold: method(obj(TagKey)),
+		tagPosted: method(obj({ ...TagKey, over: bool() })),
 		/** What the captain was told of a session it follows. */
 		seen: method(obj({ session: SessionId, answeredAt: EpochMs, endedAt: EpochMs })),
 		/** Keeps a report as the captain's newest, once per session and run, also after it was delivered. */
@@ -310,8 +355,16 @@ export const CaptainsV2 = evolveTable(CaptainsV1, (t) => t.add("face", str({ def
 export const CaptainsV3 = evolveTable(CaptainsV2, (t) => t.add("crewLimit", int({ default: DEFAULT_LIMIT })));
 
 /** Version 4: what the crew spent. */
-const Captains = evolveTable(CaptainsV3, (t) =>
+const CaptainsV4 = evolveTable(CaptainsV3, (t) =>
 	t.add("spent", int({ default: 0 })).add("unpriced", bool({ default: false })),
+);
+
+/** Version 5: its Decisions. */
+const CaptainsV5 = evolveTable(CaptainsV4, (t) => t.add("decisions", str<DocumentId | "">({ default: "" })));
+
+/** Version 6: its fresh start once it is quiet, which those made before don't have. */
+const Captains = evolveTable(CaptainsV5, (t) =>
+	t.add("restAfter", int({ default: 0 })).add("resting", bool({ default: false })),
 );
 
 export const Started = captainsPlugin.table("started", {
@@ -363,6 +416,22 @@ const Wishes = captainsPlugin.table("wishes", {
 		at: int<EpochMs>(),
 	},
 	key: ["crew"],
+});
+
+/** Where captains were tagged. */
+const Tagged = captainsPlugin.table("tagged", {
+	version: 1,
+	columns: {
+		chat: SessionId,
+		tag: int(),
+		captain: WorkspaceId,
+		person: str<PersonId>(),
+		at: int<EpochMs>(),
+		posts: int(),
+		state: str<TagRow["state"]>(),
+	},
+	key: ["chat", "tag", "captain"],
+	indexes: { by_captain: ["captain"] },
 });
 
 export const HeldV1 = captainsPlugin.table("held", {
@@ -460,6 +529,8 @@ const followedOf = (crew: CrewId) =>
 		.where((row) => eq(row.crew, crew))
 		.orderBy((row) => row.at, "desc");
 
+const tagsOf = (captain: WorkspaceId) => query(Tagged).where((row) => eq(row.captain, captain));
+
 /** What is kept for captain `captain`, the oldest first. */
 const heldOf = (captain: WorkspaceId) =>
 	query(Held)
@@ -479,6 +550,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const followed = self.table(Followed);
 		const access = self.table(Access);
 		const wishes = self.table(Wishes);
+		const tagged = self.table(Tagged);
 		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
 		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
 			const found: T[] = [];
@@ -576,6 +648,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						crewLimit: DEFAULT_LIMIT,
 						spent: 0,
 						unpriced: false,
+						decisions: "",
+						restAfter: REST_AFTER,
+						resting: false,
 					});
 					return null;
 				}, ctx),
@@ -584,8 +659,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(captains, { captain });
 					// Chosen for the chat before this one: another gets access by a new word alone.
 					if (row !== undefined && row.session !== "") tx.delete(wishes, { crew: row.crew });
-					tx.update(captains, { captain }, { session, files });
+					tx.update(captains, { captain }, { session, files, resting: false });
 					return null;
+				}, ctx),
+			setDecisions: ({ captain, decisions }, ctx) =>
+				self.tx(async (tx) => {
+					tx.update(captains, { captain }, { decisions });
+					return null;
+				}, ctx),
+			withoutDecisions: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(tx.rows(captains, query(Captains)));
+					return rows.filter((row) => row.files !== null && row.decisions === "").map(({ captain }) => captain);
 				}, ctx),
 			setGreeted: ({ captain }, ctx) =>
 				self.tx(async (tx) => {
@@ -595,6 +680,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			setFace: ({ crew, face }, ctx) =>
 				self.tx(async (tx) => {
 					tx.updateWhere(captains, (row) => eq(row.crew, crew), { face });
+					return null;
+				}, ctx),
+			setRest: ({ crew, after }, ctx) =>
+				self.tx(async (tx) => {
+					tx.updateWhere(captains, (row) => eq(row.crew, crew), { restAfter: after });
+					return null;
+				}, ctx),
+			setResting: ({ crew, on }, ctx) =>
+				self.tx(async (tx) => {
+					tx.updateWhere(captains, (row) => eq(row.crew, crew), { resting: on });
 					return null;
 				}, ctx),
 			setLimit: ({ crew, limit }, ctx) =>
@@ -612,8 +707,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for await (const { captain } of tx.rows(
 						captains,
 						query(Captains).where((row) => eq(row.crew, crew)),
-					))
+					)) {
 						tx.deleteWhere(held, (row) => eq(row.captain, captain));
+						tx.deleteWhere(tagged, (row) => eq(row.captain, captain));
+					}
 					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
 					// One whose place is archived is still to be taken back once that is restored.
 					for (const { captain, place, cleared } of await all(
@@ -644,6 +741,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					tx.delete(started, { session });
 					tx.delete(followed, { session });
+					tx.deleteWhere(tagged, (row) => eq(row.chat, session));
 					tx.deleteWhere(reported, (row) => eq(row.session, session));
 					tx.delete(spendings, { session });
 					return null;
@@ -742,6 +840,47 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			dropWish: ({ crew }, ctx) =>
 				self.tx(async (tx) => {
 					tx.delete(wishes, { crew });
+					return null;
+				}, ctx),
+			tag: (key, ctx) => self.tx(async (tx) => (await tx.get(tagged, key)) ?? null, ctx),
+			tagsOf: ({ captain }, ctx) =>
+				self.tx(
+					async (tx) => (await all(tx.rows(tagged, tagsOf(captain)))).filter(({ state }) => state !== "closed"),
+					ctx,
+				),
+			tagsSending: (_args, ctx) =>
+				self.tx(
+					(tx) =>
+						all(
+							tx.rows(
+								tagged,
+								query(Tagged).where((row) => eq(row.state, "sending")),
+							),
+						),
+					ctx,
+				),
+			putTag: (row, ctx) =>
+				self.tx(async (tx) => {
+					for (const { chat, tag, captain, at } of await all(tx.rows(tagged, tagsOf(row.captain))))
+						if (at < row.at - TAGS_KEPT) tx.delete(tagged, { chat, tag, captain });
+					tx.put(tagged, row);
+					return null;
+				}, ctx),
+			tagSent: (key, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(tagged, key))?.state === "sending") tx.update(tagged, key, { state: "sent" });
+					return null;
+				}, ctx),
+			tagTold: (key, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(tagged, key))?.state === "sent") tx.update(tagged, key, { state: "told" });
+					return null;
+				}, ctx),
+			tagPosted: ({ over, ...key }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(tagged, key);
+					if (row !== undefined)
+						tx.update(tagged, key, { posts: row.posts + 1, ...(over ? { state: "closed" as const } : {}) });
 					return null;
 				}, ctx),
 			seen: ({ session, answeredAt, endedAt }, ctx) =>

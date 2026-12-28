@@ -15,8 +15,9 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
+	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { People, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { accessNow, endAll, give, settle } from "./access.ts";
 import { publish, renewChat } from "./captain.ts";
@@ -29,15 +30,21 @@ import {
 	type Outcome,
 	type Role,
 } from "./contract.ts";
-import { onSession } from "./control.ts";
+import { onSession, withSession } from "./control.ts";
+import { decide, lookUp } from "./decisions.ts";
 import { FollowedSessions, follow, followedBy, follows, track } from "./follow.ts";
 import { wrongIn } from "./goals.ts";
 import { HeldReports, tell } from "./held.ts";
-import { crewOf, nameOf, statesOf } from "./members.ts";
+import { crewOf, nameOf, sessionsIn, statesOf } from "./members.ts";
 import { messages } from "./messages.ts";
+import { CAPTAINS } from "./plugin.ts";
+import { isQuiet, REST_LEAST } from "./quiet.ts";
+import { hasRule, isDirected, learn, unlearn } from "./rules.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
 import { CaptainStore, GOALS_SHOWN, STEPS_SHOWN } from "./store.ts";
+import { leftOpen, readsByTag, replyTo, wasTagged } from "./tagging.ts";
 import { agentsMayRead, transcriptOf } from "./transcript.ts";
+import { CaptainChat } from "./turns.ts";
 
 /** How far back `answers` looks: enough entries to hold the newest answer of a run full of tool calls. */
 const ANSWER_ENTRIES = 40;
@@ -59,6 +66,9 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			4: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
 			5: { methods: { ...BEFORE_LIBRARY.methods, ...BEFORE_FOLLOWED.methods } },
 			6: {},
+			7: {},
+			8: {},
+			9: {},
 		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
@@ -83,6 +93,16 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					const led = await ledBy(store, thing, root);
 					if (caller.kind !== "agent" || caller.session !== led.session)
 						throw forbidden("captains: only the captain's own agent directs its crew");
+					return act(led, root);
+				});
+			/** As `asCaptain`, for what directs or tells somebody something: refused in its quiet turn. */
+			const asActing: typeof asCaptain = (ctx, act) =>
+				asCaptain(ctx, (led, root) => {
+					if (led.resting)
+						throw forbidden(
+							"captains: this is your quiet turn, in which you start, message and change nothing of your crew. Note " +
+								"it in your Plan for when you are needed.",
+						);
 					return act(led, root);
 				});
 			/**
@@ -111,13 +131,13 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						});
 					return act(await ledBy(store, thing, root), caller.person, root);
 				});
-			/** As `asCaptain`, on crew session `session`. */
+			/** As `asActing`, on crew session `session`. */
 			const onMember = <T>(
 				session: SessionId,
 				ctx: Ctx<PiRoamPrincipal>,
 				act: (captain: Led, root: Ctx<PiRoamPrincipal>) => Promise<T>,
 			) =>
-				asCaptain(ctx, async (led, root) => {
+				asActing(ctx, async (led, root) => {
 					if (memberOf(await crewOf(led, root), session) === undefined)
 						throw forbidden(
 							`captains: session ${session} is not in your crew. A session in a person's project is theirs: message it ` +
@@ -125,7 +145,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						);
 					return act(led, root);
 				});
-			/** As `asCaptain`, reading session `session`: one of its crew, one it follows, or one its agent has a role in. */
+			/** As `asCaptain`, reading session `session`: one of its crew, one it follows, one its agent has a role in, or one it is tagged in. */
 			const onReadable = <T>(
 				session: SessionId,
 				ctx: Ctx<PiRoamPrincipal>,
@@ -135,7 +155,8 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					const mayRead = async () =>
 						memberOf(await crewOf(led, root), session) !== undefined ||
 						(await follows(led.crew, session, root)) ||
-						(await agentsMayRead(led.session, session, root));
+						(await agentsMayRead(led.session, session, root)) ||
+						(await readsByTag(led, session, root));
 					if (!(await mayRead())) throw notReadable(session);
 					const read = await act(root);
 					// Its worker may have taken a while to start: what was read is given only if it still may be.
@@ -146,6 +167,25 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				captain: () => self.derive([row], ([{ rows }]) => rows[0]?.session || null),
 				about: () => self.derive([row], ([{ rows }]) => rows[0]?.about ?? ""),
 				files: () => self.derive([row], ([{ rows }]) => rows[0]?.files ?? null),
+				decisions: () => self.derive([row], ([{ rows }]) => rows[0]?.decisions || null),
+				restAfter: () => self.derive([row], ([{ rows }]) => rows[0]?.restAfter ?? 0),
+				resting: () => self.derive([row], ([{ rows }]) => rows[0]?.resting ?? false),
+				mayRest: (_args, ctx) =>
+					asCaptain(ctx, async (led, root) => ({
+						after: led.restAfter,
+						quiet: led.restAfter > 0 && (await isQuiet(runtime.value.host, led, root)),
+					})),
+				rest: ({ on }, ctx) => asCaptain(ctx, (_led, root) => store.setResting({ crew: thing, on }, root)),
+				setRest: ({ after }, ctx) =>
+					asServer(ctx, (root) => {
+						if (caller.kind === "agent") throw forbidden("captains: only a person changes when it starts fresh");
+						if (after > 0 && after < REST_LEAST)
+							throw invalid(
+								"args",
+								"captains: a captain is quiet for half an hour at least before it starts fresh",
+							);
+						return store.setRest({ crew: thing, after }, root);
+					}),
 				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
 				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
 				guarded: () => self.derive([access], ([{ rows }]) => rows.length > 0),
@@ -157,14 +197,14 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						unpriced: rows[0]?.unpriced ?? false,
 					})),
 				propose: ({ terms, call }, ctx) =>
-					asCaptain(ctx, async ({ captain, crew }, root) => {
+					asActing(ctx, async ({ captain, crew }, root) => {
 						checkTerms(terms);
 						const goal = await store.propose({ crew, terms, call, at: epochNow() }, root);
 						await publish(captain, root);
 						return { goal };
 					}),
 				progress: (said, ctx) =>
-					asCaptain(ctx, async ({ crew }, root) => {
+					asActing(ctx, async ({ crew }, root) => {
 						await store.progress({ ...said, crew, at: epochNow() }, root);
 						return null;
 					}),
@@ -182,7 +222,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 				settle: (seen, ctx) =>
 					asPerson(ctx, (root) => store.settle({ ...seen, crew: thing, at: epochNow() }, root)),
 				start: ({ location, ...asked }, ctx) =>
-					asCaptain(ctx, async (led, root) => {
+					asActing(ctx, async (led, root) => {
 						if (location !== undefined) {
 							// Only where the captain itself may work: its rights are its own chat's.
 							const machine = location.kind === "folder" ? location.location.machine : location.machine;
@@ -227,7 +267,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						followed: await followedBy(thing, (sessions) => statesOf(sessions, root), root),
 					})),
 				describe: ({ about }, ctx) =>
-					asCaptain(ctx, async (led, root) => {
+					asActing(ctx, async (led, root) => {
 						await store.setAbout({ captain: led.captain, about }, root);
 						await publish(led.captain, root);
 						return null;
@@ -277,9 +317,50 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 						return null;
 					}),
 				track: ({ session, fresh }, ctx) =>
-					asCaptain(ctx, async (led, root) => {
+					asActing(ctx, async (led, root) => {
 						await track(led, { session, fresh, at: epochNow() }, root);
 						await (await root.get(FollowedSessions, {})).look({}, root);
+						return null;
+					}),
+				decide: ({ what, why = "", chat, tag }, ctx) => {
+					const at = (session: SessionId, captain: Led, root: Ctx<PiRoamPrincipal>) =>
+						decide(runtime.value, captain.captain, { what, why, chat: session, by: CAPTAINS }, root);
+					return asCaptain(ctx, async (led, root) => {
+						// A chat's name goes in too: only of one it was let in on.
+						if (chat !== undefined && chat !== led.session && !(await wasTagged(led, chat, tag, root)))
+							await onReadable(chat, ctx, (root) => at(chat, led, root));
+						else await at(chat ?? led.session, led, root);
+						return null;
+					});
+				},
+				learn: (asked, ctx) => asActing(ctx, (led, root) => learn(runtime.value.host, led, asked, root)),
+				directed: ({ people }, ctx) => asCaptain(ctx, (led, root) => isDirected(led, people, root)),
+				hasRule: (asked, ctx) =>
+					asServer(ctx, async (root) => hasRule(await ledBy(store, thing, root), asked, root)),
+				unlearn: (asked, ctx) =>
+					asServer(ctx, async (root) => {
+						if (caller.kind !== "person") throw forbidden("captains: only a person takes back a rule");
+						const led = await ledBy(store, thing, root);
+						if (!(await unlearn(led, asked, root))) return false;
+						// Away, it reads its Rules when it is back.
+						if (!(await sessionsIn(led.captain, root)).some(({ session }) => session === led.session))
+							return true;
+						const who = (await (await root.get(People, {})).named({ person: caller.person }, root))?.name ?? "";
+						const news = { ...asked, who, request: `rule-back:${uuidv7()}` };
+						await withSession(runtime.value.host, CaptainChat, { session: led.session }, root, (chat, own) =>
+							chat.tookBack(news, own),
+						);
+						return true;
+					}),
+				lookUp: ({ about }, ctx) => asCaptain(ctx, (led, root) => lookUp(led.captain, about, CAPTAINS, root)),
+				reply: (said, ctx) =>
+					asActing(ctx, async (led, root) => {
+						await replyTo(runtime.value.host, led, said, root);
+						return null;
+					}),
+				tagsLeft: (_args, ctx) =>
+					asCaptain(ctx, async (led, root) => {
+						await leftOpen(runtime.value.host, led, root);
 						return null;
 					}),
 				standing: (_args, ctx) => asCaptain(ctx, async (led, root) => ({ why: await settle(led.captain, root) })),

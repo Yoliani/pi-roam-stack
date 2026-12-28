@@ -7,7 +7,7 @@ import { Recommended, requestForm, SmartToyIcon, thingPage, workspacePage } from
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
-import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { entryRenderer, SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { CaptainMake } from "./captain-make.tsx";
 import { CaptainScreen } from "./captain-screen.tsx";
 import { CaptainSettings, CaptainSettingsRoute, captainRoute } from "./captain-settings.tsx";
@@ -20,6 +20,8 @@ import { OfferDescription, OfferForm } from "./offer-form.tsx";
 import { captainsPlugin } from "./plugin.ts";
 import { CrewCardOffered } from "./preferences.ts";
 import { CAPTAIN_ROWS, CaptainsSection } from "./rail.tsx";
+import { LearnedLine, QuietLine, TakenBackLine, tagsOnPage } from "./tag-view.tsx";
+import { LearnedRule, QuietTurn, RuleTakenBack } from "./turns.ts";
 
 export default defineFacet((host, self) => {
 	captainComposer(host);
@@ -34,6 +36,10 @@ export default defineFacet((host, self) => {
 	// Kept while it is read again, as a session made is: what was picked, and made, stays known.
 	requestForm(self, SessionOffer, OfferForm, { description: OfferDescription, keepDraft: true });
 	self.contribute(SessionParts, [crewCardPart]);
+	tagsOnPage(self);
+	entryRenderer(self, QuietTurn, QuietLine);
+	entryRenderer(self, LearnedRule, ({ entry }) => <LearnedLine {...entry.data} />);
+	entryRenderer(self, RuleTakenBack, ({ entry }) => <TakenBackLine {...entry.data} />);
 	preferenceView(self, {
 		preference: CrewCardOffered,
 		group: messages.message("captains"),

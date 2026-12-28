@@ -9,24 +9,24 @@ import {
 	AssistantEntry,
 	type Ctx,
 	callerKeyOf,
-	epochOf,
+	type PersonId,
 	type PiRoamPrincipal,
-	type RequestId,
 	type SessionId,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { RequestOutcomeOf, type ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type Said, TRANSCRIPT_MAX, type Transcript } from "./contract.ts";
 import { withSession } from "./control.ts";
+import { isAlike, isIn } from "./rule-text.ts";
+import { type Line, lineOf, type Quoted, type Tagging, tagsIn, wroteIn } from "./spoken.ts";
+import { RuleTakenBack } from "./turns.ts";
 
 type Root = Ctx<PiRoamPrincipal>;
 
-/** The most characters of one entry, and of a page, in the words quoted. */
-const ENTRY_MAX = 8_000;
+/** The most characters of a page in the words quoted. */
 const PAGE_MAX = 40_000;
 
 /** How many stored entries a look reads at once, and the most looks for a page: tool results are most of a long run. */
@@ -116,45 +116,91 @@ export async function newestAnswer(
 	});
 }
 
+/** How much of each message before a tag a captain gets with it, in characters. */
+const BEFORE_MAX = 2_000;
+
+/** The last two things said in session `session` before entry `entry`, the oldest first: mostly an answer and its question. */
+export async function exchangeBefore(
+	host: ServerRuntime["host"],
+	session: SessionId,
+	entry: number,
+	root: Root,
+): Promise<Quoted[]> {
+	const params = { session, conversation: (await summaryOf(session, root))?.main ?? ROOT_MAIN };
+	return withSession(host, AgentConversation, params, root, async (conversation, ctx) => {
+		const read = withTicks(conversation, "read")!;
+		const said: Quoted[] = [];
+		let before = entry;
+		for (let look = 0; look < LOOKS && before > 1; look++) {
+			const bound = { maxEntry: (before - 1) as EntryRecord["id"] };
+			const { items, more } = await read.entries({ ...bound, order: "descending", limit: LOOK }, ctx);
+			// Casts: the feed's items are Durable's entries.
+			for (const each of (items as EntryRecord[]).toSorted((a, b) => b.id - a.id)) {
+				before = each.id;
+				const line = lineOf(each);
+				if (line === undefined || line.from === "note" || line.isStep === true) continue;
+				const text = line.text.length <= BEFORE_MAX ? line.text : `${line.text.slice(0, BEFORE_MAX)} [cut here]`;
+				said.unshift({ ...line, text });
+				if (said.length === 2) return said;
+			}
+			if (!more) break;
+		}
+		return said;
+	});
+}
+
+/** Entry `entry` of session `session`'s main conversation as a message that tags captains, read there. */
+export async function taggingIn(
+	host: ServerRuntime["host"],
+	session: SessionId,
+	entry: number,
+	root: Root,
+): Promise<Tagging | undefined> {
+	const params = { session, conversation: (await summaryOf(session, root))?.main ?? ROOT_MAIN };
+	return withSession(host, AgentConversation, params, root, async (conversation, ctx) => {
+		const id = entry as EntryRecord["id"];
+		const { items } = await withTicks(conversation, "read")!.entries({ minEntry: id, maxEntry: id, limit: 1 }, ctx);
+		// Cast: the feed's items are Durable's entries.
+		const [found] = items as EntryRecord[];
+		return found === undefined ? undefined : tagsIn(found);
+	});
+}
+
+/**
+ * The newest message in captain's chat `session` in which a person wrote `said` to it; `"took back"` when somebody took
+ * a rule like `rule` back since.
+ */
+export async function correctionIn(
+	host: ServerRuntime["host"],
+	session: SessionId,
+	said: string,
+	rule: string,
+	root: Root,
+): Promise<{ readonly person: PersonId; readonly text: string } | "took back" | undefined> {
+	const params = { session, conversation: (await summaryOf(session, root))?.main ?? ROOT_MAIN };
+	return withSession(host, AgentConversation, params, root, async (conversation, ctx) => {
+		const read = withTicks(conversation, "read")!;
+		let before: number | undefined;
+		for (let look = 0; look < LOOKS && before !== 1; look++) {
+			const bound = before === undefined ? {} : { maxEntry: (before - 1) as EntryRecord["id"] };
+			const { items, more } = await read.entries({ ...bound, order: "descending", limit: LOOK }, ctx);
+			// Casts: the feed's items are Durable's entries.
+			for (const entry of (items as EntryRecord[]).toSorted((a, b) => b.id - a.id)) {
+				before = entry.id;
+				if (RuleTakenBack.is(entry) && isAlike(entry.data.rule, rule)) return "took back";
+				const wrote = wroteIn(entry);
+				if (wrote !== undefined && isIn(said, wrote.text)) return wrote;
+			}
+			if (!more) break;
+		}
+		return undefined;
+	});
+}
+
 /** `line` with how a request in it stands: what still waits for a person says so. */
-async function withOutcome({ request, ...line }: Said & { readonly request?: RequestId }, root: Root): Promise<Said> {
+async function withOutcome({ request, person: _person, isStep: _isStep, ...line }: Line, root: Root): Promise<Said> {
 	if (request === undefined) return line;
 	const outcome = await until((await root.get(RequestOutcomeOf, { request })).outcome, () => true, root);
 	const words = outcome.kind === "open" ? "OPEN: it still waits for a person's answer" : `closed: ${outcome.kind}`;
 	return { ...line, text: `[asked a person something; ${words}]` };
 }
-
-type Line = Said & { readonly request?: RequestId };
-
-/** What entry `entry` says; `undefined` for one without words of its own: a tool's result, a system note. */
-function lineOf(entry: EntryRecord): Line | undefined {
-	const { id, kind } = entry;
-	const message = entry.model?.[0];
-	const at = message === undefined ? null : epochOf(message.timestamp);
-	if (kind === "pi.things.request") {
-		// Cast: the sessions plugin writes this kind, always with the request.
-		return { entry: id, at, from: "note", text: "", request: (entry.data as { request: RequestId }).request };
-	}
-	if (kind === "pi.compaction") return { entry: id, at, from: "note", text: "[earlier context was summarised here]" };
-	if (AssistantEntry.is(entry) && message?.role === "assistant") {
-		const text = message.content
-			.map((part) => (part.type === "text" ? part.text : part.type === "toolCall" ? `[tool: ${part.name}]` : ""))
-			.filter((words) => words.trim() !== "")
-			.join("\n");
-		if (text !== "") return { entry: id, at, from: "agent", text: cut(text) };
-		return message.stopReason === "error" ? { entry: id, at, from: "note", text: "[this answer failed]" } : undefined;
-	}
-	if (message?.role !== "user") return undefined;
-	const author = inputAuthor(entry);
-	const content =
-		typeof message.content === "string"
-			? message.content
-			: (author === undefined ? message.content : saidParts(message.content, entry))
-					.map((part) => (part.type === "text" ? part.text : "[image]"))
-					.join("\n");
-	if (author === undefined) return { entry: id, at, from: "note", text: cut(content) };
-	const from = author.kind === "person" || author.kind === "plugin" ? author.kind : "session";
-	return { entry: id, at, from, name: author.name.slice(0, 200), text: cut(content) };
-}
-
-const cut = (text: string) => (text.length <= ENTRY_MAX ? text : `${text.slice(0, ENTRY_MAX)}\n[cut here]`);

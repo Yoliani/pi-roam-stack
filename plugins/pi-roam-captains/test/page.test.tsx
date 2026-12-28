@@ -35,6 +35,8 @@ import { CodingRailRows, type RailRow, SessionFrame } from "@earendil-works/pi-r
 import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	Composer,
+	ComposerParts,
+	EntryRenderers,
 	SessionComposer,
 	SessionParts,
 	type SessionSide,
@@ -76,10 +78,14 @@ const CHAT = [
 ];
 
 /** What the screen and its parts load with; the settings need more. The transcript would bring the real message box, so its list of views, which the crew's card joins (crew-card.test.tsx), is served for it. */
-const BUILT_INS = ["things", "coding", "preferences"];
+const BUILT_INS = ["things", "coding", "mentions", "preferences"];
 const TRANSCRIPT = {
 	name: "pi.transcript",
-	facet: defineFacet((host) => host.serve(SessionParts, { compose: () => [] })),
+	facet: defineFacet((host) => {
+		host.serve(SessionParts, { compose: () => [] });
+		host.serve(EntryRenderers, { compose: () => new Map() });
+		host.serve(ComposerParts, { compose: () => new Map() });
+	}),
 };
 
 /** A page and a captain "Storefront" in its Team, with its chat, not drawn yet. */
@@ -137,7 +143,7 @@ it("shows a captain's chat, and its documents in their order with the others beh
 	await page.loaded();
 	assert.deepEqual(
 		page.screen.getAllByRole("link").map((link) => link.textContent),
-		["Plan", "Rules", "Crew rules"],
+		["Plan", "Decisions", "Rules", "Crew rules"],
 	);
 	await press(page, "More documents");
 	assert.equal((await page.screen.findByRole("menuitem")).textContent, "A note");
@@ -201,7 +207,7 @@ for (const width of [360, 402, 430])
 		await sheet.findByText(ABOUT);
 		assert.deepEqual(
 			sheet.getAllByRole("link").map((link) => link.textContent),
-			["Plan", "Rules", "Crew rules"],
+			["Plan", "Decisions", "Rules", "Crew rules"],
 		);
 		await page.loaded();
 		for (const row of [sheet.getByRole("button", { name: /Límite de tripulación/ }), ...sheet.getAllByRole("link")])
@@ -301,7 +307,7 @@ for (const width of [1280, 1728])
 		assert.ok(Math.max(...middles) - Math.min(...middles) <= 2, `one row: ${middles}`);
 		assert.deepEqual(
 			page.screen.getAllByRole("link").map((link) => link.textContent),
-			["Plan", "Rules", "Crew rules"],
+			["Plan", "Decisions", "Rules", "Crew rules"],
 		);
 		page.screen.getByRole("combobox");
 		page.screen.getByRole("button", { name: "Goal to approve" });
@@ -819,6 +825,13 @@ it("opens a captain's settings from its row's menu, saves each change as it is m
 	await waitFor(() => assert.deepEqual(calls(page, "setFace"), [{ face: "winkfold:doodles/shy" }]));
 	await page.loaded();
 	assert.equal(within(window).getByRole("radio", { name: "Shy" }).getAttribute("aria-checked"), "true");
+	// When it starts fresh: a new captain after two hours.
+	const rest = () => part("chat").getByRole("combobox", { name: /Start fresh when quiet/ });
+	assert.match(rest().textContent ?? "", /After 2 hours/);
+	await page.user.click(rest());
+	await page.user.click(await page.screen.findByRole("option", { name: "Never" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setRest"), [{ after: 0 }]));
+	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-rest="0"]') !== null));
 	// The crew limit.
 	await page.user.click(part("crew").getByRole("combobox", { name: /Crew limit/ }));
 	await page.user.click(await page.screen.findByRole("option", { name: "7" }));
@@ -828,7 +841,7 @@ it("opens a captain's settings from its row's menu, saves each change as it is m
 		part("documents")
 			.getAllByRole("link")
 			.map((link) => link.textContent),
-		["Rules", "Crew rules", "Plan"],
+		["Rules", "Crew rules", "Plan", "Decisions"],
 	);
 	history.back();
 	await waitFor(() => assert.ok(page.screen.queryByRole("dialog") === null));
