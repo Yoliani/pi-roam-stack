@@ -346,7 +346,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						if (plugin !== undefined) await grant(tx, row, plugin);
 						return undefined;
 					}, ctx);
-					if (made === undefined) return { kind: "saved" as const, key };
+					if (made === undefined) return { kind: "saved" as const, key, rev: 0 };
 					await values.drop(token, ctx);
 					return { kind: "taken" as const, key: made };
 				},
@@ -355,18 +355,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (before.rev !== rev) return CHANGED;
 					// A value of its own first: the key gets it only if it is still the same once the vault is done.
 					const token = await values.put(checked(before.name, value), ctx);
-					let left = token;
-					try {
-						return await self.tx(async (tx) => {
-							const row = await found(tx, key);
-							if (row.rev !== rev) return CHANGED;
-							write(tx, row, { token, savedAt: later(row.savedAt), machines: withMachine(row, machine) });
-							left = row.token;
-							return { kind: "saved" as const, key };
-						}, ctx);
-					} finally {
-						await values.drop(left, ctx);
-					}
+					// Only an answer says what became of it. A change that fails may have been written or not (a full disk, an end in
+					// the middle), so both values stay then, and the next start removes the one no row names.
+					const old = await self.tx(async (tx) => {
+						const row = await found(tx, key);
+						if (row.rev !== rev) return undefined;
+						write(tx, row, { token, savedAt: later(row.savedAt), machines: withMachine(row, machine) });
+						return row.token;
+					}, ctx);
+					await values.drop(old ?? token, ctx);
+					return old === undefined ? CHANGED : { kind: "saved" as const, key, rev: rev + 1 };
 				},
 				change: ({ key, rev, about, scope }, ctx) =>
 					self.tx(async (tx) => {
@@ -378,7 +376,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							...(about === undefined ? {} : { about: about.trim() }),
 							...(scope === undefined ? {} : { scope }),
 						});
-						return { kind: "saved" as const, key };
+						return { kind: "saved" as const, key, rev: rev + 1 };
 					}, ctx),
 				extend: ({ key, rev, place, machine, plugin }, ctx) =>
 					self.tx(async (tx) => {
@@ -389,7 +387,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						if (other !== undefined) return { kind: "taken" as const, key: other };
 						write(tx, row, { scope, machines: withMachine(row, machine) });
 						if (plugin !== undefined) await grant(tx, row, plugin);
-						return { kind: "saved" as const, key };
+						return { kind: "saved" as const, key, rev: rev + 1 };
 					}, ctx),
 				dropMachine: ({ key, machine }, ctx) =>
 					self.tx(async (tx) => {

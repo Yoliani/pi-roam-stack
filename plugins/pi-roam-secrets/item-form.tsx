@@ -11,6 +11,7 @@ import type { HeldItems } from "./key-list.tsx";
 import { messages } from "./messages.ts";
 import type { FormStart, ItemRow, Parts } from "./own.ts";
 import { PasswordField } from "./password-field.tsx";
+import { usePlacesKnown } from "./places.tsx";
 import { hiddenAs, LINE_MAX, NOTE_MAX, plainLine, TITLE_MAX, titled } from "./rules.ts";
 import styles from "./secrets.module.css";
 import { UsedBy } from "./uses.tsx";
@@ -87,6 +88,7 @@ function ItemForm({
 	// One that is gone is saved as a new one, which is private.
 	const kept = gone ? undefined : seen;
 	const agents = kept?.agents ?? null;
+	const placesKnown = usePlacesKnown();
 	const something = kind === "note" ? note.trim() !== "" : kept !== undefined || Object.values(parts).some(Boolean);
 	const ready =
 		titled(title) !== "" &&
@@ -94,7 +96,7 @@ function ItemForm({
 		newer === undefined &&
 		plainLine(website) &&
 		plainLine(username) &&
-		(agents === null || password === "" || hiddenAs(password) === "ok");
+		(agents === null || password === "" || (hiddenAs(password) === "ok" && placesKnown));
 	const save = async () => {
 		if (!ready) return;
 		const saved = await action.run(async (ctx) => {

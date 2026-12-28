@@ -17,11 +17,11 @@ import {
 import { useEffect, useState } from "react";
 import { ChangedMeanwhile } from "./changed.tsx";
 import type { HeldKeys } from "./key-list.tsx";
-import { Machines } from "./machines.tsx";
+import { Machines, useMachineList } from "./machines.tsx";
 import { messages } from "./messages.ts";
 import type { KeyRow, WholeKey } from "./own.ts";
-import { Where } from "./places.tsx";
-import { Plugins } from "./plugin-uses.tsx";
+import { usePlaces, usePlacesKnown, useSlow, Where } from "./places.tsx";
+import { Plugins, usePlugins } from "./plugin-uses.tsx";
 import { ABOUT_MAX } from "./rules.ts";
 import styles from "./secrets.module.css";
 import { ShownValue } from "./shown-value.tsx";
@@ -47,6 +47,15 @@ export function KeyPage({
 	const [asks, setAsks] = useState<Asks>();
 	const done = () => setAsks(undefined);
 	const typing = asks === "about" || asks === "value";
+	const plugins = usePlugins(held, row);
+	const machines = useMachineList();
+	const placesKnown = usePlacesKnown();
+	// The page is put together from several answers. What gives more touches all of them: the places, the machines and the
+	// plugins. So it waits until each is there, and the plugins are of the row's own count, the one that is sent. What
+	// only takes back waits for nothing.
+	const mayWiden = !gone && plugins.read?.rev === row.rev && machines.kind !== "loading" && placesKnown;
+	const loading = plugins.read === undefined && plugins.error === undefined;
+	const slow = useSlow(loading);
 	useEffect(() => {
 		// Only a form stays, with what was typed in it.
 		if (gone && !typing) onBack();
@@ -66,7 +75,7 @@ export function KeyPage({
 		);
 	}
 	return (
-		<Stack align="stretch" data-secrets-page={row.name} gap="medium">
+		<Stack align="stretch" className={styles.keyPage} data-secrets-page={row.name} gap="medium">
 			<Button
 				// the row pressed is gone, so the focus moves to the page's start.
 				autoFocus
@@ -96,11 +105,14 @@ export function KeyPage({
 			<Where
 				label={t("where")}
 				name={row.name}
-				onSave={(scope, ctx) => held.plain.change({ key: row.key, rev: row.rev, scope }, ctx)}
+				mayWiden={mayWiden}
+				onSave={(scope, after, ctx) => held.plain.change({ key: row.key, rev: after ?? row.rev, scope }, ctx)}
 				scope={row.scope}
 			/>
 			<Machines
+				list={machines}
 				machines={row.machines}
+				mayWiden={mayWiden}
 				note={t("machinesNote")}
 				onAllow={(machine, on, ctx) =>
 					on
@@ -108,25 +120,30 @@ export function KeyPage({
 						: held.plain.dropMachine({ key: row.key, machine }, ctx)
 				}
 			/>
-			<Plugins held={held} row={row} />
-			<RowList>
-				<ActionRow
-					data={{ "data-secrets-replace": "" }}
-					Icon={RefreshIcon}
-					label={t("replace")}
-					onChoose={() => setAsks("value")}
-				/>
-				<ActionRow
-					danger
-					data={{ "data-secrets-remove": "" }}
-					Icon={DeleteIcon}
-					label={t("remove")}
-					onChoose={() => setAsks("remove")}
-				/>
-			</RowList>
-			<span className={styles.muted} data-secrets-times="">
-				{row.usedAt === 0 ? t("savedNever", row.savedAt) : t("savedUsed", row.savedAt, row.usedAt)}
-			</span>
+			<Plugins held={held} list={plugins} mayWiden={mayWiden} row={row} />
+			{loading && !slow ? null : (
+				// Below what has no height yet: with it, so that nothing moves under a press.
+				<>
+					<RowList>
+						<ActionRow
+							data={{ "data-secrets-replace": "" }}
+							Icon={RefreshIcon}
+							label={t("replace")}
+							onChoose={() => setAsks("value")}
+						/>
+						<ActionRow
+							danger
+							data={{ "data-secrets-remove": "" }}
+							Icon={DeleteIcon}
+							label={t("remove")}
+							onChoose={() => setAsks("remove")}
+						/>
+					</RowList>
+					<span className={styles.muted} data-secrets-times="">
+						{row.usedAt === 0 ? t("savedNever", row.savedAt) : t("savedUsed", row.savedAt, row.usedAt)}
+					</span>
+				</>
+			)}
 			{asks === "remove" ? (
 				<ConfirmSheet
 					act={t("removeAct")}
@@ -216,8 +233,9 @@ function ReplaceForm({ held, row, gone, onDone }: FormProps) {
 			if (read.kind === "done") setSeen(read.value);
 		});
 	}, [overlap, plain, row.key]);
-	// Nothing to type in before it is known who gets it; and nothing moves under a press.
-	if (seen === undefined)
+	const { places, error: unplaced } = usePlaces();
+	// Nothing to type in before it is said who gets it; and nothing moves under a press.
+	if (seen === undefined || (places === undefined && unplaced === undefined))
 		return (
 			<div className={styles.noteLoading}>
 				<ErrorLine text={unread} />

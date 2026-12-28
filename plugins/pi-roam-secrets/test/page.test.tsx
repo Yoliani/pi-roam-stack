@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PI_WORKSPACE, Request, type RequestId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { RequestSheet, useRegistry, useRequest, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
@@ -14,6 +14,7 @@ import { OwnItems, OwnKeys } from "../own.ts";
 import {
 	addItem,
 	addKey,
+	allowLoginMachine,
 	ask,
 	editItem,
 	extendKey,
@@ -793,13 +794,10 @@ it("projects unticked one right after the other are both taken back, and other p
 		const sending = at === 0 ? page.calls.hold(OwnKeys, "change") : page.calls.hold(OwnItems, "share");
 		await page.user.click(await find("[data-secrets-place=Alpha]"));
 		await sending.made;
-		const beta = () => document.querySelector<HTMLElement>("[data-secrets-place=Beta]")!;
-		assert.ok(beta().matches("[disabled], [aria-disabled=true], [data-disabled]"), "one at a time");
-		beta().click();
-		sending.release();
-		await waitFor(async () => assert.deepEqual((await scopes())[at], only(...made.slice(1))), SOON);
-		await page.loaded();
+		// The second counts too, while the first is still on its way; to tick one waits.
 		await page.user.click(await find("[data-secrets-place=Beta]"));
+		assert.ok(!usable(placeBox("Alpha")) && usable(placeBox("Gamma")));
+		sending.release();
 		await waitFor(async () => assert.deepEqual((await scopes())[at], only(gamma)), SOON);
 		await page.loaded();
 		await page.user.click(await find("[data-secrets-back]"));
@@ -817,6 +815,142 @@ it("projects unticked one right after the other are both taken back, and other p
 	await waitFor(() => assert.equal(page.screen.queryAllByText(/still allowed everywhere/).length, 0), SOON);
 	await rescope(key, EVERYWHERE);
 	await waitFor(() => assert.ok(pressed("Everywhere")), SOON);
+});
+
+/** Whether a control can be pressed: a button, or a row's switch or checkbox. */
+const usable = (control: Element | null) => {
+	assert.ok(control !== null);
+	return !control.matches("[disabled], [aria-disabled=true], [data-disabled]");
+};
+const everywhere = (page: ComponentPage) => page.screen.getByRole("button", { name: "Everywhere" });
+const placeBox = (name: string) => document.querySelector(`[data-secrets-place='${name}']`);
+const machineSwitch = () => document.querySelector<HTMLElement>("[data-secrets-machine-allowed]");
+const BOX = "machine-made-up-1" as MachineId;
+const SPARE = "machine-made-up-2" as MachineId;
+
+for (const when of ["just opened", "allowed in another tab"] as const)
+	it(`while a key's plugins aren't on its page nothing widens it, and all can be taken back: ${when}`, async () => {
+		const page = await componentPage({ as: "owner" });
+		const root = await rootOf(page);
+		const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
+		const key = await addKey("DEMO_KEY", VALUE, only(shop.project, blog.project));
+		await makeProject(root, "Zoo");
+		await extendKey(key, { machine: BOX });
+		if (when === "just opened") await extendKey(key, { plugin: PLUGIN });
+		await openList(page);
+		const opens = when === "just opened";
+		if (!opens) {
+			await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+			await page.screen.findByText("No plugin has asked for it.");
+			await waitFor(() => assert.ok(usable(everywhere(page))));
+		}
+		// A page under test asks twice as it opens.
+		const late = Array.from({ length: opens ? 2 : 1 }, () => page.calls.holdAnswer(OwnKeys, "plugins"));
+		if (opens) await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+		else await extendKey(key, { plugin: PLUGIN });
+		for (const each of late) await each.answered;
+		await waitFor(() => assert.ok(placeBox("Zoo") !== null && machineSwitch() !== null));
+		await waitFor(() => assert.ok(!usable(everywhere(page))), SOON);
+		assert.ok(!usable(placeBox("Zoo")));
+		assert.ok(!holds(PLUGIN), "the case at hand: the page doesn't name it");
+		assert.ok(usable(placeBox("Travel blog")) && usable(machineSwitch()), "taking back works all the same");
+		// The list comes, and with it the count: then what one sees is what one widens.
+		for (const each of late) each.release();
+		await waitFor(() => assert.ok(holds(PLUGIN) && usable(everywhere(page))), SOON);
+		await page.loaded();
+		await page.user.click(everywhere(page));
+		await waitFor(async () => assert.deepEqual((await kept())[0]!.scope, EVERYWHERE), SOON);
+	});
+
+it("a key whose plugins can't be read says so, is widened by nothing, and can be taken back and tried again", async () => {
+	const page = await componentPage({ as: "owner", expectErrors: "the plugins are refused" });
+	const root = await rootOf(page);
+	const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
+	const key = await addKey("DEMO_KEY", VALUE, only(shop.project, blog.project));
+	await makeProject(root, "Zoo");
+	await extendKey(key, { machine: BOX, plugin: PLUGIN });
+	await openList(page);
+	const refused = [0, 1].map(() => page.calls.hold(OwnKeys, "plugins"));
+	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	for (const each of refused) {
+		await each.made;
+		each.refuse(new Error("the line is cut"));
+	}
+	await page.screen.findByText(/plugins that may read it can't be shown/, undefined, SOON);
+	await page.loaded();
+	assert.ok(!usable(everywhere(page)) && !usable(placeBox("Zoo")));
+	const again = [page.calls.hold(OwnKeys, "plugins"), page.calls.hold(OwnKeys, "plugins")] as const;
+	await page.user.click(await find("[data-secrets-place='Travel blog']"));
+	await again[0].made;
+	again[0].refuse(new Error("the line is cut"));
+	await waitFor(async () => assert.deepEqual((await kept())[0]!.scope, only(shop.project)), SOON);
+	await page.loaded();
+	await page.user.click(machineSwitch()!);
+	await again[1].made;
+	again[1].refuse(new Error("the line is cut"));
+	await waitFor(async () => assert.deepEqual((await kept())[0]!.machines, []), SOON);
+	await page.loaded();
+	await page.user.click(await find("[data-secrets-plugins-again]"));
+	await waitFor(() => assert.ok(holds(PLUGIN) && usable(everywhere(page))), SOON);
+});
+
+for (const what of ["key", "login"] as const)
+	it(`a ${what}'s machines that can't be listed are named by their ids, each to be taken back`, async () => {
+		const page = await componentPage({ as: "owner" });
+		const { project } = await makeProject(await rootOf(page), "Coffee shop");
+		if (what === "key") {
+			const key = await addKey("DEMO", VALUE, only(project));
+			for (const machine of [BOX, SPARE]) await extendKey(key, { machine });
+		} else {
+			const key = await addItem("login", "DEMO", LOGIN);
+			await shareLogin(key, "SHOP_ADMIN", only(project));
+			for (const machine of [BOX, SPARE]) await allowLoginMachine(key, machine);
+		}
+		const now = async () => (what === "key" ? (await kept())[0]! : (await keptItems())[0]!.agents!);
+		page.calls.refuseHolds(Machines, "the list is lost");
+		await openList(page);
+		await page.user.click(await find("[data-secrets-name=DEMO]"));
+		await page.screen.findByText(/machines can't be listed/, undefined, SOON);
+		const switches = () => [...document.querySelectorAll("[data-secrets-machine-allowed]")];
+		assert.equal(switches().length, 2);
+		assert.ok(holds(`(${BOX})`) && holds(`(${SPARE})`));
+		await page.loaded();
+		await page.user.click(machineSwitch()!);
+		await waitFor(async () => assert.deepEqual((await now()).machines, [SPARE]), SOON);
+		await waitFor(() => assert.ok(switches().length === 1 && usable(everywhere(page))), SOON);
+		await page.loaded();
+		// What it touches is named, so it can be widened.
+		await page.user.click(everywhere(page));
+		await waitFor(async () => assert.deepEqual((await now()).scope, EVERYWHERE), SOON);
+	});
+
+it("a login whose text is on its way or can't be opened isn't widened, and can be made private", async () => {
+	const page = await componentPage({ as: "owner", expectErrors: "its text is refused" });
+	const root = await rootOf(page);
+	const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
+	await makeProject(root, "Zoo");
+	const key = await addItem("login", "Shop admin", LOGIN);
+	await shareLogin(key, "SHOP_ADMIN", only(shop.project, blog.project));
+	await allowLoginMachine(key, BOX);
+	await openList(page);
+	const refused = [0, 1].map(() => page.calls.hold(OwnItems, "open"));
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	for (const each of refused) await each.made;
+	// Not there after a moment: what takes back is, without it.
+	await find("[data-secrets-unshare]");
+	await waitFor(() => assert.ok(placeBox("Zoo") !== null && machineSwitch() !== null), SOON);
+	assert.ok(!usable(everywhere(page)) && !usable(placeBox("Zoo")));
+	for (const each of refused) each.refuse(new Error("the vault is shut"));
+	await page.screen.findByText(/vault is shut/, undefined, SOON);
+	await page.loaded();
+	assert.ok(!usable(everywhere(page)) && usable(machineSwitch()));
+	await page.user.click(await find("[data-secrets-place='Travel blog']"));
+	await waitFor(async () => assert.deepEqual((await keptItems())[0]!.agents!.scope, only(shop.project)), SOON);
+	await page.loaded();
+	await page.user.click(await find("[data-secrets-unshare]"));
+	await find("[data-secrets-private]");
+	assert.equal((await keptItems())[0]!.agents, null);
+	assert.equal(document.querySelectorAll("[data-secrets-let]").length, 0, "allowed anew only with its text there");
 });
 
 it("a login with a password too short to hide says why agents can't have it", async () => {

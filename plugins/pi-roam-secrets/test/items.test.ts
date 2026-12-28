@@ -143,7 +143,7 @@ describe("a login allowed for agents", () => {
 	it("gives a command its variables, the password and the user name hidden, and never its note", async () => {
 		const key = await addLogin("Shop admin");
 		const session = await pi.makeSession();
-		assert.deepEqual(await share(key, "SHOP_ADMIN"), { kind: "saved", key });
+		assert.deepEqual(await share(key, "SHOP_ADMIN"), { kind: "saved", key, rev: 1 });
 		const gives = ["SHOP_ADMIN_USERNAME", "SHOP_ADMIN_PASSWORD", "SHOP_ADMIN_URL"];
 		assert.deepEqual(await look(session), [{ name: "SHOP_ADMIN", about: "Login: Shop admin", ready: true, gives }]);
 		const ran = await run(

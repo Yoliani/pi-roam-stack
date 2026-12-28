@@ -71,7 +71,8 @@ const Value = str({ max: 2 * VALUE_MAX });
 const Changed = obj({ kind: oneOf("changed") });
 /** What a save came to; `taken`: nothing was done, a key of that name is already used in one of those places. */
 export const Saved = union([
-	obj({ kind: oneOf("saved"), key: str() }),
+	// With its count after it, for what the same page does next.
+	obj({ kind: oneOf("saved"), key: str(), rev: Rev }),
 	obj({ kind: oneOf("taken"), key: str() }),
 	Changed,
 ]);

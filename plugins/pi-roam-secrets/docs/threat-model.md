@@ -90,9 +90,9 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 
 Before output leaves the server, everything that looks like a key given to that command becomes `[hidden NAME]`. The value and the output are compared the same way: without spaces, line breaks, letter case, colours and characters no one sees.
 
-**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters, which are recognised in the other case too; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON and HTML form. In the last three it is read back what each sign stands for, so it doesn't matter which characters a program encodes: `%2F`, a space as `+` or `%20`, `\u003d`, `\x3d`, `&#x3D;`, `&#61;`, and HTML's names for ASCII's signs and for letters with an accent.
+**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters, which are recognised in the other case too; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON and HTML form. In the last three it is read back what each sign stands for, so it doesn't matter which characters a program encodes: `%2F`, a space as `+` or `%20`, `\u003d`, `\x3d`, `&#x3D;`, `&#61;`, and HTML's names for ASCII's signs, for letters with an accent (such as `&eacute;`, `&scaron;`, `&aogon;`) and for a few others (such as `&oslash;`, `&szlig;`).
 
-**Not recognised:** fewer than 12 characters in a row; a letter that becomes two in the other case, such as ß as SS; HTML's other names, such as `&szlig;`; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
+**Not recognised:** fewer than 12 characters in a row; a letter that becomes two in the other case, such as ß as SS; HTML's other names, such as `&alpha;`; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
 
 **Not accepted when you save a key, or allow a login for agents:**
 
@@ -118,9 +118,9 @@ An agent that may use a key can take it. Preventing that needs the key to stay o
 
 ## What you see is what you change
 
-The list, a form or a card can be older than what is kept: open in two tabs, or slow to load. Every key, login and note counts its changes: of its value, title, projects, machines, name for agents, and who may read it. The page gets that count in one answer with what it shows and sends it back with what you do there. If it moved since, **nothing is done**: no older text is saved over a newer one, and no agent, machine or plugin gets something you didn't see it would get. What you typed stays, and you see how it is now before you go on.
+The list, a form or a card can be older than what is kept: open in two tabs, or slow to load. Every key, login and note counts its changes: of its value, title, projects, machines, name for agents, and who may read it. The page gets that count in one answer with what it shows and sends it back with what you do there. If it moved since, **nothing is done**: no older text is saved over a newer one, and no agent, machine or plugin gets something you didn't see it would get. A key's page is put together from several answers, and what gives more touches all of them. So nothing more can be allowed until the places, the machines and the plugins are on the page, and the plugins are of the same count as the rest. If the plugins can't be read, nothing more can be allowed. If the machines can't be listed, those allowed are named by their ids. What you typed stays, and you see how it is now before you go on.
 
-Two things don't wait for that, as they give nobody anything: taking back a machine, a plugin or a login, and deleting. They are done whatever changed since. Deleting deletes a newer text too.
+Two things don't wait for that, as they give nobody anything: taking back a machine, a plugin or a login, and deleting. They are done whatever changed since, and also while the page is incomplete. Taking back a project can be done on an incomplete page too, but not on an older one: the list of projects is sent whole. Deleting deletes a newer text too.
 
 ## A request can lie
 

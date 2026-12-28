@@ -77,6 +77,7 @@ export const messages = secretsPlugin.messages({
 		placesCount: (count: number) => `${count} projects`,
 		noPlaceLeft: "Nowhere: its project is archived or gone",
 		placeGone: "a project that is archived or gone",
+		placeUnnamed: "a project",
 		placeMade: (at: number, order: number) => `made ${precise(at)}, no. ${order}`,
 		chooseWhere: "Choose where it may be used.",
 		saveAll: "Save for everywhere",
@@ -85,6 +86,7 @@ export const messages = secretsPlugin.messages({
 		machinesNote: "Commands on this device can always use it. A machine you allow can read it while a command runs.",
 		machinesNone: "Used on this device only. You have no other machines.",
 		machineGone: "A machine that isn't there any more",
+		machinesUnread: "Your machines can't be listed now. Those that are allowed are below, to take back.",
 		// What went wrong.
 		taken: (name: string) => `There is already a ${name} for one of these places. Open it to change it.`,
 		gone: "This key isn't there any more.",
@@ -211,6 +213,9 @@ export const messages = secretsPlugin.messages({
 		// Other plugins.
 		plugins: "Plugins that may read it",
 		pluginsNone: "No plugin has asked for it.",
+		pluginsUnread:
+			"The plugins that may read it can't be shown now, so it can't be allowed for more. You can still take back what is allowed.",
+		again: "Try again",
 		pluginsNote:
 			"An allowed plugin gets the value itself. This keeps order among your plugins; it is no lock, as every installed plugin can reach all of this Pi's data.",
 		pluginGone: "Not installed",
@@ -295,6 +300,7 @@ export const messages = secretsPlugin.messages({
 		placesCount: (count: number) => `${count} proyectos`,
 		noPlaceLeft: "En ninguna parte: su proyecto está archivado o ya no existe",
 		placeGone: "un proyecto archivado o que ya no existe",
+		placeUnnamed: "un proyecto",
 		placeMade: (at: number, order: number) => `creado el ${precise(at)}, n.º ${order}`,
 		chooseWhere: "Elige dónde se puede usar.",
 		saveAll: "Guardar para todas partes",
@@ -304,6 +310,7 @@ export const messages = secretsPlugin.messages({
 			"Los comandos en este dispositivo siempre pueden usarla. Una máquina permitida puede leerla mientras corre un comando.",
 		machinesNone: "Solo se usa en este dispositivo. No tienes otras máquinas.",
 		machineGone: "Una máquina que ya no existe",
+		machinesUnread: "Ahora no se pueden mostrar tus máquinas. Abajo están las permitidas, para retirarlas.",
 		taken: (name: string) => `Ya hay una ${name} para uno de estos lugares. Ábrela para cambiarla.`,
 		gone: "Esta clave ya no existe.",
 		keyChanged: "Mientras tanto se cambió en otro lugar. No se hizo nada: mira cómo está ahora y repite.",
@@ -423,6 +430,9 @@ export const messages = secretsPlugin.messages({
 		toolRunLine: "No donde “Ejecutar comandos” esté desactivado en Coding tools",
 		plugins: "Plugins que pueden leerla",
 		pluginsNone: "Ningún plugin la ha pedido.",
+		pluginsUnread:
+			"Ahora no se pueden mostrar los plugins que pueden leerla, así que no se puede permitir para más. Aún puedes retirar lo permitido.",
+		again: "Reintentar",
 		pluginsNote:
 			"Un plugin permitido recibe el valor mismo. Esto pone orden entre tus plugins; no es un candado, porque todo plugin instalado puede llegar a todos los datos de este Pi.",
 		pluginGone: "No está instalado",

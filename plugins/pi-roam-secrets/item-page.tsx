@@ -18,6 +18,7 @@ import type { HeldItems } from "./key-list.tsx";
 import { LoginAgents } from "./login-agents.tsx";
 import { messages } from "./messages.ts";
 import type { ItemRow, Opened, Part } from "./own.ts";
+import { useSlow } from "./places.tsx";
 import styles from "./secrets.module.css";
 import { ShownValue } from "./shown-value.tsx";
 
@@ -122,7 +123,7 @@ function Values({
 	const { overlap, error } = useAction(held);
 	const [opened, setOpened] = useState<Opened>();
 	const { plain } = held;
-	// Read again once its text was changed elsewhere; until that is here, what shows is the older one (`rev` below).
+	// Read again once its text was changed elsewhere; until that is here, what shows is the older one (`current` below).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `savedAt` says that the text changed.
 	useEffect(() => {
 		void overlap((ctx) => plain.open({ key: row.key }, ctx)).then((read) => {
@@ -131,12 +132,16 @@ function Values({
 				setOpened((before) => (before !== undefined && before.savedAt > read.value.savedAt ? before : read.value));
 		});
 	}, [overlap, plain, row.key, row.savedAt]);
+	const loading = opened === undefined && error === undefined;
+	const slow = useSlow(loading);
 	if (opened === undefined)
-		return error === undefined ? (
+		return loading && !slow ? (
 			<div className={row.kind === "login" ? styles.loginLoading : styles.noteLoading} />
 		) : (
 			<>
 				<ErrorLine text={error} />
+				{/* What can be taken back is there without its text; nothing is allowed without it. */}
+				{row.kind === "login" ? <LoginAgents current={false} held={held} password={undefined} row={row} /> : null}
 				{children}
 			</>
 		);
@@ -165,7 +170,7 @@ function Values({
 					held={held}
 					password={opened.password}
 					// What the person decides on is this login as it shows here: with an older text nothing is allowed.
-					rev={opened.savedAt === row.savedAt ? row.rev : 0}
+					current={opened.savedAt === row.savedAt}
 					row={row}
 				/>
 			) : (

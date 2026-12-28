@@ -114,9 +114,18 @@ describe("a value in a command's output", () => {
 		assert.equal(await hidden(text), text);
 	});
 
-	it("is read in one pass whatever the output holds, and holds up nothing else", async () => {
+	it("holds up other work for a moment at most, whatever the output holds and with forty short values", async () => {
 		const size = 256 * 1024;
 		const texts = {
+			words: "lorem ipsum dolor sit amet ".repeat(size / 27),
+			"nearly a value": "q00w!z7".repeat(size / 7),
+			accents: "éñü ".repeat(size / 4),
+			"letters beyond": "\u{1d400}".repeat(size / 2),
+			"HTML's signs": "&#233;".repeat(size / 6),
+			"JSON's signs": "\\u00e9".repeat(size / 6),
+			"an address": "a%c3%a9".repeat(size / 7),
+			unseen: "a\u200b".repeat(size / 2),
+			colours: "\u001b[1ma".repeat(size / 5),
 			"titles never ended": "\u001b]".repeat(size / 2),
 			"titles ended once": `${"\u001b]".repeat(size / 2)}\u0007`,
 			"titles, one character each": "\u009d".repeat(size),
@@ -124,25 +133,66 @@ describe("a value in a command's output", () => {
 			"one long command": `\u001b[${"1".repeat(size)}`,
 			ampersands: "&".repeat(size),
 			backslashes: "\\".repeat(size),
-			"percent signs": "%41".repeat(size / 3),
 		};
+		const forty = Array.from({ length: 40 }, (_, at) => ({
+			name: `L${at}`,
+			value: `${at % 2 === 0 ? "q" : "é"}${String(at).padStart(2, "0")}w!z7x`,
+		}));
 		for (const [what, text] of Object.entries(texts)) {
-			let [longest, last] = [0, performance.now()];
-			const beat = setInterval(() => {
-				const now = performance.now();
-				longest = Math.max(longest, now - last);
-				last = now;
-			}, 1);
-			await hidden(text);
-			await new Promise((later) => setTimeout(later, 5));
-			clearInterval(beat);
-			// Seconds before; a few hundredths now. Generous, for a busy machine.
-			assert.ok(longest < 500, `${what}: ${Math.round(longest)} ms`);
+			// The best of three: other programs of this machine hold it up too.
+			const runs = [];
+			for (let run = 0; run < 3; run++) {
+				let [longest, last] = [0, performance.now()];
+				const beat = setInterval(() => {
+					const now = performance.now();
+					longest = Math.max(longest, now - last);
+					last = now;
+				}, 1);
+				await hide(text, forty);
+				await new Promise((later) => setTimeout(later, 5));
+				clearInterval(beat);
+				runs.push(longest);
+			}
+			assert.ok(Math.min(...runs) < 60, `${what}: ${Math.round(Math.min(...runs))} ms`);
 		}
 		assert.equal(
 			await hidden(`\u001b]0;a title\u0007${TOKEN}\u001b]never ended ${TOKEN}`),
 			"[hidden KEY]never ended [hidden KEY]",
 		);
+	});
+
+	it("is told apart from others that share a piece with it, and is hidden wherever a long text is parted to be read", async () => {
+		const keys = [
+			{ name: "A", value: "shared-piece-1234-and-A-goes-on" },
+			{ name: "B", value: "shared-piece-1234-then-B-does" },
+			{ name: "C", value: "é1w!z7xq" },
+		];
+		const out = await hide(`${keys[0]!.value} ${keys[1]!.value} ${keys[2]!.value}`, keys);
+		// The piece both have goes to the first of them, unless the other is under way.
+		assert.equal(out, "[hidden A] [hidden A][hidden B] [hidden C]");
+		// However the text is cut up to be read, also through a letter of two units.
+		for (let at = 16_370; at < 16_390; at++) {
+			const text = `${"x".repeat(at)}<${keys[2]!.value}>\u{10400}`;
+			assert.equal(await hide(text, keys), `${"x".repeat(at)}<[hidden C]>\u{10400}`, String(at));
+			const beyond = "\u{1d400}\u{10400}b1c2d3";
+			assert.equal(
+				await hide(`${"x".repeat(at)}${beyond}`, [{ name: "D", value: beyond }]),
+				`${"x".repeat(at)}[hidden D]`,
+				String(at),
+			);
+		}
+	});
+
+	it("is hidden with every accent HTML has a name for", async () => {
+		const names = {
+			...{ "&eacute;": "é", "&Egrave;": "È", "&ntilde;": "ñ", "&ccedil;": "ç", "&aring;": "å", "&ouml;": "ö" },
+			...{ "&scaron;": "š", "&Zcaron;": "Ž", "&sacute;": "ś", "&aogon;": "ą", "&zdot;": "ż", "&abreve;": "ă" },
+			...{ "&omacr;": "ō", "&odblac;": "ő", "&oslash;": "ø", "&Lstrok;": "Ł", "&szlig;": "ß", "&aelig;": "æ" },
+		};
+		for (const [name, letter] of Object.entries(names)) {
+			const value = `ab1${letter}cd2${letter}ef`;
+			assert.equal(await hidden(value.replaceAll(letter, name), value), "[hidden KEY]", name);
+		}
 	});
 
 	it("is hidden in another case, its accented letters too", async () => {

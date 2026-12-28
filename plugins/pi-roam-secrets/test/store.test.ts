@@ -41,6 +41,10 @@ const kept: (readonly string[])[] = [];
 const held = new Map<string, string>();
 let opening: (() => Promise<void>) | undefined;
 
+let tickets = 0;
+/** Whether the disk is full. */
+let failing = false;
+
 /** Version 1 writes through an object of the store's own name, so the table is the same one. */
 const OldStore = secretsPlugin.local("store", {
 	version: 1,
@@ -89,10 +93,11 @@ const now = defineFacet((host) => {
 	const never = ["replace", "seal", "unseal", "stageRecoveryKey", "unstageRecoveryKey"];
 	const keepOnly = async ({ tokens }: { readonly tokens?: readonly string[] }) => {
 		kept.push(tokens ?? []);
+		for (const token of [...held.keys()]) if (!tokens?.includes(token)) held.delete(token);
 		return null;
 	};
 	const put = async ({ value }: { readonly value: Uint8Array }) => {
-		const token = held.size === 0 ? "login-ticket" : `ticket-${held.size}-${kept.length}`;
+		const token = held.size === 0 ? "login-ticket" : `ticket-${++tickets}`;
 		held.set(token, new TextDecoder().decode(value));
 		return token;
 	};
@@ -191,9 +196,63 @@ it("a value that is long in opening: a permission taken back meanwhile counts, a
 	await rm(folder, { recursive: true, force: true });
 });
 
+for (const what of ["key", "login"] as const)
+	it(`a change of a ${what}'s value that the disk refuses costs neither value; one that is done leaves one`, async () => {
+		held.clear();
+		const folder = await mkdtemp(join(tmpdir(), "secrets-store-"));
+		const path = join(folder, "store.db");
+		const texts = { website: "", username: "ada", note: "" };
+		let key = "";
+		const change = async (host: Host<PiRoamPrincipal>, rev: number, value: string) => {
+			const store = await host.get(KeyStore, {}, context);
+			return what === "key"
+				? store.replace({ key, rev, value }, context)
+				: store.changeItem({ key, rev, title: "Shop admin", ...texts, password: value }, context);
+		};
+		const read = async (host: Host<PiRoamPrincipal>) => {
+			const store = await host.get(KeyStore, {}, context);
+			return what === "key" ? store.read({ key }, context) : store.readPart({ key, part: "password" }, context);
+		};
+		await on(path, now, async (host) => {
+			const store = await host.get(KeyStore, {}, context);
+			const parts = { ...texts, password: "demo_first_value" };
+			const saved =
+				what === "key"
+					? await store.add({ name: "DEMO_KEY", value: "demo_first_value", about: "", scope: EVERYWHERE }, context)
+					: await store.addItem({ kind: "login", title: "Shop admin", parts }, context);
+			assert.ok("key" in saved);
+			key = saved.key;
+			assert.equal((await change(host, 0, "demo_second_value")).kind, "saved");
+			assert.deepEqual(await change(host, 0, "demo_third_value"), { kind: "changed" });
+			assert.equal(held.size, 1, "neither the old one nor the refused one is left");
+		});
+		await on(
+			path,
+			now,
+			async (host) => {
+				failing = true;
+				try {
+					await assert.rejects(change(host, 1, "demo_third_value"));
+				} finally {
+					failing = false;
+				}
+			},
+			"the disk is full",
+		);
+		assert.equal(held.size, 2, "nobody knows for sure which one the row names");
+		await on(path, now, async (host) => assert.equal(await read(host), "demo_second_value"));
+		assert.equal(held.size, 1, "the start knows");
+		await rm(folder, { recursive: true, force: true });
+	});
+
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+async function on(
+	path: string,
+	facet: Facet<PiRoamPrincipal>,
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
+	refusedToWrite?: string,
+) {
+	const store = await openStore(sqliteBackend(await database(path)), context);
 	const errors: string[] = [];
 	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
@@ -209,5 +268,23 @@ async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host
 		await host.close(context);
 		await store.close(context);
 	}
-	assert.deepEqual(errors, []);
+	assert.equal(errors.length > 0, refusedToWrite !== undefined, errors.join());
+}
+
+/** The database at `path`, whose commits fail as those of a full disk while `failing`. */
+async function database(path: string) {
+	const real = await openNodeSqliteDatabase(path);
+	return new Proxy(real, {
+		get: (target, name) => {
+			const member = Reflect.get(target, name) as unknown;
+			if (typeof member !== "function") return member;
+			if (name !== "transaction") return member.bind(target);
+			return async (work: (...args: unknown[]) => unknown) =>
+				member.call(target, async (...args: unknown[]) => {
+					const done = await work(...args);
+					if (failing) throw new Error("the disk is full");
+					return done;
+				});
+		},
+	});
 }

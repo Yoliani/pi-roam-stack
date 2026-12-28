@@ -202,18 +202,15 @@ export function itemStore(
 			if (before.name !== "") checkHidable(title, kept);
 			// A value of its own first: the row gets it only if it is still the same once the vault is done.
 			const token = await values.put(sealed(title, before.kind, { ...rest, password: kept }), ctx);
-			let left = token;
-			try {
-				return await self.tx(async (tx) => {
-					const row = await found(tx, key);
-					if (row.rev !== rev) return CHANGED;
-					write(tx, row, { title, token, savedAt: later(row.savedAt) });
-					left = row.token;
-					return { kind: "saved" as const, key };
-				}, ctx);
-			} finally {
-				await values.drop(left, ctx);
-			}
+			// Only an answer says what became of it (`replace` in `store.ts`).
+			const old = await self.tx(async (tx) => {
+				const row = await found(tx, key);
+				if (row.rev !== rev) return undefined;
+				write(tx, row, { title, token, savedAt: later(row.savedAt) });
+				return row.token;
+			}, ctx);
+			await values.drop(old ?? token, ctx);
+			return old === undefined ? CHANGED : { kind: "saved" as const, key, rev: rev + 1 };
 		},
 		share: async ({ key, rev, name, scope: asked }, ctx) => {
 			const wrong = wrongLoginName(name);
@@ -221,7 +218,8 @@ export function itemStore(
 				throw refuse(`${name} can't name a login`, messages.message(wrong === "form" ? "nameWrong" : "nameTaken"));
 			const before = await self.tx((tx) => loginAt(tx, key), ctx);
 			if (before.rev !== rev) return CHANGED;
-			checkHidable(before.title, (await partsOf(key, ctx)).parts.password);
+			// One agents have already was checked then, and at each change: to take back a place needs no vault.
+			if (before.name === "") checkHidable(before.title, (await partsOf(key, ctx)).parts.password);
 			return self.tx(async (tx) => {
 				const row = await loginAt(tx, key);
 				if (row.rev !== rev) return CHANGED;
@@ -231,7 +229,7 @@ export function itemStore(
 				const other = await clash(tx, { key, name }, scope);
 				if (other !== undefined) return { kind: "taken" as const, key: other };
 				write(tx, row, { name, scope, machines: row.machines ?? [] });
-				return { kind: "saved" as const, key };
+				return { kind: "saved" as const, key, rev: rev + 1 };
 			}, ctx);
 		},
 		unshare: ({ key }, ctx) =>
@@ -246,7 +244,7 @@ export function itemStore(
 				if (row.rev !== rev) return CHANGED;
 				if (row.name === "") throw refuse("the login is private", messages.message("itemPrivate"));
 				write(tx, row, { machines: [...new Set([...(row.machines ?? []), machine])] });
-				return { kind: "saved" as const, key };
+				return { kind: "saved" as const, key, rev: rev + 1 };
 			}, ctx),
 		dropItemMachine: ({ key, machine }, ctx) =>
 			self.tx(async (tx) => {

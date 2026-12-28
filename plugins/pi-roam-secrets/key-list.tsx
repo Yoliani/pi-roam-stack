@@ -23,6 +23,7 @@ import { AddKey } from "./add-key.tsx";
 import { AddItem } from "./item-form.tsx";
 import { ItemPage } from "./item-page.tsx";
 import { KeyPage } from "./key-page.tsx";
+import { useMachineList } from "./machines.tsx";
 import { messages } from "./messages.ts";
 import { type ItemRow, type KeyRow, OwnItems, OwnKeys, type Scope } from "./own.ts";
 import { usePlaces, useScopeWords } from "./places.tsx";
@@ -84,6 +85,8 @@ type Holds = { readonly keys: HeldKeys; readonly items: HeldItems };
 function Secrets({ keys, items, onClose }: Holds & { readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState<Shown>(LIST);
+	// Asked for here, so that a page has the machines as it opens.
+	useMachineList();
 	const [wanted, setWanted] = useState<Wanted>({ text: "", kind: "all" });
 	/** The one whose page was left last: the focus goes back to its row. */
 	const [left, setLeft] = useState<string>();

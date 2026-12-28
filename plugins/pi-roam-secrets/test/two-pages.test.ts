@@ -2,7 +2,7 @@
 // changes or gives sends it back. So of every pair of the owner's calls: once one page did something, what the other
 // wanted to do to what it had seen does nothing, and what only takes back or deletes is done all the same.
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, beforeEach, describe, it } from "node:test";
 import { type Ctx, type PiRoamPrincipal, type Reference, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { OwnItems, type OwnKeys, type Saved, type Scope } from "../own.ts";
@@ -15,7 +15,10 @@ const READER = "acme.reader";
 let pi: TestPi;
 let shop: WorkspaceId;
 let site: WorkspaceId;
-before(async () => {
+// Not in a `before`: Node runs that even when a name given on the command line leaves out every test here, never comes
+// to the `after`, and the server keeps the process open.
+beforeEach(async () => {
+	if (pi !== undefined) return;
 	pi = await testPi();
 	[shop, site] = [await pi.makeProject("Shop"), await pi.makeProject("Site")];
 });

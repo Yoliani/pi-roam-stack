@@ -13,7 +13,7 @@ import {
 	useMessages,
 	useRolePlaces,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import type { Saved, Scope } from "./own.ts";
 import { PLACES_MAX } from "./rules.ts";
@@ -90,10 +90,13 @@ export function usePlaces(): { readonly places: readonly Place[] | undefined; re
 	return { places, error: failed?.error };
 }
 
-/** The name of `workspace` among `places`; of one that isn't there, that it is gone. */
+/** The name of `workspace` among `places`; of one that isn't there, that it is gone; while none are known, its id. */
 export function usePlaceLabel(places: readonly Place[] | undefined): (workspace: WorkspaceId) => string {
 	const { t } = useMessages(messages);
-	return (workspace) => places?.find((place) => place.workspace === workspace)?.label ?? t("placeGone");
+	return (workspace) => {
+		if (places === undefined) return `${t("placeUnnamed")} (${workspace})`;
+		return places.find((place) => place.workspace === workspace)?.label ?? t("placeGone");
+	};
 }
 
 /** `scope` in a few words. */
@@ -128,12 +131,12 @@ export function useSaveWords(places: readonly Place[] | undefined): (scope: Scop
  */
 export function WhereField({
 	scope,
-	disabled = false,
+	mayWiden = true,
 	onChange,
 }: {
 	readonly scope: Scope | undefined;
-	/** The last choice is still being saved. */
-	readonly disabled?: boolean;
+	/** Whether a choice may give more than `scope` does. One that only takes back can always be made. */
+	readonly mayWiden?: boolean;
 	readonly onChange: (scope: Scope | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -148,7 +151,10 @@ export function WhereField({
 	const only = kind === "places";
 	const [asked, setAsked] = useState("");
 	const chosen = scope?.kind === "places" ? scope.places : [];
+	const isListed = (workspace: WorkspaceId) => places?.some((place) => place.workspace === workspace) === true;
 	const wanted = asked.trim().toLowerCase();
+	// One that is archived or gone, or all of them if none can be listed: allowed still, and to be taken back.
+	const unlisted = places === undefined && error === undefined ? [] : chosen.filter((each) => !isListed(each));
 	const found = places?.filter(({ name, above }) => `${above} ${name}`.toLowerCase().includes(wanted));
 	const choose = (kind: Scope["kind"]) => {
 		setOpen(kind === "places" && !within);
@@ -156,9 +162,7 @@ export function WhereField({
 		else onChange(chosen.length > 0 ? { kind, places: [...chosen] } : undefined);
 	};
 	const check = (workspace: WorkspaceId, on: boolean) => {
-		// What is gone leaves with the next change.
-		const live = chosen.filter((each) => places?.some((place) => place.workspace === each));
-		const next = on ? [...live, workspace] : live.filter((each) => each !== workspace);
+		const next = on ? [...chosen, workspace] : chosen.filter((each) => each !== workspace);
 		// In a form the last one unticked leaves "Only in…" as it is.
 		if (next.length === 0) setOpen(true);
 		onChange(next.length > 0 ? { kind: "places", places: next } : undefined);
@@ -168,21 +172,23 @@ export function WhereField({
 			<SegmentedControl.Root<Scope["kind"]>
 				aria-label={t("where")}
 				className={styles.choice}
-				disabled={disabled}
 				onValueChange={([kind]) => {
 					if (kind !== undefined) choose(kind);
 				}}
 				value={kind === undefined ? [] : [kind]}
 			>
-				<SegmentedControl.Item value="everywhere">{t("everywhere")}</SegmentedControl.Item>
+				<SegmentedControl.Item disabled={!mayWiden && scope?.kind !== "everywhere"} value="everywhere">
+					{t("everywhere")}
+				</SegmentedControl.Item>
 				<SegmentedControl.Item value="places">{t("onlyIn")}</SegmentedControl.Item>
 			</SegmentedControl.Root>
 			{kind === undefined ? <Text className={styles.muted}>{t("chooseWhere")}</Text> : null}
-			{!only || places === undefined ? null : places.length === 0 ? (
+			{!only || (places === undefined && unlisted.length === 0) ? null : places?.length === 0 &&
+				unlisted.length === 0 ? (
 				<Text className={styles.muted}>{t("noPlaces")}</Text>
 			) : (
 				<>
-					{places.length < SEARCHED ? null : (
+					{places === undefined || places.length < SEARCHED ? null : (
 						<SearchField
 							autoFocus={false}
 							clearLabel={t("clearFind")}
@@ -200,13 +206,24 @@ export function WhereField({
 										checked={on}
 										data={{ "data-secrets-place": name }}
 										description={[above, twin].filter((each) => each !== "").join(" · ") || undefined}
-										disabled={disabled || (!on && chosen.length >= PLACES_MAX)}
+										disabled={
+											!on && ((!mayWiden && scope?.kind !== "everywhere") || chosen.length >= PLACES_MAX)
+										}
 										key={workspace}
 										label={name}
 										onChange={(next) => check(workspace, next)}
 									/>
 								);
 							})}
+							{unlisted.map((workspace) => (
+								<CheckRow
+									checked
+									data={{ "data-secrets-place-unlisted": workspace }}
+									key={workspace}
+									label={`${t(places === undefined ? "placeUnnamed" : "placeGone")} (${workspace})`}
+									onChange={() => check(workspace, false)}
+								/>
+							))}
 						</RowList>
 					</section>
 					{chosen.length > 0 ? null : <Text className={styles.muted}>{t("choosePlace")}</Text>}
@@ -223,33 +240,77 @@ export function Where({
 	label,
 	name,
 	scope,
+	mayWiden,
 	onSave,
 }: {
 	readonly label: string;
 	readonly name: string;
 	readonly scope: Scope;
-	readonly onSave: (scope: Scope, ctx: Context) => Promise<Saved>;
+	/** Whether more places can be allowed: all that touches is on the page. */
+	readonly mayWiden: boolean;
+	/** Saves `scope`; `after`: the count this page's own change just before came to. */
+	readonly onSave: (scope: Scope, after: number | undefined, ctx: Context) => Promise<Saved>;
 }) {
 	const { t } = useMessages(messages);
 	const where = useAction();
 	/** The last project was unticked; the choice is taken by another; or this was changed elsewhere, and nothing done. */
 	const [said, setSaid] = useState<"last" | "taken" | "changed">();
+	/** What the choices come to that are still being saved. */
+	const [going, setGoing] = useState<Scope>();
+	const next = useRef<Scope>(undefined);
+	const shown = going ?? scope;
+	const save = async (to: Scope) => {
+		next.current = to;
+		setGoing(to);
+		// The one under way takes it along: a second one unticked goes on from the first, and never brings it back.
+		if (going !== undefined) return;
+		let after: number | undefined;
+		while (next.current !== undefined) {
+			const now = next.current;
+			next.current = undefined;
+			const saved = await where.overlap((ctx) => onSave(now, after, ctx));
+			if (saved.kind !== "done" || saved.value.kind !== "saved") {
+				if (saved.kind === "done" && saved.value.kind !== "saved") setSaid(saved.value.kind);
+				break;
+			}
+			after = saved.value.rev;
+		}
+		next.current = undefined;
+		setGoing(undefined);
+	};
 	return (
 		<div className={styles.where}>
 			<h3 className={styles.label}>{label}</h3>
 			<WhereField
-				// One at a time: each goes on from what the one before came to.
-				disabled={where.pending}
-				onChange={async (next) => {
-					setSaid(next === undefined && scope.kind === "places" ? "last" : undefined);
-					if (next === undefined) return;
-					const saved = await where.run((ctx) => onSave(next, ctx));
-					if (saved.kind === "done" && saved.value.kind !== "saved") setSaid(saved.value.kind);
+				// While one is being saved, others can only take back.
+				mayWiden={mayWiden && going === undefined}
+				onChange={(to) => {
+					setSaid(to === undefined && shown.kind === "places" ? "last" : undefined);
+					if (to !== undefined) void save(to);
 				}}
-				scope={scope}
+				scope={shown}
 			/>
 			{said === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
 			<ErrorLine text={said === "taken" ? t("taken", name) : said === "changed" ? t("keyChanged") : where.error} />
 		</div>
 	);
+}
+
+/** Whether the places can be named: before that nothing that touches them is widened. */
+export function usePlacesKnown(): boolean {
+	return usePlaces().places !== undefined;
+}
+
+/** How long a page waits for all of itself before it shows what there is, in ms. */
+const SLOW_MS = 1_000;
+
+/** Whether what is loading takes long: then a page shows what can be taken back without it. */
+export function useSlow(loading: boolean): boolean {
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		if (!loading) return setSlow(false);
+		const timer = setTimeout(() => setSlow(true), SLOW_MS);
+		return () => clearTimeout(timer);
+	}, [loading]);
+	return slow;
 }

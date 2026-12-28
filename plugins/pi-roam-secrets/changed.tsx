@@ -9,11 +9,14 @@ import styles from "./secrets.module.css";
 
 export function ChangedMeanwhile({
 	children,
+	mayKeep = true,
 	onKeep,
 	onTake,
 }: {
 	/** How it is now. */
 	readonly children: ReactNode;
+	/** Whether all of it is there to be seen. */
+	readonly mayKeep?: boolean;
 	/** The person has seen it, and goes on with what they typed. */
 	readonly onKeep: () => void;
 	/** They take the newer one, and what they typed goes. */
@@ -31,7 +34,7 @@ export function ChangedMeanwhile({
 						{t("changedTake")}
 					</Button>
 				)}
-				<Button data-secrets-keep="" hierarchy="secondary" onClick={onKeep}>
+				<Button data-secrets-keep="" disabled={!mayKeep} hierarchy="secondary" onClick={onKeep}>
 					{t("changedKeep")}
 				</Button>
 			</div>

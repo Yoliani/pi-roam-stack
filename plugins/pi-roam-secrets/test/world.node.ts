@@ -120,6 +120,13 @@ export async function shareLogin(key: string, name: string, scope: Scope): Promi
 	});
 }
 
+export async function allowLoginMachine(key: string, machine: MachineId): Promise<void> {
+	await asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		await items.allowMachine({ key, rev: (await items.form({ key }, ctx)).rev, machine }, ctx);
+	});
+}
+
 export async function unshareLogin(key: string): Promise<void> {
 	await asOwner(async (ctx) => (await ctx.get(OwnItems, {})).unshare({ key }, ctx));
 }
