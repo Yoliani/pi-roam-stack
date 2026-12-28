@@ -19,6 +19,7 @@ import {
 	opt,
 	PersonId,
 	participant,
+	Session,
 	SessionId,
 	type Static,
 	str,
@@ -297,15 +298,113 @@ export const Said = obj({
 /** An entry of a transcript (see `Said`). */
 export type Said = Static<typeof Said>;
 
+/** What a session does now, and how its last run ended when it does nothing. */
+const SessionState = oneOf("working", "idle", "failed", "stopped");
+
 /** A page of a transcript, the newest entry first; `next`: pass it as `before` for the page before this one. */
 export const Transcript = obj({
-	state: oneOf("working", "idle", "failed", "stopped"),
+	state: SessionState,
 	entries: arr(Said),
 	next: union([int(), nul()]),
 });
 
 /** A page of a transcript (see `Transcript`). */
 export type Transcript = Static<typeof Transcript>;
+
+/** What a check checks; `pages`: end-to-end and page tests; `project`: a script the project calls a check. */
+export const CheckKind = oneOf("tests", "types", "lint", "pages", "project");
+export type CheckKind = Static<typeof CheckKind>;
+
+/**
+ * Why nobody can say how a check ended. By its line: a `pipe`, a command after it (`next`), an `or`, a `shape` such as a
+ * loop, `several` that could have failed. By how it went: in the `background`, with no end of its own (`noEnd`: stopped,
+ * out of time), never `notStarted`. By what 0 means: an `option` that may change it, or it may have found nothing (`empty`).
+ * By what is kept of it: `cut` short, a `harness`'s step, or its exit code `unseen`.
+ */
+export const Unknown = oneOf(
+	"pipe",
+	"next",
+	"or",
+	"shape",
+	"several",
+	"background",
+	"noEnd",
+	"notStarted",
+	"option",
+	"empty",
+	"cut",
+	"harness",
+	"unseen",
+);
+export type Unknown = Static<typeof Unknown>;
+
+/** `maybe`: something ran that could have. */
+const Changed = oneOf("no", "yes", "maybe");
+export type Changed = Static<typeof Changed>;
+
+/** A check a session ran, as it last ended; `command` is that session's words, cut and without what looks like a key. */
+export const ProofCheck = obj({
+	kind: CheckKind,
+	command: str(),
+	result: oneOf("passed", "failed", "unknown"),
+	why: opt(Unknown),
+	/** Whether files changed after it began. */
+	changed: Changed,
+	at: union([EpochMs, nul()]),
+	/** The subagent that ran it. */
+	by: opt(str()),
+});
+export type ProofCheck = Static<typeof ProofCheck>;
+
+/** What a session's transcript shows of its checks, up to entry `upTo`: read by rule, never from what its agent says. */
+export const Proof = obj({
+	/** The newest first; `more` older ones are left out. */
+	checks: arr(ProofCheck),
+	more: int(),
+	/** Whether it changed files at all. */
+	changed: Changed,
+	/** Commands its last answer says passed, of which none stands in its transcript. */
+	claimed: arr(str()),
+	/** Whether all of it was read: from its start, every command in full, nothing done by others for it. */
+	whole: bool(),
+	upTo: int(),
+	at: union([EpochMs, nul()]),
+});
+export type Proof = Static<typeof Proof>;
+
+/** What a session does now, with its proof; `null`: that can't be known. */
+export const ProofAnswer = obj({ state: SessionState, proof: union([Proof, nul()]) });
+export type ProofAnswer = Static<typeof ProofAnswer>;
+
+/** How many of a session's checks ended how, as its captain's page keeps them; `entry` and `at` say up to where. */
+export const ProofLine = obj({
+	session: SessionId,
+	entry: int(),
+	at: EpochMs,
+	passed: int(),
+	failed: int(),
+	unknown: int(),
+	/** Those that passed, and files changed or may have after. */
+	stale: int(),
+	claimed: int(),
+	changed: Changed,
+});
+export type ProofLine = Static<typeof ProofLine>;
+
+/** A session's proof, on its worker: for whoever may read its transcript. Asking starts no run and writes nothing. */
+export const SessionProof = captainsPlugin.remote("proof", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	methods: {
+		/** `upTo`: as it stood at that entry. */
+		look: method(obj({ upTo: opt(int({ min: 1 })) }), Proof),
+	},
+	// Named like the agent thing's Read, which it is decided by.
+	ticks: { read: { gives: ["look"] } },
+});
 
 /** The tool call a request comes from: the same call seen again places nothing twice. */
 const Call = str({ min: 1, max: 100 });
@@ -582,7 +681,7 @@ export const REST_AFTER = 2 * 3_600_000;
 export const RestAfter = int({ min: 0, max: 7 * 24 * 3_600_000 });
 
 /** Version 10: the captain's fresh start once it is quiet, and the rules it learns from a person's corrections. */
-export const CrewKind = CrewKindV9.evolve((e) =>
+export const CrewKindV10 = CrewKindV9.evolve((e) =>
 	e
 		.addState("restAfter", RestAfter)
 		/** Whether it has its quiet turn: then it directs nothing. */
@@ -638,6 +737,52 @@ export const CrewKind = CrewKindV9.evolve((e) =>
 		.changeTick("edit", {
 			label: messages.message("tickEdit"),
 			gives: [...EDIT, "access", "giveAccess", "endAccess", "setRest", "hasRule", "unlearn"],
+		}),
+);
+
+/** Version 11: what a session's transcript shows of its checks. */
+export const CrewKind = CrewKindV10.evolve((e) =>
+	e
+		/** Changes whenever what is kept of them does. */
+		.addState("checked", int())
+		/** Those kept of the crew's sessions the caller may read. */
+		.addMethod("checks", obj({}), arr(ProofLine))
+		/** Of a session the captain may read; `null`: it can't be known now. */
+		.addMethod("proof", obj({ session: SessionId }), ProofAnswer)
+		.changeTick("read", {
+			gives: [
+				"captain",
+				"about",
+				"files",
+				"limit",
+				"role",
+				"goals",
+				"steps",
+				"spent",
+				"guarded",
+				"decisions",
+				"restAfter",
+				"resting",
+				"checked",
+				"checks",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				...WORK,
+				"transcript",
+				"standing",
+				"track",
+				"reply",
+				"tagsLeft",
+				"decide",
+				"lookUp",
+				"mayRest",
+				"rest",
+				"learn",
+				"directed",
+				"proof",
+			],
 		}),
 );
 

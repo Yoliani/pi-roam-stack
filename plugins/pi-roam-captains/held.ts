@@ -30,6 +30,7 @@ import { onSession } from "./control.ts";
 import { mayTell } from "./follow.ts";
 import { sessionsIn } from "./members.ts";
 import { CAPTAINS, captainsPlugin } from "./plugin.ts";
+import { keepProof, reportedProof } from "./proof-server.ts";
 import { asks } from "./spoken.ts";
 import { CaptainStore, type HeldRow } from "./store.ts";
 import { crewTool } from "./texts.ts";
@@ -80,6 +81,22 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 				return rows.filter((_row, index) => !may[index]).map(({ seq }) => seq);
 			}, context);
 
+		/** `rows` with what each one's session really checked under its report: read here, once for all that go together. */
+		const withChecks = (captain: WorkspaceId, rows: readonly HeldRow[], context: Context) =>
+			runtime.value.host.root(async (root) => {
+				const crew = (await store.of({ captain }, root))?.crew;
+				return Promise.all(
+					rows.map(async (row) => {
+						const { from, session, run, text } = row;
+						if (from === "goal") return row;
+						const checks = await reportedProof(runtime.value.host, session, run, root, async (proof) => {
+							if (from === "crew" && crew !== undefined) await keepProof(store, crew, session, proof, root);
+						});
+						return { ...row, text: `${text}${checks}` };
+					}),
+				);
+			}, context);
+
 		/** Delivers what is kept for `captain`, a message after the other, until nothing is; `context` ends with the server. */
 		const attend = async (captain: WorkspaceId, context: Context): Promise<void> => {
 			let failed = 0;
@@ -113,9 +130,10 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 					sending = true;
 					// Tried before, they may have arrived: what is left of them goes as the same message, which the chat takes
 					// once. Nothing left: they are over, arrived or not.
+					const checked = await withChecks(captain, taken, context);
 					const gone = await withdrawn(taken, context);
-					const left = taken.filter(({ seq }) => !gone.includes(seq));
-					if (left.length > 0) await send(messageOf(taken, left), chat, context);
+					const left = checked.filter(({ seq }) => !gone.includes(seq));
+					if (left.length > 0) await send(messageOf(checked, left), chat, context);
 					await store.sent({ captain }, context);
 					failed = 0;
 				} catch (error) {

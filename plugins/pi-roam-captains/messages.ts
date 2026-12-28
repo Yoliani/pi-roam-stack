@@ -1,7 +1,7 @@
 // The texts people read.
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
-import type { GoalStatus, StepKind } from "./contract.ts";
+import type { GoalStatus, StepKind, Unknown } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
@@ -13,6 +13,41 @@ const money = (dollars: number) =>
 	dollars > 0 && dollars < 0.005 ? `< ${formatNumber(0.01, CENTS)}` : formatNumber(dollars, CENTS);
 const exact = (value: number) => formatNumber(value, EXACT);
 const withUnit = (value: number, unit: string) => (unit === "" ? exact(value) : `${exact(value)} ${unit}`);
+
+type CheckResult = "passed" | "failed" | "unknown";
+const RESULT_EN: Record<CheckResult, string> = { passed: "Passed", failed: "Failed", unknown: "Unknown" };
+const RESULT_ES: Record<CheckResult, string> = { passed: "Pasó", failed: "Falló", unknown: "No se sabe" };
+
+const WHY_EN: Record<Unknown, string> = {
+	pipe: "Its output went to another command, which hides how it ended.",
+	next: "Another command ran after it, and only that one's end is known.",
+	or: "Its line goes on when it fails.",
+	shape: "Its line doesn't show how it ended.",
+	several: "This or another command in its line failed.",
+	background: "It was still running, or nobody told how it ended.",
+	noEnd: "It was stopped or ran out of time.",
+	notStarted: "A command in its line wasn't found or couldn't start.",
+	option: "It ended without an error, but one of its options, or a variable, may change what that means.",
+	empty: "It ended without an error, but may have found nothing to check.",
+	cut: "Only the start of so long a command is kept.",
+	harness: "This kind of agent doesn't tell how its commands end.",
+	unseen: "It ran where its end isn't kept.",
+};
+const WHY_ES: Record<Unknown, string> = {
+	pipe: "Su salida pasó a otro comando, y eso oculta cómo terminó.",
+	next: "Después corrió otro comando, y solo se sabe cómo terminó ese.",
+	or: "Su línea sigue aunque falle.",
+	shape: "Su línea no muestra cómo terminó.",
+	several: "Falló este u otro comando de su línea.",
+	background: "Seguía corriendo, o nadie dijo cómo terminó.",
+	noEnd: "Se detuvo o se le acabó el tiempo.",
+	notStarted: "Un comando de su línea no existe o no pudo empezar.",
+	option: "Terminó sin error, pero una de sus opciones, o una variable, puede cambiar lo que eso significa.",
+	empty: "Terminó sin error, pero quizá no encontró nada que comprobar.",
+	cut: "De un comando tan largo solo se guarda el principio.",
+	harness: "Este tipo de agente no dice cómo terminan sus comandos.",
+	unseen: "Corrió donde no se guarda cómo termina.",
+};
 
 type FieldName = "title" | "baseline" | "target" | "unit" | "parts" | "proof" | "crew" | "budget";
 
@@ -136,6 +171,25 @@ export const messages = captainsPlugin.messages({
 		cardDone: "Done",
 		showAllDone: (count: number) => `Show all ${count} done`,
 		showFewer: "Show fewer",
+		checksPassed: (count: number) => `${count} ${count === 1 ? "check" : "checks"} passed`,
+		checksFailed: (count: number) => `${count} ${count === 1 ? "check" : "checks"} failed`,
+		checksUnknown: (count: number) => `${count} unknown`,
+		checksClaimed: (count: number) => `${count} reported but not found`,
+		checksStale: "files changed since",
+		checksNone: "Changed files, no check found",
+		checksBefore: (text: string) => `At its last report: ${text}`,
+		checksLoading: "Reading its transcript…",
+		checksAway: "Its checks can't be read now.",
+		checksMore: (count: number) => `And ${count} older.`,
+		checksPart: "Not all it did could be read, so more may have run.",
+		checksHow: "Read from its transcript, not from its report.",
+		checkResult: (result: CheckResult) => RESULT_EN[result],
+		checkBy: (name: string) => `By its subagent ${name}.`,
+		checkWhy: (why: Unknown) => WHY_EN[why],
+		checkStale: "Files changed after it.",
+		checkMaybeStale: "Files may have changed after it.",
+		checkMissing: "Not found",
+		checkClaimed: "Its report says this passed. Its transcript has no such command.",
 		newCaptain: "New captain",
 		tickRead: "See the crew",
 		tickWork: "Direct the crew, or report to its captain",
@@ -361,6 +415,26 @@ export const messages = captainsPlugin.messages({
 		cardDone: "Terminadas",
 		showAllDone: (count: number) => `Mostrar las ${count} terminadas`,
 		showFewer: "Mostrar menos",
+		checksPassed: (count: number) => (count === 1 ? "1 comprobación pasó" : `${count} comprobaciones pasaron`),
+		checksFailed: (count: number) => (count === 1 ? "1 comprobación falló" : `${count} comprobaciones fallaron`),
+		checksUnknown: (count: number) => `${count} sin saberse`,
+		checksClaimed: (count: number) =>
+			count === 1 ? "1 informada pero no encontrada" : `${count} informadas pero no encontradas`,
+		checksStale: "hubo cambios después",
+		checksNone: "Cambió archivos, sin comprobaciones",
+		checksBefore: (text: string) => `En su último informe: ${text}`,
+		checksLoading: "Leyendo su conversación…",
+		checksAway: "Sus comprobaciones no se pueden leer ahora.",
+		checksMore: (count: number) => `Y ${count} más antiguas.`,
+		checksPart: "No se pudo leer todo lo que hizo, así que puede haber más.",
+		checksHow: "Leído de su conversación, no de su informe.",
+		checkResult: (result: CheckResult) => RESULT_ES[result],
+		checkBy: (name: string) => `Por su subagente ${name}.`,
+		checkWhy: (why: Unknown) => WHY_ES[why],
+		checkStale: "Hubo cambios en archivos después.",
+		checkMaybeStale: "Puede haber cambios en archivos después.",
+		checkMissing: "No encontrada",
+		checkClaimed: "Su informe dice que pasó. En su conversación no está ese comando.",
 		newCaptain: "Nuevo capitán",
 		tickRead: "Ver la tripulación",
 		tickWork: "Dirigir la tripulación o informar a su capitán",

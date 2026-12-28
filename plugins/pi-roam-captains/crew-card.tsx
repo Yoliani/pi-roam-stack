@@ -35,7 +35,8 @@ import {
 	useState,
 } from "react";
 import styles from "./captains.module.css";
-import { Captain } from "./contract.ts";
+import { Captain, type ProofLine } from "./contract.ts";
+import { Checks, useChecks } from "./crew-checks.tsx";
 import { messages } from "./messages.ts";
 import { type CaptainNow, crewInGroups, type SessionRow, statusOf, useCaptain } from "./on-page.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -94,12 +95,13 @@ function CrewCard({ session }: SidePartProps<undefined>) {
 
 function CrewOf({ captain }: { readonly captain: WorkspaceId }) {
 	const now = useCaptain(captain);
-	return now === undefined ? null : <Groups captain={now} />;
+	return now === undefined ? null : <Groups captain={now} place={captain} />;
 }
 
-function Groups({ captain }: { readonly captain: CaptainNow }) {
+function Groups({ captain, place }: { readonly captain: CaptainNow; readonly place: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const { asked } = useAsked();
+	const checks = useChecks(place);
 	const [all, setAll] = useState(false);
 	const tabs = useSessionTabs();
 	const showChat = () => {
@@ -128,22 +130,27 @@ function Groups({ captain }: { readonly captain: CaptainNow }) {
 					</li>
 				)}
 				{needsYou.map((row) => (
-					<Member asks={asked.get(row.workspace)} key={row.workspace} row={row} />
+					<Member
+						asks={asked.get(row.workspace)}
+						checks={checks.get(row.workspace)}
+						key={row.workspace}
+						row={row}
+					/>
 				))}
 			</Group>
 			<Group count={failed.length} name="failed" title={t("cardFailed")}>
 				{failed.map((row) => (
-					<Member key={row.workspace} row={row} />
+					<Member checks={checks.get(row.workspace)} key={row.workspace} row={row} />
 				))}
 			</Group>
 			<Group count={working.length} name="working" title={t("cardWorking")}>
 				{working.map((row) => (
-					<Member key={row.workspace} row={row} />
+					<Member checks={checks.get(row.workspace)} key={row.workspace} row={row} />
 				))}
 			</Group>
 			<Group count={done.length} name="done" title={t("cardDone")}>
 				{(all ? done : done.slice(0, DONE_SHOWN)).map((row) => (
-					<Member key={row.workspace} row={row} />
+					<Member checks={checks.get(row.workspace)} key={row.workspace} row={row} />
 				))}
 			</Group>
 			{hidden > 0 ? (
@@ -179,8 +186,16 @@ function Group({
 	);
 }
 
-/** A session of the crew, a link to it: its name, its status or how long it rests, and what it asks. */
-function Member({ row, asks }: { readonly row: SessionRow; readonly asks?: readonly OpenRequest[] | undefined }) {
+/** A session of the crew, a link to it: its name, its status or how long it rests, and what it asks; under it its checks. */
+function Member({
+	row,
+	asks,
+	checks,
+}: {
+	readonly row: SessionRow;
+	readonly asks?: readonly OpenRequest[] | undefined;
+	readonly checks: ProofLine | undefined;
+}) {
 	const links = useLinks();
 	const status = statusOf(row);
 	return (
@@ -200,6 +215,7 @@ function Member({ row, asks }: { readonly row: SessionRow; readonly asks?: reado
 				</span>
 				{asks === undefined ? null : <Question asks={asks} />}
 			</a>
+			<Checks line={checks} row={row} />
 		</li>
 	);
 }

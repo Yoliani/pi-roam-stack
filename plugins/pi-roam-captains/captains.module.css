@@ -856,6 +856,70 @@
 	overflow-wrap: anywhere;
 }
 
+/* Under its session, whose text it stands in line with. */
+.checks {
+	justify-content: flex-start;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: auto;
+	min-block-size: 1.75rem;
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: start;
+	white-space: normal;
+}
+
+.checks svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.checks[aria-expanded="false"] svg {
+	rotate: -90deg;
+}
+
+.checksResult {
+	color: var(--semantic-color-text-primary);
+}
+
+.checks[data-tone="bad"],
+.checksOpen [data-result="failed"] .checksResult {
+	color: var(--semantic-color-text-negative);
+}
+
+.checksOpen,
+.checksNote {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.checksOpen ul {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.checksOpen p {
+	margin: 0;
+}
+
+.checksOpen > p {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.checksOpen code {
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
 .cardMore {
 	align-self: flex-start;
 	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-small));
@@ -874,6 +938,10 @@
 @media (width < 48rem) {
 	.member {
 		min-block-size: 3rem;
+	}
+
+	.checks {
+		min-block-size: 2.75rem;
 	}
 }
 

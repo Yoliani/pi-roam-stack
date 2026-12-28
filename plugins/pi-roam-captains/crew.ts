@@ -38,6 +38,8 @@ import { HeldReports, tell } from "./held.ts";
 import { crewOf, nameOf, sessionsIn, statesOf } from "./members.ts";
 import { messages } from "./messages.ts";
 import { CAPTAINS } from "./plugin.ts";
+import { withoutHead } from "./proof.ts";
+import { checksSeen, keepProof, LINES_MAX, proofNow } from "./proof-server.ts";
 import { isQuiet, REST_LEAST } from "./quiet.ts";
 import { hasRule, isDirected, learn, unlearn } from "./rules.ts";
 import { archive, authorOf, type Led, startsInTurn } from "./starts.ts";
@@ -69,6 +71,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			7: {},
 			8: {},
 			9: {},
+			10: {},
 		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
@@ -77,6 +80,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			const row = self.liveQuery(store.captains.ofCrew, { crew: thing }, { first: 1 });
 			const goals = self.liveQuery(store.goals.ofCrew, { crew: thing }, { first: GOALS_SHOWN });
 			const steps = self.liveQuery(store.steps.ofCrew, { crew: thing }, { first: STEPS_SHOWN });
+			const checked = self.liveQuery(store.proofs.ofCrew, { crew: thing }, { first: LINES_MAX });
 			const access = self.liveQuery(store.access.standing, { crew: thing }, { first: 1 });
 			const asServer = <T>(ctx: Ctx<PiRoamPrincipal>, act: (root: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 				runtime.value.host.root(act, ctx);
@@ -240,6 +244,16 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					}),
 				transcript: (asked, ctx) =>
 					onReadable(asked.session, ctx, (root) => transcriptOf(runtime.value.host, asked, root)),
+				checked: () => self.derive([checked], ([{ rows }]) => rows.reduce((sum, { entry }) => sum + entry + 1, 0)),
+				checks: (_args, ctx) => asServer(ctx, (root) => checksSeen(store, thing, caller, root)),
+				proof: ({ session }, ctx) =>
+					onReadable(session, ctx, async (root) => {
+						const found = await proofNow(runtime.value.host, session, root);
+						const led = await ledBy(store, thing, root);
+						if (memberOf(await crewOf(led, root), session) !== undefined)
+							await keepProof(store, thing, session, found.proof, root);
+						return found;
+					}),
 				answers: ({ session }, ctx) =>
 					onReadable(session, ctx, async (root) =>
 						onSession(runtime.value.host, session, root, (control, own) =>
@@ -421,7 +435,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 							return null;
 						}
 						// Stored before anything else: from here on it is delivered once, and in its turn.
-						const words = reported(outcome, text, from.role);
+						const words = reported(outcome, withoutHead(text), from.role);
 						await tell({ captain, session, run, name, text: words, words: text, outcome }, root);
 						return null;
 					}),

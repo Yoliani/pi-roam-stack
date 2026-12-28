@@ -198,7 +198,7 @@ export async function runFrom(
 const ALLOWED: ReadonlySet<string> = new Set([
 	RESTED,
 	CODEMODE_TOOL_NAME,
-	...["decide", "decisions", "list", "read", "transcript", "find", "reminders"].map(crewTool),
+	...["decide", "decisions", "list", "read", "transcript", "proof", "find", "reminders"].map(crewTool),
 	agentTool(DocumentKind.name, "read"),
 	"pi__context__tools__search",
 	"pi__context__tools__read",

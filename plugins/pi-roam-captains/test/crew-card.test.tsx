@@ -12,7 +12,7 @@ import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
 import { CaptainScreen } from "../captain-screen.tsx";
 import { CrewCardOffered } from "../preferences.ts";
-import { askAll, makeCaptain } from "./captain-world.node.ts";
+import { askAll, keepChecks, makeCaptain } from "./captain-world.node.ts";
 
 const PHONE = { width: 402, height: 874, phone: true };
 
@@ -151,4 +151,32 @@ it("opens on a phone from behind the dots, in the chat's place", async () => {
 	await waitFor(() =>
 		assert.ok(document.querySelector("[data-captain-needs]")?.checkVisibility(), "its question, to answer"),
 	);
+});
+
+it("says under a session how its checks ended, and that it is from before once the session went on", async () => {
+	const { page, captain, member } = await opened();
+	const [fixed, quiet, on] = [
+		await member("Fix the form", "idle", 30),
+		await member("Read the docs", "idle", 20),
+		await member("Migrate", "working", 10),
+	];
+	const none = { entry: 5, passed: 0, failed: 0, unknown: 0, stale: 0, claimed: 0, changed: "no" } as const;
+	const at = ids.epochMs(30);
+	await keepChecks(captain, { ...none, session: sessionOf(fixed), at, passed: 2, failed: 1, stale: 1 });
+	await keepChecks(captain, { ...none, session: sessionOf(quiet), at });
+	await keepChecks(captain, { ...none, session: sessionOf(on), at, changed: "yes" });
+	show(page, captain);
+	await pressCard(page);
+	const line = (row: string) => document.querySelector<HTMLElement>(`[data-captain-checks="${row}"]`);
+	await waitFor(() =>
+		assert.equal(line(fixed)?.textContent, "1 check failed · 2 checks passed · files changed since"),
+	);
+	assert.ok(line(quiet) === null, "nothing to say");
+	assert.equal(line(on)?.textContent, "At its last report: Changed files, no check found");
+	assert.equal(line(fixed)?.getAttribute("aria-expanded"), "false");
+	await keepChecks(captain, { ...none, entry: 9, session: sessionOf(fixed), at, passed: 3 });
+	await waitFor(() => assert.equal(line(fixed)?.textContent, "3 checks passed"));
+	await page.user.click(line(fixed) as HTMLElement);
+	await waitFor(() => assert.equal(line(fixed)?.getAttribute("aria-expanded"), "true"));
+	await waitFor(() => assert.match(card()?.textContent ?? "", /Reading its transcript|can't be read now/));
 });
