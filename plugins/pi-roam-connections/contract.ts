@@ -17,7 +17,7 @@ import {
 	type RequestId,
 	type Schema,
 	Server,
-	type SessionId,
+	SessionId,
 	type Static,
 	str,
 	union,
@@ -164,6 +164,8 @@ export const SignInNow = obj({
 	/** Whether that account was there before. */
 	again: bool(),
 	sending: bool(),
+	/** The agent's request it was started from (`ConnectRequest`). */
+	asked: opt(str<RequestId>()),
 	/** The service, when a person adds it with this. */
 	added: opt(Added),
 	status: oneOf("working", "done", "failed"),
@@ -202,6 +204,8 @@ const MANAGE = {
 			added: opt(Added),
 			another: opt(bool()),
 			method: SignInMethod,
+			/** The agent's request the person started it from: Pi answers it in their name once the account is there. */
+			asked: opt(str<RequestId>()),
 		}),
 		AttemptId,
 	),
@@ -312,6 +316,15 @@ export const Mine = connectionsPlugin.remote("mine", {
 			nul(),
 		),
 	},
+});
+
+/** Whether a session is the caller's alone, so that their own accounts work in it. */
+export const OwnChat = connectionsPlugin.remote("own-chat", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: { own: bool() },
 });
 
 /**

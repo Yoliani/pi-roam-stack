@@ -19,7 +19,9 @@ const NO_APP = { id: "", secret: "" };
 
 export function ConnectPage({
 	added,
+	alone = true,
 	another,
+	bare = false,
 	connecting,
 	mine,
 	onBack,
@@ -31,6 +33,10 @@ export function ConnectPage({
 }: {
 	/** What Pi found out about a service that isn't built in. */
 	readonly added: Added | undefined;
+	/** Whether nobody else can open the chat it is for. */
+	readonly alone?: boolean;
+	/** Without a way back and a heading of its own: in a card that has them. */
+	readonly bare?: boolean;
 	/** The person asked for one more account. */
 	readonly another: boolean;
 	readonly connecting: Connecting;
@@ -94,22 +100,26 @@ export function ConnectPage({
 	};
 	return (
 		<div className={styles.page}>
-			<Back
-				cancels
-				onBack={() => {
-					if (busy) connecting.cancel();
-					onBack();
-				}}
-			/>
-			<div className={styles.center}>
-				<Tile large name={title} service={service} url={added?.url} />
-				<strong>{t("connectTitle", title)}</strong>
-				<span className={styles.quiet}>
-					{signIn === "oauth" || signIn === "app"
-						? t("connectLine", by)
-						: t(signIn === "key" ? "connectKeyLine" : "connectOpenLine", title)}
-				</span>
-			</div>
+			{bare ? null : (
+				<Back
+					cancels
+					onBack={() => {
+						if (busy) connecting.cancel();
+						onBack();
+					}}
+				/>
+			)}
+			{bare ? null : (
+				<div className={styles.center}>
+					<Tile large name={title} service={service} url={added?.url} />
+					<strong>{t("connectTitle", title)}</strong>
+					<span className={styles.quiet}>
+						{signIn === "oauth" || signIn === "app"
+							? t("connectLine", by)
+							: t(signIn === "key" ? "connectKeyLine" : "connectOpenLine", title)}
+					</span>
+				</div>
+			)}
 			{added ? <Facts added={added} by={about?.pack} /> : null}
 			{about && about.notes.length > 0 ? (
 				<ul className={styles.notes}>
@@ -134,6 +144,7 @@ export function ConnectPage({
 						value="shared"
 					/>
 				</Radio.Group>
+				{!alone && !shared ? <p className={styles.warning}>{t("notAloneHere")}</p> : null}
 				{shared ? (
 					place ? (
 						<PlaceChoice chosen={place} onChoose={setChosen} places={open} />

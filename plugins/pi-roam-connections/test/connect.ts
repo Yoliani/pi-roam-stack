@@ -4,6 +4,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
+	type RequestId,
 	until,
 	type WorkspaceId,
 	withTicks,
@@ -57,6 +58,8 @@ export type On = {
 	readonly account?: AccountId;
 	/** Leaves a new account with the rules it starts with. Else reading is set to Allow, which most tests aren't about. */
 	readonly asItStarts?: boolean;
+	/** The agent's request it is started from. */
+	readonly asked?: RequestId;
 };
 type Setup = { google: FakeGoogle; owner: PagePerson; place: WorkspaceId; t: TestServer; thing: ConnectionsId };
 
@@ -92,7 +95,7 @@ export function connecting(now: () => Setup) {
 		secret = CLIENT.secret,
 		state?: string,
 		method: SignInMethod = "page",
-		{ account, asItStarts = false, mine, who = now().owner }: On = {},
+		{ account, asItStarts = false, asked: from, mine, who = now().owner }: On = {},
 	) {
 		// A Pi started for the first time makes its vault a moment later.
 		await now().t.host.root(async (ctx) => {
@@ -109,7 +112,10 @@ export function connecting(now: () => Setup) {
 		const failure = await as(who, async (ctx) => {
 			const held = mine ? await ctx.get(Mine, {}) : await edit(ctx);
 			const sign = await ctx.get(CredentialSignIn, {});
-			const attempt = await held.startSignIn({ service, method, ...(account ? { account } : {}) }, ctx);
+			const attempt = await held.startSignIn(
+				{ service, method, ...(account ? { account } : {}), ...(from ? { asked: from } : {}) },
+				ctx,
+			);
 			let stray = false;
 			const why = await follow(
 				attempt,

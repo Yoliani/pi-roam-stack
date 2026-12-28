@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0] - 2026-12-27
+
+- **Connect from the chat.** When an agent needs a service that isn't connected, or whose sign-in ended, the chat shows a card. You choose the account and who may use it and sign in there, and the agent goes on by itself. It can only ask for the card, one at a time, and shows no other after you said no until you write again.
+
 ## [0.1.0] - 2026-12-27
 
 First version: a copy of [matthias/pi-roam-connections](https://github.com/matthias/pi-roam-connections) 0.1.2, commit `8868877`. [What it does](README.md), and what the original changed before that is in [its changelog](https://github.com/matthias/pi-roam-connections/blob/8868877/plugins/connections/CHANGELOG.md).

@@ -65,9 +65,18 @@ With the first rules, and once you have connected the account:
 - **Drive: nothing.** It has no tool but reading, and reading is the only rule there is for it. All others are refused as missing.
 - **Notion and all others:** nothing. Each call asks.
 - **An account you set to Allow** is read without a question from then on, for every mail or file it can see.
-- It can also show the button for a private chat and read a pack's skill.
+- It can also show the button for a private chat, read a pack's skill, and [ask for a service](#an-agent-asks-for-a-service).
 
 An agent can't connect, sign in, change a rule, answer a question or read the log: only people have those rights (`contract.ts:253`).
+
+## An agent asks for a service
+
+- **It chooses a name, nothing else.** The names are a fixed list in the code (`connectable.ts`) and those of accounts whose sign-in ended. Address, title and permissions come from this plugin or your own account, so a mail that talks an agent into asking gets no further than a card for a known service.
+- **The card goes to one person:** whoever wrote the last message to that agent, read from Pi's own record of the conversation (`worker/connect.ts`, `sinceAsked`). Pi refuses anybody else's answer.
+- **The sign-in is the one from the settings**, with the same checks. The request goes along with it as an ID. When the account is kept, Pi answers the request in that person's name and with their right alone (`server/sign-ins.ts`, `answer`). If they may not answer it, nothing happens.
+- **The answer gives nothing.** It names an account; the agent then gets only what it holds here anyway. A made-up or foreign account brings it nothing (`test/connect-ask.test.ts`).
+- **The limit is counted in the session's worker**, from the requests Pi has of that session. An agent with a command line could write to Pi's data and get round it, as with everything here.
+- Agents are told on every turn which of the services aren't connected or are signed out. In a chat others can open, someone reading along could learn from the agent which of the place's shared services those are. Your own accounts aren't among them there.
 
 ## Text from mails and services
 

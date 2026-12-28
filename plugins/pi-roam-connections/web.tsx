@@ -6,9 +6,10 @@ import { ConnectionsKind, PersonalKind } from "./contract.ts";
 import { PrivateNote, ResultNote, UnclearNote, WithheldNote } from "./entries.ts";
 import { messages } from "./messages.ts";
 import { connectionsPlugin } from "./plugin.ts";
-import { ApprovalRequest, ConsentRequest } from "./requests.ts";
+import { ApprovalRequest, ConnectRequest, ConsentRequest } from "./requests.ts";
 import { CableIcon } from "./web/cable-icon.tsx";
 import { connectionCommands } from "./web/commands.tsx";
+import { ConnectDescription, ConnectForm } from "./web/connect-card.tsx";
 import { ConsentDescription, ConsentForm } from "./web/consent-form.tsx";
 import { QuestionDescription, QuestionForm } from "./web/question-form.tsx";
 import { ResultEntry } from "./web/result-entry.tsx";
@@ -51,6 +52,11 @@ export default defineFacet((_host, self) => {
 		title: messages.message("questionTitle"),
 		icon: CableIcon,
 		description: ConsentDescription,
+	});
+	requestForm(self, ConnectRequest, ConnectForm, {
+		title: messages.message("questionTitle"),
+		icon: CableIcon,
+		description: ConnectDescription,
 	});
 	entryRenderer(self, WithheldNote, WithheldEntry);
 	entryRenderer(self, PrivateNote, PrivateEntry);

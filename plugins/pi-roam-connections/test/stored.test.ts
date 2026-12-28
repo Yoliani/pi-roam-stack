@@ -26,7 +26,7 @@ import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/se
 import type { AccountId } from "../activity.ts";
 import { Added, AddedV1, AddedV2 } from "../added.ts";
 import { connectionsPlugin } from "../plugin.ts";
-import { ApprovalRequest, ConsentRequest } from "../requests.ts";
+import { ApprovalRequest, ConnectRequest, ConsentRequest } from "../requests.ts";
 import { Rule, ToolRule } from "../rules.ts";
 import { AccountRow, AccountTableV1, Book, PERSONAL, serveBook } from "../server/book.ts";
 import type { ServiceId } from "../services.ts";
@@ -122,6 +122,7 @@ it("changes no stored shape without a new version", () => {
 		"tool rule, version 1": of(ToolRule),
 		[`approval, version ${ApprovalRequest.version}`]: ApprovalRequest.fingerprint.slice(0, 12),
 		[`consent, version ${ConsentRequest.version}`]: ConsentRequest.fingerprint.slice(0, 12),
+		[`connect, version ${ConnectRequest.version}`]: ConnectRequest.fingerprint.slice(0, 12),
 	};
 	assert.deepEqual(kept, {
 		"added, version 1": "5d98525711f1",
@@ -131,5 +132,6 @@ it("changes no stored shape without a new version", () => {
 		"tool rule, version 1": "340ac69ed836",
 		"approval, version 3": "a2cae52f47b1",
 		"consent, version 8": "00aef408e80c",
+		"connect, version 1": "e2c6bc9af63b",
 	});
 });

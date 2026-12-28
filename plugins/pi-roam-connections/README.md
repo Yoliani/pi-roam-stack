@@ -28,6 +28,19 @@ This copy was tried with simulated services only. Gmail and Drive go through Goo
 2. Press **Connect** beside a service and choose **Only me** or **Share with the team**.
 3. The service's page opens. Allow the access there. Pi finishes by itself, also when you closed or reloaded its page.
 
+### From the chat
+
+<img src="docs/ask.png" width="820" alt="A card in the chat: your agent would like to use Gmail, with what it may do there at first, Not now and Connect Gmail">
+
+When an agent needs a service that isn't connected here, or whose sign-in ended, it can show you a card. Press **Connect**, choose the account and who may use it, and sign in at the service. The agent waits and goes on by itself, also when you closed the page.
+
+- **The agent only asks for the card.** It names a service from a fixed list, or one of yours that is signed out. It can't give an address, so no mail or web page can have it ask for a sign-in elsewhere. It sees nothing of the sign-in.
+- **No new rights.** The account starts with the [first rules](#rules), so reading still asks. A sign-in renewed keeps its rules.
+- **Only you get it:** whoever wrote the last message to that agent. When an agent, an automation or a plugin wrote last, there is no card.
+- **One at a time**, at most three for one message of yours. After **Not now** there is no other until you write again.
+- **Only me** needs a chat only you can open. The card says so when others can open this one.
+- The list: Gmail, Google Drive, Notion, Linear, Canva, monday, X and LinkedIn. Add any other service yourself.
+
 ### Google needs a client of your own
 
 Google lets nobody in without a client, and Pi brings none. You make one once, for all Google accounts:
@@ -145,6 +158,7 @@ Use Secrets for a key a command needs, Pi's MCP servers for a tool without risk 
 - **The return address** has port 21837 instead of 21847, because two programs can't listen on one port. Services compare the address letter by letter, so an app you registered for the original needs this one added.
 - **Reading asks first.** In the original, agents read mail and files without a question from the start. The question here also says which mail or file it is about, what the agent then sees, and where to change the rule.
 - **gSales was taken out**, and with it all that only it used: services at an address of your own, with a key from their pack. So private networks are never reached, without exception.
+- **An agent can ask you to connect a service**, with a card in the chat.
 - **Spanish** beside English and German, also in the connector packs.
 - **Three fixes**, each with a test: sending set to Never counts until the mail goes out; a service's own question shows where links go and unseen characters; Drive's text is named as data too.
 - **Left out:** taking over the sign-ins of versions before accounts (they lie under the original's name, so there can be none here), and the original's release tools, website and pictures.
@@ -197,6 +211,7 @@ The tests use a fake Google, a fake directory and fake servers (`test/fake-googl
 | `server/packs.ts`, `packs/` | Connector packs |
 | `mail.ts` | A mail as the card shows it, or no mail at all |
 | `worker/tools.ts` | The agents' tools |
+| `connectable.ts`, `worker/connect.ts`, `web/connect-card.tsx` | An agent asks for a service: which ones, the tool, the card |
 | `web/` | The pages and cards |
 
 ## License

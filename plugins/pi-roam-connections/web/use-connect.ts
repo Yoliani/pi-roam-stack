@@ -3,7 +3,7 @@
 // form isn't used: it shows a step to press for each thing this does by itself.
 // A person has one sign-in at a time, seen in every window they have open. The window it was started in, also after a
 // reload, goes along with it; the others only say how it ended.
-import type { Context, Ctx, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import type { Context, Ctx, PiRoamPrincipal, RequestId } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, CredentialSignIn } from "@earendil-works/pi-roam/v1/auth";
 import { useAction, useHeld, useHost } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -82,13 +82,19 @@ const wantedOf = ({ account, added, again, sending, service, thing, workspace }:
 });
 
 export function useConnect({
+	asked,
 	at: here,
+	onAdded,
 	onBack,
 	onElsewhere,
 	onHere,
 }: {
+	/** The agent's request whose card this is: it goes along with the sign-ins started from it alone, and no page with those. */
+	readonly asked?: RequestId;
 	/** Whose accounts this page shows. */
 	readonly at: At;
+	/** With `asked`: an account that needed no sign-in is there. */
+	readonly onAdded?: (account: AccountId) => void;
 	/** To the page of this one that shows a sign-in while it is out, or why it failed. */
 	readonly onBack: (signIn: SignInNow) => void;
 	/** The account is on another page. */
@@ -98,7 +104,8 @@ export function useConnect({
 }): Connecting {
 	const host = useHost<PiRoamPrincipal>();
 	const own = useHeld(Mine, {}, ["signIn", "connections", "services"]);
-	const seen = own.kind === "ready" ? own.held.data.signIn : undefined;
+	const last = own.kind === "ready" ? own.held.data.signIn : undefined;
+	const seen = last && last.asked !== asked ? null : last;
 	const hold = useHeld(CredentialSignIn, {}, ["attempt"]);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const sign = held?.plain;
@@ -208,7 +215,7 @@ export function useConnect({
 			const manage = await managed(await settled(at, ctx), ctx);
 			if (open) return manage.add(added, ctx);
 			const to = account ? { account } : { ...(added ? { added } : {}), ...(another ? { another } : {}) };
-			return manage.startSignIn({ service, method, ...to }, ctx);
+			return manage.startSignIn({ service, method, ...to, ...(asked ? { asked } : {}) }, ctx);
 		}).then((result) => {
 			if (turn.current !== mine) {
 				if (result.kind === "done" && !open) stop(result.value as AttemptId);
@@ -221,6 +228,10 @@ export function useConnect({
 				return;
 			}
 			latest.current = open ? "" : result.value;
+			if (open && asked) {
+				setStarting(undefined);
+				return onAdded?.(result.value as AccountId);
+			}
 			started.set(result.value);
 			setId(result.value);
 		});

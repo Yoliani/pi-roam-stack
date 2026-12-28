@@ -5,6 +5,7 @@ import {
 	invalid,
 	type PersonId,
 	type PiRoamPrincipal,
+	type RequestId,
 	type Self,
 	type Watchable,
 	type WorkspaceId,
@@ -167,12 +168,20 @@ export function managing(
 				account,
 				added,
 				another,
+				asked,
 				method,
 				service,
-			}: { service: ServiceId; account?: AccountId; added?: Added; another?: boolean; method: SignInMethod },
+			}: {
+				service: ServiceId;
+				account?: AccountId;
+				added?: Added;
+				another?: boolean;
+				method: SignInMethod;
+				asked?: RequestId;
+			},
 			ctx: Context,
 		) => {
-			const at = { place, workspace, owner, method };
+			const at = { place, workspace, owner, method, ...(asked ? { asked } : {}) };
 			if (account !== undefined) {
 				if ((await active(account, ctx)).service !== service) throw invalid("args", "connections: no such account");
 				return (await signIns(ctx)).start({ ...at, service, account }, ctx);

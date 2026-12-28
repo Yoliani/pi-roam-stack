@@ -75,7 +75,7 @@ interface Entry {
 
 /** A row's icon is a component: one for each logo, so that it stays the same. */
 const icons = new Map<string, ComponentType>();
-function iconOf(service: ServiceId, url = ""): ComponentType {
+export function iconOf(service: ServiceId, url = ""): ComponentType {
 	const key = `${service} ${url}`;
 	const known = icons.get(key);
 	if (known) return known;

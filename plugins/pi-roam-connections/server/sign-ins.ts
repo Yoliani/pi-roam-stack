@@ -10,13 +10,15 @@ import {
 	opt,
 	PersonId,
 	type PiRoamPrincipal,
+	Request,
+	type RequestId,
 	str,
 	union,
 	untilAborted,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type Attempt, AttemptId } from "@earendil-works/pi-roam/v1/auth";
-import { callerKey, Gives } from "@earendil-works/pi-roam/v1/server";
+import { callerKey, Gives, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns, saveSignInCredential } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { AccountId } from "../activity.ts";
@@ -42,6 +44,7 @@ const Start = obj({
 	account: opt(AccountId),
 	added: opt(Added),
 	method: SignInMethod,
+	asked: opt(str<RequestId>()),
 });
 
 /** Server code only: whoever calls has checked that the person may add an account there. */
@@ -95,6 +98,7 @@ interface Going {
 	readonly workspace: WorkspaceId | "";
 	readonly owner: PersonId | "";
 	readonly sending: boolean;
+	readonly asked?: RequestId;
 }
 
 /** Takes a finished sign-in's credential, once, and keeps it as an account. */
@@ -155,6 +159,24 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 			const { attempt } = self.get(CredentialSignIns, { person });
 			const now = self.writable<SignInNow | null>(null);
 			const packs = self.registry(Packs);
+			const runtime = self.registry(ServerRuntime);
+			/**
+			 * Answers the agent's request the person started from, as that person and with their right alone: the agent goes
+			 * on although no page shows the card any more. Whether it took the answer.
+			 */
+			const answer = (request: RequestId, account: AccountId, ctx: Context) =>
+				runtime.value.host
+					.root(
+						async (as) => {
+							const held = await as.get(Request, { request });
+							if (!held.answer) return false;
+							await held.answer({ answer: { account } }, as);
+							return true;
+						},
+						ctx,
+						{ principal: { kind: "person", person, name: "" } },
+					)
+					.catch(() => false);
 			const sendTools = (added: Added) =>
 				Object.entries(packFor(packs.value, added)?.rest?.actions ?? {}).flatMap(([name, { group }]) =>
 					group === "send" ? [name] : [],
@@ -183,9 +205,14 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 					return end(id, why === "stopped" ? null : { status: "failed", why });
 				}
 				void live.promise
-					.then((ctx) => keep(mine, person, sendTools, ctx))
+					.then(async (ctx) => {
+						const account = await keep(mine, person, sendTools, ctx);
+						// The card says how it ended then, and nothing else has to.
+						const told = mine.asked !== undefined && (await answer(mine.asked, account, ctx));
+						return told ? null : { status: "done" as const, account };
+					})
 					.then(
-						(account) => end(id, { status: "done", account }),
+						(how) => end(id, how),
 						(error: unknown) =>
 							end(id, { status: "failed", why: reasonIn(error instanceof Error ? error.message : "") }),
 					);
@@ -195,7 +222,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				place === PERSONAL ? ({ thing: "", workspace: "" } as const) : { thing: place, workspace };
 			return {
 				now: self.derive([now], ([one]) => one),
-				start: async ({ account, added, method, owner, place, service, workspace }, ctx) => {
+				start: async ({ account, added, asked, method, owner, place, service, workspace }, ctx) => {
 					const wanted: Wanted = { service, person, ...(account ? { account } : {}), ...(added ? { added } : {}) };
 					const id = await (await ctx.get(CredentialSignIns, { person })).start(
 						{
@@ -207,7 +234,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 						ctx,
 					);
 					const sending = method === "send";
-					going = { attempt: id, place, workspace, owner, sending };
+					going = { attempt: id, place, workspace, owner, sending, ...(asked ? { asked } : {}) };
 					now.set({
 						id,
 						...placed({ place, workspace }),
@@ -215,6 +242,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 						...(account ? { account } : {}),
 						again: account !== undefined,
 						sending,
+						...(asked ? { asked } : {}),
 						...(added ? { added } : {}),
 						status: "working",
 					});
