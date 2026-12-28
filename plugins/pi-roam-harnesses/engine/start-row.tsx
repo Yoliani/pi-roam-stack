@@ -26,8 +26,18 @@ import { HarnessLogo } from "../harness-footer.tsx";
 import { HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import { messages } from "../messages.ts";
 import { harnessesPlugin } from "../plugin.ts";
+import { harnessIn } from "./contract.ts";
 import type { MachineHarnesses, Readiness } from "./here.ts";
-import { choiceOf, harnessOf, piChoice, useHere, useProvider, withoutHarnesses } from "./on-page.ts";
+import {
+	atMiddleEffort,
+	choiceOf,
+	harnessOf,
+	onlyOf,
+	piChoice,
+	useHere,
+	useProvider,
+	withoutHarnesses,
+} from "./on-page.ts";
 import styles from "./page.module.css";
 
 const SLOT = "data-harness-start-slot";
@@ -104,13 +114,15 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 		);
 	};
 	function InComposer(props: OverComposer) {
+		const { t } = useMessages(messages);
 		const { models, value, onChange, addProvidersAt } = props;
 		const provider = useProvider(addProvidersAt);
-		const others = useMemo(
-			() => (models === undefined || provider === undefined ? undefined : withoutHarnesses(models, provider)),
-			[models, provider],
-		);
 		const harness = harnessOf(value, provider);
+		const itself = t("itsDefault");
+		const offered = useMemo(() => {
+			if (models === undefined || provider === undefined) return undefined;
+			return harness === undefined ? withoutHarnesses(models, provider) : onlyOf(models, provider, harness, itself);
+		}, [models, provider, harness, itself]);
 		const place = useRef<HTMLSpanElement>(null);
 		const [slot, setSlot] = useState<Element | null>(null);
 		useLayoutEffect(() => setSlot(slotOf(place.current)), []);
@@ -131,11 +143,23 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 							slot,
 						)
 					: null}
-				{harness === undefined ? <BuiltIn {...props} models={others} /> : null}
+				{harness === undefined ? (
+					<BuiltIn {...props} models={offered} />
+				) : hasOwnModels(offered) ? (
+					<BuiltIn
+						{...props}
+						addProvidersAt={undefined}
+						models={offered}
+						onChange={(next) => onChange(atMiddleEffort(next))}
+					/>
+				) : null}
 			</>
 		);
 	}
 }
+
+/** Whether there is anything to choose for a harness: this Pi knows its models once it worked here. */
+const hasOwnModels = (rows: ModelPickerProps["models"]) => (rows ?? []).some((row) => row.models.length > 1);
 
 /** The slot of the composer `element` stands in. */
 function slotOf(element: Element | null): Element | null {
@@ -148,19 +172,23 @@ function slotOf(element: Element | null): Element | null {
 	return null;
 }
 
-/** Change model… offers Pi's models: a harness is chosen where what that does is said. */
+/** Change model… offers Pi's models, or those of the harness at work: another is chosen where what that does is said. */
 function commandsOver(BuiltIn: ComponentType<ModelCommandsProps>) {
 	return function CommandsWithoutHarnesses(props: ModelCommandsProps) {
-		const { models, value } = props;
+		const { t } = useMessages(messages);
+		const { models, value, onChange } = props;
 		// The commands aren't told their place; the harnesses' rows are known by their models.
-		const provider = models?.find((row) =>
-			row.models.some(({ model }) => HARNESSES[model as string as HarnessId]),
-		)?.provider;
-		const others = useMemo(
-			() => (models === undefined ? undefined : withoutHarnesses(models, provider)),
-			[models, provider],
-		);
-		return harnessOf(value, provider) === undefined ? <BuiltIn {...props} models={others} /> : null;
+		const provider = models?.find((row) => row.models.some(({ model }) => harnessIn(model) === model))?.provider;
+		const harness = harnessOf(value, provider);
+		const itself = t("itsDefault");
+		const offered = useMemo(() => {
+			if (models === undefined) return undefined;
+			return harness === undefined ? withoutHarnesses(models, provider) : onlyOf(models, provider, harness, itself);
+		}, [models, provider, harness, itself]);
+		if (harness === undefined) return <BuiltIn {...props} models={offered} />;
+		return hasOwnModels(offered) ? (
+			<BuiltIn {...props} models={offered} onChange={(next) => onChange(atMiddleEffort(next))} />
+		) : null;
 	};
 }
 
@@ -274,6 +302,11 @@ function Says({
 						? t("notSignedIn", title, name, login)
 						: t(unasked === "files" ? "startsUnasked" : "startsAsking", title)}
 			</Text>
+			{harness === "claude-code" && (
+				<Text className={styles.note} render={<p />}>
+					{t("remoteControl")}
+				</Text>
+			)}
 			{elsewhere.length > 0 && (
 				<Text className={styles.note} render={<p />}>
 					{t("notReadyOn", title, elsewhere.join(", "))}
