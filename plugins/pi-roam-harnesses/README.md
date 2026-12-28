@@ -52,7 +52,7 @@ Everything here is what the harness tells. What it doesn't tell isn't shown.
 | --- | --- | --- | --- | --- | --- |
 | A message while it works | goes into its turn | goes into its turn | goes into its turn | ends its turn after the step, then it goes on with your message | as Antigravity |
 | Limits of your plan | yes | yes | not told | not told | not told |
-| Cost | yes | not told | yes | not told | not known yet |
+| Cost | yes | not told | yes | not told | not told |
 
 - **Context and cost** are Pi's own figures under the message box. The cost is at list price, also where your plan covers it.
 - **`/`** lists the harness's own commands once it started in the chat. `/compact` is Pi's and does nothing here: a harness makes room by itself.
@@ -68,10 +68,10 @@ The [Devin CLI](https://docs.devin.ai/cli), over its own ACP server (`devin acp`
 - **Not given to it from here:** `/login`, `/logout`, and what sends work to its cloud (`/share`, `/handoff`, `/cloud-setup`, `/upload-secrets`). Its sign-in stays its own: only whether `devin auth status` says you are signed in is read. Devin Cloud isn't used.
 - **Its questions with fields** come as a form in the chat and in the Inbox. Only people answer.
 - **Each of its models says whether it takes pictures.** Effort and speed are part of a model's name where it tells no setting for them; `/fast` is its own command.
-- **It loads your Devin settings, and those of other tools it imports**, such as Claude Code's skills and hooks, and starts your MCP servers each time.
+- **It loads your Devin settings, and those of other tools it imports**, such as Claude Code's skills and hooks, and starts your MCP servers each time. Such a server may start a program that stays when Devin ends, as in a terminal.
 - It is started so that its agent runs in that one program: by itself it may start a background daemon that would stay.
 
-Tried with the real one (3000.18.13): its version, its sign-in status, and one start with a new session, for its models, modes, commands and abilities. Everything after a first message was tried with a stand-in only.
+Tried with the real one (3000.18.13) on 2026-12-28: its sign-in status, its start with a new session, and one short message with its answer, its context's use and its models. Tried with a stand-in only: its steps and questions, forms, stopping it, a message while it works, pictures, another model, its commands, and going on after a restart.
 
 ## It asks first
 

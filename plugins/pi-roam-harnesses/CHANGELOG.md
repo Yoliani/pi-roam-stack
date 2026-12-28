@@ -6,7 +6,7 @@
 - It signs in by itself (`devin auth login`); Pi reads only whether it is. Its commands that sign out, lift its mode or go to its cloud aren't given from a chat.
 - **Questions with fields** that Devin asks come as a form, in the chat and in the Inbox.
 - Your settings, chats, open questions and the older harness conversations stay as they are; what is stored got a new version, so going back to 0.6.0 afterwards isn't possible without a backup.
-- Tried with the real Devin CLI 3000.18.13: its sign-in status and one start with a new session. Everything after a first message was tried with a stand-in only.
+- Tried with the real Devin CLI 3000.18.13: its sign-in status, its start and one short message with its answer. Its steps, questions, forms, pictures, other models and going on after a restart were tried with a stand-in only.
 
 ## [0.6.0] - 2026-12-27
 

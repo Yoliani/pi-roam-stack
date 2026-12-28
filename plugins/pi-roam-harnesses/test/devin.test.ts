@@ -162,6 +162,23 @@ const now = (session: SessionId) =>
 		return until(held.now, ({ commands }) => commands.length > 0, within("what it told", ctx));
 	});
 
+it("shows the use of its context as it tells it, and no cost", async () => {
+	const session = await makeSession(on());
+	await send(session, "one");
+	await said(session, "heard: one");
+	const usage = async () =>
+		(await viewOf(session)).entries.flatMap(({ model }) =>
+			(model ?? []).flatMap((one) => (one.role === "assistant" ? [one.usage] : [])),
+		);
+	assert.deepEqual(
+		(await usage()).map(({ totalTokens, cost }) => [totalTokens, cost.total]),
+		[[31_889, 0]],
+	);
+	await eventually(
+		async () => (await models()).find(({ model }) => String(model) === "devin")?.contextWindow === 262_144,
+	);
+});
+
 it("goes on in its own session after a restart, without saying again what was said", async () => {
 	const session = await makeSession(on());
 	await send(session, "one");

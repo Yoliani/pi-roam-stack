@@ -12,8 +12,8 @@
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
 // FAKE_ACP_SLOW names a file it waits for before it opens a session.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
-// Started with the word `devin` it answers as Devin CLI 3000.18.13 did to `initialize` and `session/new` on 2026-12-27, with
-// made-up values where those were personal; what it says in a turn follows ACP, not seen from the real one:
+// Started with the word `devin` it answers as Devin CLI 3000.18.13 did to `initialize`, `session/new` and one short prompt on
+// 2026-12-28, with made-up values where those were personal; its questions and steps follow ACP, not seen from the real one:
 //   { fields, message }: ask with an ACP form. { ask, options }: a permission's own options.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -207,7 +207,11 @@ async function run(steps) {
 }
 const end = (stopReason) => {
 	if (turn === undefined) return;
-	send({ id: turn, result: { stopReason } });
+	const usage = { totalTokens: 31_889, inputTokens: 31_875, outputTokens: 14, cachedReadTokens: 768 };
+	const isTold = isDevin && stopReason === "end_turn";
+	// The real one tells its context's use at the end, and no cost.
+	if (isTold) update({ sessionUpdate: "usage_update", used: usage.totalTokens, size: 262_144 });
+	send({ id: turn, result: { stopReason, ...(isTold && { usage }) } });
 	turn = undefined;
 };
 
