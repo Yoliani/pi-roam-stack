@@ -68,12 +68,12 @@ const usages = async (session: SessionId) =>
 it("lists a harness's own models once it worked, and answers with the one chosen at its effort", async () => {
 	assert.deepEqual(
 		(await harnessRow()).map(({ model }) => String(model)),
-		["antigravity", "claude-code", "codex", "opencode"],
+		["antigravity", "claude-code", "codex", "devin", "opencode"],
 	);
 	const session = await makeSession(on("codex"));
 	await send(session, "hello");
 	await said(session, "heard: hello");
-	await eventually(async () => (await harnessRow()).length === 6);
+	await eventually(async () => (await harnessRow()).length === 7);
 	const row = async (name: string) => (await harnessRow()).find(({ model }) => String(model) === `codex/${name}`)!;
 	assert.equal((await row("big")).name, "Codex, its own agent: BIG");
 	// It told the efforts of the model it has alone: none is offered for another.
@@ -107,12 +107,12 @@ it("lists a harness's own models once it worked, and answers with the one chosen
 	// Known over a restart. Another machine's harness has others: what one told stays, and one it lacks is said in words.
 	process.env.FAKE_ACP_MODELS = "small,new";
 	await restart();
-	assert.equal((await harnessRow()).length, 6);
+	assert.equal((await harnessRow()).length, 7);
 	await change(session, on("codex/big"));
 	await send(session, "hi");
 	await eventually(async () => errorsOf(await viewOf(session)).length > 0);
 	assert.match(errorsOf(await viewOf(session))[0]!, /Codex doesn't offer the model big here/);
-	await eventually(async () => (await harnessRow()).length === 7);
+	await eventually(async () => (await harnessRow()).length === 8);
 });
 
 /** Writes to the session while it works: it reaches the harness at its next step. */
@@ -143,7 +143,7 @@ it("lists all of five hundred models and a thousand of more, and says that anoth
 	const session = await makeSession(on("opencode"));
 	await send(session, "hello");
 	await said(session, "heard: hello");
-	await eventually(async () => (await harnessRow()).length === 4 + 516);
+	await eventually(async () => (await harnessRow()).length === 5 + 516);
 	await change(session, on("opencode/maker/model-515", "low"));
 	await send(session, "with the last");
 	await said(session, "heard: with the last");
@@ -153,7 +153,7 @@ it("lists all of five hundred models and a thousand of more, and says that anoth
 	await restart();
 	await send(session, "with more");
 	await said(session, "heard: with more");
-	await eventually(async () => (await harnessRow()).length === 4 + 1_000);
+	await eventually(async () => (await harnessRow()).length === 5 + 1_000);
 	await assert.rejects(change(session, on("opencode/maker/model-1100")), /is not offered/);
 });
 

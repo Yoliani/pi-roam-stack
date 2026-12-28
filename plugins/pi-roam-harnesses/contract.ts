@@ -24,7 +24,7 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { HARNESS_IDS } from "./harnesses.ts";
+import { CONVERSATION_IDS } from "./harnesses.ts";
 import { messages } from "./messages.ts";
 import { harnessesPlugin } from "./plugin.ts";
 
@@ -35,7 +35,7 @@ export const PROMPT_MAX = 200_000;
 export const FOLDER_MAX = 4_096;
 
 /** Which harness a conversation runs. */
-export const HarnessName = oneOf(...HARNESS_IDS);
+export const HarnessName = oneOf(...CONVERSATION_IDS);
 
 /**
  * What a tool call does, in our words (ACP's `kind`): every harness's calls read alike, as they do in a terminal. `other`

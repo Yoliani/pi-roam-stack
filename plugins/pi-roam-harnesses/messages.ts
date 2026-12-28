@@ -62,6 +62,7 @@ export const messages = harnessesPlugin.messages({
 				codex: "your ChatGPT plan or OpenAI key",
 				opencode: "the providers you signed in to in OpenCode",
 				antigravity: "your Google plan",
+				devin: "your Devin plan",
 			})[harness],
 		install: (harness: HarnessId): string =>
 			({
@@ -69,6 +70,7 @@ export const messages = harnessesPlugin.messages({
 				codex: "the Codex CLI (developers.openai.com/codex/cli) and Node.js",
 				opencode: "OpenCode (opencode.ai)",
 				antigravity: "the Antigravity CLI (antigravity.google)",
+				devin: "the Devin CLI (brew install --cask devin-cli, or docs.devin.ai/cli; the desktop app alone isn't enough)",
 			})[harness],
 		whoWorks: "Who works on it",
 		startsAsking: (harness: string) =>
@@ -93,6 +95,13 @@ export const messages = harnessesPlugin.messages({
 		lookAgain: "Look again",
 		agentAsksNothing: (harness: string) =>
 			`An agent can't start a conversation with ${harness}: it wouldn't ask before it acts.`,
+		fieldsTitle: "Answer a harness's questions",
+		fieldsNote: "What you write goes to the harness and its company. Never enter a password or key.",
+		fieldsSend: "Send answers",
+		fieldsSkip: "Don't answer",
+		fieldYes: "Yes",
+		fieldNone: "No answer",
+		fieldNeeded: (field: string) => `${field} (needed)`,
 		// The harnesses as models
 		providerTitle: "Agent harnesses",
 		tickLook: "See its settings",
@@ -175,6 +184,7 @@ export const messages = harnessesPlugin.messages({
 				codex: "tu plan de ChatGPT o tu clave de OpenAI",
 				opencode: "los proveedores con los que iniciaste sesión en OpenCode",
 				antigravity: "tu plan de Google",
+				devin: "tu plan de Devin",
 			})[harness],
 		install: (harness: HarnessId): string =>
 			({
@@ -182,6 +192,7 @@ export const messages = harnessesPlugin.messages({
 				codex: "la CLI de Codex (developers.openai.com/codex/cli) y Node.js",
 				opencode: "OpenCode (opencode.ai)",
 				antigravity: "la CLI de Antigravity (antigravity.google)",
+				devin: "la CLI de Devin (brew install --cask devin-cli, o docs.devin.ai/cli; la app de escritorio sola no basta)",
 			})[harness],
 		whoWorks: "Quién trabaja en esto",
 		startsAsking: (harness: string) =>
@@ -206,6 +217,13 @@ export const messages = harnessesPlugin.messages({
 		lookAgain: "Volver a comprobar",
 		agentAsksNothing: (harness: string) =>
 			`Un agente no puede iniciar una conversación con ${harness}: no preguntaría antes de actuar.`,
+		fieldsTitle: "Responder a las preguntas de un agente",
+		fieldsNote: "Lo que escribes va al agente y a su empresa. Nunca pongas una contraseña ni una clave.",
+		fieldsSend: "Enviar respuestas",
+		fieldsSkip: "No responder",
+		fieldYes: "Sí",
+		fieldNone: "Sin respuesta",
+		fieldNeeded: (field: string) => `${field} (necesario)`,
 		providerTitle: "Agentes externos",
 		tickLook: "Ver sus ajustes",
 		tickRules: "Cambiar cómo se inician",

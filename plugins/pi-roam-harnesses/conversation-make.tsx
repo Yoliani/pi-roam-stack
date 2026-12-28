@@ -4,12 +4,12 @@
 import { Input, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import { type MakeProps, useMakeState, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import { HARNESS_IDS, HARNESSES, type HarnessId } from "./harnesses.ts";
+import { CONVERSATION_IDS, type ConversationHarness, HARNESSES } from "./harnesses.ts";
 import { messages } from "./messages.ts";
 
-export function ConversationMake({ onState, prefill }: MakeProps<{ harness: HarnessId; folder: string }>) {
+export function ConversationMake({ onState, prefill }: MakeProps<{ harness: ConversationHarness; folder: string }>) {
 	const { t } = useMessages(messages);
-	const [harness, setHarness] = useState<HarnessId>(prefill?.harness ?? "claude-code");
+	const [harness, setHarness] = useState<ConversationHarness>(prefill?.harness ?? "claude-code");
 	const [folder, setFolder] = useState(prefill?.folder ?? "");
 	useMakeState(
 		onState,
@@ -21,14 +21,14 @@ export function ConversationMake({ onState, prefill }: MakeProps<{ harness: Harn
 	);
 	return (
 		<Stack gap="small">
-			<SegmentedControl.Root<HarnessId>
+			<SegmentedControl.Root<ConversationHarness>
 				aria-label={t("harness")}
 				onValueChange={([next]) => {
 					if (next !== undefined) setHarness(next);
 				}}
 				value={[harness]}
 			>
-				{HARNESS_IDS.map((id) => (
+				{CONVERSATION_IDS.map((id) => (
 					<SegmentedControl.Item data-harness={id} key={id} value={id}>
 						{HARNESSES[id].title}
 					</SegmentedControl.Item>

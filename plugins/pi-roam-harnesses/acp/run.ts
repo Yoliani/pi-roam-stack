@@ -11,14 +11,14 @@ import {
 	TOOL_KINDS,
 	type ToolKind,
 } from "../contract.ts";
-import { HARNESSES, type HarnessId } from "../harnesses.ts";
+import { type ConversationHarness, HARNESSES } from "../harnesses.ts";
 import { AcpError, AcpProcess, asList, asRecord, asText, explained, initialize, type Json, signedOut } from "./acp.ts";
 import { type Launch, launchHere } from "./launch.ts";
 import { contentOf, rawOutputOf, terminalOf } from "./told.ts";
 
 /** What is stored of a conversation. */
 export type Saved = {
-	readonly harness: HarnessId;
+	readonly harness: ConversationHarness;
 	/** The machine it works on (its thing's id); absent: This device. */
 	readonly machine?: string | undefined;
 	readonly folder: string;
@@ -50,7 +50,7 @@ const STOP_MS = 10_000;
 const SAVE_MS = 2_000;
 
 /** Stored as the error of a turn while it runs: what is read when nothing was left to store its end. */
-const interrupted = (harness: HarnessId) =>
+const interrupted = (harness: ConversationHarness) =>
 	`${HARNESSES[harness].title} was cut off: Pi or this plugin stopped while it worked. What it said last may be missing. Send a message to go on.`;
 
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max)}…`);

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { commandOf } from "../acp/acp.ts";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
 import { ConversationRun, resting, type Saved } from "../acp/run.ts";
-import { commandVariable, HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
+import { CONVERSATION_IDS, commandVariable, HARNESSES, type HarnessId } from "../harnesses.ts";
 
 const FAKE = fileURLToPath(new URL("fake-acp.mjs", import.meta.url));
 chmodSync(FAKE, 0o755);
@@ -23,12 +23,12 @@ beforeEach(() => {
 	folder = mkdtempSync(join(tmpdir(), "harnesses-test-"));
 	runs = [];
 	kept = [];
-	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = FAKE;
+	for (const id of CONVERSATION_IDS) process.env[commandVariable(id)] = FAKE;
 	process.env.FAKE_ACP_LOG = join(folder, "log");
 });
 afterEach(() => {
 	for (const run of runs) run.close();
-	for (const name of [...VARIABLES, ...HARNESS_IDS.map(commandVariable)]) delete process.env[name];
+	for (const name of [...VARIABLES, ...CONVERSATION_IDS.map(commandVariable)]) delete process.env[name];
 	rmSync(folder, { recursive: true, force: true });
 });
 
@@ -65,7 +65,7 @@ async function waitFor(run: ConversationRun, done: () => boolean): Promise<void>
 }
 
 it("starts each harness by its own command line, or the one its variable names", () => {
-	for (const name of HARNESS_IDS.map(commandVariable)) delete process.env[name];
+	for (const name of CONVERSATION_IDS.map(commandVariable)) delete process.env[name];
 	assert.deepEqual(commandOf("opencode"), ["opencode", "acp"]);
 	assert.deepEqual(commandOf("antigravity"), ["agy", "acp"]);
 	assert.match(commandOf("claude-code").join(" "), /^npx -y @agentclientprotocol\/claude-agent-acp@/);
@@ -74,7 +74,7 @@ it("starts each harness by its own command line, or the one its variable names",
 	assert.deepEqual(commandOf("claude-code"), ["my-claude", "--acp"]);
 });
 
-for (const harness of HARNESS_IDS) {
+for (const harness of CONVERSATION_IDS) {
 	it(`runs a turn with ${HARNESSES[harness].title}: chunks join, the session and lines are kept`, async () => {
 		const run = start({ harness });
 		await run.prompt("hi").done;

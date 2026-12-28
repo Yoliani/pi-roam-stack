@@ -13,6 +13,7 @@ import {
 	int,
 	type JsonObject,
 	method,
+	nul,
 	obj,
 	oneOf,
 	participant,
@@ -21,12 +22,13 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { type ModelId, type ModelInfo, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
-import { HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
+import { CONVERSATION_IDS, HARNESS_ID_MAX, HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import { messages } from "../messages.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { type Known, UNKNOWN } from "./now.ts";
 
-const HarnessName = oneOf(...HARNESS_IDS);
+/** Any name: the harnesses are no part of the schema, so another one changes no version. */
+const HarnessName = str<HarnessId>({ max: HARNESS_ID_MAX });
 
 /** How many harnesses work at once in a session: what the settings offer, and at first. */
 export const AT_ONCE = [1, 2, 3, 4, 6, 8] as const;
@@ -42,13 +44,16 @@ export type EngineSettings = Static<typeof EngineSettings>;
 
 export const FIRST_SETTINGS: EngineSettings = { unasked: [], atOnce: AT_ONCE_FIRST };
 
-export const HarnessProvider = harnessesPlugin.thing("provider", {
+/** As version 1 named them: its four. */
+const FirstName = oneOf(...CONVERSATION_IDS);
+
+const HarnessProviderV1 = harnessesPlugin.thing("provider", {
 	implements: ModelProvider,
 	version: 1,
-	state: { settings: EngineSettings },
+	state: { settings: obj({ unasked: arr(FirstName), atOnce: int({ min: 1, max: 20 }) }) },
 	methods: {
 		/** Whether `harness` asks before it acts. */
-		setAsks: method(obj({ harness: HarnessName, asks: bool() })),
+		setAsks: method(obj({ harness: FirstName, asks: bool() })),
 		setAtOnce: method(obj({ atOnce: int({ min: 1, max: 20 }) })),
 	},
 	ticks: {
@@ -62,6 +67,11 @@ export const HarnessProvider = harnessesPlugin.thing("provider", {
 	},
 	input: obj({}),
 });
+
+/** Version 2: any harness's name. */
+export const HarnessProvider = HarnessProviderV1.evolve((e) =>
+	e.state("settings", EngineSettings).method("setAsks", obj({ harness: HarnessName, asks: bool() }), nul()),
+);
 
 export type HarnessProviderId = IdOf<typeof HarnessProvider>;
 export const HarnessProviderId = str<HarnessProviderId>();
@@ -144,16 +154,56 @@ export const definitionOf = (model: ModelId, harness: HarnessId): JsonObject => 
 	maxTokens: 64_000,
 });
 
+/** One field of what a harness asks: a text, a number, one or many of its options, or yes and no. */
+export const Field = obj({
+	id: str({ max: 200 }),
+	title: str({ max: 1_000 }),
+	about: str({ max: 4_000 }),
+	kind: oneOf("text", "number", "one", "many", "yes"),
+	options: arr(obj({ value: str({ max: 1_000 }), name: str({ max: 1_000 }), about: str({ max: 2_000 }) })),
+	isNeeded: bool(),
+	/** What it proposes. */
+	first: arr(str({ max: 4_000 })),
+});
+export type Field = Static<typeof Field>;
+export const Given = obj({ id: str({ max: 200 }), values: arr(str({ max: 20_000 })) });
+export type Given = Static<typeof Given>;
+
+/** How much of what it asks stands in the question's heading. */
+export const HEADING_MAX = 300;
+
+/** A harness asks for more than a yes: only a person answers, as with a step. */
+export const HarnessFields = harnessesPlugin.request("fields", {
+	version: 1,
+	input: obj({ harness: HarnessName, title: str({ max: 20_000 }), fields: arr(Field) }),
+	answer: obj({ isAnswered: bool(), given: arr(Given) }),
+	answeredBy: { atLeast: participant },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("fieldsTitle"),
+	describe: ({ harness, title }) => `${HARNESSES[harness].title}: ${title.slice(0, HEADING_MAX)}`,
+	waiting: "Waiting for a person to answer the harness",
+});
+
+const QuestionInput = obj({
+	harness: HarnessName,
+	title: str({ max: 1_100 }),
+	detail: str({ max: 70_000 }),
+	options: arr(obj({ id: str(), name: str(), allows: bool() })),
+});
+const QuestionAnswer = obj({ option: str({ max: 200 }) });
+
 /** A harness asks before a step: only a person answers, under the step or in the Inbox, for this one time. */
 export const HarnessQuestion = harnessesPlugin.request("question", {
-	version: 1,
-	input: obj({
-		harness: HarnessName,
-		title: str({ max: 1_100 }),
-		detail: str({ max: 70_000 }),
-		options: arr(obj({ id: str(), name: str(), allows: bool() })),
-	}),
-	answer: obj({ option: str({ max: 200 }) }),
+	// Version 1 knew four harnesses by name; what it kept reads the same.
+	version: 2,
+	migrate: {
+		input: (old) => old as Static<typeof QuestionInput>,
+		answer: (old) => old as Static<typeof QuestionAnswer>,
+	},
+	input: QuestionInput,
+	answer: QuestionAnswer,
 	answeredBy: { atLeast: participant },
 	raisedBy: "agents",
 	workerRaise: true,

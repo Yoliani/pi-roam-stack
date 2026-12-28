@@ -12,6 +12,9 @@
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
 // FAKE_ACP_SLOW names a file it waits for before it opens a session.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
+// Started with the word `devin` it answers as Devin CLI 3000.18.13 did to `initialize`, `session/new` and one short prompt on
+// 2026-12-28, with made-up values where those were personal; its questions and steps follow ACP, not seen from the real one:
+//   { fields, message }: ask with an ACP form. { ask, options }: a permission's own options.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -25,7 +28,8 @@ const until = async (file) => {
 	while (!existsSync(file) && turn !== undefined) await wait(10);
 };
 const text = (words) => [{ type: "content", content: { type: "text", text: words } }];
-let mode = env.FAKE_ACP_MODE ?? "auto";
+const isDevin = process.argv[2] === "devin";
+let mode = env.FAKE_ACP_MODE ?? (isDevin ? "accept-edits" : "auto");
 const chosen = { model: "default", effort: "medium" };
 const select = (id, category, values) => ({
 	id,
@@ -35,29 +39,103 @@ const select = (id, category, values) => ({
 	currentValue: chosen[id],
 	options: values.map((value) => ({ value, name: value === "default" ? "Default" : value.toUpperCase() })),
 });
+const DEVIN_MODES = [
+	["accept-edits", "Code", "Write and edit code"],
+	["smart", "Smart", "Auto-approve actions the model judges safe"],
+	["ask", "Ask", "Answer questions without code changes"],
+	["plan", "Plan", "Plan changes before implementing"],
+	["bypass", "Bypass Permissions", "Auto-approve all tool calls unless your organization's policy requires approval"],
+];
+const DEVIN_MODELS = [
+	["swe-2-flash-medium", "SWE-2 Flash Medium", false],
+	["swe-1-6-slow", "SWE-1.6 Slow", true],
+];
+const devinOptions = () => [
+	{
+		id: "mode",
+		name: "Session Mode",
+		category: "mode",
+		type: "select",
+		currentValue: mode,
+		options: DEVIN_MODES.map(([value, name, description]) => ({ value, name, description })),
+	},
+	{
+		id: "model",
+		name: "Model",
+		description: "AI model to use",
+		category: "model",
+		type: "select",
+		currentValue: chosen.model === "default" ? "swe-2-flash-medium" : chosen.model,
+		options: DEVIN_MODELS.map(([value, name, pictures]) => ({
+			value,
+			name,
+			_meta: { "cognition.ai/supportsImages": pictures },
+		})),
+	},
+];
+const DEVIN_COMMANDS = {
+	login: "Authenticate with an API key",
+	logout: "Clear authentication",
+	status: "Check authentication status",
+	plan: "Switch to Plan mode, or plan with a prompt",
+	code: "Switch to Code mode, or run a prompt in it",
+	smart: "Switch to Smart mode, or run a prompt under it",
+	bypass: "Switch to Bypass Permissions mode, or run a prompt under it",
+	compact: "Force conversation compaction",
+	context: "Show context window usage",
+	share: "Share this conversation with your team on Devin",
+	handoff: "Hand this session off to a cloud Devin session",
+	mcp: "List configured MCP servers and their status",
+};
+const tellDevin = () => {
+	send({
+		method: "_cognition.ai/output",
+		params: { channel: "MCP: files", message: "Connecting to MCP server 'files'", level: "info", sessionId: "" },
+	});
+	update({ sessionUpdate: "config_option_update", configOptions: devinOptions() });
+	update({ sessionUpdate: "current_mode_update", currentModeId: mode });
+	update({
+		sessionUpdate: "available_commands_update",
+		availableCommands: Object.entries(DEVIN_COMMANDS).map(([name, description]) => ({ name, description })),
+	});
+};
 const configOptions = () =>
-	env.FAKE_ACP_MODE === "none"
-		? []
-		: [
-				{
-					id: "mode",
-					name: "Mode",
-					category: "mode",
-					type: "select",
-					currentValue: mode,
-					options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
-				},
-				select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
-				...(/^small/.test(chosen.model) ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
-			];
+	isDevin && env.FAKE_ACP_MODE !== "none"
+		? devinOptions()
+		: env.FAKE_ACP_MODE === "none"
+			? []
+			: [
+					{
+						id: "mode",
+						name: "Mode",
+						category: "mode",
+						type: "select",
+						currentValue: mode,
+						options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
+					},
+					select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
+					...(/^small/.test(chosen.model) ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
+				];
 let turn;
 let calls = 0;
 let questions = 0;
 const answers = new Map();
+const forms = new Map();
 
-async function ask(about, { always, ends }) {
+/** An ACP form: what came back, in words. */
+async function askFields({ fields, message }) {
+	const own = turn;
+	const id = `f${++questions}`;
+	const params = { sessionId: "s1", mode: "form", message, requestedSchema: fields };
+	send({ id, method: "elicitation/create", params });
+	const result = await new Promise((resolve) => forms.set(id, resolve));
+	// Nothing more once its turn was stopped.
+	if (turn === own) say(`form: ${JSON.stringify(result)}`);
+}
+
+async function ask(about, { always, ends, options: own }) {
 	const id = `q${++questions}`;
-	const options = [
+	const options = own ?? [
 		{ optionId: "allow", name: "Allow", kind: "allow_once" },
 		...(always ? [{ optionId: "always", name: "Always allow", kind: "allow_always" }] : []),
 		{ optionId: "deny", name: "Deny", kind: "reject_once" },
@@ -79,6 +157,7 @@ async function run(steps) {
 			await wait(100);
 		}
 		if (step.tell !== undefined) update(step.tell);
+		if (step.fields !== undefined) await askFields(step);
 		if (step.fail !== undefined) {
 			const { fail: message, code = -32603, data } = step;
 			send({ id: turn, error: { code, message, ...(data === undefined ? {} : { data }) } });
@@ -128,12 +207,17 @@ async function run(steps) {
 }
 const end = (stopReason) => {
 	if (turn === undefined) return;
-	send({ id: turn, result: { stopReason } });
+	const usage = { totalTokens: 31_889, inputTokens: 31_875, outputTokens: 14, cachedReadTokens: 768 };
+	const isTold = isDevin && stopReason === "end_turn";
+	// The real one tells its context's use at the end, and no cost.
+	if (isTold) update({ sessionUpdate: "usage_update", used: usage.totalTokens, size: 262_144 });
+	send({ id: turn, result: { stopReason, ...(isTold && { usage }) } });
 	turn = undefined;
 };
 
 createInterface({ input: process.stdin }).on("line", (line) => {
 	const { id, method, params, result } = JSON.parse(line);
+	if (method === undefined && forms.has(id)) return forms.get(id)(result ?? "refused");
 	if (method === undefined) return answers.get(id)?.(result.outcome.optionId ?? result.outcome.outcome);
 	const said = params?.prompt?.at(-1).text;
 	log({
@@ -146,10 +230,30 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		...(params?.prompt?.some(({ type }) => type === "image") && {
 			pictures: params.prompt.filter(({ type }) => type === "image").map(({ mimeType }) => mimeType),
 		}),
+		...(method === "initialize" && { client: params.clientCapabilities, args: process.argv.slice(2) }),
 		...(method === "session/set_config_option" && { set: `${params.configId}=${params.value}` }),
 	});
 	switch (method) {
 		case "initialize":
+			if (isDevin)
+				return send({
+					id,
+					result: {
+						protocolVersion: 1,
+						agentCapabilities: {
+							loadSession: true,
+							promptCapabilities: { image: true, audio: false, embeddedContext: true },
+							mcpCapabilities: { http: true, sse: true },
+							sessionCapabilities: { list: {}, delete: {}, additionalDirectories: {}, close: {} },
+							auth: {},
+							_meta: { "cognition.ai/midTurnPrompts": true },
+						},
+						authMethods: [
+							{ id: "devin-browser", name: "Log in with browser", description: "Sign in via your browser" },
+						],
+						agentInfo: { name: "affogato", title: "Devin Agent", version: "3000.18.13" },
+					},
+				});
 			return send({
 				id,
 				result: {
@@ -174,7 +278,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			if (env.FAKE_ACP_SIGNED_OUT) return send({ id, error: { code: -32000, message: "Authentication required" } });
 			// As Claude's adapter says something of its own before any prompt.
 			if (env.FAKE_ACP_NOTICE) say(env.FAKE_ACP_NOTICE);
+			if (isDevin) tellDevin();
 			return send({ id, result: { sessionId: "s1", configOptions: configOptions() } });
+		case "session/load":
+			say("said before");
+			if (isDevin) tellDevin();
+			return send({ id, result: { configOptions: configOptions() } });
 		case "session/resume":
 			return send({ id, result: { configOptions: configOptions() } });
 		case "session/set_config_option":

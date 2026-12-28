@@ -2,6 +2,7 @@
 // `Launch` puts it (`runs.ts`: a machine Pi reaches).
 
 import { spawn } from "node:child_process";
+import { FIND_OUTSIDE_APPS } from "../engine/find.ts";
 
 /** A running program. When it exits or can't be started, `exited` settles. */
 export type Pipe = {
@@ -67,13 +68,14 @@ export const launchHere: Launch = async ([command = "", ...args], cwd, output) =
  * `argv` for a machine reached without a login shell: run with the `PATH` the person's own shell has there, and the
  * usual places programs are installed; exit 127 when the program isn't on it.
  */
-export const withLoginPath = (argv: readonly string[]): readonly string[] => [
+export const withLoginPath = (argv: readonly string[], notInApp = false): readonly string[] => [
 	"/bin/sh",
 	"-c",
 	[
 		`p=$("\${SHELL:-/bin/sh}" -lic 'printf "\\n__PATH__%s\\n" "$PATH"' </dev/null 2>/dev/null | sed -n 's/^__PATH__//p' | tail -n 1)`,
 		`PATH="\${p:+$p:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"`,
 		"export PATH",
+		...(notInApp ? [FIND_OUTSIDE_APPS, `f=$(outside "$1") || exit 127`, "shift", `exec "$f" "$@"`] : []),
 		`command -v "$1" >/dev/null 2>&1 || exit 127`,
 		`exec "$@"`,
 	].join("\n"),

@@ -2,8 +2,18 @@
 // the person installed and signed in to. Adding one is adding an entry here. Data only: every facet imports it.
 
 /** The harnesses' ids, in the order people see them. */
-export const HARNESS_IDS = ["claude-code", "codex", "opencode", "antigravity"] as const;
+export const HARNESS_IDS = ["claude-code", "codex", "opencode", "antigravity", "devin"] as const;
 export type HarnessId = (typeof HARNESS_IDS)[number];
+/** The longest id, as stored. */
+export const HARNESS_ID_MAX = 50;
+/** Those of the older harness conversations beside a chat, whose stored rows name them: none is added there. */
+export type ConversationHarness = (typeof CONVERSATION_IDS)[number];
+export const CONVERSATION_IDS = [
+	"claude-code",
+	"codex",
+	"opencode",
+	"antigravity",
+] as const satisfies readonly HarnessId[];
 
 export type Harness = {
 	readonly id: HarnessId;
@@ -20,15 +30,31 @@ export type Harness = {
 	 * nobody is signed in (none: it works without a sign-in too).
 	 */
 	readonly check: { readonly program: string; readonly needs?: string; readonly signedIn?: string };
+	/** A desktop app of its maker may bring a program of the same name: one inside an app isn't taken. */
+	readonly notInApp?: true;
 	/** Whose plan or account its use counts against. */
 	readonly billing: string;
 	/** The model a new conversation starts with when its maker names none; the harness's own default when absent. */
 	readonly model?: string;
-	/** How it is started so that it asks before it acts: its mode, and variables of that one start. */
-	readonly asking: { readonly mode: string; readonly env?: Readonly<Record<string, string>> };
+	/**
+	 * How it is started so that it asks before it acts: its mode, and variables of that one start; `stricter`: the modes
+	 * that do less, which a person may put it in by its own commands.
+	 */
+	readonly asking: {
+		readonly mode: string;
+		readonly stricter?: readonly string[];
+		readonly env?: Readonly<Record<string, string>>;
+	};
+	/** Answers it calls "once" that would do more, by their words: never offered. */
+	readonly notOnce?: RegExp;
+	/** Its own commands that aren't given from here: they sign in or out, act in its cloud, or lift its mode. */
+	readonly refused?: { readonly account: readonly string[]; readonly mode: readonly string[] };
+	/** Whether it asks questions with fields to fill in (ACP's elicitation). */
+	readonly asksFields?: true;
 	/**
 	 * What it does without asking even so. No agent starts such a one: only people choose it, and its name says it.
-	 * Antigravity asks before commands, and changed files in its folder at once (seen with 1.6.4).
+	 * Antigravity asks before commands, and changed files in its folder at once (seen with 1.6.4). Devin has no other mode
+	 * to work in over ACP (3000.18.13): its Code mode takes changes in the folder as allowed.
 	 */
 	readonly unasked?: "files";
 	/** By its own settings it asks nothing at all. */
@@ -97,6 +123,30 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		check: { program: "agy", signedIn: "agy models" },
 		billing: "your Google plan",
 		asking: { mode: "default" },
+		unasked: "files",
+	},
+	devin: {
+		id: "devin",
+		title: "Devin",
+		// Its agent inside this one program: by itself it may start a daemon that stays when this ends.
+		command: ["devin", "acp", "--process-model", "in-process"],
+		install: "the Devin CLI (`brew install --cask devin-cli`, or https://docs.devin.ai/cli)",
+		login: "devin auth login",
+		check: {
+			program: "devin",
+			// A key in its variable counts too. What the status says holds a name and ids: only read here, never printed.
+			signedIn:
+				'[ -n "$WINDSURF_API_KEY" ] || { s=$(devin auth status 2>&1) && ! printf %s "$s" | grep -qi "not logged in"; }',
+		},
+		notInApp: true,
+		billing: "your Devin plan",
+		asking: { mode: "accept-edits", stricter: ["ask", "plan"] },
+		notOnce: /bypass|switch to|accept edits|edit command|describe change|\b(session|project|always)\b/i,
+		refused: {
+			account: ["login", "logout", "share", "handoff", "cloud", "cloud-setup", "upload-secrets"],
+			mode: ["bypass", "bypass-permissions", "yolo", "dangerous", "smart", "mode"],
+		},
+		asksFields: true,
 		unasked: "files",
 	},
 };

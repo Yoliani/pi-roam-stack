@@ -18,6 +18,7 @@ import {
 	method,
 	obj,
 	type PiRoamPrincipal,
+	type Static,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -29,13 +30,14 @@ import {
 } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, serveRequestTypes, Things, thingIdFor, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ModelDefinitions, ModelRows, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
-import { HARNESS_IDS } from "../harnesses.ts";
+import { CONVERSATION_IDS, HARNESS_IDS } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import {
 	definitionOf,
 	ENGINE_TYPE,
 	EngineSettings,
 	FIRST_SETTINGS,
+	HarnessFields,
 	HarnessProvider,
 	HarnessProviderId,
 	HarnessQuestion,
@@ -47,9 +49,12 @@ import {
 } from "./contract.ts";
 import { HarnessModels, Known, Learn, learned, UNKNOWN } from "./now.ts";
 
+const Kept = obj({ settings: EngineSettings, isOffered: bool() });
 const Settings = harnessesPlugin.thingValue(HarnessProvider, "provider-settings", {
-	version: 1,
-	schema: obj({ settings: EngineSettings, isOffered: bool() }),
+	// Version 1 knew four harnesses by name; what it kept reads the same.
+	version: 2,
+	migrate: (old) => old as Static<typeof Kept>,
+	schema: Kept,
 	empty: { settings: FIRST_SETTINGS, isOffered: false },
 });
 
@@ -68,7 +73,7 @@ const Cache = harnessesPlugin.thingValue(HarnessProvider, "provider-prompt-cache
 });
 
 const Rows = harnessesPlugin.local("provider-models", {
-	version: 1,
+	version: 2,
 	params: { thing: HarnessProviderId },
 	members: {
 		rows: ModelRows,
@@ -98,7 +103,7 @@ export function serveEngine(
 	host: FacetHost<PiRoamPrincipal>,
 	facet: Parameters<Parameters<typeof defineFacet>[0]>[1],
 ): void {
-	serveRequestTypes(facet, [HarnessQuestion]);
+	serveRequestTypes(facet, [HarnessQuestion, HarnessFields]);
 	host.serve(Rows, ({ thing }, self) => {
 		const kept = Settings.at(self, thing);
 		const told = Learned.at(self, thing);
@@ -146,6 +151,15 @@ export function serveEngine(
 	);
 	thingServer(host, HarnessProvider, {
 		policy: { restrict: {} },
+		// What was built against version 1, such as a page still open over the update, knows its four alone.
+		accepts: {
+			1: {
+				state: {
+					settings: (now) => ({ ...now, unasked: CONVERSATION_IDS.filter((id) => now.unasked.includes(id)) }),
+				},
+				methods: { setAsks: { args: (args) => args, result: (result) => result } },
+			},
+		},
 		values: [Settings, Cache, Learned],
 		implement: ({ thing, self }) => {
 			const kept = Settings.at(self, thing);

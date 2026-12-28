@@ -20,7 +20,7 @@ const SENDER = /^<sender kind="([a-z]+)"/;
 type User = Extract<Message, { role: "user" }>;
 
 /** What a user message says, without Pi's block about who sent it. */
-function saidIn({ content }: User): string {
+export function saidIn({ content }: User): string {
 	if (typeof content === "string") return content;
 	return content.flatMap((part) => (part.type === "text" && !SENDER.test(part.text) ? [part.text] : [])).join("\n\n");
 }

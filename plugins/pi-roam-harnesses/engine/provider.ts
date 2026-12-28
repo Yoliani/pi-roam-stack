@@ -60,10 +60,10 @@ import {
 } from "./contract.ts";
 import { HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
 import { NowDoc, serveNow } from "./now-doc.ts";
-import { CUT, endsInMessage, FOR_AN_AGENT, type Told, toldOf } from "./prompt.ts";
+import { CUT, endsInMessage, FOR_AN_AGENT, isByPerson, saidIn, type Told, toldOf } from "./prompt.ts";
 import { Slots } from "./slots.ts";
 import { stepTool } from "./step.ts";
-import { HarnessTurns } from "./turn.ts";
+import { HarnessTurns, refusedBy } from "./turn.ts";
 
 /**
  * A conversation's harness sessions, by harness: `told`, the time of the newest message it was given (0: none);
@@ -259,14 +259,23 @@ class Engine {
 		signal?.addEventListener("abort", abort, { once: true });
 		try {
 			signal?.throwIfAborted();
-			// In the middle of a turn a picture it can't take leaves out that one message; the work goes on.
-			const fitting =
-				turn?.running !== true || turn.takesPictures
-					? messages
-					: messages.filter((one) => one.timestamp <= stored.told || !hasPictures(one));
-			const isNews = fitting.length === messages.length ? news : isNewIn(fitting, stored.told);
-			if (fitting.length < messages.length)
-				out.note(`${title} takes no pictures, so it wasn't given that message. Send it again without them.\n\n`);
+			// In the middle of a turn what it can't be given leaves out that one message; the work goes on.
+			const [live, refused] = [turn?.running === true ? turn : undefined, refusedBy(harness, asks)];
+			const whyNot = (one: Message): string | undefined => {
+				const command = commandOf(one, refused);
+				if (command !== undefined) return notGiven(title, command);
+				if (one.timestamp <= stored.told) return undefined;
+				return live !== undefined && !live.takesPictures && hasPictures(one) ? noPictures(title) : undefined;
+			};
+			const reasons = messages.flatMap((one) => (one.timestamp > stored.told ? (whyNot(one) ?? []) : []));
+			if (live === undefined && reasons[0] !== undefined) {
+				await keep({ told: newest });
+				throw new Error(reasons[0]);
+			}
+			// A command that isn't given isn't retold later either.
+			const fitting = messages.filter((one) => whyNot(one) === undefined);
+			const isNews = reasons.length === 0 ? news : isNewIn(fitting, stored.told);
+			for (const reason of new Set(reasons)) out.note(`${reason}\n\n`);
 			if (turn?.running === true && (turn.steers || !isNews)) {
 				if (isNews) await turn.steer(promptOf(toldOf(fitting, stored.told, harness), title, turn), stored.told);
 				if (news) await keep({ told: newest });
@@ -478,7 +487,7 @@ class Engine {
 		conversation: ConversationId,
 		signal: AbortSignal | undefined,
 	): Promise<HarnessTurns> {
-		const { title, asking } = HARNESSES[harness];
+		const { title, asking, notInApp } = HARNESSES[harness];
 		const open = this.#harness.value!;
 		const own = withChordHost(this.#runtime.value.host, BACKGROUND_CONTEXT);
 		const context = signal === undefined ? own : withAbortSignal(signal, own);
@@ -493,7 +502,7 @@ class Engine {
 			const program = await this.#starter.value.start(
 				env,
 				{
-					argv: withLoginPath(argv),
+					argv: withLoginPath(argv, notInApp),
 					onStdout: stdout,
 					onStderr: stderr,
 					...(asks && asking.env !== undefined ? { env: asking.env } : {}),
@@ -516,6 +525,19 @@ const isNewIn = (messages: readonly Message[], told: number) =>
 
 const hasPictures = ({ role, content }: Message): boolean =>
 	role === "user" && Array.isArray(content) && content.some((part) => part.type === "image");
+
+const noPictures = (title: string) =>
+	`${title} takes no pictures, so it wasn't given that message. Send it again without them.`;
+
+/** The command of `refused` a person's message starts with. An agent's words are never a command. */
+function commandOf(message: Message, refused: readonly string[]): string | undefined {
+	if (message.role !== "user" || !isByPerson(message)) return undefined;
+	const name = /^\s*\/([\w-]+)/.exec(saidIn(message))?.[1]?.toLowerCase();
+	return name !== undefined && refused.includes(name) ? name : undefined;
+}
+
+const notGiven = (title: string, command: string) =>
+	`/${command} wasn't given to ${title}: from here nobody signs it in or out, sends its work to its cloud, or lifts how it asks. Sign in with its own command in a terminal; how it starts is in Global's settings, Agent harnesses.`;
 
 /** What a harness is given: `before`, then the words and the pictures of what was told now. */
 function promptOf(told: Told, title: string, turn: HarnessTurns, before: readonly string[] = []): Json[] {
