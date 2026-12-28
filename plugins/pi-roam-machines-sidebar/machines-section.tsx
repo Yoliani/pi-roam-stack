@@ -69,6 +69,8 @@ import type { RemoteSession } from "./remote.ts";
 import { RemoteMachineSessions } from "./remote-section.tsx";
 import { Sections } from "./sections.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
+import { Nothing, SnoozedGroup, SnoozeKeeper } from "./snooze-group.tsx";
+import { PINNED, useListed, useSnoozes } from "./snooze-store.ts";
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
 /** `onShows`: whether the machines show or are about to, `false` where they can't. One function for the page's life. */
@@ -91,7 +93,12 @@ export function MachinesSection(props: MachinesProps) {
 	const [byMachine] = usePreference(ByMachine);
 	const { onSections } = props;
 	useLayoutEffect(() => onSections(!byMachine), [onSections, byMachine]);
-	return byMachine ? <ByMachineSection {...props} /> : <Sections {...props} />;
+	return (
+		<>
+			<SnoozeKeeper root={props.root} />
+			{byMachine ? <ByMachineSection {...props} /> : <Sections {...props} />}
+		</>
+	);
 }
 
 /** One group for each machine: the machines, once their list and both lists of what runs on them are in. */
@@ -106,10 +113,13 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 	const captainsShown = model.sections.some((section) => section.part === CAPTAINS_SECTION);
 	const captainRows = captainsShown && captains.kind === "ready" ? captains.rows : undefined;
 	const allRows = sessions.kind === "ready" ? sessions.rows : undefined;
-	const rows = useMemo(
-		() => outside(allRows ?? [], new Set((captainRows ?? []).map((captain) => captain.row))),
-		[allRows, captainRows],
+	const captainPlaces = useMemo(
+		() => new Set<string>((captainRows ?? []).map((captain) => captain.row)),
+		[captainRows],
 	);
+	const ordinary = useMemo(() => outside(allRows ?? [], captainPlaces), [allRows, captainPlaces]);
+	const { rows, snoozed } = useListed(root, ordinary, captainPlaces);
+	const usual = useMachineModel(model, "snoozed");
 	const devices = useThings(root, { kind: ThisDevice });
 	const thisDevice = devices.kind === "ready" ? (devices.rows[0]?.thing ?? null) : null;
 	const here = useThisDevice(root);
@@ -176,6 +186,7 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 					/>
 				);
 			})}
+			<SnoozedGroup model={usual} root={root} rows={snoozed} />
 			{grouped.waiting > 0 ? <div className={styles.note}>{t("locating")}</div> : null}
 			<More list={sessions} />
 			<More list={projects} />
@@ -540,7 +551,11 @@ export function Place({
 					{subs}
 					<div style={depth(level + 1)}>
 						<Sessions model={model} rows={sessions} />
-						{sessions.length + subs.length === 0 ? <div className={styles.note}>{t("empty")}</div> : null}
+						{sessions.length + subs.length === 0 ? (
+							<div className={styles.note}>
+								<Nothing places={[place]}>{t("empty")}</Nothing>
+							</div>
+						) : null}
 					</div>
 				</>
 			)}
@@ -548,23 +563,21 @@ export function Place({
 	);
 }
 
-/** The coding app's mark on a session the person pinned: it stands in Pinned, so not here as well. */
-export const PINNED = "pi.coding.pinned";
-
 function Sessions({ rows, model }: { readonly rows: readonly SessionRow[]; readonly model: RailModel }) {
 	const unpinned = rows.filter((row) => row.marks[PINNED] !== true);
+	const snoozes = useSnoozes(rows);
 	return (
 		<Capped>
 			{unpinned.map((row) => ({
 				key: row.row,
-				keep: markOf(row) !== "idle",
+				keep: markOf(row) !== "idle" || snoozes.get(row.row)?.kind === "back",
 				row: <Session model={model} row={row} />,
 			}))}
 		</Capped>
 	);
 }
 
-/** What goes on in a folded place: a session waiting for the person, else one failed, working or newly answered. */
+/** What goes on in a folded place: a session waiting for the person, else one failed, back, working or newly answered. */
 function Inside({
 	rows,
 	statuses = [],
@@ -575,9 +588,10 @@ function Inside({
 	const { t } = useMessages(messages);
 	const marks = new Set<string | undefined>([...rows.map(markOf), ...statuses]);
 	const asking = useAsking();
+	if ([...useSnoozes(rows).values()].some(({ kind }) => kind === "back")) marks.add("back");
 	const status = rows.some(({ row }) => asking.has(row))
 		? "asks"
-		: (["failed", "working", "unread"] as const).find((each) => marks.has(each));
+		: (["failed", "back", "working", "unread"] as const).find((each) => marks.has(each));
 	if (status === undefined) return null;
 	return <span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />;
 }
@@ -727,7 +741,7 @@ export function More({ list }: { readonly list: Extract<PagedHold<SessionRow>, {
 }
 
 /** A group's head, which folds what is below it: a machine, or all places. */
-function FoldLine({
+export function FoldLine({
 	title,
 	icon,
 	end,

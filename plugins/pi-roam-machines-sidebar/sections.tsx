@@ -24,7 +24,7 @@ import { type ReactNode, useId, useLayoutEffect, useMemo, useState } from "react
 import { outside } from "./grouping.ts";
 import { type Of, useJoined } from "./joined.ts";
 import styles from "./machines.module.css";
-import { depth, More, PINNED, Place, railRowOf, Session, useMachineModel } from "./machines-section.tsx";
+import { depth, More, Place, railRowOf, Session, useMachineModel } from "./machines-section.tsx";
 import { openMachines } from "./machines-sheet.tsx";
 import { messages } from "./messages.ts";
 import { allIn, within } from "./nesting.ts";
@@ -36,6 +36,8 @@ import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { Project as RemoteFolder, RemoteRow } from "./remote-section.tsx";
 import { SectionMenu } from "./section-menu.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
+import { Nothing, SnoozedGroup } from "./snooze-group.tsx";
+import { PINNED, useListed } from "./snooze-store.ts";
 
 type SessionRow = SelectionRow<WorkspaceId>;
 type Props = {
@@ -47,6 +49,8 @@ type Props = {
 type Entry = {
 	readonly key: string;
 	readonly touchedAt: number;
+	/** Back from a snooze and not opened yet: first in its list, and never among the older. */
+	readonly isBack: boolean;
 } & (
 	| { readonly kind: "own"; readonly row: SessionRow }
 	| { readonly kind: "remote"; readonly machine: MachineId; readonly session: RemoteSession }
@@ -92,13 +96,12 @@ export function Sections({ root, model, onShows }: Props) {
 	const captainsShown = model.sections.some((section) => section.part === CAPTAINS_SECTION);
 	const captainRows = captainsShown && captains.kind === "ready" ? captains.rows : NO_ROWS;
 	const allRows = sessions.kind === "ready" ? sessions.rows : NO_ROWS;
-	const rows = useMemo(
-		() =>
-			outside(allRows, new Set(captainRows.map(({ row }) => row as string))).filter(
-				(row) => row.marks[PINNED] !== true,
-			),
-		[allRows, captainRows],
+	const captainPlaces = useMemo(() => new Set(captainRows.map(({ row }) => row as string)), [captainRows]);
+	const ordinary = useMemo(
+		() => outside(allRows, captainPlaces).filter((row) => row.marks[PINNED] !== true),
+		[allRows, captainPlaces],
 	);
+	const { rows, snoozed, snoozes } = useListed(root, ordinary, captainPlaces);
 	const { answers, joined, nested } = useJoined({
 		root,
 		model,
@@ -120,9 +123,11 @@ export function Sections({ root, model, onShows }: Props) {
 			else there.push(entry);
 		};
 		const seen = new Set<string>();
+		for (const { row } of snoozed) seen.add(row);
 		for (const row of rows) {
 			seen.add(row.row);
-			const entry: Entry = { kind: "own", key: row.row, touchedAt: row.touchedAt, row };
+			const isBack = snoozes.get(row.row)?.kind === "back";
+			const entry: Entry = { kind: "own", key: row.row, touchedAt: row.touchedAt, isBack, row };
 			const project = projectOf.get(row.parent);
 			if (row.parent === root) chats.push(entry);
 			else if (project !== undefined) put(inside, project, entry);
@@ -133,7 +138,7 @@ export function Sections({ root, model, onShows }: Props) {
 				if (seen.has(session.id)) continue;
 				seen.add(session.id);
 				const touchedAt = Number(session.touchedAt ?? 0);
-				const entry: Entry = { kind: "remote", key: session.id, touchedAt, machine, session };
+				const entry: Entry = { kind: "remote", key: session.id, touchedAt, isBack: false, machine, session };
 				const project = session.parent === undefined ? undefined : projectOf.get(session.parent);
 				if (project === undefined) chats.push(entry);
 				else put(inside, project, entry);
@@ -163,10 +168,10 @@ export function Sections({ root, model, onShows }: Props) {
 				store(project ?? CHATS, each);
 			}
 		for (const list of [rest, ...away.values()]) list.sort((a, b) => b.at - a.at);
-		const newest = (a: Entry, b: Entry) => b.touchedAt - a.touchedAt;
+		const newest = (a: Entry, b: Entry) => Number(b.isBack) - Number(a.isBack) || b.touchedAt - a.touchedAt;
 		for (const list of [chats, ...inside.values()]) list.sort(newest);
 		return { inside, chats, elsewhere, away, rest };
-	}, [joined, rows, answers, root, archivedRows, captainRows]);
+	}, [joined, rows, snoozed, snoozes, answers, root, archivedRows, captainRows]);
 
 	const loading = [sessions, projects].some(({ kind }) => kind === "loading");
 	const shows = [sessions, projects].every(({ kind }) => kind === "ready" || kind === "loading");
@@ -245,9 +250,14 @@ export function Sections({ root, model, onShows }: Props) {
 				title={t("chats")}
 			>
 				<Entries archive={archiveOf(away.get(CHATS))} entries={chats} level={0} model={own} root={root} />
-				{chats.length === 0 ? <div className={styles.note}>{t("empty")}</div> : null}
+				{chats.length === 0 ? (
+					<div className={styles.note}>
+						<Nothing places={[root]}>{t("empty")}</Nothing>
+					</div>
+				) : null}
 				<More list={sessions} />
 			</Section>
+			<SnoozedGroup model={own} root={root} rows={snoozed} />
 			<Unread machines={others} />
 		</nav>
 	);
@@ -310,7 +320,7 @@ function ProjectRow({
 			<Entries archive={archive} entries={entries} level={level + 1} model={model} root={root} />
 			{entries.length + archive.rows.length + subs.length === 0 ? (
 				<div className={styles.note} style={depth(level + 1)}>
-					{t("empty")}
+					<Nothing places={group.map(({ id }) => id)}>{t("empty")}</Nothing>
 				</div>
 			) : null}
 		</>
@@ -412,7 +422,9 @@ function Entries({
 		);
 	};
 	const isSettled = (entry: Entry, index: number) =>
-		index >= SHOWN && (entry.kind === "own" ? markOf(entry.row) === "idle" : entry.session.status === undefined);
+		index >= SHOWN &&
+		!entry.isBack &&
+		(entry.kind === "own" ? markOf(entry.row) === "idle" : entry.session.status === undefined);
 	const settled = entries.filter(isSettled);
 	// One row is no longer than the line that would hide it.
 	const folds = settled.length > 1 || archive.rows.length > 0;

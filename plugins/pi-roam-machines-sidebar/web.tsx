@@ -2,7 +2,8 @@
 // under each session's row, and the panel showing a session or project of another machine's Pi.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { Components, componentOf, pageHold } from "@earendil-works/pi-roam/v1/web";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { Components, command, componentOf, pageHold } from "@earendil-works/pi-roam/v1/web";
 import {
 	CodingRailActions,
 	CodingRailRows,
@@ -33,6 +34,8 @@ import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { ScreenTitle } from "./screen-title.tsx";
 import { SectionActions } from "./section-actions.ts";
 import { sessionRows } from "./session-row.tsx";
+import { snoozeActions } from "./snooze-group.tsx";
+import { SnoozeCommand, SnoozeHold, SnoozeRoute, SnoozeSheet } from "./snooze-sheet.tsx";
 import { SubProject, SubProjectSheet } from "./sub-project-sheet.tsx";
 
 export default defineFacet((host, self) => {
@@ -67,11 +70,14 @@ export default defineFacet((host, self) => {
 		group: messages.message("preferences"),
 		component: (named) => <Switch {...named} preference={AllPlaces} />,
 	});
-	self.contribute(CodingRailActions, RAIL_ACTIONS);
+	self.contribute(CodingRailActions, [...snoozeActions(SessionWorkspace.name), ...RAIL_ACTIONS]);
 	self.contribute(CodingRailRows, [PROJECT_ROWS]);
 	self.contribute(Components, [componentOf(CodingScreenTitle, ScreenTitle, { replaces: true })]);
 	pageHold(self, LooksHold);
 	pageHold(self, InsideHold);
+	pageHold(self, SnoozeHold);
+	command(self, SnoozeCommand);
+	modalRouteView(self, { id: SnoozeRoute, component: SnoozeSheet, route: projectRoute });
 	modalRouteView(self, { id: ProjectInside, component: InsideSheet, route: projectRoute });
 	modalRouteView(self, { id: SubProject, component: SubProjectSheet, route: projectRoute });
 	modalRouteView(self, { id: ProjectLook, component: LookSheet, route: projectRoute });

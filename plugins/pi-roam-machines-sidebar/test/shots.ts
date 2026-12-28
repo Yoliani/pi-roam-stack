@@ -1,7 +1,7 @@
 // Pictures of the sidebar on a throwaway Pi with two more machines of the test's own: `npm run shots -- [folder]`.
 // Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
-// Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, MANY=1 measures about 300 sessions on four machines instead.
+// Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, SNOOZE=1 those of snoozed sessions, MANY=1 measures about 300 sessions on four machines instead.
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	epochOf,
 	idOf,
+	MyMarks,
 	Person,
 	sessionOf,
 	Workspace,
@@ -25,6 +26,7 @@ import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions
 import { DESKTOP, ids, openPage, owner, PHONE, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
 import { TINTS } from "../looks.ts";
 import type { RemoteAnswer } from "../remote.ts";
+import { choicesAt, Snoozed, SnoozeTerms, type Terms } from "../snooze.ts";
 import { OtherMachine } from "./other-machine/contract.ts";
 
 // No picture says who or where its maker is.
@@ -424,6 +426,137 @@ try {
 		await page.open(home);
 		await ready();
 		await shot("by-machine");
+		await close();
+		process.exit(0);
+	}
+	if (process.env.SNOOZE) {
+		const set = (row: string, mark: string, value: unknown) =>
+			server.host.root(
+				async (ctx) => {
+					const workspace = row as WorkspaceId;
+					await (await ctx.get(MyMarks, {})).set({ workspace, row: workspace, mark, value }, ctx);
+				},
+				context,
+				{ principal: page.as },
+			);
+		const snooze = async (row: string, terms: Terms) => {
+			await set(row, SnoozeTerms.name, JSON.stringify(terms));
+			await set(row, Snoozed.name, true);
+		};
+		const until = (time: number): Terms => ({ kind: "until", at: Date.now(), until: time, answered: 0 });
+		const times = new Map(choicesAt(Date.now()).map(({ id, until: time }) => [id, time]));
+		const plan = await session(root, "Plan the move", 5);
+		await snooze(plan, { kind: "back", why: "time" });
+		await snooze(await session(garden, "Order the seeds", 60), { kind: "back", why: "answer" });
+		await snooze(await session(root, "Renew the domain", 30), until(times.get("tomorrow")!));
+		await snooze(
+			await session(shop, "Translate the checkout", 7),
+			until(times.get("monday") ?? times.get("tomorrow")!),
+		);
+		await snooze(await session(docs, "Wait for the review", 3), until(0));
+		const captain = await server.host.root(async (ctx) => {
+			const made = { kind: "edgardo.captains.captain", workspace: root, name: "Harbour watch", input: {}, by };
+			return (await (await ctx.get(Things, {})).makeWorkspace(made as never, ctx)).workspace;
+		}, context);
+		const crew = await session(captain, "Check the lights", 2);
+		await snooze(crew, until(0));
+		const ready = async () => {
+			await shows('[data-remote-session="v1"]');
+			await shows("[data-snoozed-count]");
+		};
+		const unfold = async () => {
+			await browser.evaluate(
+				`(() => { const each = document.querySelector("[data-snoozed-count] button"); if (each.getAttribute("aria-expanded") === "false") each.click(); })()`,
+			);
+			await shows("[data-snoozed-count] [data-snoozed-until]");
+			await browser.evaluate(
+				`[...document.querySelectorAll("[data-snoozed-count] [data-snoozed-until]")].at(-1).scrollIntoView({ block: "end" })`,
+			);
+		};
+		const menu = async (row: string) => {
+			await browser.evaluate(
+				`document.querySelector('${row} a').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 90, clientY: 240 }))`,
+			);
+			await there(`document.querySelectorAll("[role=menuitem]").length > 4`);
+		};
+		const items = () =>
+			browser.evaluate(`[...document.querySelectorAll("[role=menuitem]")].map((e) => e.innerText).join(" | ")`);
+		await browser.size({ ...DESKTOP, width: 1280, height: 1250 });
+		await page.open(home);
+		await ready();
+		await both("sidebar-folded");
+		await unfold();
+		await shows("[data-snoozed-until]");
+		await both("sidebar");
+		for (const part of ["fold", "done"]) {
+			await shows(`[data-captain-${part}]`);
+			await browser.evaluate(
+				`document.querySelector('[data-captain-${part}]:is([aria-expanded="false"])')?.click()`,
+			);
+		}
+		await there(`document.body.innerText.includes("Check the lights")`);
+		console.log("snoozed:", await browser.evaluate(`document.querySelector("[data-snoozed-count]").innerText`));
+		console.log(
+			"the captain's crew:",
+			await browser.evaluate(
+				`document.querySelector('[data-coding-section="edgardo.captains.captains"]')?.innerText.replaceAll("\\n", " | ")`,
+			),
+		);
+		await menu(`[data-machine-session="${plan}"]`);
+		await shot("menu");
+		console.log("menu:", await items());
+		await page.open(home);
+		await ready();
+		await unfold();
+		await shows("[data-snoozed-until]");
+		await menu(`[data-snoozed-count] [data-machine-session]`);
+		await shot("menu-snoozed");
+		await page.open(`${home}&modal=edgardo.machines.snooze/${plan}`);
+		await shows("[data-snooze-choice]");
+		await both("window");
+		await page.open(`/at/w/${plan}?app=${CodingApp}`);
+		await ready();
+		await there(`document.querySelector('[data-machine-session="${plan}"] [data-snooze-back]') === null`);
+		await browser.evaluate(`document.querySelector("[data-command-menu-button]").click()`);
+		await shows("[role=dialog] input");
+		await browser.type("[role=dialog] input", process.env.SPANISH ? "posponer" : "snooze");
+		await shot("command");
+		await browser.evaluate(
+			`[...document.querySelectorAll("[role=option]")].find((e) => /Snooze|Posponer/.test(e.textContent)).click()`,
+		);
+		await shows('[data-snooze-choice="tomorrow"]');
+		await wait(600);
+		await browser.click('[data-snooze-choice="tomorrow"]');
+		await there(`decodeURIComponent(location.pathname).includes("~new")`);
+		await there(`document.querySelector("[data-snoozed-count]").dataset.snoozedCount === "4"`);
+		await shot("after");
+		await browser.evaluate(`document.querySelector("[data-command-menu-button]").click()`);
+		await shows("[role=dialog] input");
+		await browser.type("[role=dialog] input", "Plan the move");
+		await there(
+			`[...document.querySelectorAll("[role=option]")].some((e) => e.textContent.includes("Plan the move"))`,
+		);
+		await shot("search");
+		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await page.open(home);
+		await browser.click("[data-coding-rail-open]");
+		await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
+		await both("sidebar-phone-top");
+		await unfold();
+		await both("sidebar-phone");
+		await page.open(`${home}&modal=edgardo.machines.snooze/${plan}`);
+		await shows("[data-snooze-choice]");
+		await both("window-phone");
+		await browser.size({ ...DESKTOP, width: 1280, height: 1250 });
+		await prefer("edgardo.machines.by-machine", true);
+		await prefer("edgardo.machines.all-places", true);
+		await page.open(home);
+		await ready();
+		await browser.evaluate(`document.querySelector("[data-machines-places] button").click()`);
+		await wait(500);
+		await unfold();
+		await shot("by-machine");
+		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
 		await close();
 		process.exit(0);
 	}

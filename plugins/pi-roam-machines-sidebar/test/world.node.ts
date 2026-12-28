@@ -4,6 +4,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
+	epochOf,
+	MyMarks,
 	type PersonId,
 	type SessionId,
 	type ThingId,
@@ -13,8 +15,9 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
+import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { agentAsks, caseServer, person as newPerson, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { LastLists } from "../last-lists.ts";
 import { Question } from "./other-machine/contract.ts";
@@ -104,8 +107,8 @@ export async function preferred(person: PersonId, key: string) {
 }
 
 /** Another person of this Pi. */
-export async function another(name: string): Promise<PersonId> {
-	return (await newPerson(caseServer(), { name }, BACKGROUND_CONTEXT)).person;
+export async function another(name: string, places: readonly WorkspaceId[] = []): Promise<PersonId> {
+	return (await newPerson(caseServer(), { name, in: [...places] }, BACKGROUND_CONTEXT)).person;
 }
 
 /** Brings back what `archive` put away. */
@@ -119,4 +122,46 @@ export async function restore(workspace: WorkspaceId, parent: WorkspaceId): Prom
 /** What new sessions in `workspace` start with: its machine and folder, its model. */
 export async function defaultsOf(workspace: WorkspaceId) {
 	return caseServer().host.root((ctx) => nearestDefaults(workspace, ctx), BACKGROUND_CONTEXT);
+}
+
+/** What `person` has marked on `session`, as Pi's own store has it: the values of this plugin's marks. */
+export async function marksOf(person: PersonId, session: string): Promise<unknown[]> {
+	return caseServer().host.root(
+		async (ctx) => {
+			const place = await ctx.get(Workspace, { workspace: session as WorkspaceId });
+			const { parent } = await until(place.info, () => true, ctx);
+			const { children } = await ctx.get(Workspace, { workspace: parent! });
+			const watch = await children.watch(ctx);
+			await watch.stop();
+			const row = watch.value.rows.find((each) => each.workspace === session);
+			const marks = row?.presence.kind === "present" ? row.presence.marks : {};
+			return Object.entries(marks).flatMap(([name, value]) => (name.startsWith("edgardo.") ? [value] : []));
+		},
+		BACKGROUND_CONTEXT,
+		{ principal: { kind: "person", person, name: "Ana" } },
+	);
+}
+
+/** Sets a mark of `person` on `session`, as another of their devices does. */
+export async function setMark(person: PersonId, session: string, mark: string, value: unknown): Promise<void> {
+	const row = session as WorkspaceId;
+	await caseServer().host.root(
+		async (ctx) => (await ctx.get(MyMarks, {})).set({ workspace: row, row, mark, value }, ctx),
+		BACKGROUND_CONTEXT,
+		{ principal: { kind: "person", person, name: "Ana" } },
+	);
+}
+
+/** Says of `session` what its worker would: that it works, failed, or answered. */
+export async function facts(
+	session: SessionId,
+	now: { attention?: "none" | "working" | "failed"; answeredAt?: number; touchedAt?: number },
+): Promise<void> {
+	const { attention = "none", answeredAt = 0, touchedAt = Date.now() } = now;
+	const run = attention === "working" ? "busy" : attention === "failed" ? "failed" : "idle";
+	const summary = { run, busy: Number(run === "busy"), answeredAt: epochOf(answeredAt), main: ROOT_MAIN } as const;
+	await caseServer().host.root(async (ctx) => {
+		const row = { row: session, touchedAt: epochOf(touchedAt), attention, summary };
+		await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, row as never, ctx);
+	}, BACKGROUND_CONTEXT);
 }

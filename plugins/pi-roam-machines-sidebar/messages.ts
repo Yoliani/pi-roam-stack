@@ -1,9 +1,51 @@
 // The texts people read.
 
+import { formatTime } from "@earendil-works/pi-roam/v1";
 import { ICON_WORDS } from "./icon-words.ts";
 import type { IconName } from "./icons.tsx";
 import type { Tint } from "./looks.ts";
 import { machinesPlugin } from "./plugin.ts";
+import type { ChoiceId, Form, Why } from "./snooze.ts";
+
+const FORMS: Record<Form, Intl.DateTimeFormatOptions> = {
+	hour: { hour: "numeric", minute: "2-digit" },
+	weekday: { weekday: "short", hour: "numeric", minute: "2-digit" },
+	date: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
+};
+const SNOOZE_TEXTS = {
+	en: {
+		choices: {
+			hour: "In 1 hour",
+			evening: "This evening",
+			tomorrow: "Tomorrow morning",
+			monday: "Next Monday",
+			needed: "Only until it needs me",
+		},
+		back: {
+			asks: "Back from snooze: it waits for you",
+			failed: "Back from snooze: it failed",
+			answer: "Back from snooze: it has a new answer",
+			time: "Back from snooze: its time came",
+			hand: "Back from snooze: you brought it back",
+		},
+	},
+	es: {
+		choices: {
+			hour: "En 1 hora",
+			evening: "Esta tarde",
+			tomorrow: "Mañana por la mañana",
+			monday: "El próximo lunes",
+			needed: "Solo hasta que me necesite",
+		},
+		back: {
+			asks: "De vuelta: te espera",
+			failed: "De vuelta: falló",
+			answer: "De vuelta: tiene una respuesta nueva",
+			time: "De vuelta: llegó su hora",
+			hand: "De vuelta: la trajiste tú",
+		},
+	},
+} satisfies Record<string, { choices: Record<ChoiceId, string>; back: Record<Why, string> }>;
 
 const TINT_NAMES: Record<"en" | "es", Record<Tint, string>> = {
 	en: {
@@ -101,6 +143,32 @@ export const messages = machinesPlugin.messages({
 		more: "More",
 		older: (count: string | number) => `${count} older`,
 		archivedCount: (count: string | number) => `${count} archived`,
+		snooze: "Snooze",
+		snoozeMenu: "Snooze…",
+		snoozeCommand: "Snooze session…",
+		snoozeSearch: "Snooze chat",
+		snoozeOf: (session: string) => `Snooze “${session}”`,
+		snoozeHint: "It leaves your list and goes on working. It comes back early if it needs you or has a new answer.",
+		snoozeChoice: (id: ChoiceId) => SNOOZE_TEXTS.en.choices[id],
+		day: "Day",
+		hour: "Time",
+		time: (at: number, form: Form) => formatTime(at, FORMS[form]),
+		timePassed: "Choose a time to come.",
+		snoozed: "Snoozed",
+		snoozedCount: (count: number) => `${count} snoozed`,
+		until: (at: number, form: Form) => `Until ${formatTime(at, FORMS[form])}`,
+		untilNeeded: "Until it needs you",
+		bringBack: "Bring back now",
+		bringBackOf: (session: string) => `Bring back ${session} now`,
+		isBack: "Back",
+		backWhy: (why: Why) => SNOOZE_TEXTS.en.back[why],
+		back: "A session is back from its snooze",
+		notSnoozable: "This session can't be snoozed here.",
+		asksStays: "It waits for your answer, so it stays in the list. Answer it first.",
+		failedStays: "It failed, so it stays in the list. Look at it first.",
+		pinnedStays: "It is pinned, so it stays in sight. Unpin it to snooze it.",
+		crewStays: "It is a captain's or in a crew, so it stays in the captain's list.",
+		asksUnknown: "Pi can't tell now whether it waits for you. Try again in a moment.",
 		restores: "Archived: restore and open",
 		notRestoredHere: "It can't be restored from here. Restore it in that machine's own Pi.",
 		menuOf: (section: string) => `Menu of ${section}`,
@@ -208,6 +276,32 @@ export const messages = machinesPlugin.messages({
 		more: "Más",
 		older: (count: string | number) => `${count} anteriores`,
 		archivedCount: (count: string | number) => `${count} archivados`,
+		snooze: "Posponer",
+		snoozeMenu: "Posponer…",
+		snoozeCommand: "Posponer sesión…",
+		snoozeSearch: "Posponer chat",
+		snoozeOf: (session: string) => `Posponer «${session}»`,
+		snoozeHint: "Sale de tu lista y sigue trabajando. Vuelve antes si te necesita o tiene una respuesta nueva.",
+		snoozeChoice: (id: ChoiceId) => SNOOZE_TEXTS.es.choices[id],
+		day: "Día",
+		hour: "Hora",
+		time: (at: number, form: Form) => formatTime(at, FORMS[form]),
+		timePassed: "Elige una hora que aún no haya pasado.",
+		snoozed: "Pospuestas",
+		snoozedCount: (count: number) => (count === 1 ? "1 pospuesta" : `${count} pospuestas`),
+		until: (at: number, form: Form) => `Hasta ${formatTime(at, FORMS[form])}`,
+		untilNeeded: "Hasta que te necesite",
+		bringBack: "Traer ahora",
+		bringBackOf: (session: string) => `Traer ${session} ahora`,
+		isBack: "De vuelta",
+		backWhy: (why: Why) => SNOOZE_TEXTS.es.back[why],
+		back: "Una sesión pospuesta está de vuelta",
+		notSnoozable: "Esta sesión no se puede posponer aquí.",
+		asksStays: "Espera tu respuesta, así que sigue en la lista. Respóndele primero.",
+		failedStays: "Falló, así que sigue en la lista. Mírala primero.",
+		pinnedStays: "Está fijada, así que sigue a la vista. Quítala de fijadas para posponerla.",
+		crewStays: "Es de un capitán o de su equipo, así que sigue en la lista del capitán.",
+		asksUnknown: "Pi no sabe ahora si te espera. Prueba de nuevo en un momento.",
 		restores: "Archivada: restaurar y abrir",
 		notRestoredHere: "No se puede restaurar desde aquí. Restáurala en el Pi de esa máquina.",
 		menuOf: (section: string) => `Menú de ${section}`,

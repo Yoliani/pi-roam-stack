@@ -19,6 +19,47 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **With [Tidy](../pi-roam-tidy/README.md)** from 0.1.2, its row "24 done" goes: the archived are in the lists here. Its rule and history are at the end of each and in the menus.
 - In your Preferences, under Sidebar: **Group by machine** gives each machine a group of its own, and **All places** brings back the usual tree of places, with their documents and other things and Archive.
 
+## Snoozing
+
+![The sidebar with snoozed sessions and two that are back, light and dark, and the window that snoozes one](docs/snooze.png)
+
+**Snooze…** in a session's menu takes it out of your list for a while. **Snooze session…** in the command menu does the
+same for the session on screen, and shows the start screen in its place. Choose an hour, this evening (18:00), tomorrow
+morning or next Monday (9:00), a day and time of your own, or only until it needs you. The session goes on working. It is
+not archived, and others who see it notice nothing.
+
+**It comes back** when the first of these happens:
+
+- its time has come;
+- it asks you something or waits for your approval;
+- it failed;
+- it has an answer newer than the snooze;
+- you open it, write in it or press **Bring back now**.
+
+Back, it stands at the top of its list, marked **Back** until you open it. Point at the mark to see why it came back.
+
+**A new answer counts as needing you**, also before the time you chose. An agent often asks in plain words, or with a form
+that ends its turn, and for Pi both are answers like any other. So a session at work comes back when its work is done.
+
+**Snoozed**, a folded group at the end of the lists, has them all with when each returns. Search finds them, and with
+**All places** they stay in Pi's own tree. A project whose sessions are all snoozed says how many.
+
+- **What waits for you stays.** A session that asks something or failed can't be snoozed; the window says why.
+- **Pinned** sessions, and a captain's chat and crew, stay where they are and have no **Snooze…**.
+- **Kept on the server** as your own marks, the same on each of your devices. No timer has to run: each page works out from
+  the marks and the session's state whether it is snoozed. A restart, or a time that passed while Pi was off, loses nothing.
+- **In doubt it shows.** If your open questions can't be read, or a snooze can't, the session is in the list. Without this
+  plugin all of them are.
+- A chosen time is a moment: in another time zone it is the same moment, at another hour. If a device's clock is wrong, so is
+  the time a session returns there. One set back by more than an hour brings the session back at once.
+- **Not for sessions of another machine's Pi.** This Pi learns only that they work or failed, not that they ask something,
+  and reads even that only now and then. Snooze them in that Pi.
+- **With [Tidy](../pi-roam-tidy/README.md)**, its automatic rule doesn't know of snoozes. A session snoozed for longer than
+  the rule's days may be archived meanwhile, and then doesn't come back at its time. **Keep: never archive** in its menu
+  prevents that.
+
+The idea is from [Superego](https://github.com/githubnext/superego) by GitHub Next (MIT). No code was taken from it.
+
 ## Projects inside projects
 
 ![The sidebar with projects inside a project, light and dark, and the window that makes a new one](docs/inside.png)
