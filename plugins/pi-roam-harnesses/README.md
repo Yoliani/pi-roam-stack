@@ -6,7 +6,9 @@ Claude Code, Codex, OpenCode, Antigravity and Devin in Pi Roam, each with its ow
 - **In a chat you have:** the logo before the model goes on with another harness, or back with Pi. It says first what that does.
 - **As subagents:** ask Pi's agent, such as "let Claude Code review this and Codex run the tests". They work beside it, report by themselves, can be messaged, stopped and archived, and go on after a restart of Pi.
 
-<img src="docs/new.png" width="820" alt="The start screen of a new session: under the message box a row with Pi, Claude Code, Codex, OpenCode, Antigravity and Devin, Codex picked">
+- **Each with its own model, effort and speed,** before its first use: on New, in a chat and for subagents.
+
+<img src="docs/new.png" width="820" alt="The start screen of a new session: under the message box a harness's model, its effort and its speed, whose list says that fast is twice the speed with increased usage, and a row with Pi, Claude Code, Codex, OpenCode, Antigravity and Devin, Codex picked">
 
 <img src="docs/subagents.png" width="820" alt="A chat in which Pi's agent started three harnesses as subagents: one has reported, two are at work">
 
@@ -37,10 +39,34 @@ To run another command, set `PI_HARNESS_CLAUDE_CODE_COMMAND`, `PI_HARNESS_CODEX_
   - **To a harness:** it is told the messages and answers so far, not what tools gave. That text goes to its company. Pi's skills, subagents, checklist and other plugins aren't there.
   - **To Pi:** it reads the whole chat, also what the harness said and did.
   - **Back to a harness:** it still knows its part and is told what was said meanwhile, also by another harness.
-- **Its own models:** once a harness worked on this Pi, the model picker lists its models with their effort, on New and in the chat. Until then it takes its default: no harness is started just to ask for them. The list has what the harness told on any of your machines in the last month; where one lacks a model, it says so. A harness tells the efforts of the model it has at the moment only: so a model offers its efforts once it was at work here, and until then takes a middle one, or the one you had before. The list holds 1,000 models of a harness: of more, the first in the harness's own order, and those that were at work; the others can be chosen as the default in the harness's own settings. Codex's efforts above `max` aren't offered, as Pi has no names for them.
 - A subagent keeps the one it was started with.
 - **Change model…** in the command menu offers Pi's models, or while a harness works, its own.
 - **Beside another plugin with a model picker of its own**, that picker shows where Pi is chosen, on New and in a chat, and the row works. Pi then reports in the browser's console that two plugins replace the picker; nothing is broken. Pi goes by the folders' names: where the other plugin's comes before this one's, the row isn't there and the harnesses stand among the models.
+
+## Model, effort and speed
+
+Pick the harness, then its model, then its effort, then how fast it answers, each only where that harness and model offer it. "Its default model" leaves all three to the harness, and the line below the message box says which that is.
+
+| Harness | Where its list comes from | Effort | Speed |
+| --- | --- | --- | --- |
+| Claude Code | what `claude` answers when a program opens it (`initialize`), without settings, hooks, MCP servers or a stored session | per model | fast, where the model has it; it needs extra usage turned on in your Claude account |
+| Codex | `codex debug models` | per model, and the one it starts with | fast, with what Codex says of its use |
+| OpenCode | `opencode api model.list` where its service runs already, else `opencode models --standalone` | per model with the service; else once the model worked here | not offered: some models are listed a second time as fast ones |
+| Antigravity | `agy models` | part of its ids | not offered |
+| Devin | `devin models list` | part of its ids | fast, priority or ultrafast, with the price beside the normal one |
+
+- **No prompt is sent and no session is opened for a list.** What else a command prints, such as Claude Code's account, isn't kept.
+- **When:** once when Pi starts, for the machine it runs on, and when somebody looks at a harness on New or in a chat, on the machines used there. A list serves half a day. **Look again** on New and **Refresh models** in the settings read them at once. New says how old a list is.
+- **A list that fails** keeps the last good one, New says so, and the harness starts all the same.
+- **What a harness tells while it works counts more than its list.** A model stays listed for a month after it was last told of, as your machines may have different ones.
+- **What runs is read back.** If the harness works with another model, effort or speed than you chose, the line below the message box says so, with its reason where it gives one, and so does the start of the answer, for an agent that started it.
+- **Fast is off at first,** and again when you choose another model. It often uses more of your plan: what the harness says of that stands under it.
+- **Where effort and speed are part of a model's id** (Antigravity, Devin), its variants are one model here, and the exact id that is listed is what runs. A combination that isn't listed isn't offered.
+- **Agents** find the same in Pi's list of models: `codex/<model>` with `thinking` for its effort, and `codex/<model>+fast` for its speed. In forms, such as session defaults, a speed is a row of its own, as Pi's choice of a model has no place for one.
+- **Not offered:** efforts Pi has no name for, such as Codex's `ultra` and `persistent`, and Claude Code's ultracode. The effort you set in Codex's own configuration isn't in its list, so a model starts with its maker's.
+- With `PI_HARNESS_…_COMMAND` set, no list is read, unless `PI_HARNESS_…_LIST_COMMAND` (such as `PI_HARNESS_CODEX_LIST_COMMAND`) names a shell command that prints one as the harness does. The models are then learned as it works.
+
+<img src="docs/speed.png" width="820" alt="A chat on Codex with a model, its effort and fast chosen; the line below the message box says that it works at normal speed, and why">
 
 ## In a chat with a harness
 
@@ -67,7 +93,7 @@ The [Devin CLI](https://docs.devin.ai/cli), over its own ACP server (`devin acp`
 - **Smart and Bypass can't be turned on from a chat**, nor by an answer to one of its questions. `/plan`, `/ask` and `/code` work, and a mode that does less stays until you leave it.
 - **Not given to it from here:** `/login`, `/logout`, and what sends work to its cloud (`/share`, `/handoff`, `/cloud-setup`, `/upload-secrets`). Its sign-in stays its own: only whether `devin auth status` says you are signed in is read. Devin Cloud isn't used.
 - **Its questions with fields** come as a form in the chat and in the Inbox. Only people answer.
-- **Each of its models says whether it takes pictures.** Effort and speed are part of a model's name where it tells no setting for them; `/fast` is its own command.
+- **Each of its models says whether it takes pictures.** Effort and speed are part of a model's id; [they are chosen apart here](#model-effort-and-speed). `/fast` is its own command.
 - **It loads your Devin settings, and those of other tools it imports**, such as Claude Code's skills and hooks, and starts your MCP servers each time. Such a server may start a program that stays when Devin ends, as in a terminal.
 - It is started so that its agent runs in that one program: by itself it may start a background daemon that would stay.
 
@@ -107,7 +133,8 @@ A place can switch the harnesses off for itself and what is below it, as any mod
   - If the harness never says whether it took it, the chat tells you, and it isn't sent again by itself: look whether the answer covers it. Do the same if Pi restarts or the harness ends at that very moment.
   - A picture for a harness that takes none leaves out that one message; the chat says so, and the work goes on.
 - **A captain** (Captains plugin) can have harnesses in its crew, but its own chat should stay on Pi: a harness has none of the tools that start and lead a crew.
-- What a harness told on one machine, such as its models, may be older than what it has now: it is learned anew each time it works.
+- Where a model is on one of your machines only, a chat on another says so when it starts.
+- Tried with the real ones on 2026-12-28 for 0.8.0: their lists. Choosing a model, an effort and a speed, and reading them back, were tried with a stand-in only, written after the adapters' code and those lists. How Antigravity names its models at work wasn't seen: both ways it is known to have are handled.
 - Tried with the real ones: one short question each to Claude Code, Codex and OpenCode on 2026-12-27. A message in the middle of a turn, pictures and choosing another model were tried with a stand-in only, and Antigravity not at all in this version. For Devin see [its part](#devin).
 - Questions with fields to fill in are asked by Devin alone; the others aren't told that they may.
 - A turn cut by a restart goes on in the harness's own session, which looks first at what is done. A question from before is asked again.
@@ -133,7 +160,7 @@ The older way: a conversation with a harness as a thing of its own beside a chat
 
 ## Add a harness
 
-Any agent that speaks ACP over stdio: add its entry to `HARNESSES` in `harnesses.ts`, with the mode in which it asks.
+Any agent that speaks ACP over stdio: add its entry to `HARNESSES` in `harnesses.ts`, with the mode in which it asks and the command that lists its models, and how that list is read to `engine/lists.ts`.
 
 ## Develop
 
@@ -146,6 +173,7 @@ npm run check
 npm test
 npm run test:page
 CHROMIUM_BIN=<chromium> npm run shots -- [folder]
+CHROMIUM_BIN=<chromium> npm run shots:models -- [folder]
 ```
 
 ```text
@@ -164,6 +192,12 @@ engine/here.ts, engine/here-server.ts
                        which harnesses can work on a place's machines
 engine/now.ts, engine/now-doc.ts, engine/reading.ts
                        what a harness tells of itself: read, kept, given to the page
+engine/models.ts       a model with its efforts and speeds, and the exact id of a choice
+engine/lists.ts, engine/lists-server.ts, engine/listed.ts, engine/machines.ts
+                       the harnesses' own lists: read, asked on each machine, told to the page
+engine/rows.ts, engine/known-v1.ts
+                       what is known of the models, in Pi's lists, and as it was kept before 0.8.0
+engine/speed.tsx       the choice of a speed
 engine/now-line.tsx    the line under a chat's message box, and its commands
 engine/fields-form.tsx a harness's questions with fields
 engine/find.ts         finding a program outside desktop apps
@@ -172,7 +206,9 @@ harness-button.tsx     the button in a session's composer, and what a switch doe
 engine/page.tsx        the settings, a step's card and the question's form
 contract.ts, acp/run.ts, runs.ts, store.ts, server.ts, worker.ts, conversation-*.tsx, harness-*.tsx
                        the harness conversations
-test/fake-harness.mjs, test/fake-acp.mjs   the stand-ins the tests run
+test/fake-harness.mjs, test/fake-acp.mjs, test/fake-list.mjs   the stand-ins the tests run
 ```
+
+The choice of model, effort and speed follows the idea of [T3 Code](https://github.com/pingdotgg/t3code) (MIT); none of its code is here.
 
 The conversation's ACP client began as the Antigravity conversation of `edgardo.antigravity`.

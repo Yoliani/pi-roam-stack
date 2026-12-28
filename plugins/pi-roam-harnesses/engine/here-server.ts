@@ -5,20 +5,21 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
-	contribute,
+	BACKGROUND_CONTEXT,
 	deny,
 	type FacetHost,
+	isChordError,
 	type PiRoamPrincipal,
+	reportError,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, Machines, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { callerOfPrincipal, givesTo, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { MachineConnections, type MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
-import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
-import { harnessesPlugin } from "../plugin.ts";
-import { launchOn } from "../runs.ts";
+import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
+import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
+import { type Launch, withLoginPath } from "../acp/launch.ts";
 import { askScript, HarnessesHere, type MachineHarnesses, readAnswer } from "./here.ts";
+import { Lists } from "./lists-server.ts";
+import { machinesOf } from "./machines.ts";
 
 /** How long an answer serves: longer where all is well. */
 const READY_MS = 10 * 60_000;
@@ -61,23 +62,13 @@ function admitPresent(
 
 export function serveHere(host: FacetHost<PiRoamPrincipal>): void {
 	const kept = new Map<MachineId, { readonly until: number; readonly answer: Promise<Harnesses> }>();
-	let machines: (() => MachineKeep) | undefined;
-	contribute(host, harnessesPlugin.id("machines"), (self) => {
-		const connections = self.registry(MachineConnections);
-		machines = () => connections.value;
-	});
 	host.serve(
 		HarnessesHere,
 		({ workspace }, _principal, _admitted, self) => {
-			const things = self.get(Things, {});
-			const device = self.get(OneThing, { kind: ThisDevice.name });
-			const askNow = (machine: MachineId): Promise<Harnesses> => {
-				const isHere = machine === (device.thing.value as string);
-				const keep = machines;
-				if (!isHere && keep === undefined) return Promise.resolve([]);
-				const launch = isHere ? launchHere : launchOn(things, keep!, workspace, machine);
-				return ask(launch, isHere ? homedir() : "~");
-			};
+			const machines = machinesOf(self);
+			const lists = self.get(Lists, {});
+			const askNow = (machine: MachineId): Promise<Harnesses> =>
+				ask(machines.launchAt(workspace, machine), machine === (machines.device() as string) ? homedir() : "~");
 			const answerOf = (machine: MachineId, again: boolean): Promise<Harnesses> => {
 				const known = kept.get(machine);
 				if (known !== undefined && Date.now() < known.until && !again) return known.answer;
@@ -108,6 +99,16 @@ export function serveHere(host: FacetHost<PiRoamPrincipal>): void {
 							return harnesses.length === 0 ? [] : [{ machine, name, harnesses: [...harnesses] }];
 						}),
 					);
+					// Their models are read beside it: nobody waits for that.
+					const where = asked.flat().map(({ machine, harnesses }) => ({
+						machine: machine as string,
+						harnesses: harnesses.flatMap(({ harness, is }) => (is === "ready" ? [harness] : [])),
+					}));
+					lists.ask({ workspace, where, again }, BACKGROUND_CONTEXT).catch((error: unknown) => {
+						// The plugin is over: the next one asks.
+						if (!isChordError(error) || error.code !== "released")
+							reportError("harnesses: their models", error, BACKGROUND_CONTEXT);
+					});
 					return asked.flat();
 				},
 			};

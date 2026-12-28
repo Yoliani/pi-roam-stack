@@ -12,14 +12,13 @@ import {
 	contribute,
 	type defineFacet,
 	deny,
+	type EpochMs,
 	type FacetHost,
 	invalid,
 	map,
-	method,
 	obj,
 	type PiRoamPrincipal,
 	type Static,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
 	DEFAULT_PROMPT_CACHE,
@@ -28,18 +27,19 @@ import {
 	PromptCache,
 	SessionModels,
 } from "@earendil-works/pi-roam/v1/providers";
-import { makeThing, serveRequestTypes, Things, thingIdFor, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { ModelDefinitions, ModelRows, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
+import { makeThing, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { ModelDefinitions, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
 import { CONVERSATION_IDS, HARNESS_IDS } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import {
 	definitionOf,
 	ENGINE_TYPE,
 	EngineSettings,
+	effortsOf,
 	FIRST_SETTINGS,
 	HarnessFields,
 	HarnessProvider,
-	HarnessProviderId,
+	type HarnessProviderId,
 	HarnessQuestion,
 	harnessIn,
 	type KnownOf,
@@ -47,7 +47,10 @@ import {
 	PROVIDER_NAME,
 	SETTINGS_ENV,
 } from "./contract.ts";
-import { HarnessModels, Known, Learn, learned, UNKNOWN } from "./now.ts";
+import { fromV1, type KeptV1 } from "./known-v1.ts";
+import { Lists, piOf } from "./lists-server.ts";
+import { HarnessModels, Known, learned, UNKNOWN } from "./now.ts";
+import { keyIn, Rows } from "./rows.ts";
 
 const Kept = obj({ settings: EngineSettings, isOffered: bool() });
 const Settings = harnessesPlugin.thingValue(HarnessProvider, "provider-settings", {
@@ -60,7 +63,8 @@ const Settings = harnessesPlugin.thingValue(HarnessProvider, "provider-settings"
 
 /** What the harnesses told of their own models, by harness. */
 const Learned = harnessesPlugin.thingValue(HarnessProvider, "provider-known", {
-	version: 1,
+	version: 2,
+	migrate: (old) => fromV1(old as Static<typeof KeptV1>),
 	schema: obj({ known: map(Known) }),
 	empty: { known: {} },
 });
@@ -72,32 +76,8 @@ const Cache = harnessesPlugin.thingValue(HarnessProvider, "provider-prompt-cache
 	empty: { ...DEFAULT_PROMPT_CACHE, warm: false },
 });
 
-const Rows = harnessesPlugin.local("provider-models", {
-	version: 2,
-	params: { thing: HarnessProviderId },
-	members: {
-		rows: ModelRows,
-		isOffered: bool(),
-		/** Offers the harnesses from now on. */
-		offer: method(),
-		learn: Learn,
-	},
-});
-
 /** How often it is looked whether another provider has models by now. */
 const LOOK_MS = 1_000;
-
-/** How many keys are looked through: the least of their ids then sorts before any made by time, and nearly any other. */
-const KEYS = 4_096;
-
-/** The key of the provider in the Pi whose id is `pi`: always the same one there. */
-export function keyIn(pi: WorkspaceId): string {
-	const ids = Array.from({ length: KEYS }, (_, at) => {
-		const key = `harnesses-${at}`;
-		return { key, id: String(thingIdFor(pi, HarnessProvider, key)) };
-	});
-	return ids.reduce((least, one) => (one.id < least.id ? one : least)).key;
-}
 
 export function serveEngine(
 	host: FacetHost<PiRoamPrincipal>,
@@ -115,17 +95,24 @@ export function serveEngine(
 					isOffered ? modelsOf(settings, known as KnownOf) : [],
 				),
 			),
-			learn: async ({ harness, known }, ctx) => {
+			learn: async ({ harness, known, machine, isList }, ctx) => {
 				const before = told.value.value.known[harness] ?? UNKNOWN;
 				// Most starts tell nothing new: then nothing is written, nor sent to any page.
-				if (JSON.stringify(learned(before, known, Date.now())) === JSON.stringify(before)) return null;
+				const how = { machine, isList, at: Date.now() };
+				if (JSON.stringify(learned(before, known, how)) === JSON.stringify(before)) return null;
 				await told.update(
 					(now) => ({
-						known: { ...now.known, [harness]: learned(now.known[harness] ?? UNKNOWN, known, Date.now()) },
+						known: { ...now.known, [harness]: learned(now.known[harness] ?? UNKNOWN, known, how) },
 					}),
 					ctx,
 				);
 				return null;
+			},
+			known: self.derive([told.value], ([{ known }]) => known),
+			// Cast: only the harnesses' ids are kept there.
+			effortsOf: async ({ model }) => {
+				const efforts = effortsOf(model, told.value.value.known as KnownOf);
+				return efforts === undefined ? null : [...efforts];
 			},
 			isOffered: self.derive([kept.value], ([{ isOffered }]) => isOffered),
 			offer: async (ctx) => {
@@ -138,8 +125,7 @@ export function serveEngine(
 		HarnessModels,
 		() => ({
 			learn: async (args, ctx) => {
-				const pi = await (await ctx.get(Things, {})).pi({}, ctx);
-				const thing = thingIdFor(pi, HarnessProvider, keyIn(pi));
+				const { thing } = await piOf(ctx);
 				await (await ctx.get(Rows, { thing })).learn(args, ctx);
 				return null;
 			},
@@ -164,6 +150,7 @@ export function serveEngine(
 		implement: ({ thing, self }) => {
 			const kept = Settings.at(self, thing);
 			const cache = Cache.at(self, thing);
+			const rows = self.get(Rows, { thing });
 			const change = (to: (now: EngineSettings) => EngineSettings, ctx: Parameters<typeof kept.update>[1]) =>
 				kept.update((now) => ({ ...now, settings: to(now.settings) }), ctx);
 			return {
@@ -184,7 +171,7 @@ export function serveEngine(
 					status: "signedIn" as const,
 					catalog: { kind: "listed" as const },
 				}),
-				models: self.list("models", self.get(Rows, { thing }).rows).value,
+				models: self.list("models", rows.rows).value,
 				// Each harness signs in by itself: nothing secret passes through Pi.
 				authorize: async () => ({
 					auth: { apiKey: "external-process" },
@@ -194,8 +181,16 @@ export function serveEngine(
 				signInAgain: async () => {
 					throw invalid("args", "harnesses: each harness signs in by its own command, in a terminal");
 				},
-				modelsRefreshedAt: constant<ModelsRefreshedAt>({ kind: "none" }),
-				refreshModels: async () => null,
+				modelsRefreshedAt: self.derive([rows.known], ([known]): ModelsRefreshedAt => {
+					const at = Math.max(0, ...Object.values(known).flatMap(({ machines }) => machines.map((one) => one.at)));
+					return at === 0 ? { kind: "never" } : { kind: "refreshed", at: at as EpochMs };
+				}),
+				refreshModels: async (_args, ctx) => {
+					const { pi } = await piOf(ctx);
+					const { came } = await (await ctx.get(Lists, {})).askHere({ workspace: pi, again: true }, ctx);
+					if (came.length === 0) throw invalid("args", "harnesses: none of them listed its models on this device");
+					return null;
+				},
 				promptCache: cache.value,
 				setPromptCache: (changed, ctx) => setPromptCache(cache, changed, ctx),
 			};
@@ -204,9 +199,12 @@ export function serveEngine(
 	facet.contribute(ModelDefinitions, [
 		{
 			kind: HarnessProvider.name,
-			definition: async (_thing, model) => {
+			definition: async (thing, model, ctx) => {
 				const harness = harnessIn(model);
-				return harness === undefined ? undefined : definitionOf(model, harness);
+				if (harness === undefined) return undefined;
+				// Cast: a thing of this kind.
+				const rows = await ctx.get(Rows, { thing: thing as string as HarnessProviderId });
+				return definitionOf(model, harness, (await rows.effortsOf({ model }, ctx)) ?? undefined);
 			},
 		},
 	]);
@@ -218,11 +216,16 @@ export function serveEngine(
 			const made = { workspace: pi, name: PROVIDER_NAME, input: {}, by, key: keyIn(pi) };
 			const { thing } = await makeThing(things, HarnessProvider, made, ctx);
 			const offers = await ctx.get(Rows, { thing });
-			if (offers.isOffered.value) return;
+			// Lists older than half a day are read anew once, when Pi starts: then agents and settings have them too.
+			const list = async () => void (await (await ctx.get(Lists, {})).askHere({ workspace: pi, again: false }, ctx));
+			if (offers.isOffered.value) return list();
 			const models = await ctx.get(SessionModels, { workspace: pi, agents: "new" });
 			for (;;) {
 				const others = (await models.list!({}, ctx)).filter((row) => row.provider !== (thing as string));
-				if (others.some((row) => row.models.length > 0)) return void (await offers.offer(ctx));
+				if (others.some((row) => row.models.length > 0)) {
+					await offers.offer(ctx);
+					return list();
+				}
 				await new Promise((resolve) => setTimeout(resolve, LOOK_MS).unref());
 				ctx.abortSignal?.throwIfAborted();
 			}

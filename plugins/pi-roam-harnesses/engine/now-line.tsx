@@ -12,7 +12,8 @@ import type { ComposerButtonProps, TextSourceProps } from "@earendil-works/pi-ro
 import { useEffect } from "react";
 import { HARNESSES } from "../harnesses.ts";
 import { messages } from "../messages.ts";
-import { type Command, HarnessNow, type Limit, type Now } from "./now.ts";
+import { ownModelIn } from "./contract.ts";
+import { type Choice, type Command, HarnessNow, type Limit, type Now } from "./now.ts";
 import { harnessOf, useProvider } from "./on-page.ts";
 import styles from "./page.module.css";
 
@@ -45,19 +46,51 @@ function InSession({ session, conversation }: { readonly session: SessionId; rea
 	const isBusy =
 		agent.kind === "ready" &&
 		agent.held.data.conversations.rows.find((row) => row.conversation === conversation)?.run.kind === "busy";
-	return now === undefined ? null : <Line isBusy={isBusy} now={now} />;
+	const choice = useHeld(ConversationChoice, { session, conversation }, MODEL);
+	const model = choice.kind === "ready" ? choice.held.data.model?.model : undefined;
+	const isItself = model !== undefined && ownModelIn(model) === "";
+	return now === undefined ? null : <Line isBusy={isBusy} isItself={isItself} now={now} />;
 }
 
-export function Line({ now, isBusy }: { readonly now: Now; readonly isBusy: boolean }) {
+export function Line({
+	now,
+	isBusy,
+	isItself,
+}: {
+	readonly now: Now;
+	readonly isBusy: boolean;
+	/** Its own default was chosen: it says which that is. */
+	readonly isItself: boolean;
+}) {
 	const { t } = useMessages(messages);
+	const wordsOf = ({ model, effort, speed }: Choice) =>
+		[model, effort, speed === "" ? "" : t("speedIs", speed, speed)].filter((one) => one !== "").join(" · ");
+	/** Only what isn't as chosen. */
+	const elseOf = (is: Choice, asked: Choice, why: string) => {
+		const speeds = [is, asked].map(({ speed }) => t("speedIs", speed, speed)) as [string, string];
+		if (is.model === asked.model && (asked.effort === "" || is.effort === asked.effort))
+			return t("runsAtSpeed", ...speeds, why);
+		const parts = (one: Choice, speed: string) =>
+			[one.model, one.effort, is.speed === asked.speed ? "" : speed].filter((part) => part !== "").join(" · ");
+		return t("runsElse", parts(is, speeds[0]), parts(asked, speeds[1]), why);
+	};
 	if (now.harness === "") return null;
 	const { title } = HARNESSES[now.harness];
 	const done = now.plan.filter(({ state }) => state === "done").length;
 	const isPlanned = now.plan.length > 0 && done < now.plan.length;
 	const isLeftOut = isBusy && now.steers === "no";
-	if (now.mode === "" && now.limits.length === 0 && !isPlanned && !isLeftOut) return null;
+	const { asked, runs: is } = now;
+	const isElse = asked !== null;
+	const itself = isItself && is.model !== "" ? t("runsWith", wordsOf(is)) : "";
+	const runs = asked === null ? itself : elseOf(is, asked, now.why);
+	if (now.mode === "" && now.limits.length === 0 && !isPlanned && !isLeftOut && runs === "") return null;
 	return (
 		<div className={styles.now} data-harness-now={now.harness}>
+			{runs === "" ? null : (
+				<span data-full={isElse ? "" : undefined} data-harness-runs={isElse ? "else" : ""}>
+					{runs}
+				</span>
+			)}
 			{now.mode === "" ? null : <span data-harness-mode="">{t("modeIs", now.mode)}</span>}
 			{now.limits.slice(0, LIMITS_SHOWN).map((limit) => (
 				<Used key={limit.name} limit={limit} />

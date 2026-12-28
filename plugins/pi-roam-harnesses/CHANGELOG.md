@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0] - 2026-12-28
+
+- **Choose a harness's model, effort and speed before its first use,** on New, in a chat and for subagents. Before, the models came only once the harness had worked on this Pi, a model's effort only once that model had, and there was no speed.
+- **The lists are the harnesses' own,** read by commands that send no prompt and open no session: when Pi starts, when you look at a harness, with **Look again**, and with **Refresh models** in the settings. One that fails keeps the last good one.
+- **Fast** beside the effort, for Claude Code, Codex and Devin where a model has it, with what the harness says of its use or price. It is off at first. Agents write it as `codex/<model>+fast`.
+- **Antigravity's and Devin's models are listed once each,** with their efforts and speeds beside them, not once for every combination.
+- **What runs is read back:** the line below the message box says which model "Its default model" is, and when a harness works at another effort or speed than you chose.
+- A model starts with the effort its maker gives it, where the harness tells that, else with a middle one.
+- An own model chosen by an agent with `thinking: "off"` now works at its lowest effort, as Pi's picker always showed it; before, at the harness's own.
+- Your settings, chats and choices stay as they are. What is stored got a new version, so going back to 0.7.0 afterwards isn't possible without a backup.
+- Tried with the real programs: their lists. Choosing and reading back were tried with a stand-in only.
+
 ## [0.7.0] - 2026-12-28
 
 - **Devin beside the others**, over the Devin CLI's own ACP server: on New, in a chat, and as a subagent once an Admin allows it, because it changes files in its folder without asking.

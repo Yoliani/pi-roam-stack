@@ -85,6 +85,24 @@ export const messages = harnessesPlugin.messages({
 		remoteControl:
 			"Where your Claude Code turns on Remote Control at startup, it does so here too, and the chat may show in your Claude account.",
 		itsDefault: "Its default model",
+		speed: "Speed",
+		speedIs: (id: string, name: string): string => (id === "" ? "normal" : name.toLowerCase()),
+		speedTimes: (times: number) => `${times}x the price of its normal speed`,
+		speedClaude: "Needs extra usage turned on in your Claude account.",
+		modelsAsked: "Reading its models…",
+		modelsAt: (at: number) => `Its models, as of ${formatTime(at, WHEN)}`,
+		modelsTold: "Its models, as it told them at work",
+		modelsKept: (harness: string, at: number) =>
+			at === 0
+				? `${harness} didn't list its models just now. These are from before.`
+				: `${harness} didn't list its models just now. These are from ${formatTime(at, WHEN)}.`,
+		modelsFailed: (harness: string, _at: number) =>
+			`${harness} didn't list its models. It can still start on its default.`,
+		runsWith: (what: string) => `Works with ${what}`,
+		runsAtSpeed: (runs: string, asked: string, why: string) =>
+			`Works at ${runs} speed, not ${asked} as chosen${why === "" ? "" : `: ${why}`}`,
+		runsElse: (runs: string, asked: string, why: string) =>
+			`Works with ${runs}, not ${asked} as chosen${why === "" ? "" : `: ${why}`}`,
 		itsCommands: "The harness's commands",
 		modeIs: (mode: string) => `Mode: ${mode}`,
 		limitUsed: (name: string, used: number) => `${name}: ${used}% used`,
@@ -207,6 +225,27 @@ export const messages = harnessesPlugin.messages({
 		remoteControl:
 			"Si tu Claude Code activa Remote Control al iniciar, aquí también lo hace, y el chat puede aparecer en tu cuenta de Claude.",
 		itsDefault: "Su modelo predeterminado",
+		speed: "Velocidad",
+		speedIs: (id: string, name: string): string =>
+			({ "": "normal", fast: "rápido", ultrafast: "ultrarrápido", priority: "prioritario" })[id] ??
+			name.toLowerCase(),
+		speedTimes: (times: number) => `${times} veces el precio de su velocidad normal`,
+		speedClaude: "Necesita el uso adicional activado en tu cuenta de Claude.",
+		modelsAsked: "Leyendo sus modelos…",
+		modelsAt: (at: number) => `Sus modelos, leídos: ${formatTime(at, WHEN)}`,
+		modelsTold: "Sus modelos, como los dijo al trabajar",
+		modelsKept: (harness: string, at: number) =>
+			at === 0
+				? `${harness} no dio su lista de modelos ahora. Estos son de antes.`
+				: `${harness} no dio su lista de modelos ahora. Estos son de antes: ${formatTime(at, WHEN)}.`,
+		modelsFailed: (harness: string, _at: number) =>
+			`${harness} no dio su lista de modelos. Aun así puede empezar con el predeterminado.`,
+		runsWith: (what: string) => `Trabaja con ${what}`,
+		// "Velocidad" is feminine: rápida.
+		runsAtSpeed: (runs: string, asked: string, why: string) =>
+			`Trabaja a velocidad ${runs.replace(/o$/, "a")}, no ${asked.replace(/o$/, "a")} como se eligió${why === "" ? "" : `: ${why}`}`,
+		runsElse: (runs: string, asked: string, why: string) =>
+			`Trabaja con ${runs}, no con ${asked} como se eligió${why === "" ? "" : `: ${why}`}`,
 		itsCommands: "Comandos del agente",
 		modeIs: (mode: string) => `Modo: ${mode}`,
 		limitUsed: (name: string, used: number) => `${name}: ${used} % usado`,

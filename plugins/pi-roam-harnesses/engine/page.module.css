@@ -78,6 +78,49 @@
 	margin: 0;
 }
 
+/* How old the list of its models is, and Look again. */
+.lists {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0 var(--semantic-dimension-space-gap-x-small);
+}
+
+/* The speed beside Pi's pickers (`speed.tsx`), in their look. */
+.speed {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+/* Its word stands on the row's line of text, whether the bolt is there or not. */
+.speedNow {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.speedNow > span {
+	align-self: baseline;
+}
+
+.speedNow svg {
+	align-self: center;
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.speedName,
+.speedAbout {
+	display: block;
+}
+
+.speedAbout {
+	max-inline-size: 16rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 @media (pointer: coarse) {
 	.choice {
 		min-block-size: 40px;

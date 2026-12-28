@@ -150,27 +150,29 @@ it("tells whether each harness can work on a machine: there, with what it needs,
 	assert.equal((await ask(there, folder))[0]?.is, "missing");
 });
 
+const atWork = (at: number) => ({ machine: "", isList: false, at });
+
 it("keeps a harness's model listed for a month after it was last told of", () => {
 	const day = 86_400_000;
 	const told = (...ids: string[]) => ({
 		...UNKNOWN,
 		models: ids.map((id) => ({ id, name: id, window: 0, seen: 0 })),
 	});
-	const first = learned(UNKNOWN, told("a", "b"), 100 * day);
-	const names = (at: number) => learned(first, told("a", "c"), at * day).models.map(({ id }) => id);
+	const first = learned(UNKNOWN, told("a", "b"), atWork(100 * day));
+	const names = (at: number) => learned(first, told("a", "c"), atWork(at * day)).models.map(({ id }) => id);
 	assert.deepEqual(names(129), ["a", "c", "b"]);
 	assert.deepEqual(names(130), ["a", "c"]);
 });
 
 it("keeps a thousand models of a harness, the first ones and those that were at work", () => {
 	const all = Array.from({ length: 1_500 }, (_, at) => ({ id: `m${at}`, name: `m${at}`, window: 0, seen: 0 }));
-	const models = all.map((one) => (one.id === "m1400" ? { ...one, efforts: ["low" as const] } : one));
-	const first = learned(UNKNOWN, { ...UNKNOWN, models }, 0);
+	const models = all.map((one) => (one.id === "m1400" ? { ...one, efforts: ["low" as const], isUsed: true } : one));
+	const first = learned(UNKNOWN, { ...UNKNOWN, models }, atWork(0));
 	assert.equal(first.models.length, MODELS_MAX);
 	assert.deepEqual(
 		first.models.slice(-2).map(({ id }) => id),
 		["m998", "m1400"],
 	);
 	// It stays so when it isn't the one at work any more.
-	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, 0), first);
+	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, atWork(0)), first);
 });

@@ -41,11 +41,13 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { HarnessProvider, STEP_TOOL } from "../engine/contract.ts";
-import { keyIn } from "../engine/server.ts";
-import { commandVariable, HARNESS_IDS } from "../harnesses.ts";
+import { keyIn } from "../engine/rows.ts";
+import { commandVariable, HARNESS_IDS, listVariable } from "../harnesses.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FAKE = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
+
+const LIST = fileURLToPath(new URL("fake-list.mjs", import.meta.url));
 
 /** Pi Roam's own plugins, copied out: a build refuses the contracts of a Pi Roam in the plugin's own folder. */
 export let builtIn: string;
@@ -89,9 +91,23 @@ beforeEach(async () => {
 });
 afterEach(async () => {
 	await t?.close(context);
-	for (const name of ["FAKE_ACP_LOG", ...HARNESS_IDS.map(commandVariable)]) delete process.env[name];
+	const lists = ["FAKE_LISTS", ...HARNESS_IDS.map(listVariable)];
+	for (const name of ["FAKE_ACP_LOG", ...lists, ...HARNESS_IDS.map(commandVariable)]) delete process.env[name];
 	await rm(folder, { recursive: true, force: true });
 });
+
+/** From now on each harness lists models, by the stand-in; files in `folder` say how (`fake-list.mjs`). */
+export function listing(): void {
+	process.env.FAKE_LISTS = folder;
+	for (const id of HARNESS_IDS) process.env[listVariable(id)] = `'${process.execPath}' '${LIST}' ${id}`;
+}
+
+/** Reads the lists again, as Refresh models does. */
+export const refresh = () =>
+	as(owner, async (ctx) => {
+		const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
+		await withTicks(held, "manage")!.refreshModels({}, ctx);
+	});
 
 export const file = (name: string) => join(folder, name);
 export const script = (steps: unknown[]) => `script:${JSON.stringify(steps)}`;

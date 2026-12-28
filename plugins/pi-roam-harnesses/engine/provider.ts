@@ -16,7 +16,7 @@ import {
 	reportError,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CompactionTask,
 	type ConversationId,
@@ -57,8 +57,9 @@ import {
 	PROVIDER_NAME,
 	SETTINGS_ENV,
 	STEP_TOOL,
+	speedIn,
 } from "./contract.ts";
-import { HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
+import { type Choice, HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
 import { NowDoc, serveNow } from "./now-doc.ts";
 import { CUT, endsInMessage, FOR_AN_AGENT, isByPerson, saidIn, type Told, toldOf } from "./prompt.ts";
 import { Slots } from "./slots.ts";
@@ -85,7 +86,15 @@ const NEW_SESSION = { session: "", told: 0, isOpen: false };
 /** How often what a harness tells of itself is kept, at most. */
 const KEEP_MS = 300;
 
-type Model = { readonly id: string; readonly api: string; readonly provider: string };
+type Model = {
+	readonly id: string;
+	readonly api: string;
+	readonly provider: string;
+	/** As `contract.ts` gave it: `off` is there where the harness has that for "none". */
+	readonly thinkingLevelMap?: { readonly off?: string | null };
+};
+/** What a request's model is, for the harness: one of its own (`""`: the one it has by itself), and its speed. */
+type Picked = { readonly model: string; readonly speed: string; readonly hasNone: boolean };
 
 export function serveEngineWorker(
 	host: FacetHost<PiRoamPrincipal>,
@@ -181,7 +190,12 @@ class Engine {
 		const stream = (model: Model, context: TranscriptContext, options?: SimpleStreamOptions) => {
 			const out = new Answer(model);
 			const harness = harnessIn(model.id);
-			this.#answer(harness, ownModelIn(model.id), context.messages, options, out).catch((error: unknown) => {
+			const picked = {
+				model: ownModelIn(model.id),
+				speed: speedIn(model.id),
+				hasNone: model.thinkingLevelMap?.off === "off",
+			};
+			this.#answer(harness, picked, context.messages, options, out).catch((error: unknown) => {
 				const why = harness !== undefined ? explained(harness, error) : String(error);
 				// Worded so that Pi asks again: the code that takes over goes on with the turn.
 				if (this.#isEnding) out.failed(false, "Connection closed: the harness was ended by a reload.", true);
@@ -204,7 +218,7 @@ class Engine {
 
 	async #answer(
 		harness: HarnessId | undefined,
-		ownModel: string,
+		picked: Picked,
 		messages: readonly Message[],
 		options: SimpleStreamOptions | undefined,
 		out: Answer,
@@ -304,7 +318,9 @@ class Engine {
 					}
 					const opened = await turn.open(stored.session);
 					signal?.throwIfAborted();
-					await this.#choose(turn, conversation, ownModel, options?.reasoning);
+					await this.#choose(turn, conversation, picked, options?.reasoning);
+					const other = otherwise(turn);
+					if (other !== undefined) out.said("thought", `${other}\n\n`);
 					const told = toldOf(fitting, opened.fresh ? 0 : stored.told, harness);
 					const isCut = stored.isOpen && !isSteered;
 					await keep({ session: opened.session, told: newest, isOpen: true });
@@ -381,6 +397,9 @@ class Engine {
 				plan: [...turn.plan],
 				mode: turn.mode,
 				steers: turn.steers ? "yes" : "no",
+				runs: turn.runs,
+				asked: turn.asked ?? null,
+				why: turn.why,
 			};
 			if (kept === JSON.stringify(now)) return;
 			kept = JSON.stringify(now);
@@ -399,36 +418,37 @@ class Engine {
 
 	/** Tells the server what is new of the harness's models: the pickers list them from then on. */
 	#learn(turn: HarnessTurns): void {
-		const { harness, known, usage, chosen } = turn;
+		const { harness, known, usage, machine } = turn;
 		const size = usage?.size ?? 0;
 		const before = this.#learned.get(harness);
 		const now = learned(
 			before ?? UNKNOWN,
 			{
 				...known,
-				models: known.models.map((one) => (one.id === chosen.model ? { ...one, window: size } : one)),
+				models: known.models.map((one) => (one.isUsed ? { ...one, window: size } : one)),
 				window: turn.isByItself ? size : 0,
 			},
-			0,
+			{ machine, isList: false, at: 0 },
 		);
 		if (JSON.stringify(before) === JSON.stringify(now)) return;
 		this.#learned.set(harness, now);
 		const context = withChordHost(this.#runtime.value.host, BACKGROUND_CONTEXT);
-		chord(async (ctx) => (await ctx.get(HarnessModels, {})).learn({ harness, known: now }, ctx), context).catch(
-			(error: unknown) => {
-				this.#learned.delete(harness);
-				// The session is over: the next one tells it.
-				const isOver = this.#isEnding || (isChordError(error) && error.code === "released");
-				if (!isOver) reportError("harnesses: its models", error, BACKGROUND_CONTEXT);
-			},
-		);
+		chord(
+			async (ctx) => (await ctx.get(HarnessModels, {})).learn({ harness, known: now, machine, isList: false }, ctx),
+			context,
+		).catch((error: unknown) => {
+			this.#learned.delete(harness);
+			// The session is over: the next one tells it.
+			const isOver = this.#isEnding || (isChordError(error) && error.code === "released");
+			if (!isOver) reportError("harnesses: its models", error, BACKGROUND_CONTEXT);
+		});
 	}
 
-	/** Has the harness answer with its model `model` (`""`: the one it had by itself) at the effort asked for. */
+	/** Has the harness answer with what was picked at the effort asked for, or with what it had by itself. */
 	async #choose(
 		turn: HarnessTurns,
 		conversation: ConversationId,
-		model: string,
+		{ model, speed, hasNone }: Picked,
 		level: SimpleStreamOptions["reasoning"],
 	): Promise<void> {
 		const { harness, chosen } = turn;
@@ -438,15 +458,9 @@ class Engine {
 			return { ...own[harness] };
 		}, BACKGROUND_CONTEXT);
 		turn.isByItself = model === "";
-		if (model === "") return turn.choose(itself);
-		await turn.choose({ model, effort: "" });
-		// None asked for: as it does by itself, where the model has that.
-		if (level === undefined) return turn.choose({ model, effort: itself.effort });
-		// As the picker shows it: the level asked for, else the next one up, else the highest.
-		const { efforts } = turn;
-		const from = THINKING_LEVELS.indexOf(level);
-		const effort = efforts.find((one) => THINKING_LEVELS.indexOf(one) >= from) ?? efforts.at(-1);
-		await turn.choose({ model, effort: effort ?? "" });
+		if (model === "") return turn.restore(itself);
+		// No effort asked for is "none" where it has that, else whatever it takes by itself.
+		await turn.pick({ model, speed }, level ?? (hasNone ? "off" : undefined), itself.effort);
 	}
 
 	/** What the harness's session cost since it was last asked, in dollars. */
@@ -516,8 +530,18 @@ class Engine {
 				exited: program.exited.then((code) => `exit ${code}`),
 			};
 		};
-		return new HarnessTurns(harness, asks, env.cwd, launch);
+		const turns = new HarnessTurns(harness, asks, env.cwd, launch);
+		turns.machine = location.machine;
+		return turns;
 	}
+}
+
+/** That it works at another effort or speed than was chosen, for who reads the answer. */
+function otherwise({ harness, asked, runs, why }: HarnessTurns): string | undefined {
+	if (asked === undefined) return undefined;
+	const words = ({ effort, speed }: Choice) =>
+		[effort, speed || "normal speed"].filter((one) => one !== "").join(", ");
+	return `${HARNESSES[harness].title} works with ${runs.model} (${words(runs)}), not as chosen (${words(asked)})${why === "" ? "" : `: ${why}`}.`;
 }
 
 const isNewIn = (messages: readonly Message[], told: number) =>

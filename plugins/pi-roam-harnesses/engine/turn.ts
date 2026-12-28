@@ -12,8 +12,10 @@ import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
 import type { Field, Given as Filled } from "./contract.ts";
-import { type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
+import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
+import { type Choice, type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
 import {
+	BY_ITSELF,
 	commandsIn,
 	contentFor,
 	effortsIn,
@@ -21,8 +23,10 @@ import {
 	knownIn,
 	limitsIn,
 	modelTakesPictures,
+	normalSpeed,
 	planIn,
 	selectIn,
+	speedNamed,
 	type Usage,
 	usageIn,
 } from "./reading.ts";
@@ -140,6 +144,10 @@ export class HarnessTurns {
 	changed: () => void = () => {};
 	/** Whether it answers with the model it has by itself. */
 	isByItself = true;
+	/** The machine it works on; `""`: not known. */
+	machine = "";
+	/** What was chosen for it, `effort` by Pi's name; none: its own default. */
+	#picked: (Choice & { readonly id: string }) | undefined;
 	#idle: NodeJS.Timeout | undefined;
 
 	constructor(harness: HarnessId, asks: boolean, folder: string, launch: Launch) {
@@ -167,12 +175,53 @@ export class HarnessTurns {
 		return this.#can.pictures && modelTakesPictures(this.#options);
 	}
 
-	/** The model and effort it has now, by its own names; `""`: it has no such setting. */
-	get chosen(): { readonly model: string; readonly effort: string } {
+	/** The model, effort and speed it has now, by its own values; `""`: it has no such setting. */
+	get chosen(): Choice {
 		return {
 			model: selectIn(this.#options, "model")?.current ?? "",
 			effort: selectIn(this.#options, "thought_level")?.current ?? "",
+			speed: selectIn(this.#options, "speed")?.current ?? "",
 		};
+	}
+
+	/** What it says it works with, its model by name; the speed `""`: its normal one. */
+	get runs(): Choice {
+		const { model, effort, speed } = this.chosen;
+		const models = selectIn(this.#options, "model")?.choices ?? [];
+		const group = groupsOf(this.harness, models).find(
+			({ id, variants }) => id === model || variants.some((one) => one.id === model),
+		);
+		const variant = group?.variants.find(({ id }) => id === model);
+		const listed = models.find(({ value }) => value === model);
+		const speeds = selectIn(this.#options, "speed");
+		return {
+			// Its default says in its words which one that is.
+			model: (model === BY_ITSELF && listed?.about) || (group?.name ?? listed?.name ?? model),
+			effort: effort || (variant?.effort ?? ""),
+			speed: speeds === undefined ? (variant?.speed ?? "") : speed === normalSpeed(speeds) ? "" : speedNamed(speed),
+		};
+	}
+
+	/** What was chosen, where it says that it works with something else. */
+	get asked(): Choice | undefined {
+		const picked = this.#picked;
+		if (picked === undefined) return undefined;
+		const { effort, speed, model } = this.runs;
+		const isSame =
+			this.chosen.model === picked.id &&
+			(picked.effort === "" || effort === "" || levelOf(effort) === picked.effort) &&
+			speed === picked.speed;
+		if (isSame) return undefined;
+		return {
+			model: this.chosen.model === picked.id ? model : picked.model,
+			effort: picked.effort,
+			speed: picked.speed,
+		};
+	}
+
+	/** Why its speed isn't the one chosen, where it says so: after a dash, in its setting. */
+	get why(): string {
+		return this.asked?.speed ? (selectIn(this.#options, "speed")?.about.split(" — ")[1] ?? "") : "";
 	}
 
 	/** The name of its mode. */
@@ -181,13 +230,8 @@ export class HarnessTurns {
 		return mode?.choices.find(({ value }) => value === mode.current)?.name ?? mode?.current ?? "";
 	}
 
-	/** The efforts of the model it has now, by Pi's names. */
-	get efforts(): readonly ThinkingLevel[] {
-		return effortsIn(this.#options);
-	}
-
 	get known(): Known {
-		return this.#options === undefined ? UNKNOWN : knownIn(this.#options);
+		return this.#options === undefined ? UNKNOWN : knownIn(this.harness, this.#options);
 	}
 
 	/** What a person refused in the turn, by its steps' titles. */
@@ -273,21 +317,61 @@ export class HarnessTurns {
 		this.changed();
 	}
 
-	/** Has it answer with `model` and `effort` from now on; `""`: whatever it has. */
-	async choose({ model, effort }: { readonly model: string; readonly effort: string }): Promise<void> {
-		const process = this.#process;
-		if (process === undefined) return;
+	/** Has it answer with what it had by itself, by its own values. */
+	async restore({ model, effort, speed }: Choice): Promise<void> {
+		this.#picked = undefined;
+		await this.#choose("model", model);
+		await this.#choose("thought_level", effort);
+		await this.#setSpeed(speed);
+	}
+
+	/**
+	 * Has it answer with one of its own models from now on, at the effort nearest to `level` and at `speed` (`""`: its
+	 * normal one), each where it offers that. No `level`: `effort`, one of its own values.
+	 */
+	async pick(
+		{ model, speed }: { readonly model: string; readonly speed: string },
+		level: ThinkingLevel | undefined,
+		effort: string,
+	): Promise<void> {
 		const { title } = HARNESSES[this.harness];
-		const models = selectIn(this.#options, "model");
-		if (model !== "" && model !== models?.current) {
-			if (models === undefined || !models.choices.some(({ value }) => value === model))
-				throw new Error(`${title} doesn't offer the model ${model} here. Choose another one of its models.`);
-			await this.#set(process, this.#session, models.id, model);
-		}
-		// Each model has its own efforts, so they are read after it is set.
-		const efforts = selectIn(this.#options, "thought_level");
-		if (effort !== "" && effort !== efforts?.current && efforts?.choices.some(({ value }) => value === effort))
-			await this.#set(process, this.#session, efforts.id, effort);
+		const models = selectIn(this.#options, "model")?.choices ?? [];
+		const isListed = models.some(({ value }) => value === model);
+		const isGroup = groupsOf(this.harness, models).some(({ id, variants }) => id === model && variants.length > 0);
+		// Where effort and speed are in the ids: the one of them that is this choice, as it is listed.
+		const variant = isListed && !isGroup ? undefined : variantFor(this.harness, models, model, level, speed);
+		const id = variant?.id ?? model;
+		if (!models.some(({ value }) => value === id))
+			throw new Error(`${title} doesn't offer the model ${model} here. Choose another one of its models.`);
+		await this.#choose("model", id);
+		// Each model has its own efforts and speeds, so they are read after it is set.
+		const efforts = effortsIn(this.#options);
+		const wanted = level === undefined ? undefined : nearest(efforts, level);
+		await this.#choose("thought_level", wanted === undefined ? effort : wanted === "off" ? "none" : wanted);
+		await this.#setSpeed(speed);
+		// An id of before 0.8.0 names its effort itself.
+		const isWhole = HARNESSES[this.harness].effortInId === true && variant === undefined;
+		const { name = model } = models.find(({ value }) => value === id) ?? {};
+		this.#picked = { id, model: name, effort: isWhole ? "" : (level ?? ""), speed };
+		this.changed();
+	}
+
+	/** Sets the setting of `category` to `value`, where it has that and isn't there already. */
+	async #choose(category: Parameters<typeof selectIn>[1], value: string): Promise<void> {
+		const setting = selectIn(this.#options, category);
+		if (this.#process === undefined || value === "" || setting === undefined || value === setting.current) return;
+		if (setting.choices.some((one) => one.value === value))
+			await this.#set(this.#process, this.#session, setting.id, value);
+	}
+
+	/** Sets its speed by its own value or a choice's name; its normal one where it has no such speed. */
+	async #setSpeed(speed: string): Promise<void> {
+		const setting = selectIn(this.#options, "speed");
+		if (setting === undefined) return;
+		const found = setting.choices.find(
+			({ value }) => value === speed || (speed !== "" && speedNamed(value) === speed),
+		);
+		await this.#choose("speed", found?.value ?? normalSpeed(setting));
 	}
 
 	/**

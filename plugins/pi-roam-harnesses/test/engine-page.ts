@@ -29,14 +29,19 @@ import {
 	type Viewport,
 } from "@earendil-works/pi-roam/v1/testing";
 import { HarnessProvider } from "../engine/contract.ts";
-import { keyIn } from "../engine/server.ts";
-import { commandVariable, HARNESS_IDS, type HarnessId } from "../harnesses.ts";
+import { keyIn } from "../engine/rows.ts";
+import { commandVariable, HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
 
 export const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 type Agent = { readonly name: string; readonly harness: string; readonly steps: readonly unknown[] };
 
-export async function openPi(viewport: Viewport, commands: Partial<Record<HarnessId, string>> = {}) {
+export async function openPi(
+	viewport: Viewport,
+	commands: Partial<Record<HarnessId, string>> = {},
+	/** Each harness lists models (`fake-list.mjs`). */
+	hasLists = false,
+) {
 	const own = await realpath(await mkdtemp(join(tmpdir(), "harness-page-")));
 	const plugin = join(own, "pi-roam-harnesses");
 	const skip = new Set(["node_modules", "test"]);
@@ -49,6 +54,11 @@ export async function openPi(viewport: Viewport, commands: Partial<Record<Harnes
 	const fake = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
 	for (const id of HARNESS_IDS)
 		process.env[commandVariable(id)] = commands[id] ?? (id === "devin" ? `${fake} devin` : fake);
+	const list = fileURLToPath(new URL("fake-list.mjs", import.meta.url));
+	if (hasLists) {
+		process.env.FAKE_LISTS = own;
+		for (const id of HARNESS_IDS) process.env[listVariable(id)] = `'${process.execPath}' '${list}' ${id}`;
+	}
 	const scripts: Record<string, readonly unknown[]> = {};
 	const plan = join(own, "scripts.json");
 	await writeFile(plan, "{}");
@@ -99,6 +109,8 @@ export async function openPi(viewport: Viewport, commands: Partial<Record<Harnes
 		home,
 		engines,
 		never: join(own, "never"),
+		/** A file that says how the lists answer (`fails`, `slow`, `more`). */
+		listsAre: (how: string) => join(own, how),
 		model,
 		/** What a harness does at a prompt with `words` in it. */
 		plan: async (words: string, steps: readonly unknown[]) => {
@@ -138,7 +150,11 @@ export async function openPi(viewport: Viewport, commands: Partial<Record<Harnes
 		close: async () => {
 			await page.close(context);
 			delete process.env.FAKE_ACP_SCRIPTS;
-			for (const id of HARNESS_IDS) delete process.env[commandVariable(id)];
+			delete process.env.FAKE_LISTS;
+			for (const id of HARNESS_IDS) {
+				delete process.env[commandVariable(id)];
+				delete process.env[listVariable(id)];
+			}
 			await rm(own, { recursive: true, force: true });
 		},
 	};

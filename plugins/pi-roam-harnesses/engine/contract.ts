@@ -21,6 +21,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { THINKING_LEVELS, type ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { type ModelId, type ModelInfo, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { CONVERSATION_IDS, HARNESS_ID_MAX, HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import { messages } from "../messages.ts";
@@ -92,10 +93,25 @@ export function harnessIn(model: string): HarnessId | undefined {
 	return HARNESS_IDS.find((id) => id === name);
 }
 
-/** The harness's own model in a model's id; `""`: the one it has by itself. */
-export const ownModelIn = (model: string): string => {
+/** What a model's id says after the harness: one of its own models, and a speed after a `+`. */
+const chosenIn = (model: string): readonly [string, string] => {
 	const at = model.indexOf("/");
-	return at < 0 ? "" : model.slice(at + 1);
+	const own = at < 0 ? "" : model.slice(at + 1);
+	const speed = /\+([a-z]{2,20})$/.exec(own)?.[1] ?? "";
+	return speed === "" ? [own, ""] : [own.slice(0, -speed.length - 1), speed];
+};
+
+/** The harness's own model in a model's id; `""`: the one it has by itself. */
+export const ownModelIn = (model: string): string => chosenIn(model)[0];
+
+/** The speed in a model's id (`codex/<model>+fast`), so it goes wherever a choice of a model does; `""`: the normal one. */
+export const speedIn = (model: string): string => chosenIn(model)[1];
+
+/** `model` at `speed`; `""`: the normal one. */
+export const atSpeed = (model: string, speed: string): ModelId => {
+	const now = speedIn(model);
+	const plain = now === "" ? model : model.slice(0, -now.length - 1);
+	return (speed === "" ? plain : `${plain}+${speed}`) as ModelId;
 };
 
 const FREE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -111,7 +127,7 @@ export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): Mode
 		const { title, unasked: does, asksNothing } = HARNESSES[id];
 		const isOwn = unasked.includes(id);
 		const warning = isOwn && asksNothing ? " (asks nothing)" : does === "files" ? " (changes files unasked)" : "";
-		const { models, window } = known[id] ?? UNKNOWN;
+		const { models, window, old } = known[id] ?? UNKNOWN;
 		const itself: ModelInfo = {
 			model: id as string as ModelId,
 			name: `${title}, its own agent${warning}`,
@@ -120,34 +136,54 @@ export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): Mode
 			contextWindow: window || CONTEXT_WINDOW,
 			cost: FREE,
 		};
-		return [
-			itself,
-			...models.map((one) => {
-				const levels = one.efforts ?? [];
-				return {
-					...itself,
-					model: `${id}/${one.id}` as ModelId,
-					// Pi lists them by name: so each stands after its harness.
-					name: `${itself.name}: ${one.name}`,
-					...(levels.length > 0 && { reasoning: true, thinkingLevels: [...levels] }),
-					contextWindow: one.window || CONTEXT_WINDOW,
-				};
-			}),
-		];
+		const row = (own: string, name: string, levels: readonly ThinkingLevel[], size: number): ModelInfo => ({
+			...itself,
+			model: `${id}/${own}` as ModelId,
+			// Pi lists them by name: so each stands after its harness.
+			name: `${itself.name}: ${name}`,
+			...(levels.length > 0 && { reasoning: true, thinkingLevels: [...levels] }),
+			contextWindow: size || CONTEXT_WINDOW,
+		});
+		const rows = models.flatMap((one) => [
+			row(one.id, one.name, one.efforts ?? [], one.window),
+			// A speed is a model of its own to Pi: its choices have no place for one.
+			...(one.speeds ?? []).map((speed) =>
+				row(`${one.id}+${speed.id}`, `${one.name} · ${speed.name}`, speed.efforts, one.window),
+			),
+		]);
+		const listed = new Set(rows.map(({ model }) => String(model)));
+		const kept = old.filter((one) => !listed.has(`${id}/${one.id}`));
+		return [itself, ...rows, ...kept.map((one) => row(one.id, one.name, [], 0))];
 	});
 
+/** What `known` tells of the efforts of `model`; `undefined`: nothing. */
+export function effortsOf(model: string, known: KnownOf): readonly ThinkingLevel[] | undefined {
+	const harness = harnessIn(model);
+	const own = harness && known[harness]?.models.find(({ id }) => id === ownModelIn(model));
+	const speed = speedIn(model);
+	return speed === "" ? own?.efforts : own?.speeds?.find(({ id }) => id === speed)?.efforts;
+}
+
+/** As pi-ai reads a model's efforts: `null` for one it hasn't. */
+const levelMap = (efforts: readonly ThinkingLevel[]): JsonObject =>
+	Object.fromEntries(THINKING_LEVELS.map((level) => [level, efforts.includes(level) ? level : null]));
+
 /**
- * The model as pi-ai defines one, also one of a harness that wasn't told of: only the harness knows whether it has it. Its
- * window is kept out of Pi's hands, which would make room in it.
+ * The model as pi-ai defines one, also one of a harness that wasn't told of: only the harness knows whether it has it. With
+ * its `efforts` Pi asks for the one its picker shows. Its window is kept out of Pi's hands, which would make room in it.
  */
-export const definitionOf = (model: ModelId, harness: HarnessId): JsonObject => ({
+export const definitionOf = (
+	model: ModelId,
+	harness: HarnessId,
+	efforts: readonly ThinkingLevel[] | undefined,
+): JsonObject => ({
 	id: model,
 	name: ownModelIn(model) || HARNESSES[harness].title,
 	api: ENGINE_API,
 	provider: ENGINE_TYPE,
 	baseUrl: "process://harness",
-	reasoning: ownModelIn(model) !== "",
-	thinkingLevelMap: { xhigh: "xhigh", max: "max" },
+	reasoning: ownModelIn(model) !== "" && efforts?.length !== 0,
+	thinkingLevelMap: efforts === undefined ? { xhigh: "xhigh", max: "max" } : levelMap(efforts),
 	input: ["text", "image"],
 	cost: { ...FREE },
 	contextWindow: CONTEXT_WINDOW,

@@ -263,6 +263,9 @@ it("tells its commands, plan, limits and mode, and still after a restart", async
 		],
 		mode: "default",
 		steers: "no",
+		runs: { model: "Default", effort: "medium", speed: "" },
+		asked: null,
+		why: "",
 	};
 	assert.deepEqual(await now(session, ({ limits }) => limits.length > 0), expected);
 	await restart();

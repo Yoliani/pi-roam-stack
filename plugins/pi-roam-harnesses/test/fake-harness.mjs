@@ -10,6 +10,8 @@
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
 // them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
+// FAKE_ACP_SPEEDS: `big` has a speed too, as Codex's adapter tells it; `refuses` never leaves the normal one and says why, as
+// Claude's does; `quietly` only once it works. FAKE_ACP_DEVIN: Devin has a model with its effort and speed in its ids too.
 // FAKE_ACP_SLOW names a file it waits for before it opens a session.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
 // Started with the word `devin` it answers as Devin CLI 3000.18.13 did to `initialize`, `session/new` and one short prompt on
@@ -30,7 +32,7 @@ const until = async (file) => {
 const text = (words) => [{ type: "content", content: { type: "text", text: words } }];
 const isDevin = process.argv[2] === "devin";
 let mode = env.FAKE_ACP_MODE ?? (isDevin ? "accept-edits" : "auto");
-const chosen = { model: "default", effort: "medium" };
+const chosen = { model: "default", effort: "medium", speed: "off" };
 const select = (id, category, values) => ({
 	id,
 	name: id,
@@ -46,7 +48,27 @@ const DEVIN_MODES = [
 	["plan", "Plan", "Plan changes before implementing"],
 	["bypass", "Bypass Permissions", "Auto-approve all tool calls unless your organization's policy requires approval"],
 ];
+const speedOption = () => ({
+	id: "fast-mode",
+	name: "Speed",
+	description: `Response speed and usage${env.FAKE_ACP_SPEEDS === "refuses" ? " — needs extra usage" : ""}`,
+	category: "speed",
+	type: "select",
+	currentValue: chosen.speed,
+	options: [
+		{ value: "off", name: "Standard", description: "Default speed, normal usage" },
+		{ value: "fast", name: "Fast", description: "1.5x speed, increased usage" },
+	],
+});
 const DEVIN_MODELS = [
+	...(env.FAKE_ACP_DEVIN
+		? [
+				["gpt-9-none", "GPT-9 No Thinking", true],
+				["gpt-9-low", "GPT-9 Low Thinking", true],
+				["gpt-9-high", "GPT-9 High Thinking", true],
+				["gpt-9-high-priority", "GPT-9 High Thinking Fast", true],
+			]
+		: []),
 	["swe-2-flash-medium", "SWE-2 Flash Medium", false],
 	["swe-1-6-slow", "SWE-1.6 Slow", true],
 ];
@@ -114,6 +136,7 @@ const configOptions = () =>
 						options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
 					},
 					select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
+					...(env.FAKE_ACP_SPEEDS && /^big/.test(chosen.model) ? [speedOption()] : []),
 					...(/^small/.test(chosen.model) ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
 				];
 let turn;
@@ -288,7 +311,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return send({ id, result: { configOptions: configOptions() } });
 		case "session/set_config_option":
 			if (params.configId === "mode") mode = params.value;
-			else chosen[params.configId] = params.value;
+			else if (params.configId === "fast-mode") {
+				if (env.FAKE_ACP_SPEEDS !== "refuses") chosen.speed = params.value;
+			} else chosen[params.configId] = params.value;
 			return send({ id, result: { configOptions: configOptions() } });
 		case "quota/status":
 			return send({ id, result: JSON.parse(env.FAKE_ACP_LIMITS) });
@@ -303,6 +328,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return end("cancelled");
 		case "session/prompt": {
 			turn = id;
+			if (env.FAKE_ACP_SPEEDS === "quietly" && chosen.speed !== "off") {
+				chosen.speed = "off";
+				update({ sessionUpdate: "config_option_update", configOptions: configOptions() });
+			}
 			if (said === "crash") process.exit(3);
 			const script = /cut off/.test(said) ? null : /script:(\[.*\])/s.exec(said);
 			const known = env.FAKE_ACP_SCRIPTS ? JSON.parse(readFileSync(env.FAKE_ACP_SCRIPTS, "utf8")) : {};

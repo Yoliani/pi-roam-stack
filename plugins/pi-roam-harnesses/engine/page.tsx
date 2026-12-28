@@ -16,6 +16,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { LimitRow } from "@earendil-works/pi-roam/v1/web/harness";
+import { ModelsRefreshedRow } from "@earendil-works/pi-roam/v1/web/providers";
 import { type CardArgs, type Label, type ToolCard, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { HARNESS_IDS, HARNESSES } from "../harnesses.ts";
 import { messages } from "../messages.ts";
@@ -36,13 +37,16 @@ export function enginePage(self: FacetSelf): void {
 	requestForm(self, HarnessFields, FieldsForm);
 }
 
-const SETTINGS_READ = ["settings"] as const;
+const SETTINGS_READ = ["settings", "modelsRefreshedAt"] as const;
 
 function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessProvider, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { unasked, atOnce } = held.data.settings;
 	const rules = readOnly ? undefined : held.can.rules;
+	// Its own action: reading the lists takes a while, and the rest goes on.
+	const refreshing = useAction(held);
+	const manage = readOnly ? undefined : held.can.manage;
 	return (
 		<Stack gap="small">
 			<Text className={styles.note}>{t("settingsNote")}</Text>
@@ -92,8 +96,17 @@ function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessP
 						onPick: (to: number) => void action.run((ctx) => rules.setAtOnce({ atOnce: to }, ctx)),
 					})}
 				/>
+				<ModelsRefreshedRow
+					refreshedAt={held.data.modelsRefreshedAt}
+					{...(manage && {
+						refresh: {
+							run: () => void refreshing.run((ctx) => manage.refreshModels({}, ctx)),
+							pending: refreshing.pending,
+						},
+					})}
+				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={action.error ?? refreshing.error} />
 		</Stack>
 	);
 }

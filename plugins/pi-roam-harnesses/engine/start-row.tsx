@@ -7,7 +7,7 @@
 // harnesses stand among its models.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { contribute, type FacetHost, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
@@ -26,21 +26,28 @@ import { HarnessLogo } from "../harness-footer.tsx";
 import { HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import { messages } from "../messages.ts";
 import { harnessesPlugin } from "../plugin.ts";
-import { harnessIn } from "./contract.ts";
+import { atSpeed, harnessIn, ownModelIn, speedIn } from "./contract.ts";
 import type { MachineHarnesses, Readiness } from "./here.ts";
+import type { MachineList } from "./listed.ts";
 import {
-	atMiddleEffort,
 	choiceOf,
 	harnessOf,
 	onlyOf,
 	piChoice,
+	picked,
+	speedsOf,
 	useHere,
+	useLists,
 	useProvider,
 	withoutHarnesses,
+	withoutSpeeds,
 } from "./on-page.ts";
 import styles from "./page.module.css";
+import { SpeedPicker } from "./speed.tsx";
 
 const SLOT = "data-harness-start-slot";
+const LISTS = ["lists"] as const;
+const DETAILS = ["details", "old"] as const;
 
 /** Where the row stands: under the message box of a start screen; nothing in a session. */
 export function StartSlot({ where }: ComposerButtonProps) {
@@ -114,15 +121,13 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 		);
 	};
 	function InComposer(props: OverComposer) {
-		const { t } = useMessages(messages);
 		const { models, value, onChange, addProvidersAt } = props;
 		const provider = useProvider(addProvidersAt);
 		const harness = harnessOf(value, provider);
-		const itself = t("itsDefault");
-		const offered = useMemo(() => {
-			if (models === undefined || provider === undefined) return undefined;
-			return harness === undefined ? withoutHarnesses(models, provider) : onlyOf(models, provider, harness, itself);
-		}, [models, provider, harness, itself]);
+		const pis = useMemo(
+			() => (models === undefined || provider === undefined ? undefined : withoutHarnesses(models, provider)),
+			[models, provider],
+		);
 		const place = useRef<HTMLSpanElement>(null);
 		const [slot, setSlot] = useState<Element | null>(null);
 		useLayoutEffect(() => setSlot(slotOf(place.current)), []);
@@ -143,22 +148,78 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 							slot,
 						)
 					: null}
-				{harness === undefined ? (
-					<BuiltIn {...props} models={offered} />
-				) : hasOwnModels(offered) ? (
-					<BuiltIn
-						{...props}
-						addProvidersAt={undefined}
-						models={offered}
-						onChange={(next) => onChange(atMiddleEffort(next))}
-					/>
-				) : null}
+				{harness === undefined || provider == null || value === null ? (
+					<BuiltIn {...props} models={pis} />
+				) : (
+					<OwnModels {...props} harness={harness} isNew={slot !== null} provider={provider} value={value} />
+				)}
+			</>
+		);
+	}
+	/** The harness's own model, its effort and its speed. */
+	function OwnModels({
+		harness,
+		provider,
+		isNew,
+		...props
+	}: OverComposer & {
+		readonly harness: HarnessId;
+		readonly provider: ProviderId;
+		readonly isNew: boolean;
+		readonly value: ModelChoice;
+	}) {
+		const { t } = useMessages(messages);
+		const { models, value, onChange, addProvidersAt } = props;
+		const itself = t("itsDefault");
+		const known = useLists(addProvidersAt, provider, DETAILS);
+		// Only New asks which machine has a model: a chat may work on any.
+		const lists = useLists(addProvidersAt, isNew ? provider : undefined, LISTS);
+		// The lists that got old are asked anew when somebody looks at them.
+		useHere(addProvidersAt);
+		const usual = useUsualMachine(addProvidersAt);
+		const rows = useMemo(
+			() => (models === undefined ? undefined : onlyOf(models, provider, harness, itself)),
+			[models, provider, harness, itself],
+		);
+		const shown = useMemo(() => {
+			if (rows === undefined) return undefined;
+			const old = new Set(known?.old);
+			const there = lists?.lists.find((one) => one.machine === usual && one.harness === harness)?.models;
+			const has = there === undefined || there.length === 0 ? undefined : new Set(there);
+			return withoutSpeeds(rows, value, (model) => {
+				const own = ownModelIn(model);
+				return own === "" || (!old.has(model) && has?.has(own) !== false);
+			});
+		}, [rows, value, known, lists, usual, harness]);
+		if (rows === undefined || shown === undefined || !hasOwnModels(rows)) return null;
+		const detailOf = (own: string) => known?.details.find((one) => one.harness === harness && one.model === own);
+		const speeds = speedsOf(rows, value).map((one) => ({
+			about: "",
+			times: 0,
+			...detailOf(ownModelIn(value.model))?.speeds.find(({ id }) => id === one.id),
+			...one,
+		}));
+		return (
+			<>
+				<BuiltIn
+					{...props}
+					addProvidersAt={undefined}
+					models={shown.models}
+					onChange={(next) => onChange(picked(value, next, detailOf(ownModelIn(next.model))?.first))}
+					value={shown.value}
+				/>
+				<SpeedPicker
+					harness={harness}
+					onPick={(speed) => onChange({ ...value, model: atSpeed(value.model, speed) })}
+					speeds={speeds}
+					value={speedIn(value.model)}
+				/>
 			</>
 		);
 	}
 }
 
-/** Whether there is anything to choose for a harness: this Pi knows its models once it worked here. */
+/** Whether there is anything to choose for a harness: this Pi knows its models once it listed them, or worked here. */
 const hasOwnModels = (rows: ModelPickerProps["models"]) => (rows ?? []).some((row) => row.models.length > 1);
 
 /** The slot of the composer `element` stands in. */
@@ -185,11 +246,29 @@ function commandsOver(BuiltIn: ComponentType<ModelCommandsProps>) {
 			if (models === undefined) return undefined;
 			return harness === undefined ? withoutHarnesses(models, provider) : onlyOf(models, provider, harness, itself);
 		}, [models, provider, harness, itself]);
-		if (harness === undefined) return <BuiltIn {...props} models={offered} />;
-		return hasOwnModels(offered) ? (
-			<BuiltIn {...props} models={offered} onChange={(next) => onChange(atMiddleEffort(next))} />
+		const shown = useMemo(
+			() => (offered === undefined || value === null ? undefined : withoutSpeeds(offered, value)),
+			[offered, value],
+		);
+		if (harness === undefined || value === null) return <BuiltIn {...props} models={offered} />;
+		return shown !== undefined && hasOwnModels(offered) ? (
+			<BuiltIn
+				models={shown.models}
+				onChange={(next) => onChange(picked(value, next, undefined))}
+				value={shown.value}
+			/>
 		) : null;
 	};
+}
+
+/** The machine sessions made at `workspace` usually work on: a plugin isn't told which one was picked on New. */
+function useUsualMachine(workspace: WorkspaceId): MachineId | undefined {
+	const nearest = useNearestDefaults(workspace);
+	const devices = useThings(workspace, { kind: ThisDevice });
+	const location = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
+	if (location?.kind === "folder") return location.location.machine;
+	if (location?.kind === "scratch") return location.machine;
+	return devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
 }
 
 function StartRow({
@@ -210,19 +289,11 @@ function StartRow({
 	const { t } = useMessages(messages);
 	const nearest = useNearestDefaults(workspace);
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
-	const devices = useThings(workspace, { kind: ThisDevice });
+	const usual = useUsualMachine(workspace);
+	const lists = useLists(workspace, provider, LISTS);
 	const { machines, isAsking, again } = useHere(workspace);
 	// Pi's model as it was before a harness was picked.
 	const [before, setBefore] = useState<ModelChoice>();
-	const location = defaults?.location;
-	const usual =
-		location?.kind === "folder"
-			? location.location.machine
-			: location?.kind === "scratch"
-				? location.machine
-				: devices.kind === "ready"
-					? (devices.rows[0]?.thing as MachineId | undefined)
-					: undefined;
 	const pick = (to: HarnessId | undefined) => {
 		if (to === harness) return;
 		if (harness === undefined && value !== null) setBefore(value);
@@ -253,7 +324,14 @@ function StartRow({
 				))}
 			</div>
 			{harness === undefined ? null : (
-				<Says again={again} harness={harness} isAsking={isAsking} machines={machines} usual={usual} />
+				<Says
+					again={again}
+					harness={harness}
+					isAsking={isAsking}
+					list={lists?.lists.find((one) => one.machine === usual && one.harness === harness)}
+					machines={machines}
+					usual={usual}
+				/>
 			)}
 		</div>
 	);
@@ -274,9 +352,12 @@ function Says({
 	harness,
 	machines,
 	usual,
+	list,
 	isAsking,
 	again,
 }: {
+	/** Its models on the usual machine; none: never listed there. */
+	readonly list: MachineList | undefined;
 	readonly harness: HarnessId;
 	readonly machines: readonly MachineHarnesses[] | undefined;
 	readonly usual: MachineId | undefined;
@@ -312,10 +393,28 @@ function Says({
 					{t("notReadyOn", title, elsewhere.join(", "))}
 				</Text>
 			)}
-			{(isLacking || elsewhere.length > 0) && (
-				<Button density="compact" hierarchy="tertiary" onClick={again} pending={isAsking}>
-					{t("lookAgain")}
-				</Button>
+			{(isLacking || elsewhere.length > 0 || list !== undefined) && (
+				<div className={styles.lists}>
+					{isLacking || list === undefined ? null : (
+						<Text className={styles.note} data-harness-list={list.is}>
+							{list.is === "asking"
+								? t("modelsAsked")
+								: list.is === "failed"
+									? t(list.models.length === 0 ? "modelsFailed" : "modelsKept", title, list.at)
+									: list.at === 0
+										? t("modelsTold")
+										: t("modelsAt", list.at)}
+						</Text>
+					)}
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						onClick={again}
+						pending={isAsking || list?.is === "asking"}
+					>
+						{t("lookAgain")}
+					</Button>
+				</div>
 			)}
 		</div>
 	);

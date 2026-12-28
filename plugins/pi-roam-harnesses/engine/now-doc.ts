@@ -6,19 +6,33 @@ import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { admitBySessionAccess, defineDoc } from "@earendil-works/pi-roam/v1/worker";
 import { type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { harnessesPlugin } from "../plugin.ts";
-import { HarnessNow, NOTHING, type Now } from "./now.ts";
+import { HarnessNow, NOTHING, type Now, type OldNow } from "./now.ts";
 
 /**
  * `now`: what shows; `spent`: what each harness's session here had cost when it was last read, in dollars; `own`: the
- * model and effort each had by itself, to go back to.
+ * model, effort and speed each had by itself, to go back to.
  */
-export const NowDoc = defineDoc<{
+type Kept = {
 	now: Now;
 	spent: { [harness: string]: number };
-	own: { [harness: string]: { model: string; effort: string } };
-}>({
+	own: { [harness: string]: { model: string; effort: string; speed: string } };
+};
+export const NowDoc = defineDoc<Kept>({
 	kind: harnessesPlugin.id("now"),
-	version: 1,
+	version: 2,
+	// Version 1 knew no speeds, and not what the harness works with.
+	migrate: (old) => {
+		const { now, spent, own } = old as unknown as {
+			readonly now: OldNow;
+			readonly spent: Kept["spent"];
+			readonly own: { readonly [harness: string]: { readonly model: string; readonly effort: string } };
+		};
+		return {
+			now: { ...NOTHING, ...now },
+			spent,
+			own: Object.fromEntries(Object.entries(own).map(([harness, one]) => [harness, { ...one, speed: "" }])),
+		};
+	},
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",

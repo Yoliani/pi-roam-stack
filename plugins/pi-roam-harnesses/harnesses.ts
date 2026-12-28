@@ -30,6 +30,10 @@ export type Harness = {
 	 * nobody is signed in (none: it works without a sign-in too).
 	 */
 	readonly check: { readonly program: string; readonly needs?: string; readonly signedIn?: string };
+	/** The shell command that prints its models: it starts no session and sends no prompt. Read in `engine/lists.ts`. */
+	readonly list: string;
+	/** Effort and speed are part of a model's id. */
+	readonly effortInId?: true;
 	/** A desktop app of its maker may bring a program of the same name: one inside an app isn't taken. */
 	readonly notInApp?: true;
 	/** Whose plan or account its use counts against. */
@@ -79,6 +83,28 @@ const OPENCODE_ASKS = {
 	),
 };
 
+/**
+ * What Claude Code answers when a program opens it, before any message: `initialize` alone, without settings, hooks, MCP
+ * servers or a stored session.
+ */
+const CLAUDE_LIST = [
+	`printf '%s\\n' '{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}' |`,
+	"ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_AUTO_CONNECT_IDE=0",
+	"claude -p --input-format stream-json --output-format stream-json --verbose --tools ''",
+	`--setting-sources '' --strict-mcp-config --mcp-config '{"mcpServers":{}}' --disable-slash-commands`,
+	"--permission-mode dontAsk --no-session-persistence",
+].join(" ");
+/**
+ * OpenCode's service, where it runs already, lists efforts too, after a moment when it is new to the folder. Else its
+ * plain list, by a server of that one command: by itself it would leave its service running.
+ */
+const OPENCODE_LIST = [
+	'case "$(opencode service status 2>/dev/null)" in http*)',
+	"for i in 1 2 3 4; do l=$(opencode api model.list 2>/dev/null) || break",
+	`case "$l" in ''|*'"data":[]'*) sleep 1 ;; *) printf '%s' "$l"; exit 0 ;; esac; done ;; esac`,
+	"opencode models --standalone",
+].join("\n");
+
 export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 	"claude-code": {
 		id: "claude-code",
@@ -88,6 +114,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "Claude Code (https://docs.anthropic.com/en/docs/claude-code) and Node's npx",
 		login: "claude auth login",
 		check: { program: "claude", needs: "npx", signedIn: "claude auth status" },
+		list: CLAUDE_LIST,
 		billing: "your Claude plan",
 		asking: { mode: "default" },
 	},
@@ -99,6 +126,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "the Codex CLI (https://developers.openai.com/codex/cli) and Node's npx",
 		login: "codex login",
 		check: { program: "codex", needs: "npx", signedIn: "codex login status" },
+		list: "codex debug models",
 		billing: "your ChatGPT plan or OpenAI key",
 		asking: { mode: "read-only" },
 	},
@@ -109,6 +137,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "OpenCode (https://opencode.ai)",
 		login: "opencode auth login",
 		check: { program: "opencode" },
+		list: OPENCODE_LIST,
 		billing: "the providers you signed in to in OpenCode",
 		model: "opencode-go/deepseek-v4.1-flash",
 		asking: { mode: "build", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_ASKS) } },
@@ -121,6 +150,8 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		install: "the Antigravity CLI (https://antigravity.google/docs/getting-started)",
 		login: "agy login",
 		check: { program: "agy", signedIn: "agy models" },
+		list: "agy models",
+		effortInId: true,
 		billing: "your Google plan",
 		asking: { mode: "default" },
 		unasked: "files",
@@ -139,6 +170,8 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 				'[ -n "$WINDSURF_API_KEY" ] || { s=$(devin auth status 2>&1) && ! printf %s "$s" | grep -qi "not logged in"; }',
 		},
 		notInApp: true,
+		list: "devin models list --format json --process-model in-process",
+		effortInId: true,
 		billing: "your Devin plan",
 		asking: { mode: "accept-edits", stricter: ["ask", "plan"] },
 		notOnce: /bypass|switch to|accept edits|edit command|describe change|\b(session|project|always)\b/i,
@@ -153,3 +186,5 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 
 /** The variable that replaces a harness's command line: `PI_HARNESS_CLAUDE_CODE_COMMAND` and so on. */
 export const commandVariable = (id: HarnessId): string => `PI_HARNESS_${id.toUpperCase().replaceAll("-", "_")}_COMMAND`;
+/** The variable with the shell command that lists its models then, printed as the harness itself does. */
+export const listVariable = (id: HarnessId): string => commandVariable(id).replace(/COMMAND$/, "LIST_COMMAND");

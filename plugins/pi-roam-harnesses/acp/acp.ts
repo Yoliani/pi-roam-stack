@@ -204,7 +204,7 @@ export class AcpProcess {
 export function initialize(process: AcpProcess, asksFields = false): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
-		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.7.0" },
+		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.8.0" },
 		clientCapabilities: {
 			fs: { readTextFile: false, writeTextFile: false },
 			terminal: false,

@@ -10,8 +10,17 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { owner, TEST_MODEL_PROVIDER, testModelProvider, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { commandVariable, HARNESS_IDS, listVariable } from "../harnesses.ts";
 
 it("offers no harness until this Pi had another model, and then goes on offering them", async () => {
+	// No harness of whoever runs this is started, not even for its list.
+	const [fake, list] = ["fake-harness.mjs", "fake-list.mjs"].map((name) =>
+		fileURLToPath(new URL(name, import.meta.url)),
+	);
+	for (const id of HARNESS_IDS) {
+		process.env[commandVariable(id)] = fake;
+		process.env[listVariable(id)] = `'${process.execPath}' '${list}' ${id}`;
+	}
 	const own = await realpath(await mkdtemp(join(tmpdir(), "harness-alone-")));
 	const plugin = join(own, "pi-roam-harnesses");
 	const skip = new Set(["node_modules", "test"]);
@@ -34,7 +43,14 @@ it("offers no harness until this Pi had another model, and then goes on offering
 		assert.deepEqual(await names(), []);
 		await testModelProvider(t, { workspace: pi, by: await owner(t, context) }, context);
 		while (!(await names()).includes("Codex, its own agent")) await new Promise((resolve) => setTimeout(resolve, 50));
+		// Their models come by themselves, before anybody opened a page.
+		while (!(await names()).includes("Codex, its own agent: Big-6 · Fast"))
+			await new Promise((resolve) => setTimeout(resolve, 50));
 	} finally {
+		for (const id of HARNESS_IDS) {
+			delete process.env[commandVariable(id)];
+			delete process.env[listVariable(id)];
+		}
 		await t.close(context);
 		await rm(own, { recursive: true, force: true });
 	}
