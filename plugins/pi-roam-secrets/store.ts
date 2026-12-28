@@ -38,10 +38,10 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SecretsToolsKind } from "./contract.ts";
 import { ITEM_MEMBERS, itemStore } from "./item-store.ts";
 import { messages } from "./messages.ts";
-import { KeyRow, Saved, Scope, sameScope, widened } from "./own.ts";
+import { EVERYWHERE, KeyRow, Saved, Scope, WholeKey } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { tidied, wrongName, wrongValue } from "./rules.ts";
-import { refuse, vaultValues } from "./values.ts";
+import { later, refuse, vaultValues } from "./values.ts";
 
 export const KeysV1 = secretsPlugin.table("keys", {
 	version: 1,
@@ -69,10 +69,10 @@ export const KeysV2 = evolveTable(KeysV1, (t) =>
 );
 
 /**
- * Version 3 changes no row. It came with the logins and notes and keeps an older plugin off a store that has them: as
- * it starts, that one removes every value from the vault that no key names, and theirs would be among them.
+ * Version 3 counts a key's changes (`Rev` in `own.ts`). It also came with the logins and notes and keeps an older plugin
+ * off a store that has them: as it starts, that one removes every value from the vault that no key names.
  */
-const Keys = evolveTable(KeysV2, (t) => t);
+const Keys = evolveTable(KeysV2, (t) => t.add("rev", int({ default: 0 })));
 
 /** Which plugin may read which key: a row is a permission. */
 const Grants = secretsPlugin.table("plugin-grants", {
@@ -119,13 +119,31 @@ export const KeyStore = secretsPlugin.local("store", {
 		keys: queries(KeyRow, { all: obj({}) }),
 		/** Every key, now. */
 		rows: method(obj({}), arr(KeyRow)),
+		/** The keys of one name with the plugins that may read each, all of one moment. */
+		whole: method(obj({ name: str() }), arr(WholeKey)),
 		/** One value, decrypted now. */
 		read: method(Named, str()),
-		add: method(obj({ name: str(), value: str(), about: str(), scope: Scope, machine: opt(MachineId) }), Saved),
-		replace: method(obj({ key: str(), value: str(), seen: Scope })),
-		change: method(obj({ key: str(), about: opt(str()), scope: opt(Scope) }), Saved),
+		add: method(
+			obj({
+				name: str(),
+				value: str(),
+				about: str(),
+				scope: Scope,
+				machine: opt(MachineId),
+				plugin: opt(str()),
+			}),
+			Saved,
+		),
+		replace: method(obj({ key: str(), rev: int(), value: str(), machine: opt(MachineId) }), Saved),
+		change: method(obj({ key: str(), rev: int(), about: opt(str()), scope: opt(Scope) }), Saved),
 		extend: method(
-			obj({ key: str(), seen: Scope, place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }),
+			obj({
+				key: str(),
+				rev: int(),
+				place: opt(union([WorkspaceId, nul()])),
+				machine: opt(MachineId),
+				plugin: opt(str()),
+			}),
 			Saved,
 		),
 		dropMachine: method(obj({ key: str(), machine: MachineId })),
@@ -135,7 +153,6 @@ export const KeyStore = secretsPlugin.local("store", {
 		mayRead: method(obj({ key: str(), plugin: str() }), bool()),
 		/** One value for `plugin`; `null`: it may not read it. */
 		readFor: method(obj({ key: str(), plugin: str() }), union([str(), nul()])),
-		allow: method(obj({ key: str(), plugin: str(), seen: Scope })),
 		disallow: method(obj({ key: str(), plugin: str() })),
 		/** Notes what a plugin asks for. */
 		wish: method(
@@ -152,7 +169,7 @@ export const KeyStore = secretsPlugin.local("store", {
 		/** The wish a card is about; `null`: there is none, or the owner said no since. */
 		asked: method(obj({ ask: str() }), union([Wish, nul()])),
 		/** The plugins that asked for the key's name or may read it. */
-		plugins: method(Named, arr(Use)),
+		plugins: method(Named, obj({ rev: int(), uses: arr(Use) })),
 		...ITEM_MEMBERS,
 	},
 });
@@ -168,9 +185,23 @@ function sharing<Row extends Pick<KeyRow, "key" | "scope">>(rows: readonly Row[]
 
 type Stored = RowOf<ColumnsOf<typeof Keys>>;
 
+/** `scope` with `place` in it too; `null`: everywhere. */
+function widened(scope: Scope, place: WorkspaceId | null): Scope {
+	if (place === null || scope.kind === "everywhere") return EVERYWHERE;
+	return { kind: "places", places: [...new Set([...scope.places, place])] };
+}
+
+/** The machines of `row` with `machine` among them. */
+const withMachine = (row: Pick<Stored, "machines">, machine: MachineId | undefined) => [
+	...new Set([...(row.machines ?? []), ...(machine === undefined ? [] : [machine])]),
+];
+
+export const CHANGED: Saved = { kind: "changed" };
+
 /** A row without its ticket. */
-const shown = ({ key, name, about, scope, machines, savedAt, usedAt }: Omit<Stored, "token">): KeyRow => ({
+const shown = ({ key, rev, name, about, scope, machines, savedAt, usedAt }: Omit<Stored, "token">): KeyRow => ({
 	key,
+	rev,
 	name,
 	about,
 	scope,
@@ -245,13 +276,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				return new TextEncoder().encode(text);
 			};
 			const values = vaultValues(vault, owner, fileVault);
-			const openValue = (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> =>
-				values.open(() => self.tx((tx) => found(tx, key), ctx), ctx);
-			/** The key, if it may still be used where the owner's page said (`seen`). */
-			const asSeen = async (tx: Tx, key: string, seen: Scope) => {
-				const row = await found(tx, key);
-				if (!sameScope(row.scope, seen)) throw refuse(`${row.name} was changed`, messages.message("keyChanged"));
-				return row;
+			const openValue = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<string> =>
+				(
+					await values.open(
+						() => self.tx((tx) => found(tx, key), ctx),
+						({ name }) => name,
+						ctx,
+					)
+				).text;
+			/** Writes a change of the key `row`, which counts (`Rev`). */
+			const write = (tx: Tx, row: Stored, change: Partial<Omit<Stored, "key" | "rev">>) =>
+				tx.update(keys, { key: row.key }, { ...change, rev: row.rev + 1 });
+			/** Lets `plugin` read the key. */
+			const grant = async (tx: Tx, { key, name }: Pick<Stored, "key" | "name">, plugin: string) => {
+				if ((await tx.get(grants, { key, plugin })) === undefined) tx.put(grants, { key, plugin, readAt: 0 });
+				await answer(tx, plugin, name, false);
 			};
 			const items = itemStore(self, values, clash);
 			self.open(
@@ -270,14 +309,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					keys,
 					{
 						map: shown,
-						reads: ["key", "name", "about", "scope", "machines", "savedAt", "usedAt"],
+						reads: ["key", "rev", "name", "about", "scope", "machines", "savedAt", "usedAt"],
 					},
 					// By `by_name`.
 					{ all: (_args: Record<never, never>) => query(Keys).orderBy((row) => row.name, "asc") },
 				),
 				rows: async (_args, ctx) => (await self.tx(every, ctx)).map(shown),
+				whole: ({ name }, ctx) =>
+					self.tx(async (tx) => {
+						const all = [];
+						for (const row of (await every(tx)).filter((each) => each.name === name))
+							all.push({ ...shown(row), readers: (await grantsOf(tx, row.key)).map(({ plugin }) => plugin) });
+						return all;
+					}, ctx),
 				read: ({ key }, ctx) => openValue(key, ctx),
-				add: async ({ name, value, about, scope, machine }, ctx) => {
+				add: async ({ name, value, about, scope, machine, plugin }, ctx) => {
 					const wrong = wrongName(name);
 					if (wrong !== undefined)
 						throw refuse(
@@ -295,58 +341,60 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						if (other !== undefined) return other;
 						const savedAt = epochNow();
 						const machines = machine === undefined ? [] : [machine];
-						tx.put(keys, { key, name, about: about.trim(), scope, machines, token, savedAt, usedAt: 0 });
+						const row = { key, rev: 0, name, about: about.trim(), scope, machines, token, savedAt, usedAt: 0 };
+						tx.put(keys, row);
+						if (plugin !== undefined) await grant(tx, row, plugin);
 						return undefined;
 					}, ctx);
 					if (made === undefined) return { kind: "saved" as const, key };
 					await values.drop(token, ctx);
 					return { kind: "taken" as const, key: made };
 				},
-				replace: async ({ key, value, seen }, ctx) => {
-					const { name } = await self.tx((tx) => asSeen(tx, key, seen), ctx);
-					// A value of its own first: the key gets it only if it is still as seen once the vault is done.
-					const token = await values.put(checked(name, value), ctx);
+				replace: async ({ key, rev, value, machine }, ctx) => {
+					const before = await self.tx((tx) => found(tx, key), ctx);
+					if (before.rev !== rev) return CHANGED;
+					// A value of its own first: the key gets it only if it is still the same once the vault is done.
+					const token = await values.put(checked(before.name, value), ctx);
 					let left = token;
 					try {
-						left = await self.tx(async (tx) => {
-							const before = await asSeen(tx, key, seen);
-							tx.update(keys, { key }, { token, savedAt: epochNow() });
-							return before.token;
+						return await self.tx(async (tx) => {
+							const row = await found(tx, key);
+							if (row.rev !== rev) return CHANGED;
+							write(tx, row, { token, savedAt: later(row.savedAt), machines: withMachine(row, machine) });
+							left = row.token;
+							return { kind: "saved" as const, key };
 						}, ctx);
 					} finally {
 						await values.drop(left, ctx);
 					}
-					return null;
 				},
-				change: ({ key, about, scope }, ctx) =>
+				change: ({ key, rev, about, scope }, ctx) =>
 					self.tx(async (tx) => {
 						const row = await found(tx, key);
+						if (row.rev !== rev) return CHANGED;
 						const other = scope === undefined ? undefined : await clash(tx, row, scope);
 						if (other !== undefined) return { kind: "taken" as const, key: other };
-						tx.update(
-							keys,
-							{ key },
-							{
-								...(about === undefined ? {} : { about: about.trim() }),
-								...(scope === undefined ? {} : { scope }),
-							},
-						);
+						write(tx, row, {
+							...(about === undefined ? {} : { about: about.trim() }),
+							...(scope === undefined ? {} : { scope }),
+						});
 						return { kind: "saved" as const, key };
 					}, ctx),
-				extend: ({ key, seen, place, machine }, ctx) =>
+				extend: ({ key, rev, place, machine, plugin }, ctx) =>
 					self.tx(async (tx) => {
-						const row = await asSeen(tx, key, seen);
+						const row = await found(tx, key);
+						if (row.rev !== rev) return CHANGED;
 						const scope = place === undefined ? row.scope : widened(row.scope, place);
 						const other = await clash(tx, row, scope);
 						if (other !== undefined) return { kind: "taken" as const, key: other };
-						const machines = [...new Set([...(row.machines ?? []), ...(machine === undefined ? [] : [machine])])];
-						tx.update(keys, { key }, { scope, machines });
+						write(tx, row, { scope, machines: withMachine(row, machine) });
+						if (plugin !== undefined) await grant(tx, row, plugin);
 						return { kind: "saved" as const, key };
 					}, ctx),
 				dropMachine: ({ key, machine }, ctx) =>
 					self.tx(async (tx) => {
-						const { machines } = await found(tx, key);
-						tx.update(keys, { key }, { machines: (machines ?? []).filter((each) => each !== machine) });
+						const row = await found(tx, key);
+						write(tx, row, { machines: (row.machines ?? []).filter((each) => each !== machine) });
 						return null;
 					}, ctx),
 				remove: async ({ key }, ctx) => {
@@ -380,18 +428,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// Opening can take a while: a permission taken back meanwhile counts.
 					return (await self.tx((tx) => tx.get(grants, { key, plugin }), ctx)) === undefined ? null : value;
 				},
-				allow: ({ key, plugin, seen }, ctx) =>
-					self.tx(async (tx) => {
-						const { name } = await asSeen(tx, key, seen);
-						if ((await tx.get(grants, { key, plugin })) === undefined) tx.put(grants, { key, plugin, readAt: 0 });
-						await answer(tx, plugin, name, false);
-						return null;
-					}, ctx),
 				disallow: ({ key, plugin }, ctx) =>
 					self.tx(async (tx) => {
-						const { name } = await found(tx, key);
+						const row = await found(tx, key);
 						tx.delete(grants, { key, plugin });
-						await answer(tx, plugin, name, true);
+						write(tx, row, {});
+						await answer(tx, plugin, row.name, true);
 						return null;
 					}, ctx),
 				wish: ({ plugin, name, workspace, why }, ctx) =>
@@ -446,13 +488,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx),
 				plugins: ({ key }, ctx) =>
 					self.tx(async (tx) => {
-						const { name } = await found(tx, key);
+						const { name, rev } = await found(tx, key);
 						const uses = new Map<string, Static<typeof Use>>();
 						for (const { plugin, why, ...wish } of await wishesOf(tx))
 							if (wish.name === name) uses.set(plugin, { plugin, why, allowed: false, readAt: 0 });
 						for (const { plugin, readAt } of await grantsOf(tx, key))
 							uses.set(plugin, { plugin, why: uses.get(plugin)?.why ?? "", allowed: true, readAt });
-						return [...uses.values()].toSorted((a, b) => a.plugin.localeCompare(b.plugin));
+						return { rev, uses: [...uses.values()].toSorted((a, b) => a.plugin.localeCompare(b.plugin)) };
 					}, ctx),
 				...items.members,
 			};

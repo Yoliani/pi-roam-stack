@@ -12,13 +12,16 @@ import styles from "./secrets.module.css";
 export function Plugins({ held, row }: { readonly held: HeldKeys; readonly row: KeyRow }) {
 	const { t } = useMessages(messages);
 	const { overlap, error } = useAction(held);
-	const [uses, setUses] = useState<readonly PluginUse[]>();
+	const [read, setRead] = useState<{ readonly rev: number; readonly uses: readonly PluginUse[] }>();
 	const { plain } = held;
 	const load = useCallback(async () => {
-		const read = await overlap((ctx) => plain.plugins({ key: row.key }, ctx));
-		if (read.kind === "done") setUses(read.value);
+		const done = await overlap((ctx) => plain.plugins({ key: row.key }, ctx));
+		if (done.kind === "done")
+			setRead((before) => (before !== undefined && before.rev > done.value.rev ? before : done.value));
 	}, [overlap, plain, row.key]);
-	useEffect(() => void load(), [load]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: read again with each change of the key, a permission too.
+	useEffect(() => void load(), [load, row.rev]);
+	const uses = read?.uses;
 	return (
 		<section aria-label={t("plugins")} className={styles.where} data-secrets-plugins="">
 			<h3 className={styles.label}>{t("plugins")}</h3>
@@ -30,7 +33,15 @@ export function Plugins({ held, row }: { readonly held: HeldKeys; readonly row: 
 					<Text className={styles.muted}>{t("pluginsNote")}</Text>
 					<RowList>
 						{uses.map((use) => (
-							<Use held={held} key={use.plugin} onChanged={load} row={row} use={use} />
+							<Use
+								held={held}
+								key={use.plugin}
+								onChanged={load}
+								// Both are on the page: the older of the two is what the person saw.
+								rev={Math.min(read?.rev ?? 0, row.rev)}
+								row={row}
+								use={use}
+							/>
 						))}
 					</RowList>
 				</>
@@ -43,16 +54,20 @@ export function Plugins({ held, row }: { readonly held: HeldKeys; readonly row: 
 function Use({
 	held,
 	row,
+	rev,
 	use,
 	onChanged,
 }: {
 	readonly held: HeldKeys;
 	readonly row: KeyRow;
+	readonly rev: number;
 	readonly use: PluginUse;
 	readonly onChanged: () => Promise<void>;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
+	const [changed, setChanged] = useState(false);
+	const error = changed ? t("keyChanged") : action.error;
 	const { plugin, title, why, allowed, readAt } = use;
 	const words = [
 		title === null ? t("pluginGone") : plugin,
@@ -69,15 +84,17 @@ function Use({
 				label={title ?? plugin}
 				onChange={async (on) => {
 					const at = { key: row.key, plugin };
+					setChanged(false);
 					const done = await action.run((ctx) =>
-						on ? held.plain.allow({ ...at, seen: row.scope }, ctx) : held.plain.disallow(at, ctx),
+						on ? held.plain.extend({ ...at, rev }, ctx) : held.plain.disallow(at, ctx),
 					);
+					if (done.kind === "done" && done.value?.kind === "changed") setChanged(true);
 					if (done.kind === "done") await onChanged();
 				}}
 			/>
-			{action.error === undefined ? null : (
+			{error === undefined ? null : (
 				<li>
-					<ErrorLine text={action.error} />
+					<ErrorLine text={error} />
 				</li>
 			)}
 		</>

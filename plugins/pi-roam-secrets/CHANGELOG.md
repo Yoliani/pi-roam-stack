@@ -10,8 +10,11 @@
 - A form with a login or a note in it is covered after 30 seconds without typing.
 - What you type for a key goes back to dots after 30 seconds, or when you leave the tab.
 - Fixed: a command that waited for its machine still got a key you took back meanwhile, and a plugin one whose value was still being opened.
-- Fixed: a card could allow a plugin or an agent more than it said, if the key's places were changed while it was open. Nothing is done then, and the card says how it is now.
-- Fixed: values are hidden in every way an address can encode them, and accented letters in the other case.
+- **Two tabs, or a slow one:** what you do is done only to what you saw. If something was changed elsewhere meanwhile, nothing is saved or allowed, what you typed stays, and you see how it is now. Before, a card could allow more than it said, and a project taken back could come back.
+- A card that offers a key to one project more names the other machines and plugins that come along.
+- The form for a new value says who gets it.
+- Fixed: values are hidden in every way addresses, HTML and JSON can encode them, and accented letters in the other case.
+- Fixed: a command's output with thousands of unfinished terminal titles held up all of Pi for seconds.
 - "Only in…" says that a key is still allowed everywhere until you choose a project.
 - The list shows all your keys at once, without "Show more".
 - **There is no way back to 0.1.2:** it refuses to open the data once this version ran. Your keys and permissions stay as they are.

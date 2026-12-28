@@ -1,16 +1,19 @@
 // The form of a login or a note, for a new one and to change one. It starts with what is kept, but for the password:
-// that one isn't loaded, and an empty field keeps it.
+// that one isn't loaded, and an empty field keeps it. If it was changed elsewhere meanwhile, nothing is saved, and the
+// person sees the newer one beside what they typed.
 
-import { Button, Field, Form, Input, Stack, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, Form, Input, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
+import { ChangedMeanwhile } from "./changed.tsx";
 import { Cover } from "./cover.tsx";
 import type { HeldItems } from "./key-list.tsx";
 import { messages } from "./messages.ts";
-import type { ItemRow, Parts } from "./own.ts";
+import type { FormStart, ItemRow, Parts } from "./own.ts";
 import { PasswordField } from "./password-field.tsx";
 import { hiddenAs, LINE_MAX, NOTE_MAX, plainLine, TITLE_MAX, titled } from "./rules.ts";
 import styles from "./secrets.module.css";
+import { UsedBy } from "./uses.tsx";
 
 /** Nothing for a browser or a password manager to remember, correct or fill in. */
 const QUIET = {
@@ -32,58 +35,78 @@ type Props = {
 };
 
 export function AddItem({ kind, ...props }: Props & { readonly kind: ItemRow["kind"] }) {
-	return <ItemForm {...props} kind={kind} row={undefined} start={EMPTY} />;
+	return <ItemForm {...props} gone={false} id={undefined} kind={kind} start={undefined} />;
 }
 
-export function ChangeItem({ row, ...props }: Props & { readonly row: ItemRow }) {
+export function ChangeItem({
+	id,
+	...props
+}: Props & {
+	readonly id: string;
+	readonly kind: ItemRow["kind"];
+	/** It was deleted elsewhere since. */
+	readonly gone: boolean;
+}) {
 	const { held } = props;
 	const { overlap, error } = useAction(held);
-	const [start, setStart] = useState<Parts>();
+	const [start, setStart] = useState<FormStart>();
 	const { plain } = held;
 	useEffect(() => {
-		void overlap((ctx) => plain.form({ key: row.key }, ctx)).then((read) => {
-			if (read.kind === "done") setStart({ ...read.value, password: "" });
+		void overlap((ctx) => plain.form({ key: id }, ctx)).then((read) => {
+			if (read.kind === "done") setStart(read.value);
 		});
-	}, [overlap, plain, row.key]);
+	}, [overlap, plain, id]);
 	if (start === undefined) return <ErrorLine text={error} />;
-	return <ItemForm {...props} kind={row.kind} row={row} start={start} />;
+	return <ItemForm {...props} id={id} start={start} />;
 }
 
 function ItemForm({
 	held,
+	id,
 	kind,
-	row: now,
+	gone,
 	start,
 	onDone,
 	onCancel,
-}: Props & { readonly kind: ItemRow["kind"]; readonly row: ItemRow | undefined; readonly start: Parts }) {
+}: Props & {
+	readonly id: string | undefined;
+	readonly kind: ItemRow["kind"];
+	readonly gone: boolean;
+	readonly start: FormStart | undefined;
+}) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	// As it was when the form opened: what is saved elsewhere meanwhile isn't overwritten, and
-	// agents allowed meanwhile get nothing.
-	const [row] = useState(now);
-	const [title, setTitle] = useState(row?.title ?? "");
-	const [parts, setParts] = useState(start);
+	/** What the person saw of it last: only that is changed, never what came after. */
+	const [seen, setSeen] = useState(start);
+	/** What was saved elsewhere since. */
+	const [newer, setNewer] = useState<FormStart>();
+	const [title, setTitle] = useState(start?.title ?? "");
+	const [parts, setParts] = useState<Parts>(start === undefined ? EMPTY : partsOf(start));
 	const put = (part: keyof Parts) => (value: string) => setParts((before) => ({ ...before, [part]: value }));
 	const { website, username, password, note } = parts;
-	const shared = now?.agents != null;
-	const something = kind === "note" ? note.trim() !== "" : row !== undefined || Object.values(parts).some(Boolean);
+	// One that is gone is saved as a new one, which is private.
+	const kept = gone ? undefined : seen;
+	const agents = kept?.agents ?? null;
+	const something = kind === "note" ? note.trim() !== "" : kept !== undefined || Object.values(parts).some(Boolean);
 	const ready =
 		titled(title) !== "" &&
 		something &&
+		newer === undefined &&
 		plainLine(website) &&
 		plainLine(username) &&
-		(!shared || password === "" || hiddenAs(password) === "ok");
+		(agents === null || password === "" || hiddenAs(password) === "ok");
 	const save = async () => {
 		if (!ready) return;
 		const saved = await action.run(async (ctx) => {
-			if (row === undefined) return (await held.plain.add({ kind, title, ...parts }, ctx)).key;
+			if (kept === undefined || id === undefined) return (await held.plain.add({ kind, title, ...parts }, ctx)).key;
 			const { password: next, ...rest } = parts;
-			const change = { key: row.key, seen: row.savedAt, agents: row.agents, title, ...rest };
-			await held.plain.change({ ...change, ...(next === "" ? {} : { password: next }) }, ctx);
-			return row.key;
+			const change = { key: id, rev: kept.rev, title, ...rest, ...(next === "" ? {} : { password: next }) };
+			const answer = await held.plain.change(change, ctx);
+			if (answer.kind === "saved") return answer.key;
+			setNewer(await held.plain.form({ key: id }, ctx));
+			return undefined;
 		});
-		if (saved.kind === "done") onDone(saved.value);
+		if (saved.kind === "done" && saved.value !== undefined) onDone(saved.value);
 	};
 	const line = (part: "website" | "username", label: string) => (
 		<Line
@@ -98,10 +121,30 @@ function ItemForm({
 	return (
 		<Cover>
 			<Form
-				aria-label={t(row !== undefined ? "change" : kind === "login" ? "addLogin" : "addNote")}
+				aria-label={t(start !== undefined ? "change" : kind === "login" ? "addLogin" : "addNote")}
 				onFormSubmit={() => void save()}
 			>
 				<Stack align="stretch" gap="medium">
+					{gone ? (
+						<strong data-secrets-gone="" role="alert">
+							{t(kind === "login" ? "goneLogin" : "goneNote")}
+						</strong>
+					) : newer === undefined ? null : (
+						<ChangedMeanwhile
+							onKeep={() => {
+								setSeen(newer);
+								setNewer(undefined);
+							}}
+							onTake={() => {
+								setSeen(newer);
+								setTitle(newer.title);
+								setParts(partsOf(newer));
+								setNewer(undefined);
+							}}
+						>
+							<Newer kind={kind} newer={newer} />
+						</ChangedMeanwhile>
+					)}
 					<Line
 						autoFocus
 						data={{ "data-secrets-title-field": "" }}
@@ -116,12 +159,13 @@ function ItemForm({
 							{line("website", t("website"))}
 							{line("username", t("username"))}
 							<PasswordField
-								keeps={row !== undefined}
+								keeps={kept !== undefined}
 								onChange={put("password")}
 								onEnter={() => void save()}
-								shared={shared}
+								shared={agents !== null}
 								value={password}
 							/>
+							{agents === null ? null : <AgentsLine agents={agents} />}
 						</>
 					)}
 					<Field.Root>
@@ -141,12 +185,53 @@ function ItemForm({
 							{t("cancel")}
 						</Button>
 						<Button data-secrets-save="" disabled={!ready} pending={action.pending} type="submit">
-							{t("save")}
+							{t(gone ? "saveNew" : "save")}
 						</Button>
 					</div>
 				</Stack>
 			</Form>
 		</Cover>
+	);
+}
+
+const partsOf = ({ website, username, note }: FormStart): Parts => ({ website, username, password: "", note });
+
+/** Who gets a new password with this form. */
+function AgentsLine({ agents }: { readonly agents: NonNullable<ItemRow["agents"]> }) {
+	const { t } = useMessages(messages);
+	return (
+		<div data-secrets-form-agents="">
+			<Text>{t("formAgents", agents.name)}</Text>
+			<UsedBy of={agents} />
+		</div>
+	);
+}
+
+/** What was saved elsewhere, to read beside what is in the form. */
+function Newer({ kind, newer }: { readonly kind: ItemRow["kind"]; readonly newer: FormStart }) {
+	const { t } = useMessages(messages);
+	const { title, website, username, note, agents } = newer;
+	const texts = [
+		[t("title"), title],
+		...(kind === "note"
+			? []
+			: [
+					[t("website"), website],
+					[t("username"), username],
+				]),
+		[t(kind === "note" ? "noteText" : "noteOptional"), note],
+	].filter(([, text]) => text !== "");
+	return (
+		<>
+			{texts.map(([label, text]) => (
+				<div key={label}>
+					<span className={styles.muted}>{label}</span>
+					<pre className={`${styles.shown} ${styles.prose}`}>{text}</pre>
+				</div>
+			))}
+			{kind === "note" ? null : <Text className={styles.muted}>{t("changedPassword")}</Text>}
+			{agents === null ? null : <AgentsLine agents={agents} />}
+		</>
 	);
 }
 

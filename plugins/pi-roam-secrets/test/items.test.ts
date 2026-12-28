@@ -41,18 +41,17 @@ const addLogin = async (title: string, parts: Partial<typeof LOGIN> = {}) =>
 	(await items((own, ctx) => own.add({ kind: "login", title, ...LOGIN, ...parts }, ctx))).key;
 const addNote = async (title: string, note = TEXT) =>
 	(await items((own, ctx) => own.add({ kind: "note", title, ...NOTHING, note }, ctx))).key;
-const agentsOf = async (key: string) => (await listed()).find((row) => row.key === key)!.agents;
-const share = async (key: string, name: string, scope: Scope = EVERYWHERE) => {
-	const was = (await agentsOf(key))?.name ?? null;
-	return items((own, ctx) => own.share({ key, was, name, scope }, ctx));
-};
+const share = (key: string, name: string, scope: Scope = EVERYWHERE) =>
+	items(async (own, ctx) => own.share({ key, rev: (await own.form({ key }, ctx)).rev, name, scope }, ctx));
+const allowMachine = (key: string, machine: MachineId) =>
+	items(async (own, ctx) => own.allowMachine({ key, rev: (await own.form({ key }, ctx)).rev, machine }, ctx));
 const read = async (key: string, part: keyof typeof LOGIN) =>
 	(await items((own, ctx) => own.read({ key, part }, ctx))).value;
-const change = async (key: string, parts: Partial<typeof LOGIN>, title = "Shop admin") => {
-	const { savedAt: seen, agents } = (await listed()).find((row) => row.key === key)!;
-	const form = await items((own, ctx) => own.form({ key }, ctx));
-	return items((own, ctx) => own.change({ key, seen, agents, title, ...form, ...parts }, ctx));
-};
+const change = (key: string, parts: Partial<typeof LOGIN>, title = "Shop admin") =>
+	items(async (own, ctx) => {
+		const { agents: _agents, ...form } = await own.form({ key }, ctx);
+		return own.change({ key, ...form, title, ...parts }, ctx);
+	});
 const look = (session: SessionId, machine: MachineId = pi.device) =>
 	pi.agents(session, async (agents, ctx) => (await agents.look({ machine }, ctx)).keys);
 const run = (session: SessionId, command: string, keys: string[], machine: MachineId = pi.device) =>
@@ -66,7 +65,7 @@ describe("the owner", () => {
 		const rows = await listed();
 		const common = { agents: null, usedAt: 0 };
 		assert.deepEqual(
-			rows.map(({ savedAt: _at, ...row }) => row),
+			rows.map(({ savedAt: _at, rev: _rev, ...row }) => row),
 			[
 				{ key: login, kind: "login", title: "Shop admin", ...common },
 				{ key: note, kind: "note", title: "Storage room", ...common },
@@ -106,31 +105,6 @@ describe("the owner", () => {
 				return true;
 			});
 		assert.deepEqual(await listed(), []);
-	});
-
-	it("can't undo a change made elsewhere meanwhile with an older form", async () => {
-		const key = await addLogin("Shop admin");
-		const { savedAt: seen } = (await listed())[0]!;
-		await new Promise((later) => setTimeout(later, 5));
-		await change(key, { password: "a-newer-password-1" });
-		const old = { key, seen, agents: null, title: "Shop admin", website: "", username: "old", note: "" };
-		await assert.rejects(
-			items((own, ctx) => own.change(old, ctx)),
-			/changed meanwhile/,
-		);
-		assert.deepEqual(
-			[await read(key, "password"), await read(key, "username")],
-			["a-newer-password-1", LOGIN.username],
-		);
-		const { savedAt } = (await listed())[0]!;
-		const both = await Promise.allSettled(
-			["first-password-1", "second-password-2"].map((password) =>
-				items((own, ctx) => own.change({ ...old, seen: savedAt, password }, ctx)),
-			),
-		);
-		assert.deepEqual(both.map(({ status }) => status).toSorted(), ["fulfilled", "rejected"]);
-		const kept = ["first-password-1", "second-password-2"][both.findIndex(({ status }) => status === "fulfilled")];
-		assert.equal(await read(key, "password"), kept);
 	});
 });
 
@@ -209,35 +183,19 @@ describe("a login allowed for agents", () => {
 			[false],
 		);
 		await assert.rejects(run(inShop, "true", ["SHOP_ADMIN"], box), /may not be used on the machine/);
-		await items((own, ctx) => own.allowMachine({ key, machine: box, on: true }, ctx));
+		await allowMachine(key, box);
 		assert.equal((await run(inShop, "echo ok", ["SHOP_ADMIN"], box)).output, "ok\n");
 		await share(key, "SHOP_ADMIN");
 		assert.deepEqual((await listed())[0]!.agents, { name: "SHOP_ADMIN", scope: EVERYWHERE, machines: [box] });
-		await items((own, ctx) => own.allowMachine({ key, machine: box, on: false }, ctx));
+		await items((own, ctx) => own.dropMachine({ key, machine: box }, ctx));
 		await assert.rejects(run(inShop, "true", ["SHOP_ADMIN"], box), /may not be used on the machine/);
-		await items((own, ctx) => own.allowMachine({ key, machine: box, on: true }, ctx));
+		await allowMachine(key, box);
 		await items((own, ctx) => own.unshare({ key }, ctx));
 		assert.deepEqual((await listed())[0]!.agents, null);
 		assert.deepEqual(await look(inShop), []);
 		await assert.rejects(run(inShop, "true", ["SHOP_ADMIN"]), /there is no key/);
 		await share(key, "SHOP_ADMIN");
 		assert.deepEqual((await listed())[0]!.agents!.machines, [], "allowed anew, on no machine from before");
-	});
-
-	it("not by a page that is out of date: neither allowed again once it was made private, nor widened by a new name", async () => {
-		const key = await addLogin("Shop admin");
-		await share(key, "SHOP_ADMIN", { kind: "places", places: [await pi.makeProject("Shop")] });
-		const late = (was: string | null, name: string, scope?: Scope) =>
-			items((own, ctx) => own.share({ key, was, name, ...(scope === undefined ? {} : { scope }) }, ctx));
-		const before = await agentsOf(key);
-		await assert.rejects(late(null, "OTHER_ADMIN", EVERYWHERE), /changed meanwhile/);
-		assert.deepEqual(await agentsOf(key), before);
-		await late("SHOP_ADMIN", "OTHER_ADMIN");
-		assert.deepEqual(await agentsOf(key), { ...before, name: "OTHER_ADMIN" }, "a new name leaves the rest");
-		await items((own, ctx) => own.unshare({ key }, ctx));
-		await assert.rejects(late("OTHER_ADMIN", "OTHER_ADMIN", EVERYWHERE), /changed meanwhile/);
-		await assert.rejects(late(null, "OTHER_ADMIN"), /changed meanwhile/, "where has to be said");
-		assert.equal(await agentsOf(key), null);
 	});
 
 	it("never with a password that can't be hidden, and says why; nor a note", async () => {
@@ -273,7 +231,7 @@ it("a command that waited for its machine gets nothing that was taken back meanw
 	const allowed = async (name: string) => {
 		const key = await addLogin(name);
 		await share(key, name);
-		await items((own, ctx) => own.allowMachine({ key, machine: box, on: true }, ctx));
+		await allowMachine(key, box);
 		return key;
 	};
 	const logins = {
@@ -281,7 +239,11 @@ it("a command that waited for its machine gets nothing that was taken back meanw
 		scope: await allowed("L_SCOPE"),
 		name: await allowed("L_NAME"),
 	};
-	const addKey = async (name: string) => (await pi.add(name, "demo_value_1Ab8Cd3Ef6Gh", EVERYWHERE, box)).key;
+	const addKey = async (name: string) => {
+		const saved = await pi.add(name, "demo_value_1Ab8Cd3Ef6Gh", EVERYWHERE, box);
+		assert.ok(saved.kind === "saved");
+		return saved.key;
+	};
 	const keys = { machine: await addKey("K_MACHINE"), scope: await addKey("K_SCOPE"), stays: await addKey("K_STAYS") };
 	const world = globalThis as { boxGate?: () => Promise<void> };
 	let [reached, go] = [() => {}, () => {}];
@@ -307,11 +269,13 @@ it("a command that waited for its machine gets nothing that was taken back meanw
 		// Every one of them is past its first check.
 		await new Promise((later) => setTimeout(later, 500));
 		const only: Scope = { kind: "places", places: [shop] };
-		await items((own, ctx) => own.allowMachine({ key: logins.machine, machine: box, on: false }, ctx));
+		await items((own, ctx) => own.dropMachine({ key: logins.machine, machine: box }, ctx));
 		await share(logins.scope, "L_SCOPE", only);
 		await share(logins.name, "L_OTHER");
 		await pi.own((own, ctx) => own.dropMachine({ key: keys.machine, machine: box }, ctx));
-		await pi.own((own, ctx) => own.change({ key: keys.scope, scope: only }, ctx));
+		await pi.own(async (own, ctx) =>
+			own.change({ key: keys.scope, rev: (await own.look({ key: keys.scope }, ctx)).rev, scope: only }, ctx),
+		);
 		go();
 		const said = await Promise.all(ran);
 		assert.match(said[0]!, /L_MACHINE may not be used on the machine/);

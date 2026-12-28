@@ -13,7 +13,7 @@ import {
 	useMessages,
 	useRolePlaces,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { messages } from "./messages.ts";
 import type { Saved, Scope } from "./own.ts";
 import { PLACES_MAX } from "./rules.ts";
@@ -128,21 +128,30 @@ export function useSaveWords(places: readonly Place[] | undefined): (scope: Scop
  */
 export function WhereField({
 	scope,
+	disabled = false,
 	onChange,
 }: {
 	readonly scope: Scope | undefined;
+	/** The last choice is still being saved. */
+	readonly disabled?: boolean;
 	readonly onChange: (scope: Scope | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { places, error } = usePlaces();
-	const [kind, setKind] = useState(scope?.kind);
+	/** "Only in…" was pressed and no project is ticked yet: until then what `scope` says holds. */
+	const [open, setOpen] = useState(false);
+	const within = scope?.kind === "places";
+	useEffect(() => {
+		if (within) setOpen(false);
+	}, [within]);
+	const kind = open ? "places" : scope?.kind;
 	const only = kind === "places";
 	const [asked, setAsked] = useState("");
 	const chosen = scope?.kind === "places" ? scope.places : [];
 	const wanted = asked.trim().toLowerCase();
 	const found = places?.filter(({ name, above }) => `${above} ${name}`.toLowerCase().includes(wanted));
 	const choose = (kind: Scope["kind"]) => {
-		setKind(kind);
+		setOpen(kind === "places" && !within);
 		if (kind === "everywhere") onChange({ kind });
 		else onChange(chosen.length > 0 ? { kind, places: [...chosen] } : undefined);
 	};
@@ -150,6 +159,8 @@ export function WhereField({
 		// What is gone leaves with the next change.
 		const live = chosen.filter((each) => places?.some((place) => place.workspace === each));
 		const next = on ? [...live, workspace] : live.filter((each) => each !== workspace);
+		// In a form the last one unticked leaves "Only in…" as it is.
+		if (next.length === 0) setOpen(true);
 		onChange(next.length > 0 ? { kind: "places", places: next } : undefined);
 	};
 	return (
@@ -157,6 +168,7 @@ export function WhereField({
 			<SegmentedControl.Root<Scope["kind"]>
 				aria-label={t("where")}
 				className={styles.choice}
+				disabled={disabled}
 				onValueChange={([kind]) => {
 					if (kind !== undefined) choose(kind);
 				}}
@@ -188,7 +200,7 @@ export function WhereField({
 										checked={on}
 										data={{ "data-secrets-place": name }}
 										description={[above, twin].filter((each) => each !== "").join(" · ") || undefined}
-										disabled={!on && chosen.length >= PLACES_MAX}
+										disabled={disabled || (!on && chosen.length >= PLACES_MAX)}
 										key={workspace}
 										label={name}
 										onChange={(next) => check(workspace, next)}
@@ -200,6 +212,7 @@ export function WhereField({
 					{chosen.length > 0 ? null : <Text className={styles.muted}>{t("choosePlace")}</Text>}
 				</>
 			)}
+			{open && scope?.kind === "everywhere" ? <output>{t("stillEverywhere")}</output> : null}
 			<ErrorLine text={error} />
 		</div>
 	);
@@ -219,23 +232,24 @@ export function Where({
 }) {
 	const { t } = useMessages(messages);
 	const where = useAction();
-	/** The last project was unticked, or none is ticked yet in place of everywhere; or the choice is taken by another. */
-	const [open, setOpen] = useState<"last" | "everywhere" | "taken">();
+	/** The last project was unticked; the choice is taken by another; or this was changed elsewhere, and nothing done. */
+	const [said, setSaid] = useState<"last" | "taken" | "changed">();
 	return (
 		<div className={styles.where}>
 			<h3 className={styles.label}>{label}</h3>
 			<WhereField
+				// One at a time: each goes on from what the one before came to.
+				disabled={where.pending}
 				onChange={async (next) => {
-					if (next === undefined) return setOpen(scope.kind === "places" ? "last" : "everywhere");
-					setOpen(undefined);
-					const saved = await where.overlap((ctx) => onSave(next, ctx));
-					if (saved.kind === "done" && saved.value.kind === "taken") setOpen("taken");
+					setSaid(next === undefined && scope.kind === "places" ? "last" : undefined);
+					if (next === undefined) return;
+					const saved = await where.run((ctx) => onSave(next, ctx));
+					if (saved.kind === "done" && saved.value.kind !== "saved") setSaid(saved.value.kind);
 				}}
 				scope={scope}
 			/>
-			{open === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
-			{open === "everywhere" && scope.kind === "everywhere" ? <output>{t("stillEverywhere")}</output> : null}
-			<ErrorLine text={open === "taken" ? t("taken", name) : where.error} />
+			{said === "last" ? <output className={styles.muted}>{t("choosePlace")}</output> : null}
+			<ErrorLine text={said === "taken" ? t("taken", name) : said === "changed" ? t("keyChanged") : where.error} />
 		</div>
 	);
 }

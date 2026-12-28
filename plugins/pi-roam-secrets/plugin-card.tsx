@@ -7,15 +7,12 @@ import { ErrorLine, type RequestFormProps, useAction, useHeld, useMessages } fro
 import { useCallback, useEffect, useState } from "react";
 import type { PluginKeyRequest } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type KeyRow, OwnKeys, type PluginAsk, type Scope, widened } from "./own.ts";
+import { OwnKeys, type PluginAsk, type Saved } from "./own.ts";
 import { usePlaceLabel, usePlaces } from "./places.tsx";
 import { type HeldOwn, NO_READ, Others, usePlacesStamp, ValueForm } from "./request-card.tsx";
 import styles from "./secrets.module.css";
 
 type Props = RequestFormProps<Static<typeof PluginKeyRequest.input>, Static<typeof PluginKeyRequest.answer>>;
-
-/** A key, and where the card said it may be used: if that changed since, nothing is allowed. */
-type Said = { readonly key: string; readonly seen: Scope };
 
 export function PluginRequestLine({ input }: Pick<Props, "input">) {
 	const { t } = useMessages(messages);
@@ -54,7 +51,9 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	const { places, error: unplaced } = usePlaces();
 	const label = usePlaceLabel(places);
 	const stamp = usePlacesStamp(places, form.workspace);
-	const [taken, setTaken] = useState(false);
+	const [refused, setRefused] = useState<"taken" | "changed">();
+	/** What was typed stays, whatever the card turns out to be about after a refusal. */
+	const [value, setValue] = useState("");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: read again when a place it speaks of changed.
 	useEffect(() => void load(), [load, stamp]);
 	if (asked === undefined || places === undefined) return <ErrorLine text={unread ?? unplaced} />;
@@ -74,35 +73,23 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 			</>
 		);
 	const { plugin, title, name, standing } = asked;
-	/**
-	 * Does `act`, which answers the key to allow and where the card said it may be used; then tells the plugin.
-	 * `undefined`: a key of the name is in one of the places.
-	 */
-	const settle = async (act: (ctx: Context) => Promise<Said | undefined>): Promise<boolean> => {
-		if (!form.canAnswer) return false;
-		setTaken(false);
-		const done = await action.run(async (ctx) => {
-			const said = await act(ctx);
-			if (said !== undefined) await plain.allow({ ...said, plugin }, ctx);
-			return said !== undefined;
-		});
-		if (done.kind === "done" && done.value) {
+	/** Does `act`, one call that does all the card says or nothing; then tells the plugin. */
+	const settle = async (act: (ctx: Context) => Promise<Saved>): Promise<void> => {
+		if (!form.canAnswer) return;
+		setRefused(undefined);
+		const done = await action.run(act);
+		if (done.kind === "done" && done.value.kind === "saved") {
+			setValue("");
 			await form.answer({});
-			return true;
+			return;
 		}
-		if (done.kind === "done") setTaken(true);
-		// What there is may have changed: a key saved before the permission failed, or by somebody else.
+		if (done.kind === "done" && done.value.kind !== "saved") setRefused(done.value.kind);
+		// What there is may have changed: it says how that is now.
 		await load();
-		return false;
 	};
-	const { here, others, place } = standing;
-	const kept = here !== null || others.length > 0;
-	const extend = ({ key, scope }: KeyRow) =>
-		settle(async (ctx) =>
-			(await plain.extend({ key, seen: scope, place }, ctx)).kind === "saved"
-				? { key, seen: widened(scope, place) }
-				: undefined,
-		);
+	const { others, place } = standing;
+	const here = value === "" ? standing.here : null;
+	const kept = value === "" && (here !== null || others.length > 0);
 	return (
 		<Stack align="stretch" gap={form.compact ? "small" : "medium"}>
 			<Text className={styles.muted} data-secrets-plugin-line="">
@@ -121,7 +108,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 						{decline}
 						<Button
 							data-secrets-plugin-allow=""
-							onClick={() => void settle(async () => ({ key: here.key, seen: here.scope }))}
+							onClick={() => void settle((ctx) => plain.extend({ key: here.key, rev: here.rev, plugin }, ctx))}
 							pending={pending}
 						>
 							{here.scope.kind === "everywhere"
@@ -140,7 +127,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 					<Others
 						name={name}
 						noProject={t("pluginNoProject")}
-						onAllow={(row) => void extend(row)}
+						onAllow={({ key, rev }) => void settle((ctx) => plain.extend({ key, rev, place, plugin }, ctx))}
 						pending={pending}
 						places={places}
 						standing={standing}
@@ -153,19 +140,20 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 					decline={decline}
 					name={name}
 					noProject={t("pluginNoPlace")}
-					onSave={(value, scope) =>
-						settle(async (ctx) => {
-							const saved = await plain.add({ name, value, about: form.why.trim(), scope }, ctx);
-							return saved.kind === "saved" ? { key: saved.key, seen: scope } : undefined;
-						})
+					onSave={(scope) =>
+						settle((ctx) => plain.add({ name, value, about: form.why.trim(), scope, plugin }, ctx))
 					}
+					onType={setValue}
 					pending={pending}
 					place={place}
 					places={places}
 					replaces={null}
+					value={value}
 				/>
 			)}
-			<ErrorLine text={taken ? t("askTaken", name) : action.error} />
+			<ErrorLine
+				text={refused === "taken" ? t("askTaken", name) : refused === "changed" ? t("keyChanged") : action.error}
+			/>
 		</Stack>
 	);
 }

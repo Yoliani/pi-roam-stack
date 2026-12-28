@@ -12,6 +12,7 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
+import { ChangedMeanwhile } from "./changed.tsx";
 import type { HeldItems } from "./key-list.tsx";
 import { Machines } from "./machines.tsx";
 import { messages } from "./messages.ts";
@@ -19,15 +20,21 @@ import type { ItemRow, Opened, Scope } from "./own.ts";
 import { usePlaces, useSaveWords, Where, WhereField } from "./places.tsx";
 import { NAME_MAX, nameFrom, variablesOf, wrongLoginName } from "./rules.ts";
 import styles from "./secrets.module.css";
+import { UsedBy } from "./uses.tsx";
 
-type Props = { readonly held: HeldItems; readonly row: ItemRow };
+type Props = {
+	readonly held: HeldItems;
+	readonly row: ItemRow;
+	/** What the page shows of it (`Rev`). */
+	readonly rev: number;
+};
 
-export function LoginAgents({ held, row, password }: Props & { readonly password: Opened["password"] }) {
+export function LoginAgents({ held, row, rev, password }: Props & { readonly password: Opened["password"] }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const [asks, setAsks] = useState(false);
 	const { agents } = row;
-	if (asks) return <ShareForm held={held} onDone={() => setAsks(false)} row={row} />;
+	if (asks) return <ShareForm held={held} onDone={() => setAsks(false)} rev={rev} row={row} />;
 	if (agents === null)
 		return (
 			<section aria-label={t("agents")} className={styles.where} data-secrets-private="">
@@ -65,13 +72,17 @@ export function LoginAgents({ held, row, password }: Props & { readonly password
 			<Where
 				label={t("whereLogin")}
 				name={agents.name}
-				onSave={(scope, ctx) => held.plain.share({ key: row.key, was: agents.name, name: agents.name, scope }, ctx)}
+				onSave={(scope, ctx) => held.plain.share({ key: row.key, rev, name: agents.name, scope }, ctx)}
 				scope={agents.scope}
 			/>
 			<Machines
 				machines={agents.machines}
 				note={t("machinesLogin")}
-				onAllow={(machine, on, ctx) => held.plain.allowMachine({ key: row.key, machine, on }, ctx)}
+				onAllow={(machine, on, ctx) =>
+					on
+						? held.plain.allowMachine({ key: row.key, rev, machine }, ctx)
+						: held.plain.dropMachine({ key: row.key, machine }, ctx)
+				}
 			/>
 			<RowList>
 				<ActionRow
@@ -90,27 +101,35 @@ export function LoginAgents({ held, row, password }: Props & { readonly password
 const givesOf = (name: string): string => Object.values(variablesOf(name)).join(", ");
 
 /** The name agents use, and, for a login that is private yet, where they may. */
-function ShareForm({ held, row, onDone }: Props & { readonly onDone: () => void }) {
+function ShareForm({ held, row, rev, onDone }: Props & { readonly onDone: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const words = useSaveWords(usePlaces().places);
-	// As it was when the form opened.
-	const [{ agents }] = useState(row);
+	/** The login as the person saw it last. */
+	const [seen, setSeen] = useState({ rev, agents: row.agents });
+	const [changed, setChanged] = useState(false);
+	const { agents } = seen;
 	const [name, setName] = useState(agents?.name ?? nameFrom(row.title));
 	const [chosen, setChosen] = useState<Scope>();
 	const [taken, setTaken] = useState(false);
 	const wrong = name === "" ? undefined : wrongLoginName(name);
-	const ready = name !== "" && wrong === undefined && (agents !== null || chosen !== undefined);
+	const ready = name !== "" && wrong === undefined && !changed && (agents !== null || chosen !== undefined);
 	const save = async () => {
 		if (!ready) return;
 		const saved = await action.run((ctx) =>
 			held.plain.share(
-				{ key: row.key, was: agents?.name ?? null, name, ...(chosen === undefined ? {} : { scope: chosen }) },
+				{
+					key: row.key,
+					rev: seen.rev,
+					name,
+					...(agents === null && chosen !== undefined ? { scope: chosen } : {}),
+				},
 				ctx,
 			),
 		);
 		if (saved.kind !== "done") return;
 		if (saved.value.kind === "taken") return setTaken(true);
+		if (saved.value.kind === "changed") return setChanged(true);
 		onDone();
 	};
 	return (
@@ -118,6 +137,19 @@ function ShareForm({ held, row, onDone }: Props & { readonly onDone: () => void 
 			<Stack align="stretch" gap="medium">
 				<h3 className={styles.label}>{t("agents")}</h3>
 				<Text className={styles.muted}>{t("letNote")}</Text>
+				{changed ? (
+					<ChangedMeanwhile
+						onKeep={() => {
+							setSeen({ rev, agents: row.agents });
+							setChanged(false);
+						}}
+					>
+						<Text>{row.agents === null ? t("loginPrivate") : t("formAgents", row.agents.name)}</Text>
+						{row.agents === null ? null : <UsedBy of={row.agents} />}
+						<Text className={styles.muted}>{t("changedAbove")}</Text>
+					</ChangedMeanwhile>
+				) : null}
+				{agents === null ? null : <UsedBy of={agents} />}
 				<Field.Root invalid={wrong !== undefined}>
 					<Field.Label>{t("nameAgents")}</Field.Label>
 					<Input

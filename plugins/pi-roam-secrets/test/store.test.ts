@@ -121,7 +121,7 @@ it("reads what version 1 wrote: a key, and what a plugin asked for", async () =>
 		const store = await host.get(KeyStore, {}, context);
 		const rows = await store.rows({}, context);
 		assert.deepEqual(rows, [
-			{ key: "a", name: "DEMO_KEY", about: "Demo", scope: EVERYWHERE, machines: [], savedAt: 5, usedAt: 7 },
+			{ key: "a", name: "DEMO_KEY", about: "Demo", scope: EVERYWHERE, machines: [], savedAt: 5, usedAt: 7, rev: 0 },
 		]);
 		const wish = { plugin: "acme.reader", name: "DEMO_KEY", workspace: "", why: "Weather" };
 		assert.deepEqual(await store.asked({ ask: "an-ask" }, context), wish);
@@ -136,7 +136,16 @@ it("reads what 0.1.2 wrote, keeps logins beside it, and is then refused by 0.1.2
 	const put = async (host: Host<PiRoamPrincipal>) =>
 		void (await (await host.get(OldStore, {}, context)).put({ key: "a" }, context));
 	await on(path, of012, put);
-	const row = { key: "a", name: "DEMO_KEY", about: "Demo", scope: PLACES, machines: [BOX], savedAt: 5, usedAt: 7 };
+	const row = {
+		key: "a",
+		name: "DEMO_KEY",
+		about: "Demo",
+		scope: PLACES,
+		machines: [BOX],
+		savedAt: 5,
+		usedAt: 7,
+		rev: 0,
+	};
 	await on(path, now, async (host) => {
 		const store = await host.get(KeyStore, {}, context);
 		assert.deepEqual(await store.rows({}, context), [row]);
@@ -160,8 +169,9 @@ it("a value that is long in opening: a permission taken back meanwhile counts, a
 	await on(join(folder, "store.db"), now, async (host) => {
 		const store = await host.get(KeyStore, {}, context);
 		const made = { name: "DEMO_KEY", value: "demo_first_value", about: "", scope: EVERYWHERE };
-		const { key } = await store.add(made, context);
-		await store.allow({ key, plugin, seen: EVERYWHERE }, context);
+		const saved = await store.add({ ...made, plugin }, context);
+		assert.ok(saved.kind === "saved");
+		const { key } = saved;
 		const during = (act: () => Promise<unknown>) => {
 			opening = async () => {
 				opening = undefined;
@@ -169,11 +179,12 @@ it("a value that is long in opening: a permission taken back meanwhile counts, a
 			};
 			return store.readFor({ key, plugin }, context);
 		};
-		const replace = { key, value: "demo_second_value", seen: EVERYWHERE };
-		assert.equal(await during(() => store.replace(replace, context)), "demo_second_value");
+		const replace = { key, value: "demo_second_value" };
+		assert.equal(await during(() => store.replace({ ...replace, rev: 0 }, context)), "demo_second_value");
 		assert.equal(await during(() => store.disallow({ key, plugin }, context)), null);
-		await assert.rejects(store.replace({ ...replace, value: "demo_third_value", seen: PLACES }, context), /changed/);
-		await assert.rejects(store.allow({ key, plugin, seen: PLACES }, context), /changed/);
+		assert.deepEqual(await store.replace({ ...replace, value: "demo_third_value", rev: 1 }, context), {
+			kind: "changed",
+		});
 		assert.equal(await store.read({ key }, context), "demo_second_value");
 		assert.equal([...held.values()].filter((value) => value.startsWith("demo_")).length, 1, "no other is left");
 	});

@@ -116,9 +116,9 @@ export default defineFacet((host, self) => {
 - Once 0.2.0 ran, 0.1.2 can't open its data any more.
 - A command's output comes once it has ended, its last 2,000 lines or 50,000 characters, and without a file with the rest. It has 5 minutes, or up to an hour if the agent says so.
 - Values are hidden in the output of `run` only: not in a file it wrote and another tool reads, and not in terminals. [What is recognised](docs/threat-model.md#hiding-values-in-output).
-- The field for a value or a password shows dots but isn't a password field, so that browsers don't offer to remember it. A screen reader may say aloud what you type there.
+- The field for a value or a password shows dots but isn't a password field, so that browsers don't offer to remember it. A screen reader may say aloud what you type there, and other programs that may read the screen can too.
 - Plugins' cards that were open before the update to this version aren't tied together until the plugin asks again: if you decline one, its others for that key can still be allowed until then. After you take a permission back they stay in the Inbox, but can only be declined.
-- With a key's page open in two tabs, switching between "Everywhere" and "Only in…" in one doesn't move the switch in the other until you open that page again. What was saved last counts.
+- If a key, login or note was changed in another tab meanwhile, what you do in this one isn't done: you see how it is now first, and what you typed stays.
 - Conversations of [Agent harnesses](../pi-roam-harnesses/README.md) and Antigravity's own agent work with their own tools, so they can't use these keys.
 - A backup holds the values encrypted, without the vault's key: keep Pi's recovery key.
 - With the plugin off, the keys stay in the vault and nothing uses them.
@@ -151,6 +151,7 @@ tools.ts, worker.ts  the agents' tools; a value never comes this far
 own.ts, contract.ts, rules.ts  what the parts say to each other; names and lengths
 web.tsx          the sidebar's row, ⌘K, Settings, the card and the switches
 key-list, add-key, key-page, shown-value, places, machines, plugin-uses, value-field  the list and a key's page
+changed, uses    what a form says when something changed elsewhere, and who gets a key
 item-form, item-page, login-agents, password-field, generator, cover  logins and notes
 request-card.tsx, plugin-card.tsx  an agent's card and a plugin's
 ```

@@ -45,6 +45,7 @@ Who could read a key, a login or a note kept by this plugin, what stops them, an
 | The chat, the model's input, the request card as stored | No. The request and its answer have no field for it |
 | The page | While you type it, or for 30 seconds once shown, less when you close the list or leave the tab. A login's page shows its website and user name for 30 seconds as it opens; its password and note wait for Show. A key or a password you type shows as dots; made readable, it goes back to dots after 30 seconds or when you leave the tab. Never in the address, a draft or the browser's storage |
 | The page, while you change a login or a note | Its text is in the form. After 30 seconds without a key press, or when you leave the tab, the form is covered until you go on. The old password isn't loaded: an empty field keeps it |
+| Programs that help people use the computer | **Yes, while you type.** Screen readers and other programs you allowed to read the screen get the text of a field that shows dots. Only a real password field keeps it from them, and that one makes browsers offer to save it |
 | The browser's own password store | No. The field is no password field, so browsers have no reason to offer to save it. An extension that reads every page can still see what you type or show |
 | The clipboard | After Copy, until something else is copied. Clipboard managers and other devices with a shared clipboard may keep it |
 | A session's worker | No. The server starts the command itself and hides values before the output leaves it |
@@ -65,7 +66,6 @@ Both are private when you save them. Agents and plugins aren't told that they ex
 - **The user name is hidden only from 8 characters on**, spaces not counted. A shorter one, such as `admin`, would hide ordinary words. The website isn't hidden.
 - The login's note is never given to a command.
 - **A command with a login can do what you can on that site**, as far as the site lets a program sign in: change the password, buy, delete. A key can often be limited, a password can't. Prefer a key, or an account made for the agent.
-- **A form gives agents no more than it showed.** If a login was allowed, or allowed elsewhere, after you opened its form, a new password isn't saved: you look at it again first.
 - Taken back, the name, projects and machines are deleted. Commands that already run go on with what they have.
 
 **A generated password** is made in the page with the browser's cryptographic random numbers. It has at least one letter of each case, a digit and, if you like, a symbol, and every such password is equally likely.
@@ -90,9 +90,9 @@ A plugin's server code can ask for one key by its name, saying why. It gets the 
 
 Before output leaves the server, everything that looks like a key given to that command becomes `[hidden NAME]`. The value and the output are compared the same way: without spaces, line breaks, letter case, colours and characters no one sees.
 
-**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters, which are recognised in the other case too; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL (whichever characters the program encodes, a space as `+` or `%20`), JSON (as JavaScript, Python and Go write it) and HTML form.
+**Recognised:** the value itself; any 12 characters in a row of it, so also one line or a cut piece of a longer key; upper or lower case; broken over lines, spaced or coloured; in either Unicode form of accented letters, which are recognised in the other case too; and the same in base64 (also as part of a longer text, as in Basic authentication), hexadecimal, URL, JSON and HTML form. In the last three it is read back what each sign stands for, so it doesn't matter which characters a program encodes: `%2F`, a space as `+` or `%20`, `\u003d`, `\x3d`, `&#x3D;`, `&#61;`, and HTML's names for ASCII's signs and for letters with an accent.
 
-**Not recognised:** fewer than 12 characters in a row; a letter that becomes two in the other case, such as ß as SS; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
+**Not recognised:** fewer than 12 characters in a row; a letter that becomes two in the other case, such as ß as SS; HTML's other names, such as `&szlig;`; reversed, encrypted, compressed or hashed; base32; encoded twice; mixed with other characters; text in which some accented letters are one character and others two. A value of 8 to 11 characters is recognised only whole.
 
 **Not accepted when you save a key, or allow a login for agents:**
 
@@ -101,7 +101,7 @@ Before output leaves the server, everything that looks like a key given to that 
 
 **Not stopped:** a command that already runs goes on with its key when you delete the key, take a place or a machine back, or replace the value. One that still waits for its machine gets nothing you took back: what is allowed is checked again right before it starts. Whether agents may run commands at all is checked only when they ask.
 
-**Can be guessed from the time it takes:** an answer for a plugin says nothing about which keys there are, but looking for one that is there can take a little longer.
+**Can be guessed from the time it takes:** an answer for a plugin says nothing about which keys there are, but looking for one that is there can take a little longer. An agent's list takes longer the more keys there are, also those kept to other projects. Your notes and private logins aren't read for it, so their number doesn't show there.
 
 **Not covered at all:** what a command wrote to a file and another tool reads later, what a program it left running prints, and terminals.
 
@@ -116,8 +116,14 @@ An agent that may use a key can take it. Preventing that needs the key to stay o
 - Switch the tools off in places you share with people who shouldn't cause a key to be used.
 - If a key may have leaked, replace it where it was issued. Deleting it here takes it from nobody who has it.
 
+## What you see is what you change
+
+The list, a form or a card can be older than what is kept: open in two tabs, or slow to load. Every key, login and note counts its changes: of its value, title, projects, machines, name for agents, and who may read it. The page gets that count in one answer with what it shows and sends it back with what you do there. If it moved since, **nothing is done**: no older text is saved over a newer one, and no agent, machine or plugin gets something you didn't see it would get. What you typed stays, and you see how it is now before you go on.
+
+Two things don't wait for that, as they give nobody anything: taking back a machine, a plugin or a login, and deleting. They are done whatever changed since. Deleting deletes a newer text too.
+
 ## A request can lie
 
-A card names what it grants before you press, and grants no more: the projects or everywhere, and the one machine. If where the key may be used was changed since the card was read, nothing is done, and the card says how it is now. The project a chat is in is preset. For a chat or a plugin in no project nothing is preset: Save waits until you choose, and then says where the key will be used. A project is named with those it is in, and with when it was made if two would still read the same. The names follow while the card is open.
+A card names what it grants before you press, and grants no more: the projects or everywhere, and the one machine. Where it offers a key you have to one project more, it names the other machines and the plugins that come along with that key. The project a chat is in is preset. For a chat or a plugin in no project nothing is preset: Save waits until you choose, and then says where the key will be used. A project is named with those it is in, and with when it was made if two would still read the same. The names follow while the card is open.
 
 A plugin's card names the plugin Pi says is asking; its reason is the plugin's own words. An agent misled by a web page can ask for a key with a good reason and a wrong link. The card shows the link's whole host name and opens nothing by itself. Paste a key only if you know why it is needed.

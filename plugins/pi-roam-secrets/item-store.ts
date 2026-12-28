@@ -4,16 +4,15 @@
 
 import {
 	arr,
-	bool,
 	type ColumnsOf,
 	type Ctx,
 	type EpochMs,
 	epochNow,
+	gt,
 	type Implementation,
 	int,
 	json,
 	method,
-	nul,
 	obj,
 	oneOf,
 	opt,
@@ -23,34 +22,37 @@ import {
 	type RowOf,
 	type StoreSelf,
 	str,
-	union,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { messages } from "./messages.ts";
-import { Agents, ItemRow, Part, Parts, Saved, Scope, sameAgents } from "./own.ts";
+import { type Agents, ItemRow, Part, Parts, Saved, Scope } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { hiddenAs, plainLine, titled, VALUE_MAX, wrongLoginName } from "./rules.ts";
-import type { KeyStore } from "./store.ts";
-import { refuse, type Values } from "./values.ts";
+import { CHANGED, type KeyStore } from "./store.ts";
+import { later, refuse, type Values } from "./values.ts";
 
 const Items = secretsPlugin.table("items", {
 	version: 1,
 	columns: {
 		key: str(),
+		/** Counts its changes (`Rev` in `own.ts`). */
+		rev: int(),
 		kind: str<"login" | "note">(),
 		title: str(),
 		/** The vault's ticket for `Parts` as JSON. */
 		token: str(),
-		/** A login's name for agents; absent: it is private, and so are the two after it. */
-		name: opt(str()),
+		/** A login's name for agents; empty: it is private, and the two after it are absent. */
+		name: str(),
 		scope: opt(json(Scope, { version: 1 })),
 		machines: opt(json(arr(str<MachineId>()), { version: 1 })),
 		savedAt: int<EpochMs>(),
 		usedAt: int(),
 	},
 	key: ["key"],
-	indexes: { by_title: ["title", "key"] },
+	// By `by_name` agents' logins are found without reading a private one: how many of those there are doesn't show in the
+	// time it takes.
+	indexes: { by_title: ["title", "key"], by_name: ["name", "key"] },
 });
 
 type Stored = RowOf<ColumnsOf<typeof Items>>;
@@ -63,35 +65,37 @@ export const ITEM_MEMBERS = {
 	items: queries(ItemRow, { all: obj({}) }),
 	/** The logins agents may use, now. */
 	logins: method(obj({}), arr(Login)),
-	/** Everything encrypted of one, decrypted now. */
-	parts: method(Named, Parts),
+	/** Everything encrypted of one, decrypted now, with the row it is of. */
+	parts: method(Named, obj({ item: ItemRow, parts: Parts })),
 	readPart: method(obj({ key: str(), part: Part }), str()),
 	addItem: method(obj({ kind: oneOf("login", "note"), title: str(), parts: Parts }), Named),
 	/** Without `password` that one stays. */
 	changeItem: method(
 		obj({
 			key: str(),
-			seen: int(),
-			agents: Agents,
+			rev: int(),
 			title: str(),
 			website: str(),
 			username: str(),
 			password: opt(str()),
 			note: str(),
 		}),
+		Saved,
 	),
-	share: method(obj({ key: str(), was: union([str(), nul()]), name: str(), scope: opt(Scope) }), Saved),
+	share: method(obj({ key: str(), rev: int(), name: str(), scope: opt(Scope) }), Saved),
 	unshare: method(Named),
-	allowMachine: method(obj({ key: str(), machine: MachineId, on: bool() })),
+	allowMachine: method(obj({ key: str(), rev: int(), machine: MachineId }), Saved),
+	dropItemMachine: method(obj({ key: str(), machine: MachineId })),
 	removeItem: method(Named),
 	usedItem: method(Named),
 };
 
 const agentsOf = ({ name, scope, machines }: Pick<Stored, "name" | "scope" | "machines">): Agents =>
-	name === undefined || scope === undefined ? null : { name, scope, machines: machines ?? [] };
+	name === "" || scope === undefined ? null : { name, scope, machines: machines ?? [] };
 
-const shown = ({ key, kind, title, name, scope, machines, savedAt, usedAt }: Omit<Stored, "token">): ItemRow => ({
+const shown = ({ key, rev, kind, title, name, scope, machines, savedAt, usedAt }: Omit<Stored, "token">): ItemRow => ({
 	key,
+	rev,
 	kind,
 	title,
 	agents: agentsOf({ name, scope, machines }),
@@ -147,93 +151,109 @@ export function itemStore(
 		return row;
 	};
 	/** The logins agents may use. */
-	const shared = async (tx: Tx) =>
-		(await every(tx)).flatMap(({ kind, key, title, name, scope, machines }) =>
-			kind === "login" && name !== undefined && scope !== undefined
-				? [{ key, title, name, scope, machines: machines ?? [] }]
-				: [],
-		);
-	const partsOf = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<Parts> => {
-		const read = async () => {
-			const { title, token } = await self.tx((tx) => found(tx, key), ctx);
-			return { name: title, token };
-		};
-		return JSON.parse(await values.open(read, ctx)) as Parts;
+	const shared = async (tx: Tx) => {
+		const all = [];
+		const named = query(Items)
+			.where((row) => gt(row.name, ""))
+			.orderBy((row) => row.name, "asc");
+		for await (const { kind, key, title, name, scope, machines } of tx.rows(items, named))
+			if (kind === "login" && scope !== undefined) all.push({ key, title, name, scope, machines: machines ?? [] });
+		return all;
 	};
-	const changed = () => refuse("it was changed meanwhile", messages.message("itemChanged"));
+	const partsOf = async (key: string, ctx: Ctx<PiRoamPrincipal>) => {
+		const { row, text } = await values.open(
+			() => self.tx((tx) => found(tx, key), ctx),
+			({ title }) => title,
+			ctx,
+		);
+		return { item: shown(row), parts: JSON.parse(text) as Parts };
+	};
+	/** Writes a change of `row`, which counts. */
+	const write = (tx: Tx, row: Stored, change: Partial<Omit<Stored, "key" | "rev">>) =>
+		tx.update(items, { key: row.key }, { ...change, rev: row.rev + 1 });
 
 	const members: Pick<Implementation<typeof KeyStore, Ctx<PiRoamPrincipal>>, keyof typeof ITEM_MEMBERS> = {
 		items: self.queries(
 			items,
-			{ map: shown, reads: ["key", "kind", "title", "name", "scope", "machines", "savedAt", "usedAt"] },
+			{ map: shown, reads: ["key", "rev", "kind", "title", "name", "scope", "machines", "savedAt", "usedAt"] },
 			// By `by_title`.
 			{ all: (_args: Record<never, never>) => query(Items).orderBy((row) => row.title, "asc") },
 		),
 		logins: (_args, ctx) => self.tx(shared, ctx),
 		parts: ({ key }, ctx) => partsOf(key, ctx),
-		readPart: async ({ key, part }, ctx) => (await partsOf(key, ctx))[part],
+		readPart: async ({ key, part }, ctx) => (await partsOf(key, ctx)).parts[part],
 		addItem: async ({ kind, title: given, parts }, ctx) => {
 			const title = titled(given);
 			if (title === "") throw refuse("it has no title", messages.message("titleNone"));
 			const token = await values.put(sealed(title, kind, parts), ctx);
 			const key = uuidv7();
 			await self.tx(async (tx) => {
-				tx.put(items, { key, kind, title, token, savedAt: epochNow(), usedAt: 0 });
+				tx.put(items, { key, rev: 0, kind, title, name: "", token, savedAt: epochNow(), usedAt: 0 });
 			}, ctx);
 			return { key };
 		},
-		changeItem: async ({ key, seen, agents, title: given, password, ...rest }, ctx) => {
+		changeItem: async ({ key, rev, title: given, password, ...rest }, ctx) => {
 			const title = titled(given);
 			if (title === "") throw refuse("it has no title", messages.message("titleNone"));
 			const before = await self.tx((tx) => found(tx, key), ctx);
-			if (before.savedAt !== seen || !sameAgents(agentsOf(before), agents)) throw changed();
+			if (before.rev !== rev) return CHANGED;
 			// A value that is lost can be saved anew, with a password.
-			const kept = password ?? (await partsOf(key, ctx)).password;
-			if (agents !== null) checkHidable(title, kept);
+			const kept = password ?? (await partsOf(key, ctx)).parts.password;
+			if (before.name !== "") checkHidable(title, kept);
+			// A value of its own first: the row gets it only if it is still the same once the vault is done.
 			const token = await values.put(sealed(title, before.kind, { ...rest, password: kept }), ctx);
+			let left = token;
 			try {
-				await self.tx(async (tx) => {
+				return await self.tx(async (tx) => {
 					const row = await found(tx, key);
-					// Another change since would be lost to this one; agents allowed since would get what the form meant for
-					// nobody, or for fewer.
-					if (row.token !== before.token || !sameAgents(agentsOf(row), agents)) throw changed();
-					tx.update(items, { key }, { title, token, savedAt: epochNow() });
+					if (row.rev !== rev) return CHANGED;
+					write(tx, row, { title, token, savedAt: later(row.savedAt) });
+					left = row.token;
+					return { kind: "saved" as const, key };
 				}, ctx);
-			} catch (error) {
-				await values.drop(token, ctx);
-				throw error;
+			} finally {
+				await values.drop(left, ctx);
 			}
-			await values.drop(before.token, ctx);
-			return null;
 		},
-		share: async ({ key, was, name, scope: asked }, ctx) => {
+		share: async ({ key, rev, name, scope: asked }, ctx) => {
 			const wrong = wrongLoginName(name);
 			if (wrong !== undefined)
 				throw refuse(`${name} can't name a login`, messages.message(wrong === "form" ? "nameWrong" : "nameTaken"));
 			const before = await self.tx((tx) => loginAt(tx, key), ctx);
-			checkHidable(before.title, (await partsOf(key, ctx)).password);
+			if (before.rev !== rev) return CHANGED;
+			checkHidable(before.title, (await partsOf(key, ctx)).parts.password);
 			return self.tx(async (tx) => {
 				const row = await loginAt(tx, key);
+				if (row.rev !== rev) return CHANGED;
 				const scope = asked ?? row.scope;
-				if (row.token !== before.token || (row.name ?? null) !== was || scope === undefined) throw changed();
+				if (scope === undefined)
+					throw refuse("where agents may use it isn't said", messages.message("chooseWhere"));
 				const other = await clash(tx, { key, name }, scope);
 				if (other !== undefined) return { kind: "taken" as const, key: other };
-				tx.update(items, { key }, { name, scope, machines: row.machines ?? [] });
+				write(tx, row, { name, scope, machines: row.machines ?? [] });
 				return { kind: "saved" as const, key };
 			}, ctx);
 		},
 		unshare: ({ key }, ctx) =>
 			self.tx(async (tx) => {
-				await found(tx, key);
-				tx.update(items, { key }, { name: undefined, scope: undefined, machines: undefined, usedAt: 0 });
+				const none = { name: "", scope: undefined, machines: undefined, usedAt: 0 };
+				write(tx, await found(tx, key), none);
 				return null;
 			}, ctx),
-		allowMachine: ({ key, machine, on }, ctx) =>
+		allowMachine: ({ key, rev, machine }, ctx) =>
 			self.tx(async (tx) => {
 				const row = await loginAt(tx, key);
-				if (row.name === undefined) throw refuse("the login is private", messages.message("itemPrivate"));
-				const others = (row.machines ?? []).filter((each) => each !== machine);
-				tx.update(items, { key }, { machines: on ? [...others, machine] : others });
+				if (row.rev !== rev) return CHANGED;
+				if (row.name === "") throw refuse("the login is private", messages.message("itemPrivate"));
+				write(tx, row, { machines: [...new Set([...(row.machines ?? []), machine])] });
+				return { kind: "saved" as const, key };
+			}, ctx),
+		dropItemMachine: ({ key, machine }, ctx) =>
+			self.tx(async (tx) => {
+				const row = await loginAt(tx, key);
+				// A private one has none, and none is written: its columns stay absent together.
+				if (row.machines !== undefined)
+					write(tx, row, { machines: row.machines.filter((each) => each !== machine) });
 				return null;
 			}, ctx),
 		removeItem: async ({ key }, ctx) => {
@@ -248,7 +268,7 @@ export function itemStore(
 		usedItem: ({ key }, ctx) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(items, { key });
-				if (row?.name !== undefined) tx.update(items, { key }, { usedAt: epochNow() });
+				if (row !== undefined && row.name !== "") tx.update(items, { key }, { usedAt: epochNow() });
 				return null;
 			}, ctx),
 	};

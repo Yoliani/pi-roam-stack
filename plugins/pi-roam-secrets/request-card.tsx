@@ -20,9 +20,10 @@ import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useCallback, useEffect, useState } from "react";
 import type { KeyRequest } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { EVERYWHERE, type KeyRow, OwnKeys, type Scope, type Standing } from "./own.ts";
+import { EVERYWHERE, OwnKeys, type Saved, type Scope, type Standing, type WholeKey } from "./own.ts";
 import { type Place, usePlaceLabel, usePlaces, useSaveWords, WhereField } from "./places.tsx";
 import styles from "./secrets.module.css";
+import { ComesAlong, UsedBy } from "./uses.tsx";
 import { savable, ValueField } from "./value-field.tsx";
 
 type Props = RequestFormProps<Static<typeof KeyRequest.input>, Static<typeof KeyRequest.answer>>;
@@ -58,9 +59,9 @@ export function KeyRequestForm(form: Props) {
 
 /** What a request comes to, from what the owner has (`Standing`). */
 type Asks =
-	| { readonly kind: "value"; readonly replaces: KeyRow | null }
+	| { readonly kind: "value"; readonly replaces: WholeKey | null }
 	| { readonly kind: "others" }
-	| { readonly kind: "allow"; readonly row: KeyRow }
+	| { readonly kind: "allow"; readonly row: WholeKey }
 	| { readonly kind: "there" }
 	| { readonly kind: "saved" };
 
@@ -96,7 +97,9 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	/** The owner enters another key, though one is kept elsewhere. */
 	const [another, setAnother] = useState(false);
 	const [saved, setSaved] = useState(false);
-	const [taken, setTaken] = useState(false);
+	const [refused, setRefused] = useState<"taken" | "changed">();
+	/** What was typed stays, whatever the card turns out to be about after a refusal. */
+	const [value, setValue] = useState("");
 	const { plain } = held;
 	const load = useCallback(async () => {
 		const found = await overlap((ctx) => plain.standing({ name, session }, ctx));
@@ -107,33 +110,33 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	// Nothing is offered before all it would allow can be named.
 	if (standing === undefined || places === undefined || (machine !== undefined && machineName === undefined))
 		return <ErrorLine text={unread ?? unplaced} />;
-	const asks: Asks = saved ? { kind: "saved" } : asksOf(standing, replaces, machine, another);
+	const asks: Asks = saved
+		? { kind: "saved" }
+		: value !== ""
+			? { kind: "value", replaces: replaces ? standing.here : null }
+			: asksOf(standing, replaces, machine, another);
 
 	const pending = action.pending || form.pending;
-	/** Does `act`, then tells the agent; `act` answers `false` when a key of the name is in one of the places already. */
-	const settle = async (act: (ctx: Context) => Promise<boolean>) => {
-		if (!form.canAnswer) return false;
-		setTaken(false);
+	/** Does `act`, one call that does all the card says or nothing; then tells the agent. */
+	const settle = async (act: (ctx: Context) => Promise<Saved>) => {
+		if (!form.canAnswer) return;
+		setRefused(undefined);
 		const done = await action.run(act);
-		if (done.kind !== "done") {
+		if (done.kind !== "done" || done.value.kind !== "saved") {
+			if (done.kind === "done" && done.value.kind !== "saved") setRefused(done.value.kind);
 			// What the card is about may have changed: it says how that is now.
 			await load();
-			return false;
+			return;
 		}
-		if (!done.value) {
-			setTaken(true);
-			await load();
-			return false;
-		}
+		setValue("");
 		setSaved(true);
 		await form.answer({});
-		return true;
 	};
+	/** The machine this session's commands run on, when that is another one. */
+	const on = machine === undefined ? {} : { machine };
 	/** Allows a key where this session works: in `place` (left out: where it is allowed already) and on its machine. */
-	const allow = async (row: KeyRow, place: WorkspaceId | null | undefined, ctx: Context) => {
-		const more = { ...(place === undefined ? {} : { place }), ...(machine === undefined ? {} : { machine }) };
-		return (await held.plain.extend({ key: row.key, seen: row.scope, ...more }, ctx)).kind === "saved";
-	};
+	const allow = ({ key, rev }: WholeKey, place?: WorkspaceId | null) =>
+		settle((ctx) => plain.extend({ key, rev, ...(place === undefined ? {} : { place }), ...on }, ctx));
 	const decline = (
 		<Button disabled={pending} hierarchy="tertiary" onClick={() => void form.decline()}>
 			{t("askDecline")}
@@ -144,6 +147,12 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 			{t("askTell")}
 		</Button>
 	);
+	const refusal =
+		refused === "changed"
+			? t("keyChanged")
+			: refused === "taken" && asks.kind !== "there"
+				? t("askTaken", name)
+				: action.error;
 	const body = () => {
 		switch (asks.kind) {
 			case "value":
@@ -154,25 +163,20 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 						machineName={machineName}
 						name={name}
 						noProject={t("askNoPlace")}
-						onSave={(value, scope) =>
-							settle(async (ctx) => {
-								if (asks.replaces !== null) {
-									await held.plain.replace({ key: asks.replaces.key, value, seen: asks.replaces.scope }, ctx);
-									return machine === undefined || allow(asks.replaces, undefined, ctx);
-								}
-								const about = form.why.trim();
-								const saved = await held.plain.add(
-									{ name, value, about, scope, ...(machine === undefined ? {} : { machine }) },
-									ctx,
-								);
-								return saved.kind === "saved";
-							})
+						onSave={(scope) =>
+							settle((ctx) =>
+								asks.replaces !== null
+									? plain.replace({ key: asks.replaces.key, rev: asks.replaces.rev, value, ...on }, ctx)
+									: plain.add({ name, value, about: form.why.trim(), scope, ...on }, ctx),
+							)
 						}
+						onType={setValue}
 						pending={pending}
 						place={standing.place}
 						places={places}
 						replaces={asks.replaces}
 						url={form.input.url}
+						value={value}
 					/>
 				);
 			case "others":
@@ -181,7 +185,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 						<Others
 							name={name}
 							noProject={t("askNoProject")}
-							onAllow={(row) => void settle((ctx) => allow(row, standing.place, ctx))}
+							onAllow={(row) => void allow(row, standing.place)}
 							pending={pending}
 							places={places}
 							standing={standing}
@@ -204,13 +208,10 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 				return (
 					<>
 						<Text data-secrets-machine="">{t("askAllow", name, machineName ?? "")}</Text>
+						<UsedBy of={asks.row} />
 						<div className={styles.ends}>
 							{decline}
-							<Button
-								data-secrets-allow=""
-								onClick={() => void settle((ctx) => allow(asks.row, undefined, ctx))}
-								pending={pending}
-							>
+							<Button data-secrets-allow="" onClick={() => void allow(asks.row)} pending={pending}>
 								{t("askAllowAct", machineName ?? "")}
 							</Button>
 						</div>
@@ -235,7 +236,7 @@ function Ask({ form, held }: { readonly form: Props; readonly held: HeldOwn }) {
 	return (
 		<Stack align="stretch" gap={form.compact ? "small" : "medium"}>
 			{body()}
-			<ErrorLine text={taken && asks.kind !== "there" ? t("askTaken", name) : action.error} />
+			<ErrorLine text={refusal} />
 		</Stack>
 	);
 }
@@ -258,7 +259,7 @@ export function Others({
 	/** Why nothing less than everywhere would do. */
 	readonly noProject: string;
 	readonly pending: boolean;
-	readonly onAllow: (row: KeyRow) => void;
+	readonly onAllow: (row: WholeKey) => void;
 }) {
 	const { t } = useMessages(messages);
 	const label = usePlaceLabel(places);
@@ -277,6 +278,7 @@ export function Others({
 							)}
 						</Text>
 						{row.about === "" ? null : <Text className={styles.muted}>{row.about}</Text>}
+						<ComesAlong machines={row.machines} readers={row.readers} />
 					</span>
 					<Button data-secrets-use="" disabled={pending} hierarchy="secondary" onClick={() => onAllow(row)}>
 						{place === null ? t("askAllowAll") : t("askAllowIn", label(place))}
@@ -299,6 +301,8 @@ export function ValueForm({
 	replaces,
 	pending,
 	decline,
+	value,
+	onType,
 	onSave,
 }: {
 	readonly compact: boolean;
@@ -311,16 +315,17 @@ export function ValueForm({
 	/** What it means to have no project, for whoever asks. */
 	readonly noProject: string;
 	/** The key whose value is replaced: where it is used stays. */
-	readonly replaces: KeyRow | null;
+	readonly replaces: WholeKey | null;
 	readonly pending: boolean;
 	readonly decline: React.ReactNode;
-	/** Saves; whether it did. */
-	readonly onSave: (value: string, scope: Scope) => Promise<boolean>;
+	/** What is typed: the card keeps it until it is saved. */
+	readonly value: string;
+	readonly onType: (value: string) => void;
+	readonly onSave: (scope: Scope) => Promise<void>;
 }) {
 	const { t } = useMessages(messages);
 	const label = usePlaceLabel(places);
 	const words = useSaveWords(places);
-	const [value, setValue] = useState("");
 	/** What the owner chose, and for which project: once the chat moves to another, they choose anew. */
 	const [chosen, setChosen] = useState<{ readonly for: Standing["place"]; readonly scope: Scope | undefined }>();
 	const own: Scope | undefined = place === null ? undefined : { kind: "places", places: [place] };
@@ -330,19 +335,22 @@ export function ValueForm({
 	const ready = savable(value) && scope !== undefined;
 	const save = async () => {
 		if (!ready || pending) return;
-		if (await onSave(value, scope)) setValue("");
+		await onSave(scope);
 	};
 	return (
 		<Form aria-label={t(replaces !== null ? "askReplace" : "askSave", name)} onFormSubmit={() => void save()}>
 			<Stack align="stretch" gap={compact ? "small" : "medium"}>
 				<ValueField
 					label={replaces !== null ? t("newValue") : t("value")}
-					onChange={setValue}
+					onChange={onType}
 					onEnter={() => void save()}
 					value={value}
 				/>
 				{replaces !== null ? (
-					<Text className={styles.muted}>{t("askReplaces")}</Text>
+					<>
+						<Text className={styles.muted}>{t("askReplaces")}</Text>
+						<UsedBy of={replaces} />
+					</>
 				) : place === null || own === undefined ? (
 					<>
 						<Text>{noProject}</Text>

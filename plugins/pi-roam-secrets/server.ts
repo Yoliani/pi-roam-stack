@@ -35,7 +35,7 @@ import {
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { KeyRequest, PluginKeyRequest, SecretsToolsKind, SWITCHES } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { AgentKeys, type KeyRow, OwnItems, OwnKeys, type Parts, type Standing } from "./own.ts";
+import { AgentKeys, type KeyRow, OwnItems, OwnKeys, type Parts, type Standing, type WholeKey } from "./own.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { placesOf, usable } from "./reach.ts";
 import { noteNo, openCards, serveReaders } from "./readers.ts";
@@ -60,6 +60,11 @@ export default defineFacet((host, self) => {
 			const store = own.get(KeyStore, {});
 			const runtime = own.registry(ServerRuntime);
 			const titleOf = (plugin: string) => runtime.value.plugins.rows().byName(plugin as PluginName)?.manifest?.title;
+			const wholeOf = async (name: string, ctx: Ctx<PiRoamPrincipal>): Promise<readonly WholeKey[]> =>
+				(await store.whole({ name }, ctx)).map((row) => ({
+					...row,
+					readers: row.readers.map((plugin) => titleOf(plugin) ?? plugin),
+				}));
 			/** How a request for `name` stands in `workspace` (`""`: in no place). */
 			const standing = async (
 				name: string,
@@ -67,7 +72,7 @@ export default defineFacet((host, self) => {
 				ctx: Ctx<PiRoamPrincipal>,
 			): Promise<Standing> => {
 				const path = workspace === "" ? [] : await placesOf(workspace, ctx);
-				const named = (await store.rows({}, ctx)).filter((row) => row.name === name);
+				const named = await wholeOf(name, ctx);
 				const here = usable(
 					named,
 					path.map((each) => each.workspace),
@@ -76,7 +81,7 @@ export default defineFacet((host, self) => {
 				return {
 					place: path.length > 1 ? path.at(-1)!.workspace : null,
 					here: here ?? null,
-					others: here === undefined ? named : [],
+					others: here === undefined ? [...named] : [],
 				};
 			};
 			const keyOf = async (key: string, ctx: Ctx<PiRoamPrincipal>): Promise<KeyRow> => {
@@ -85,23 +90,37 @@ export default defineFacet((host, self) => {
 					throw invalid("args", `secrets: no key ${key}`, { message: messages.message("gone") });
 				return row;
 			};
+			/** A plugin's no from before is noted before its yes, so that the yes is the last word. */
+			const noted = async (plugin: string | undefined, name: string, ctx: Ctx<PiRoamPrincipal>) => {
+				if (plugin !== undefined) await noteNo(store, { plugin, name }, ctx);
+			};
 			return {
 				// All of them, so that a search on the page misses none.
 				keys: own.list("keys", [[store.keys.all, {}]]).value,
 				read: async (args, ctx) => ({ value: await store.read(args, ctx) }),
-				add: (args, ctx) => store.add(args, ctx),
+				look: async ({ key }, ctx) => {
+					const { name } = await keyOf(key, ctx);
+					const row = (await wholeOf(name, ctx)).find((each) => each.key === key);
+					if (row === undefined)
+						throw invalid("args", `secrets: no key ${key}`, { message: messages.message("gone") });
+					return row;
+				},
+				add: async (args, ctx) => {
+					await noted(args.plugin, args.name, ctx);
+					return store.add(args, ctx);
+				},
 				replace: (args, ctx) => store.replace(args, ctx),
 				change: (args, ctx) => store.change(args, ctx),
-				extend: (args, ctx) => store.extend(args, ctx),
+				extend: async (args, ctx) => {
+					if (args.plugin !== undefined) await noted(args.plugin, (await keyOf(args.key, ctx)).name, ctx);
+					return store.extend(args, ctx);
+				},
 				dropMachine: (args, ctx) => store.dropMachine(args, ctx),
 				remove: (args, ctx) => store.remove(args, ctx),
 				standing: ({ name, session }, ctx) => standing(name, session, ctx),
-				plugins: async (args, ctx) =>
-					(await store.plugins(args, ctx)).map((use) => ({ ...use, title: titleOf(use.plugin) ?? null })),
-				allow: async (args, ctx) => {
-					// A no from before is noted first, so that this yes is the last word.
-					await noteNo(store, { plugin: args.plugin, name: (await keyOf(args.key, ctx)).name }, ctx);
-					return store.allow(args, ctx);
+				plugins: async (args, ctx) => {
+					const { rev, uses } = await store.plugins(args, ctx);
+					return { rev, uses: uses.map((use) => ({ ...use, title: titleOf(use.plugin) ?? null })) };
 				},
 				disallow: async (args, ctx) => {
 					await store.disallow(args, ctx);
@@ -146,18 +165,21 @@ export default defineFacet((host, self) => {
 				items: own.list("items", [[store.items.all, {}]]).value,
 				read: async (args, ctx) => ({ value: await store.readPart(args, ctx) }),
 				open: async (args, ctx) => {
-					const { website, username, password, note } = await store.parts(args, ctx);
-					return { website, username, password: hiddenAs(password), note: note !== "" };
+					const { item, parts } = await store.parts(args, ctx);
+					const { website, username, password, note } = parts;
+					return { savedAt: item.savedAt, website, username, password: hiddenAs(password), note: note !== "" };
 				},
 				form: async (args, ctx) => {
-					const { website, username, note } = await store.parts(args, ctx);
-					return { website, username, note };
+					const { item, parts } = await store.parts(args, ctx);
+					const { website, username, note } = parts;
+					return { rev: item.rev, title: item.title, agents: item.agents, website, username, note };
 				},
 				add: ({ kind, title, ...parts }, ctx) => store.addItem({ kind, title, parts }, ctx),
 				change: (args, ctx) => store.changeItem(args, ctx),
 				share: (args, ctx) => store.share(args, ctx),
 				unshare: (args, ctx) => store.unshare(args, ctx),
 				allowMachine: (args, ctx) => store.allowMachine(args, ctx),
+				dropMachine: (args, ctx) => store.dropItemMachine(args, ctx),
 				remove: (args, ctx) => store.removeItem(args, ctx),
 			};
 		},
@@ -221,7 +243,7 @@ export default defineFacet((host, self) => {
 					const given: Given[] = [];
 					for (const { key, name, title } of rows)
 						if (title === undefined) given.push({ name, value: await store.read({ key }, ctx), hidden: true });
-						else given.push(...loginGives(name, await store.parts({ key }, ctx)));
+						else given.push(...loginGives(name, (await store.parts({ key }, ctx)).parts));
 					const twice = given.find(({ name }, at) => given.findIndex((each) => each.name === name) !== at);
 					if (twice !== undefined)
 						throw invalid("args", `secrets: two of these give ${twice.name}; use them in separate commands`);

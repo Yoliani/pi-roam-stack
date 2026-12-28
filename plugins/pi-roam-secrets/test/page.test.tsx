@@ -15,6 +15,8 @@ import {
 	addItem,
 	addKey,
 	ask,
+	editItem,
+	extendKey,
 	forgedAsk,
 	kept,
 	keptItems,
@@ -23,6 +25,8 @@ import {
 	mayRead,
 	moveSession,
 	pluginAsks,
+	removeItem,
+	removeKey,
 	rename,
 	rescope,
 	shareLogin,
@@ -597,13 +601,11 @@ it("a form that opens while its tab is out of sight is covered when one comes ba
 	await addItem("login", "Shop admin", LOGIN);
 	await openList(page);
 	await page.user.click(await find("[data-secrets-name='Shop admin']"));
-	const reading = page.calls.holdAnswer(OwnItems, "form");
-	await page.user.click(await find("[data-secrets-change]"));
-	await reading.answered;
+	await find("[data-secrets-change]");
+	const release = await holdForm(page);
 	Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
 	try {
-		reading.release();
-		await page.loaded();
+		release();
 		await waitFor(() => assert.ok(document.querySelector("[data-secrets-covered]") !== null), SOON);
 		assert.ok(!holds(NOTE));
 	} finally {
@@ -630,6 +632,191 @@ it("“Only in…” says that everywhere still counts until a project is chosen
 		await page.loaded();
 		await page.user.click(await find("[data-secrets-back]"));
 	}
+});
+
+/** Presses Change and holds the form's text back; React asks for it twice in a page under test. */
+async function holdForm(page: ComponentPage): Promise<() => void> {
+	const replies = [page.calls.holdAnswer(OwnItems, "form"), page.calls.holdAnswer(OwnItems, "form")];
+	await page.user.click(await find("[data-secrets-change]"));
+	for (const reply of replies) await reply.answered;
+	assert.equal(document.querySelectorAll("[data-secrets-note-field]").length, 0);
+	return () => {
+		for (const reply of replies) reply.release();
+	};
+}
+
+/** Opens the form of `title` with its text on the way, does `meanwhile` elsewhere, and lets the text come. */
+async function slowForm(page: ComponentPage, title: string, meanwhile: () => Promise<unknown>) {
+	await openList(page);
+	await page.user.click(await find(`[data-secrets-name='${title}']`));
+	await find("[data-secrets-change]");
+	const release = await holdForm(page);
+	await meanwhile();
+	// The list knows of it already.
+	await new Promise((later) => setTimeout(later, 500));
+	release();
+	await find("[data-secrets-note-field]");
+}
+
+it("a form whose text came late overwrites nothing newer, keeps what was typed, and shows the newer text", async () => {
+	const page = await componentPage({ as: "owner" });
+	const note = { website: "", username: "", password: "", note: "old text" };
+	const key = await addItem("note", "Memo", note);
+	await slowForm(page, "Memo", () => editItem(key, { note: "newer text", title: "Memo two" }));
+	const field = await find<HTMLTextAreaElement>("[data-secrets-note-field]");
+	assert.equal(field.value, "old text", "the case at hand");
+	await page.user.type(field, " and mine");
+	await page.user.click(await find("[data-secrets-save]"));
+	const box = await waitFor(() => {
+		const found = document.querySelector("[data-secrets-changed]");
+		assert.ok(found !== null);
+		return found;
+	}, SOON);
+	assert.match(box.textContent, /what you typed is still here.*Memo two.*newer text/s);
+	assert.equal((await keptItems())[0]!.parts.note, "newer text");
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-note-field]")).value, "old text and mine");
+	assert.ok(!pressable(await find<HTMLButtonElement>("[data-secrets-save]")), "looked at first");
+	// Changed once more before they go on: refused again, not saved over it.
+	await editItem(key, { note: "newest text" });
+	await page.user.click(await find("[data-secrets-keep]"));
+	await page.user.click(await find("[data-secrets-save]"));
+	await waitFor(() => assert.match(text("[data-secrets-changed]") ?? "", /newest text/), SOON);
+	await page.user.click(await find("[data-secrets-keep]"));
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-show=note]");
+	assert.deepEqual(
+		(await keptItems()).map(({ title, parts }) => [title, parts.note]),
+		[["Memo", "old text and mine"]],
+	);
+});
+
+it("a form whose login was allowed for agents while its text came gives them no private password", async () => {
+	const page = await componentPage({ as: "owner" });
+	const key = await addItem("login", "Shop admin", LOGIN);
+	await slowForm(page, "Shop admin", () => shareLogin(key, "SHOP_ADMIN", EVERYWHERE));
+	assert.equal(document.querySelectorAll("[data-secrets-form-agents]").length, 0, "it shows a private one");
+	await page.user.type(await find("[data-secrets-password]"), "only-for-me-22");
+	await page.user.click(await find("[data-secrets-save]"));
+	await waitFor(() => assert.match(text("[data-secrets-changed]") ?? "", /as SHOP_ADMIN.*everywhere/s), SOON);
+	assert.equal((await keptItems())[0]!.parts.password, PASSWORD);
+	await page.user.click(await find("[data-secrets-take]"));
+	assert.match((await find("[data-secrets-form-agents]")).textContent, /They get a new password too/);
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-password]")).value, "", "the newer one, without mine");
+});
+
+it("deleted elsewhere while somebody types: the text stays, and is saved as a new one", async () => {
+	const page = await componentPage({ as: "owner" });
+	const key = await addItem("login", "Shop admin", LOGIN);
+	await shareLogin(key, "SHOP_ADMIN", EVERYWHERE);
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	await page.user.click(await find("[data-secrets-change]"));
+	await page.user.type(await find("[data-secrets-note-field]"), " and mine");
+	await removeItem(key);
+	await waitFor(() => assert.ok(document.querySelector("[data-secrets-gone]") !== null), SOON);
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-note-field]")).value, `${NOTE} and mine`);
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-private]");
+	assert.deepEqual(await keptItems(), [
+		{ kind: "login", title: "Shop admin", ...PRIVATE, parts: { ...LOGIN, password: "", note: `${NOTE} and mine` } },
+	]);
+
+	// A page nobody types in goes, and a key's form stays though it can't be saved.
+	const other = await addKey("DEMO_KEY", VALUE, EVERYWHERE);
+	await page.user.click(await find("[data-secrets-back]"));
+	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.user.click(await find("[data-secrets-replace]"));
+	await page.user.type(await find("[data-secrets-value]"), OTHER);
+	await removeKey(other);
+	await waitFor(() => assert.ok(document.querySelector("[data-secrets-gone]") !== null), SOON);
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-value]")).value, OTHER);
+	assert.ok(!pressable(await find<HTMLButtonElement>("[data-secrets-save]")));
+	await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+	await find("[data-secrets-list]");
+});
+
+it("a new value says who gets it, and goes to nobody who came while it was typed", async () => {
+	const page = await componentPage({ as: "owner" });
+	const { project } = await makeProject(await rootOf(page), "Coffee shop");
+	const key = await addKey("DEMO_KEY", VALUE, only(project));
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await page.user.click(await find("[data-secrets-replace]"));
+	await waitFor(() => assert.match(text("[data-secrets-used]") ?? "", /in: Coffee shop\.$/), SOON);
+	await page.user.type(await find("[data-secrets-value]"), OTHER);
+	await extendKey(key, { place: null, plugin: PLUGIN });
+	await page.user.click(await find("[data-secrets-save]"));
+	await waitFor(() => assert.match(text("[data-secrets-changed]") ?? "", /everywhere.*acme\.forecast/s), SOON);
+	assert.equal((await kept())[0]!.value, VALUE);
+	assert.equal((await find<HTMLTextAreaElement>("[data-secrets-value]")).value, OTHER);
+	await page.user.click(await find("[data-secrets-keep]"));
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-show]");
+	assert.equal((await kept())[0]!.value, OTHER);
+});
+
+it("a login changed elsewhere while its name for agents is typed isn't allowed before one looked again", async () => {
+	const page = await componentPage({ as: "owner" });
+	const key = await addItem("login", "Shop admin", LOGIN);
+	await openList(page);
+	await page.user.click(await find("[data-secrets-name='Shop admin']"));
+	await page.user.click(await find("[data-secrets-let]"));
+	const name = await find<HTMLInputElement>("[data-secrets-name-field]");
+	await page.user.clear(name);
+	await page.user.type(name, "MY_NAME");
+	await page.user.click(page.screen.getByRole("button", { name: "Everywhere" }));
+	await editItem(key, { username: "another@shop.example" });
+	await waitFor(() => assert.equal(text("[data-secrets-shown=username]"), "another@shop.example"), SOON);
+	await page.user.click(await find("[data-secrets-save]"));
+	await waitFor(() => assert.ok(document.querySelector("[data-secrets-changed]") !== null), SOON);
+	assert.equal((await keptItems())[0]!.agents, null);
+	assert.equal((await find<HTMLInputElement>("[data-secrets-name-field]")).value, "MY_NAME");
+	await page.user.click(await find("[data-secrets-keep]"));
+	await page.user.click(await find("[data-secrets-save]"));
+	await find("[data-secrets-shared=MY_NAME]");
+});
+
+it("projects unticked one right after the other are both taken back, and other pages' choices show at once", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const made: WorkspaceId[] = [];
+	for (const name of ["Alpha", "Beta", "Gamma"]) made.push((await makeProject(root, name)).project);
+	const [alpha, , gamma] = made as [WorkspaceId, WorkspaceId, WorkspaceId];
+	const key = await addKey("DEMO_KEY", VALUE, only(...made));
+	await shareLogin(await addItem("login", "Shop admin", LOGIN), "SHOP_ADMIN", only(...made));
+	await openList(page);
+	const scopes = async () => [(await kept())[0]!.scope, (await keptItems())[0]!.agents!.scope];
+	for (const [at, name] of ["DEMO_KEY", "Shop admin"].entries()) {
+		await page.user.click(await find(`[data-secrets-name='${name}']`));
+		await find("[data-secrets-place=Alpha]");
+		await page.loaded();
+		const sending = at === 0 ? page.calls.hold(OwnKeys, "change") : page.calls.hold(OwnItems, "share");
+		await page.user.click(await find("[data-secrets-place=Alpha]"));
+		await sending.made;
+		const beta = () => document.querySelector<HTMLElement>("[data-secrets-place=Beta]")!;
+		assert.ok(beta().matches("[disabled], [aria-disabled=true], [data-disabled]"), "one at a time");
+		beta().click();
+		sending.release();
+		await waitFor(async () => assert.deepEqual((await scopes())[at], only(...made.slice(1))), SOON);
+		await page.loaded();
+		await page.user.click(await find("[data-secrets-place=Beta]"));
+		await waitFor(async () => assert.deepEqual((await scopes())[at], only(gamma)), SOON);
+		await page.loaded();
+		await page.user.click(await find("[data-secrets-back]"));
+	}
+
+	await page.user.click(await find("[data-secrets-name=DEMO_KEY]"));
+	await find("[data-secrets-place=Gamma]");
+	const pressed = (name: string) => page.screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+	assert.ok(pressed("Only in…"));
+	await rescope(key, EVERYWHERE);
+	await waitFor(() => assert.ok(pressed("Everywhere") && !pressed("Only in…")), SOON);
+	await page.user.click(page.screen.getByRole("button", { name: "Only in…" }));
+	await page.screen.findByText(/still allowed everywhere/, undefined, SOON);
+	await rescope(key, only(alpha));
+	await waitFor(() => assert.equal(page.screen.queryAllByText(/still allowed everywhere/).length, 0), SOON);
+	await rescope(key, EVERYWHERE);
+	await waitFor(() => assert.ok(pressed("Everywhere")), SOON);
 });
 
 it("a login with a password too short to hide says why agents can't have it", async () => {
@@ -789,7 +976,7 @@ it("a card allows only what it said: a key changed meanwhile is looked at again 
 	assert.equal((await find("[data-secrets-plugin-allow]")).textContent, "Allow in Coffee shop");
 	await rescope(key, EVERYWHERE);
 	await page.user.click(await find("[data-secrets-plugin-allow]"));
-	await page.screen.findByText(/was changed meanwhile/, undefined, SOON);
+	await page.screen.findByText(/changed somewhere else meanwhile/, undefined, SOON);
 	assert.equal(await mayRead(PLUGIN, key), false);
 	await waitFor(() => assert.equal(text("[data-secrets-plugin-allow]"), "Allow everywhere"));
 	await page.user.click(await find("[data-secrets-plugin-allow]"));
@@ -806,7 +993,7 @@ it("a card allows only what it said: a key changed meanwhile is looked at again 
 		await page.screen.findByText(`You have a ${name} for Coffee shop.`);
 		await rescope(other, only(shop.project, root));
 		await page.user.click(await find("[data-secrets-use]"));
-		await page.screen.findByText(/was changed meanwhile/, undefined, SOON);
+		await page.screen.findByText(/changed somewhere else meanwhile/, undefined, SOON);
 		assert.deepEqual((await saved(name))[0]!.scope, only(shop.project, root));
 		assert.equal(await mayRead(PLUGIN, other), false);
 		page.render(null);
@@ -821,8 +1008,56 @@ it("a card for a new value doesn't give it to more places than the key had when 
 	await page.user.type(await find("[data-secrets-value]"), OTHER);
 	await rescope(key, EVERYWHERE);
 	await page.user.click(await find("[data-secrets-save]"));
-	await page.screen.findByText(/was changed meanwhile/, undefined, SOON);
+	await page.screen.findByText(/changed somewhere else meanwhile/, undefined, SOON);
 	assert.equal((await kept())[0]!.value, VALUE);
+});
+
+it("a card that allows a key in one project more says what comes along, and allows none that came since", async () => {
+	const page = await componentPage({ as: "owner" });
+	const root = await rootOf(page);
+	const [shop, blog] = [await makeProject(root, "Coffee shop"), await makeProject(root, "Travel blog")];
+	const [box, late] = ["build-box", "late-box"] as [MachineId, MachineId];
+	for (const by of ["plugin", "agent"]) {
+		const name = `${by.toUpperCase()}_KEY`;
+		const key = await addKey(name, VALUE, only(shop.project));
+		await extendKey(key, { machine: box });
+		await extendKey(key, { plugin: "acme.maps" });
+		const request = by === "plugin" ? await pluginAsks(PLUGIN, name, blog.project) : await ask(blog.session, name);
+		page.render(<Card request={request} />);
+		const along = (await find("[data-secrets-along]")).textContent;
+		assert.match(along, /also allowed on .*build-box.*plugins read it.*acme\.maps/);
+		await extendKey(key, { machine: late });
+		await page.user.click(await find("[data-secrets-use]"));
+		await page.screen.findByText(/changed somewhere else meanwhile/, undefined, SOON);
+		assert.deepEqual((await saved(name))[0]!.scope, only(shop.project));
+		await waitFor(() => assert.match(text("[data-secrets-along]")!, /build-box.*late-box/), SOON);
+		await page.user.click(await find("[data-secrets-use]"));
+		await find("[data-secrets-done]");
+		assert.deepEqual((await saved(name))[0]!.scope, only(shop.project, blog.project));
+		assert.equal(await mayRead(PLUGIN, key), by === "plugin");
+		page.render(null);
+	}
+});
+
+it("a card keeps what was typed when the key was saved elsewhere meanwhile", async () => {
+	const page = await componentPage({ as: "owner" });
+	const { project, session } = await makeProject(await rootOf(page), "Coffee shop");
+	for (const [name, request] of [
+		["AGENT_KEY", await ask(session, "AGENT_KEY")],
+		["PLUGIN_KEY", await pluginAsks(PLUGIN, "PLUGIN_KEY", project)],
+	] as const) {
+		page.render(<Card request={request} />);
+		await find("[data-secrets-value]");
+		await page.loaded();
+		await page.user.type(await find("[data-secrets-value]"), VALUE);
+		await addKey(name, OTHER, only(project));
+		await page.user.click(await find("[data-secrets-save]"));
+		await page.screen.findByText(/There is already a/, undefined, SOON);
+		await page.loaded();
+		assert.equal((await find<HTMLTextAreaElement>("[data-secrets-value]")).value, VALUE);
+		assert.equal((await saved(name))[0]!.value, OTHER);
+		page.render(null);
+	}
 });
 
 it("a card that Secrets didn't make can only be declined", async () => {

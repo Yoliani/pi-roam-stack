@@ -2,6 +2,8 @@
 
 import {
 	type Ctx,
+	type EpochMs,
+	epochNow,
 	invalid,
 	type MessageData,
 	type PiRoamPrincipal,
@@ -17,6 +19,9 @@ import { secretsPlugin } from "./plugin.ts";
 
 /** Refuses with `text` for logs and agents, and `message` for the owner. Neither has a value in it. */
 export const refuse = (text: string, message: MessageData) => invalid("args", `secrets: ${text}`, { message });
+
+/** The time of a change after one at `before`: always later, so that no two texts of one row share it. */
+export const later = (before: EpochMs): EpochMs => Math.max(epochNow(), before + 1) as EpochMs;
 
 export type Values = ReturnType<typeof vaultValues>;
 
@@ -36,27 +41,29 @@ export function vaultValues(
 			return token;
 		},
 		/**
-		 * The value of the row `read` answers, as text; `name` names it when it can't be opened any more. One replaced
-		 * while it was opened has another ticket: then that one.
+		 * The value of the row `read` answers, as text, with that very row; `nameOf` names it when it can't be opened any
+		 * more. One replaced while it was opened has another ticket: then that one.
 		 */
-		open: async (
-			read: () => Promise<{ readonly name: string; readonly token: string }>,
+		open: async <Row extends { readonly token: string }>(
+			read: () => Promise<Row>,
+			nameOf: (row: Row) => string,
 			ctx: Ctx<PiRoamPrincipal>,
-		): Promise<string> => {
-			for (let { name, token } = await read(); ; ) {
+		): Promise<{ readonly row: Row; readonly text: string }> => {
+			for (let row = await read(); ; ) {
 				try {
-					const request = { thing: owner.thing.value, token };
-					return await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
+					const request = { thing: owner.thing.value, token: row.token };
+					const text = await withSecret(vault, request, (bytes) => new TextDecoder().decode(bytes), ctx);
+					return { row, text };
 				} catch (error) {
 					if (!valueUnavailable(error)) throw error;
 					const now = await read();
-					if (now.token === token)
+					if (now.token === row.token)
 						throw new PluginError(
 							secretsPlugin.id("lost"),
-							`secrets: the value of ${name} can't be opened on this Pi`,
+							`secrets: the value of ${nameOf(row)} can't be opened on this Pi`,
 							{ message: messages.message("lost") },
 						);
-					({ name, token } = now);
+					row = now;
 				}
 			}
 		},

@@ -39,7 +39,11 @@ const held = (
 ) => ctx.get(OwnKeys, {});
 
 export async function addKey(name: string, value: string, scope: Scope): Promise<string> {
-	return own(async (keys, ctx) => (await keys.add({ name, value, about: `For ${name}`, scope }, ctx)).key);
+	return own(async (keys, ctx) => {
+		const saved = await keys.add({ name, value, about: `For ${name}`, scope }, ctx);
+		if (saved.kind !== "saved") throw new Error(saved.kind);
+		return saved.key;
+	});
 }
 
 /** Every key with its value. */
@@ -78,16 +82,41 @@ export async function keptItems(): Promise<(Pick<ItemRow, "kind" | "title" | "ag
 	});
 }
 
-/** The same owner, in another tab. */
+/** The owner allows more for a key in another tab, as it is then. */
+export async function extendKey(
+	key: string,
+	more: { readonly place?: WorkspaceId | null; readonly machine?: MachineId; readonly plugin?: string },
+): Promise<void> {
+	await own(async (keys, ctx) => keys.extend({ key, rev: (await keys.look({ key }, ctx)).rev, ...more }, ctx));
+}
+
+export async function removeKey(key: string): Promise<void> {
+	await own((keys, ctx) => keys.remove({ key }, ctx));
+}
+
 export async function rescope(key: string, scope: Scope): Promise<void> {
-	await own((keys, ctx) => keys.change({ key, scope }, ctx));
+	await own(async (keys, ctx) => keys.change({ key, rev: (await keys.look({ key }, ctx)).rev, scope }, ctx));
+}
+
+/** The same for a login or a note. */
+export async function editItem(key: string, change: Partial<Parts> & { readonly title?: string }): Promise<void> {
+	await asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		const { agents: _agents, ...form } = await items.form({ key }, ctx);
+		const done = await items.change({ key, ...form, ...change }, ctx);
+		if (done.kind !== "saved") throw new Error(done.kind);
+	});
+}
+
+export async function removeItem(key: string): Promise<void> {
+	await asOwner(async (ctx) => (await ctx.get(OwnItems, {})).remove({ key }, ctx));
 }
 
 export async function shareLogin(key: string, name: string, scope: Scope): Promise<void> {
 	await asOwner(async (ctx) => {
 		const items = await ctx.get(OwnItems, {});
-		const now = (await until(items.items, () => true, ctx)).rows.find((row) => row.key === key)!;
-		await items.share({ key, was: now.agents?.name ?? null, name, scope }, ctx);
+		const { rev } = await items.form({ key }, ctx);
+		await items.share({ key, rev, name, scope }, ctx);
 	});
 }
 

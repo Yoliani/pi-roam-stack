@@ -18,7 +18,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 import { AddKey } from "./add-key.tsx";
 import { AddItem } from "./item-form.tsx";
 import { ItemPage } from "./item-page.tsx";
@@ -88,18 +88,22 @@ function Secrets({ keys, items, onClose }: Holds & { readonly onClose: () => voi
 	/** The one whose page was left last: the focus goes back to its row. */
 	const [left, setLeft] = useState<string>();
 	const open = (key: string) => setShown({ kind: "one", key });
-	// One deleted elsewhere takes its page with it.
 	const at = shown.kind === "one" ? shown.key : undefined;
 	const key = keys.data.keys.rows.find((row) => row.key === at);
 	const item = items.data.items.rows.find((row) => row.key === at);
-	const back = () => {
+	const back = useCallback(() => {
 		setLeft(at);
 		setShown(LIST);
-	};
+	}, [at]);
+	// One deleted elsewhere is still there for its page, which goes, or stays for what is being typed in it.
+	const last = useRef<{ readonly key?: KeyRow | undefined; readonly item?: ItemRow | undefined }>({});
+	useEffect(() => {
+		if (at === undefined || key !== undefined || item !== undefined) last.current = { key, item };
+	}, [at, key, item]);
+	const [keyShown, itemShown] = [key ?? last.current.key, item ?? last.current.item];
 	const adds = shown.kind === "add" ? shown.what : undefined;
 	const title =
-		key?.name ??
-		item?.title ??
+		(shown.kind === "one" ? (keyShown?.name ?? itemShown?.title) : undefined) ??
 		t(shown.kind !== "add" ? "secrets" : adds === undefined ? "addAny" : kindOf(adds).add);
 	return (
 		<SheetFrame onClose={onClose} title={title}>
@@ -111,10 +115,10 @@ function Secrets({ keys, items, onClose }: Holds & { readonly onClose: () => voi
 				) : (
 					<AddItem held={items} kind={adds} onCancel={back} onDone={open} />
 				)
-			) : key !== undefined ? (
-				<KeyPage held={keys} key={key.key} onBack={back} row={key} />
-			) : item !== undefined ? (
-				<ItemPage held={items} key={item.key} onBack={back} row={item} />
+			) : at !== undefined && keyShown?.key === at ? (
+				<KeyPage gone={key === undefined} held={keys} key={at} onBack={back} row={keyShown} />
+			) : at !== undefined && itemShown?.key === at ? (
+				<ItemPage gone={item === undefined} held={items} key={at} onBack={back} onOpen={open} row={itemShown} />
 			) : (
 				<List
 					items={items.data.items.rows}

@@ -1,5 +1,6 @@
-// The machines on the page of a key or a login that agents may use: the owner's own, but This device, each allowed by itself. One allowed that isn't in the
-// Pi's list (a project's own machine, or one that is gone) is listed too, so that it can be taken back.
+// The machines on the page of a key or a login that agents may use: the owner's own, but This device, each allowed by
+// itself. One allowed that isn't in the Pi's list (a project's own machine, or one that is gone) is listed too, so that
+// it can be taken back.
 
 import { Text } from "@earendil-works/elanor-react";
 import { type Context, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -15,7 +16,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
+import { useState } from "react";
 import { messages } from "./messages.ts";
+import type { Saved } from "./own.ts";
 import styles from "./secrets.module.css";
 
 const INFO = ["info"] as const;
@@ -25,7 +28,8 @@ type Props = {
 	readonly machines: readonly MachineId[];
 	/** What an allowed machine may do. */
 	readonly note: string;
-	readonly onAllow: (machine: MachineId, on: boolean, ctx: Context) => Promise<unknown>;
+	/** `null`: taken back, which nothing stops. */
+	readonly onAllow: (machine: MachineId, on: boolean, ctx: Context) => Promise<Saved | null>;
 };
 
 export function Machines(props: Props) {
@@ -77,9 +81,12 @@ function Allowed({
 }: {
 	readonly name: string;
 	readonly on: boolean;
-	readonly onAllow: (on: boolean, ctx: Context) => Promise<unknown>;
+	readonly onAllow: (on: boolean, ctx: Context) => Promise<Saved | null>;
 }) {
+	const { t } = useMessages(messages);
 	const action = useAction();
+	const [changed, setChanged] = useState(false);
+	const error = changed ? t("keyChanged") : action.error;
 	return (
 		<>
 			<SwitchRow
@@ -87,11 +94,15 @@ function Allowed({
 				data={{ "data-secrets-machine-allowed": name }}
 				disabled={action.pending}
 				label={name}
-				onChange={(next) => void action.run((ctx) => onAllow(next, ctx))}
+				onChange={async (next) => {
+					setChanged(false);
+					const done = await action.run((ctx) => onAllow(next, ctx));
+					if (done.kind === "done" && done.value?.kind === "changed") setChanged(true);
+				}}
 			/>
-			{action.error === undefined ? null : (
+			{error === undefined ? null : (
 				<li>
-					<ErrorLine text={action.error} />
+					<ErrorLine text={error} />
 				</li>
 			)}
 		</>

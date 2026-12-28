@@ -70,6 +70,81 @@ describe("a value in a command's output", () => {
 		assert.equal(await hidden("100%25 of 3%2B4 %zz %"), "100%25 of 3%2B4 %zz %");
 	});
 
+	it("is hidden however HTML or a program's string writes its signs", async () => {
+		const value = `Ab1=Cd2'Ef3"é/&<G+h%4\\n`;
+		const signs = (write: (code: number) => string) => (text: string) =>
+			text.replace(/[^A-Za-z0-9]/g, (sign) => write(sign.charCodeAt(0)));
+		const hex = (code: number, width: number) => code.toString(16).padStart(width, "0");
+		const writers = {
+			"HTML, hexadecimal": signs((code) => `&#x${hex(code, 0).toUpperCase()};`),
+			"HTML, decimal": signs((code) => `&#${code};`),
+			"HTML, as Handlebars writes it": (text: string) =>
+				text.replace(
+					/[&<>"'`=]/g,
+					(sign) =>
+						({
+							"&": "&amp;",
+							"<": "&lt;",
+							">": "&gt;",
+							'"': "&quot;",
+							"'": "&#x27;",
+							"`": "&#x60;",
+							"=": "&#x3D;",
+						})[sign]!,
+				),
+			"HTML, by names": (text: string) =>
+				text
+					.replaceAll("&", "&amp;")
+					.replaceAll("=", "&equals;")
+					.replaceAll("é", "&eacute;")
+					.replaceAll("'", "&apos;")
+					.replaceAll("<", "&lt;")
+					.replaceAll("%", "&percnt;"),
+			"HTML, every character": (text: string) => text.replace(/./g, (sign) => `&#${sign.charCodeAt(0)};`),
+			JSON: (text: string) => JSON.stringify(text).slice(1, -1),
+			"JSON, as Gson writes it": signs((code) => `\\u${hex(code, 4)}`),
+			"JavaScript, by \\x": signs((code) => `\\x${hex(code, 2)}`),
+		};
+		for (const [writer, write] of Object.entries(writers))
+			for (const each of [value, "Ab1=Cd2'"]) {
+				const out = await hidden(`<b>${write(each)}</b>`, each);
+				assert.equal(out, "<b>[hidden KEY]</b>", `${writer}: ${write(each)}`);
+			}
+		const text = "&#x110000; &#99999999; &nosuch; &amp; \\u00 \\x &#";
+		assert.equal(await hidden(text), text);
+	});
+
+	it("is read in one pass whatever the output holds, and holds up nothing else", async () => {
+		const size = 256 * 1024;
+		const texts = {
+			"titles never ended": "\u001b]".repeat(size / 2),
+			"titles ended once": `${"\u001b]".repeat(size / 2)}\u0007`,
+			"titles, one character each": "\u009d".repeat(size),
+			"commands never ended": "\u001b[".repeat(size / 2),
+			"one long command": `\u001b[${"1".repeat(size)}`,
+			ampersands: "&".repeat(size),
+			backslashes: "\\".repeat(size),
+			"percent signs": "%41".repeat(size / 3),
+		};
+		for (const [what, text] of Object.entries(texts)) {
+			let [longest, last] = [0, performance.now()];
+			const beat = setInterval(() => {
+				const now = performance.now();
+				longest = Math.max(longest, now - last);
+				last = now;
+			}, 1);
+			await hidden(text);
+			await new Promise((later) => setTimeout(later, 5));
+			clearInterval(beat);
+			// Seconds before; a few hundredths now. Generous, for a busy machine.
+			assert.ok(longest < 500, `${what}: ${Math.round(longest)} ms`);
+		}
+		assert.equal(
+			await hidden(`\u001b]0;a title\u0007${TOKEN}\u001b]never ended ${TOKEN}`),
+			"[hidden KEY]never ended [hidden KEY]",
+		);
+	});
+
 	it("is hidden in another case, its accented letters too", async () => {
 		for (const value of ["mÁyBe6789", "contraseñaÑandú", "ΟΔΥΣΣΕΥΣ12", "µ-Ünïcode-1"])
 			for (const text of [value.toLowerCase(), value.toUpperCase(), encodeURIComponent(value.toLowerCase())])

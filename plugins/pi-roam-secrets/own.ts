@@ -35,23 +35,16 @@ export type Scope = Static<typeof Scope>;
 
 export const EVERYWHERE: Scope = { kind: "everywhere" };
 
-/** `scope` with `place` in it too; `null`: everywhere. */
-export function widened(scope: Scope, place: WorkspaceId | null): Scope {
-	if (place === null || scope.kind === "everywhere") return EVERYWHERE;
-	return { kind: "places", places: [...new Set([...scope.places, place])] };
-}
+/**
+ * Counts the changes of a key, login or note: its value, title, places, machines, name for agents, and who may read it;
+ * not its uses. The page gets it in one answer with what it shows and sends it back with what the owner does there. If it
+ * moved since, nothing is done (`changed`): what they saw isn't what they would act on.
+ */
+const Rev = int({ min: 0 });
 
-const sameSet = (a: readonly string[], b: readonly string[]) =>
-	new Set(a).size === new Set(b).size && a.every((each) => b.includes(each));
-
-/** Whether both say the same places, in whichever order. */
-export function sameScope(a: Scope, b: Scope): boolean {
-	return a.kind === "places" && b.kind === "places" ? sameSet(a.places, b.places) : a.kind === b.kind;
-}
-
-/** A key as the owner's list shows it; `usedAt` is 0 until a command used it. */
-export const KeyRow = obj({
+const KEY_ROW = {
 	key: str(),
+	rev: Rev,
 	name: str(),
 	about: str(),
 	scope: Scope,
@@ -59,8 +52,14 @@ export const KeyRow = obj({
 	machines: arr(MachineId),
 	savedAt: EpochMs,
 	usedAt: int(),
-});
+};
+/** A key as the owner's list shows it; `usedAt` is 0 until a command used it. */
+export const KeyRow = obj(KEY_ROW);
 export type KeyRow = Static<typeof KeyRow>;
+
+/** A key with everybody a change of it touches: `readers`, the plugins that may read it, by title or name. */
+export const WholeKey = obj({ ...KEY_ROW, readers: arr(str()) });
+export type WholeKey = Static<typeof WholeKey>;
 
 const KeyId = str({ min: 1, max: 100 });
 const PluginId = str({ min: 1, max: 200 });
@@ -68,8 +67,14 @@ const About = str({ max: ABOUT_MAX });
 // The server tidies and checks it (`rules.ts`), so that a refusal names the key; this only bounds what is read.
 const Value = str({ max: 2 * VALUE_MAX });
 
+/** Nothing was done: it isn't any more what the page showed (`Rev`). An answer and no error, so no caller misses it. */
+const Changed = obj({ kind: oneOf("changed") });
 /** What a save came to; `taken`: nothing was done, a key of that name is already used in one of those places. */
-export const Saved = union([obj({ kind: oneOf("saved"), key: str() }), obj({ kind: oneOf("taken"), key: str() })]);
+export const Saved = union([
+	obj({ kind: oneOf("saved"), key: str() }),
+	obj({ kind: oneOf("taken"), key: str() }),
+	Changed,
+]);
 export type Saved = Static<typeof Saved>;
 
 /**
@@ -78,8 +83,8 @@ export type Saved = Static<typeof Saved>;
  */
 export const Standing = obj({
 	place: union([WorkspaceId, nul()]),
-	here: union([KeyRow, nul()]),
-	others: arr(KeyRow),
+	here: union([WholeKey, nul()]),
+	others: arr(WholeKey),
 });
 export type Standing = Static<typeof Standing>;
 
@@ -108,24 +113,42 @@ export const OwnKeys = secretsPlugin.remote("own", {
 	methods: {
 		/** One value, decrypted now. */
 		read: method(obj({ key: KeyId }), obj({ value: str() })),
-		add: method(obj({ name: KeyName, value: Value, about: About, scope: Scope, machine: opt(MachineId) }), Saved),
-		/** `seen`, here and below: where the page said the key may be used. If that changed since, nothing is done. */
-		replace: method(obj({ key: KeyId, value: Value, seen: Scope })),
-		/** Changes what is given and keeps the rest. */
-		change: method(obj({ key: KeyId, about: opt(About), scope: opt(Scope) }), Saved),
-		/** Allows the key in one place more (`null`: everywhere) and on one machine more, each only if given. */
-		extend: method(
-			obj({ key: KeyId, seen: Scope, place: opt(union([WorkspaceId, nul()])), machine: opt(MachineId) }),
+		/** One key, with everybody who gets a new value of it. */
+		look: method(obj({ key: KeyId }), WholeKey),
+		/** Saves a key, and at once allows it on `machine` and for `plugin`, each only if given. */
+		add: method(
+			obj({
+				name: KeyName,
+				value: Value,
+				about: About,
+				scope: Scope,
+				machine: opt(MachineId),
+				plugin: opt(PluginId),
+			}),
 			Saved,
 		),
-		/** Takes back one machine. */
+		/** A new value, and one machine more if given. */
+		replace: method(obj({ key: KeyId, rev: Rev, value: Value, machine: opt(MachineId) }), Saved),
+		/** Changes what is given and keeps the rest. */
+		change: method(obj({ key: KeyId, rev: Rev, about: opt(About), scope: opt(Scope) }), Saved),
+		/** Allows the key in one place more (`null`: everywhere), on one machine and for one plugin, each only if given. */
+		extend: method(
+			obj({
+				key: KeyId,
+				rev: Rev,
+				place: opt(union([WorkspaceId, nul()])),
+				machine: opt(MachineId),
+				plugin: opt(PluginId),
+			}),
+			Saved,
+		),
+		// What only takes back, or deletes, needs no `rev`: it gives nobody anything, whatever changed since.
 		dropMachine: method(obj({ key: KeyId, machine: MachineId })),
+		disallow: method(obj({ key: KeyId, plugin: PluginId })),
 		remove: method(obj({ key: KeyId })),
 		standing: method(obj({ name: KeyName, session: SessionId }), Standing),
 		/** The plugins that asked for the key's name or may read it. */
-		plugins: method(obj({ key: KeyId }), arr(PluginUse)),
-		allow: method(obj({ key: KeyId, plugin: PluginId, seen: Scope })),
-		disallow: method(obj({ key: KeyId, plugin: PluginId })),
+		plugins: method(obj({ key: KeyId }), obj({ rev: Rev, uses: arr(PluginUse) })),
 		/** What a plugin's card is about; `null`: Secrets didn't make it, or the owner said no to the plugin since. */
 		asked: method(obj({ ask: str({ min: 1, max: 100 }) }), union([PluginAsk, nul()])),
 	},
@@ -141,15 +164,10 @@ export type Part = Static<typeof Part>;
 export const Agents = union([obj({ name: str(), scope: Scope, machines: arr(MachineId) }), nul()]);
 export type Agents = Static<typeof Agents>;
 
-/** Whether both allow the same. */
-export function sameAgents(a: Agents, b: Agents): boolean {
-	if (a === null || b === null) return a === b;
-	return a.name === b.name && sameScope(a.scope, b.scope) && sameSet(a.machines, b.machines);
-}
-
 /** A login or a note as the owner's list shows it: nothing of its value. */
 export const ItemRow = obj({
 	key: str(),
+	rev: Rev,
 	kind: oneOf("login", "note"),
 	title: str(),
 	agents: Agents,
@@ -158,14 +176,29 @@ export const ItemRow = obj({
 });
 export type ItemRow = Static<typeof ItemRow>;
 
-/** What a login's or a note's page starts with: whether agents could be given its password, and if it has a note. */
+/**
+ * What a login's or a note's page starts with: whether agents could be given its password, and if it has a note.
+ * `savedAt` names the text it is of: it moves with every change of that, and with nothing else.
+ */
 export const Opened = obj({
+	savedAt: EpochMs,
 	website: str(),
 	username: str(),
 	password: oneOf("ok", "none", "short", "unseen"),
 	note: bool(),
 });
 export type Opened = Static<typeof Opened>;
+
+/** What a form to change one starts with, all of one moment. The password isn't among it. */
+export const FormStart = obj({
+	rev: Rev,
+	title: str(),
+	agents: Agents,
+	website: str(),
+	username: str(),
+	note: str(),
+});
+export type FormStart = Static<typeof FormStart>;
 
 const Line = str({ max: LINE_MAX });
 const Title = str({ min: 1, max: TITLE_MAX });
@@ -184,8 +217,7 @@ export const OwnItems = secretsPlugin.remote("own-items", {
 		read: method(obj({ key: KeyId, part: Part }), obj({ value: str() })),
 		/** What its page starts with. */
 		open: method(obj({ key: KeyId }), Opened),
-		/** What a form to change it starts with. The password isn't among it. */
-		form: method(obj({ key: KeyId }), obj({ website: str(), username: str(), note: str() })),
+		form: method(obj({ key: KeyId }), FormStart),
 		add: method(
 			obj({
 				kind: oneOf("login", "note"),
@@ -197,32 +229,27 @@ export const OwnItems = secretsPlugin.remote("own-items", {
 			}),
 			obj({ key: str() }),
 		),
-		/**
-		 * Changes it if it is still as saved at `seen`, and agents may still use it as `agents` says: a new password goes
-		 * to nobody the form didn't show. Without `password` that one stays.
-		 */
+		/** Without `password` that one stays. */
 		change: method(
 			obj({
 				key: KeyId,
-				seen: EpochMs,
-				agents: Agents,
+				rev: Rev,
 				title: Title,
 				website: Line,
 				username: Line,
 				password: opt(Password),
 				note: Note,
 			}),
+			Saved,
 		),
-		/**
-		 * Lets agents use a login as `name` where `scope` says, on This device. One they may use already changes; without
-		 * `scope` where stays. `was` is the name it had for them on the page (`null`: private): if that changed since,
-		 * nothing is done.
-		 */
-		share: method(obj({ key: KeyId, was: union([KeyName, nul()]), name: KeyName, scope: opt(Scope) }), Saved),
+		/** Lets agents use a login as `name`, on This device. Without `scope` where stays, for one they may use already. */
+		share: method(obj({ key: KeyId, rev: Rev, name: KeyName, scope: opt(Scope) }), Saved),
+		/** Allows a login on one machine more. */
+		allowMachine: method(obj({ key: KeyId, rev: Rev, machine: MachineId }), Saved),
+		// As for the keys, these need no `rev`.
+		dropMachine: method(obj({ key: KeyId, machine: MachineId })),
 		/** Makes a login private again. */
 		unshare: method(obj({ key: KeyId })),
-		/** Allows a login on one more machine, or takes that back. */
-		allowMachine: method(obj({ key: KeyId, machine: MachineId, on: bool() })),
 		remove: method(obj({ key: KeyId })),
 	},
 });
