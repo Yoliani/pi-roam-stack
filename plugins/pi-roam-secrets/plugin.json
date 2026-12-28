@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.secrets",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"title": "Secrets",
-	"description": "API keys your agents use in commands without seeing them. Kept encrypted in Pi's own vault, for the whole Pi or only in chosen projects.",
+	"description": "Keys your agents use in commands without seeing them, and logins and notes for yourself. Kept encrypted in Pi's own vault.",
 	"icon": "key",
 	"requires": ["pi.secrets", "pi.environments", "pi.harness"]
 }

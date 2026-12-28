@@ -35,7 +35,7 @@ export function AddKey({
 		if (!ready) return;
 		const done = await action.run((ctx) => held.plain.add({ name, value, about, scope }, ctx));
 		if (done.kind !== "done") return;
-		if (done.value.kind === "taken") return setTaken(true);
+		if (done.value.kind !== "saved") return setTaken(true);
 		setValue("");
 		onDone(done.value.key);
 	};

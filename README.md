@@ -16,7 +16,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request: its status in the sidebar and under the message box, and all of it in a tab |
 | [Usage](plugins/pi-roam-usage/README.md) | What is left of your Claude Code, Codex and Antigravity plan limits |
 | [Shell](plugins/pi-roam-shell/README.md) | Agents run commands in the background and are told when they end; you see what runs and stop it |
-| [Secrets](plugins/pi-roam-secrets/README.md) | API keys your agents use in commands without seeing them |
+| [Secrets](plugins/pi-roam-secrets/README.md) | API keys your agents use in commands without seeing them, and logins and notes for yourself |
 | [Connections](plugins/pi-roam-connections/README.md) | Gmail, Google Drive, Notion and other services for your agents: you decide what they may do, and see each mail before it goes out |
 | [Visuals](plugins/pi-roam-visuals/README.md) | Agents answer with a small chart, flow or comparison drawn in the chat |
 | [Annotations](plugins/pi-roam-annotations/README.md) | Comment on passages of any messages in a chat, and send all your comments with your next message |

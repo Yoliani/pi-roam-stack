@@ -55,3 +55,46 @@ export function wrongValue(value: string): "short" | "long" | "unseen" | undefin
 	if (new TextEncoder().encode(value).length > VALUE_MAX) return "long";
 	return undefined;
 }
+
+// Logins and notes.
+export const TITLE_MAX = 200;
+export const LINE_MAX = 2000;
+export const PASSWORD_MAX = 1000;
+export const NOTE_MAX = 50_000;
+
+/** A title in one line, as it is kept. */
+export const titled = (title: string): string => title.replace(/\s+/g, " ").trim();
+
+/** Whether a website or a user name can be kept: one line, with no characters no one sees. */
+export const plainLine = (line: string): boolean => !line.includes("\n") && line.search(UNSEEN) === -1;
+
+/** Whether a login's `password` can be hidden in a command's output, and so be given to one; else why not. */
+export function hiddenAs(password: string): "ok" | "none" | "short" | "unseen" {
+	if (password === "") return "none";
+	const wrong = wrongValue(password);
+	// Never too long: a password is much shorter than a value may be.
+	return wrong === undefined || wrong === "long" ? "ok" : wrong;
+}
+
+/** The variables a command gets of a login that is called `name` for agents. */
+export const variablesOf = (name: string) =>
+	({ username: `${name}_USERNAME`, password: `${name}_PASSWORD`, website: `${name}_URL` }) as const;
+
+/** Why `name` can't be a login's name for agents: as `wrongName`, for itself and the variables made of it. */
+export function wrongLoginName(name: string): "form" | "taken" | undefined {
+	for (const each of [name, ...Object.values(variablesOf(name))]) {
+		const wrong = wrongName(each);
+		if (wrong !== undefined) return wrong;
+	}
+	return undefined;
+}
+
+/** A name for agents made of a login's title: "Shop admin" is `SHOP_ADMIN`; empty when nothing of it can be used. */
+export function nameFrom(title: string): string {
+	const plain = title.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
+	return plain
+		.replace(/[^A-Z0-9]+/g, "_")
+		.replace(/^[_0-9]+|_+$/g, "")
+		.slice(0, 40)
+		.replace(/_+$/, "");
+}

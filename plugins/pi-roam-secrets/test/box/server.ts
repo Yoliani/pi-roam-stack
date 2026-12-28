@@ -11,6 +11,8 @@ export default defineFacet((host) => {
 		self.contribute(MachineHosts, {
 			kind: Box.name,
 			connect: async (_machine, context) => {
+				// A test may hold it up, as a machine that is slow to answer does.
+				await (globalThis as { boxGate?: () => Promise<void> }).boxGate?.();
 				const connection = new Connection({ command: [piEnvDaemons().local!] });
 				const { home } = await connection.info(context.abortSignal);
 				return {
