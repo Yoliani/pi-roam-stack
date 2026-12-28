@@ -53,7 +53,8 @@ it("chooses a harness's own model on New, once the harness worked here", async (
 	await shows("BIG");
 	const listed = await pi.browser.evaluate<string>("document.body.innerText");
 	assert.ok(!listed.includes("its own agent") && !listed.includes("faux"), "only its own models");
-	await pi.browser.type("[role=combobox], [data-providers-models] input", "big");
+	// Its search alone: the picker's button is a combobox too, and a press there closes the list.
+	await pi.browser.type("input[placeholder='Search models']", "big");
 	await pi.browser.enter();
 	await pi.browser.wait(`document.querySelector("${footer}").innerText.includes("BIG")`);
 	await pi.browser.wait(`document.querySelector("[data-harness-choice=claude-code][aria-pressed=true]") !== null`);
