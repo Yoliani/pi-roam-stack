@@ -21,7 +21,13 @@ const levelIs = (level: string, words: string, at = "[data-composer-footer]") =>
 	pi.browser.wait(
 		`(() => { const one = document.querySelector('${at} ${button}'); return one?.dataset.harnessLevel === "${level}" && one.innerText.trim() === ${JSON.stringify(words)}; })()`,
 	);
+/** The harness's line comes below the button and moves it: a press aimed before that lands beside it. */
+const stands = (at: string) =>
+	pi.browser.wait(
+		`(() => { const top = document.querySelector('${at} ${button}')?.getBoundingClientRect().top; const now = performance.now(); if (top === undefined || window.wasAt?.top !== top) window.wasAt = { top, since: now }; return now - window.wasAt.since > 500; })()`,
+	);
 const choose = async (level: string, at = "[data-composer-footer]") => {
+	await stands(at);
 	await pi.browser.click(`${at} ${button}`);
 	await pi.browser.click(`[data-harness-pick-level=${level}]`);
 	await pi.browser.wait(
