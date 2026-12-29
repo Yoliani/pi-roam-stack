@@ -238,3 +238,15 @@
 		align-items: center;
 	}
 }
+
+/* Under the list of permissions: whom they don't hold for. */
+.levelsNote {
+	box-sizing: border-box;
+	inline-size: 0;
+	min-inline-size: 100%;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}

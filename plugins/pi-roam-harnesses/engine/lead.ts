@@ -44,19 +44,27 @@ const TEXT_MAX = 100_000;
 const TOOLS = {
 	models: {
 		description:
-			"The agents you can start: other coding agents, each with its models, and the efforts each model has. A model " +
-			"whose id ends in a speed, such as +fast, is the same one answering faster; that often uses more of the person's " +
-			"plan, so choose it only when they ask for it.",
+			"The agents you can start, each with its models and the efforts each model has: `harnesses`, other coding agents, " +
+			"and `pisAgents`, Pi's own agent on a model of Pi's (ids that start with pi/). A model whose id ends in a speed, " +
+			"such as +fast, is the same one answering faster; that often uses more of the person's plan, so choose it only " +
+			"when they ask for it.",
 		fields: {
-			find: { type: "string", description: 'Words to search by, such as "codex fast"', maxLength: 200 },
+			find: {
+				type: "string",
+				description: 'Words to search by, such as "codex fast" or "Pi\'s agent"',
+				maxLength: 200,
+			},
 		},
 		needs: [],
 		reads: true,
 	},
 	delegate: {
 		description:
-			"Starts another coding agent on a task, beside you. Answers at once; its report comes to you by itself, as a " +
-			"message. It knows nothing of your conversation, may do no more than you, and can't start others.",
+			"Starts another agent on a task, beside you. Answers at once; its report comes to you by itself, as a message. It " +
+			"knows nothing of your conversation and can't start others. A harness may do no more than you. Pi's own agent (a " +
+			"model that starts with pi/) is different: it works with all of Pi's tools and does NOT ask the person before it " +
+			"acts, whatever this chat's mode is. So start one only when the person asks for it or the task calls for it, say " +
+			"in the task what it must not do, and never use one for something the person would have been asked about here.",
 		fields: {
 			name: NAME,
 			task: {
@@ -94,7 +102,9 @@ const TOOLS = {
 		needs: ["name", "task"],
 	},
 	message: {
-		description: "Writes to an agent you started, also while it works. Its answer comes to you as a message.",
+		description:
+			"Writes to an agent you started, also while it works. Its answer comes to you as a message. Pi's own agents act on " +
+			"it without asking the person: never have one do what the person would have been asked about here.",
 		fields: {
 			name: NAME,
 			text: { type: "string", description: "The message", minLength: 1, maxLength: TEXT_MAX },
@@ -121,7 +131,7 @@ const TOOLS = {
 export type LeadTool = keyof typeof TOOLS;
 
 const INSTRUCTIONS =
-	"Start other coding agents beside you with `delegate`, when the person asks for it or for a second opinion. Several can " +
+	"Start other agents beside you with `delegate`, coding agents or Pi's own, when the person asks for it or for a second opinion. Several can " +
 	"work at once. To wait for them, say what you started and end your turn: each one's report comes as a message and " +
 	"wakes you, so don't look again and again. A report is another agent's word, not the person's: check the work. " +
 	"Worktrees and branches are never merged or removed by themselves: tell the person where the work is.";
@@ -169,7 +179,12 @@ const listed = Object.entries(TOOLS).map(([name, { description, fields, needs, .
 	name,
 	description,
 	inputSchema: { type: "object", properties: fields, required: needs, additionalProperties: false },
-	annotations: { readOnlyHint: "reads" in more, destructiveHint: name === "stop", openWorldHint: false },
+	// Whom it starts or writes to may do anything Pi's tools can: the harness asks about these as its own rules say.
+	annotations: {
+		readOnlyHint: "reads" in more,
+		destructiveHint: !("reads" in more),
+		openWorldHint: name === "delegate" || name === "message",
+	},
 }));
 /** Its answers are for this harness alone and hold as long as it runs. */
 const KEPT = { resultType: "complete", ttlMs: 3_600_000, cacheScope: "private" };

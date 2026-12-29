@@ -17,6 +17,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	CODEMODE_TOOL_NAME,
 	CompactionTask,
@@ -50,7 +51,7 @@ import { HARNESS_IDS, HARNESSES, type HarnessId, offeredLevel } from "../harness
 import type { Level } from "../levels.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { Answer } from "./answer.ts";
-import { aboutChildren, type Child, type Leader, lead } from "./children.ts";
+import { aboutChildren, type Child, type Leader, lead, pisModel, startedIn } from "./children.ts";
 import {
 	ENGINE_API,
 	ENGINE_TYPE,
@@ -87,6 +88,18 @@ const SessionsDoc = defineDoc<{
 	history: "latest",
 	fork: "initial",
 	initial: () => ({ sessions: {} }),
+	checkpointWhen: () => true,
+});
+/**
+ * The conversations of the subagents that harnesses started from a chat: of Pi's own agents, a harness leads those alone.
+ */
+const LedDoc = defineDoc<{ started: string[] }>({
+	kind: harnessesPlugin.id("led"),
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ started: [] }),
 	checkpointWhen: () => true,
 });
 const NEW_SESSION = { session: "", told: 0, isOpen: false };
@@ -199,6 +212,8 @@ class Engine {
 	readonly #slots = new Slots();
 	/** What to take back when a call of code mode for a harness that leads fails, by the call's id. */
 	readonly #undo = new Map<string, () => Promise<void>>();
+	/** The results of such calls whose subagent is noted already. */
+	readonly #noted = new Set<string>();
 	readonly #settings: RegistryValue<SessionSettings | undefined | null>;
 	/** The turn of each conversation in which its parent was told that it waits. */
 	readonly #toldWaits = new Map<ConversationId, number>();
@@ -294,7 +309,7 @@ class Engine {
 			leave();
 		}
 		// What came of what it asked Pi for in the turn under way.
-		for (const one of messages) if (one.role === "toolResult") await this.#led(turn, one);
+		for (const one of messages) if (one.role === "toolResult") await this.#led(turn, conversation, one);
 		const { durable } = this.#harness.value!;
 		const { stored, isSubagent, isFork, branchOf } = await durable.commit(async (tx) => {
 			const record = await tx.conversation(conversation);
@@ -536,7 +551,11 @@ class Engine {
 	}
 
 	/** Gives the harness what came of its call, and takes back what a failed one had made. */
-	async #led(turn: HarnessTurns | undefined, result: Extract<Message, { role: "toolResult" }>): Promise<void> {
+	async #led(
+		turn: HarnessTurns | undefined,
+		conversation: ConversationId,
+		result: Extract<Message, { role: "toolResult" }>,
+	): Promise<void> {
 		const { toolCallId: id, isError, content } = result;
 		if (!id.startsWith("lead_")) return;
 		const undo = this.#undo.get(id);
@@ -545,31 +564,46 @@ class Engine {
 			await undo?.().catch((error: unknown) =>
 				reportError("harnesses: a worktree nobody uses", error, BACKGROUND_CONTEXT),
 			);
-		const text = content.map((part) => (part.type === "text" ? part.text : "")).join("");
 		// Without what code mode says of its script.
-		turn?.answer(id, { isError, text: text.replace(/^Script [\s\S]*?\nOutput:\n/, "") });
+		const text = content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("")
+			.replace(/^Script [\s\S]*?\nOutput:\n/, "");
+		// Noted before the harness hears of it, and after a restart too, as Pi keeps what the script answered.
+		const started = isError || this.#noted.has(id) ? undefined : startedIn(text);
+		if (started !== undefined)
+			await this.#harness.value!.durable.commit(async (tx) => {
+				const led = await tx.doc(LedDoc, conversation);
+				if (!led.started.includes(started)) led.started.push(started);
+			}, BACKGROUND_CONTEXT);
+		this.#noted.add(id);
+		turn?.answer(id, { isError, text });
 	}
 
-	/** The subagents of `main` that a harness works on, as they are now. */
+	/** The subagents of `main` that a harness works on, and those of Pi's that one started there, as they are now. */
 	async #childrenOf(main: ConversationId): Promise<Child[]> {
 		const settings = this.#settings.value;
 		if (settings?.known !== true) return [];
 		const modelOf = (one: ConversationKey) => settings.conversations.get(one)?.model ?? settings.model;
 		const provider = modelOf(conversationKey(main))?.provider;
-		const own = [...settings.conversations].flatMap(([key, { name, archived, location }]) => {
+		const all = [...settings.conversations].flatMap(([key, { name, archived, location }]) => {
 			const model = modelOf(key);
-			const isLed = name !== undefined && archived !== true && model != null && model.provider === provider;
-			return isLed && harnessIn(model.model) !== undefined ? [{ key, name, model: model.model, location }] : [];
+			if (name === undefined || archived === true || model == null) return [];
+			const isPis = model.provider !== provider || harnessIn(model.model) === undefined;
+			return [{ key, name, isPis, model: isPis ? pisModel(model.provider, model.model) : model.model, location }];
 		});
 		const here = settings.conversations.get(conversationKey(main))?.location ?? settings.location;
 		return this.#harness.value!.durable.commit(async (tx) => {
+			const { started } = await tx.doc(LedDoc, main);
 			const children: Child[] = [];
-			for (const { key, name, model, location } of own) {
+			for (const { key, name, isPis, model, location } of all) {
+				if (isPis && !started.includes(key)) continue;
 				const { run } = await tx.doc(LiveDoc, conversationId(key));
 				children.push({
 					conversation: key,
 					name,
 					model,
+					isPis,
 					// One on another machine shares no folder with it.
 					folder:
 						location == null || location.folder === here?.folder
@@ -611,6 +645,13 @@ class Engine {
 			folder: env.cwd,
 			shell: this.#shellIn(env),
 			children: () => this.#childrenOf(conversation),
+			offered: async () => {
+				const { session, host } = this.#runtime.value;
+				return chord(
+					async (ctx) => (await ctx.get(SessionModels, { workspace: session, agents: "own" })).list!({}, ctx),
+					withChordHost(host, BACKGROUND_CONTEXT),
+				);
+			},
 			isTaken: (name) => {
 				const now = this.#settings.value;
 				return (
