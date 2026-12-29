@@ -64,3 +64,6 @@ export const HarnessOwnSteps = harnessesPlugin.remote("own-steps", {
 export const OWN_KIND = "own-agent";
 
 export const isAtWork = ({ state }: { readonly state: OwnState }): boolean => state === "running" || state === "waits";
+
+/** The kind of a step of ours, which says that something written meanwhile reached the harness. */
+export const CAME_KIND = "message-came";

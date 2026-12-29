@@ -27,7 +27,7 @@ import { isOurs, REFUSED, type Reported, runs, SCRIPT_CALLS, tellsOf } from "./l
 import { type LeadHttp, openLeadHttp } from "./lead-http.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
 import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
-import { isAtWork, OWN_KIND } from "./own.ts";
+import { CAME_KIND, isAtWork, OWN_KIND } from "./own.ts";
 import { modeIn, namesCaller, OwnAgents } from "./own-kept.ts";
 import { type OwnNews, OwnReader, TELL_OWN } from "./own-reading.ts";
 import {
@@ -49,6 +49,8 @@ import {
 
 /** What a harness asks before a step. */
 export type Question = {
+	/** A subagent of the harness's own asks. */
+	readonly isOwns: boolean;
 	/** All it says the step would do. */
 	readonly detail: string;
 	readonly options: readonly { readonly id: string; readonly name: string; readonly allows: boolean }[];
@@ -88,7 +90,11 @@ export type TurnEvent =
 	| { readonly kind: "step"; readonly step: Step }
 	/** It asks Pi for something of `lead.ts` and waits for `answer`. */
 	| { readonly kind: "lead"; readonly id: string; readonly call: LeadCall }
-	| { readonly kind: "done"; readonly reason: string }
+	/**
+	 * `goesOn`: it ended its turn, but subagents of its own work on, and what it says once they are done still belongs here:
+	 * another one follows. `why`: what ended it all, where it wasn't the harness itself.
+	 */
+	| { readonly kind: "done"; readonly reason: string; readonly goesOn: boolean; readonly why: string }
 	| { readonly kind: "failed"; readonly error: Error };
 
 /** A message given in the middle of a turn; `since`: what the harness had been told until then. */
@@ -118,6 +124,13 @@ const STOP_MS = 10_000;
 const IDLE_MS = 60_000;
 /** How many times that it stays while its own subagents work on after a turn. */
 const IDLE_TIMES = 15;
+/** How long nothing more is said or done, once its subagents are done, until its answer counts as whole. */
+export const QUIET_MS = 20_000;
+/** What Claude Code's adapter puts on the last update of a turn that it began by itself. */
+const BY_ITSELF_MARK = "_claude/origin";
+/** The longest words, and how many, that are known again when a harness repeats them. */
+const REPEATED_MAX = 20_000;
+const REPEATS = 20;
 /** How long a call without news counts as told, and how long one without words is waited for. */
 const TOLD_MS = 250;
 const WORDLESS_MS = 2_000;
@@ -129,6 +142,8 @@ const STEER_MS = 5_000;
 const SOON_MS = 500;
 /** How long a call over HTTP waits for the harness to tell of it: both come at once, on two ways. */
 const REPORTED_MS = 5_000;
+/** How long after it was lost what the chat may do is asked for again. */
+const LOST_MS = 2_000;
 /** How often what only time decides is looked at. */
 const LOOK_MS = 100;
 
@@ -161,6 +176,24 @@ export class HarnessTurns {
 	/** That server, for a harness that takes none over its connection, and the calls of the chat's own agent it told. */
 	#leadHttp: LeadHttp | undefined;
 	readonly #reported = new Map<string, Reported>();
+	/** It ended its turn while subagents of its own work, and this one stays open for what it says then. */
+	#lingers = false;
+	#quiet: NodeJS.Timeout | undefined;
+	/** How many of them ended, and whether it said something, since it last told an end of its own. */
+	#lateEnds = 0;
+	#lateWords = false;
+	/** One of them ended, and it said and did nothing since: it still will. */
+	#isUnheard = false;
+	/** Those that worked on after a turn, and whether it owes an answer to the end of one. */
+	readonly #behind = new Set<string>();
+	#isOwed = false;
+	#look: NodeJS.Timeout | undefined;
+	/** Its messages of this turn: their ids, those that were whole when it ended its turn, and their words. */
+	readonly #messages = new Set<string>();
+	readonly #whole = new Set<string>();
+	#words: string[] = [];
+	/** The one it says now; `held`: words that so far only repeat an earlier one. */
+	#message = { id: "", text: "", held: "" };
 	readonly #leading = new Map<string, Waiting>();
 	/** The harness's own calls that are calls of ours. */
 	readonly #leadSteps = new Set<string>();
@@ -239,9 +272,19 @@ export class HarnessTurns {
 		return this.#running;
 	}
 
+	/** Whether it ended its turn, and this one stays open for what it says once its own subagents are done. */
+	get lingers(): boolean {
+		return this.#lingers;
+	}
+
+	/** Whether what it says, does and asks belongs to a turn. */
+	get #isOpen(): boolean {
+		return this.#running || this.#lingers;
+	}
+
 	/** Whether there is news to come, or some nobody read: a turn may end while Pi still shows its last step. */
 	get unread(): boolean {
-		return this.#running || this.#events.length > 0;
+		return this.#isOpen || this.#events.length > 0;
 	}
 
 	/** Whether it takes a message in the middle of a turn. */
@@ -340,12 +383,14 @@ export class HarnessTurns {
 				update: (update, session) => this.#heard(update, session),
 				permission: (request) => this.#ask(request),
 				...(HARNESSES[this.harness].asksFields && { fields: (request: Json) => this.#askFields(request) }),
-				exited: () => {
+				exited: (why) => {
 					if (this.#process !== process) return;
 					// Nothing is left to end, but what waited for it goes too.
 					this.own.ended(`${HARNESSES[this.harness].title} ended.`, Date.now());
 					this.#process = undefined;
 					this.#closeHttp();
+					// Its answer was still to come.
+					if (this.#lingers) this.#finish({ kind: "failed", error: new Error(why) });
 					this.#watchRest();
 				},
 				...(this.leads && { mcp: (request: Json, id: unknown) => this.#asksLead(request, id) }),
@@ -578,14 +623,28 @@ export class HarnessTurns {
 
 	/** Starts a turn; `over` hears its end. */
 	start(said: string | readonly Json[], over: () => void): void {
-		this.#events = [];
+		clearTimeout(this.#quiet);
+		clearTimeout(this.#idle);
+		this.#endMessage();
+		if (this.#lingers) {
+			// It may be in the middle of its late answer: nothing of that is dropped.
+			this.#events = this.#events.filter(({ kind }) => kind !== "done");
+			this.#lingers = false;
+		} else {
+			this.#events = this.#events.filter(({ kind }) => kind === "text" || kind === "thought");
+			this.#newest.clear();
+			this.#steps.clear();
+			this.#leadSteps.clear();
+			this.#reported.clear();
+			this.#messages.clear();
+			this.#whole.clear();
+			this.#words = [];
+		}
 		this.#given = [];
 		this.held = 0;
-		this.#newest.clear();
-		this.#steps.clear();
-		this.#leadSteps.clear();
-		this.#reported.clear();
+		this.#isUnheard = false;
 		this.#running = true;
+		this.#keepLooking();
 		this.#watchRest();
 		this.count++;
 		this.#cancelled = false;
@@ -594,36 +653,158 @@ export class HarnessTurns {
 	}
 
 	async #turn(prompt: readonly Json[]): Promise<void> {
-		const look = setInterval(() => this.#wake(), LOOK_MS);
-		let event: TurnEvent;
 		try {
 			if (this.#process === undefined) throw new Error(`${HARNESSES[this.harness].title} ended.`);
-			const { stopReason } = await this.#process.request("session/prompt", {
-				sessionId: this.#session,
-				prompt,
-			});
-			event = { kind: "done", reason: asText(stopReason) };
-		} catch (error) {
-			event = { kind: "failed", error: error instanceof Error ? error : new Error(String(error)) };
+			// At once: what comes right behind its answer, such as the end of a subagent, comes after the turn.
+			await this.#process.request("session/prompt", { sessionId: this.#session, prompt }, ({ stopReason }) =>
+				this.#answered(asText(stopReason), undefined),
+			);
+		} catch (failure) {
+			this.#answered("", failure instanceof Error ? failure : new Error(String(failure)));
 		}
-		clearInterval(look);
+	}
+
+	/** The harness ended its turn, or that failed. */
+	#answered(reason: string, error: Error | undefined): void {
 		this.#running = false;
 		this.#dropLead();
+		this.#endMessage();
+		const isWhole = error === undefined && reason !== "cancelled" && !this.#cancelled;
+		// One that ended as the turn did. Only these two begin a turn by themselves for it.
+		const isUnheard =
+			(this.#isUnheard || this.#isOwed) && (this.harness === "claude-code" || this.harness === "opencode");
+		this.#news(this.#reader.over(isWhole));
+		const goesOn = isWhole && (this.own.working.length > 0 || isUnheard) && this.#process !== undefined;
 		for (const step of this.#newest.values()) {
+			// One of its subagents that works on may still ask.
+			if (goesOn && step.question?.isOwns === true) continue;
 			step.question?.settle(undefined);
 			if (!isOver(step)) step.status = "cancelled";
 		}
-		this.#events.push(event);
-		this.#over();
-		this.#wake();
 		if (this.#can.limits)
 			this.#process?.request("quota/status", {}).then(
 				(told) => this.#limited(told),
 				() => {},
 			);
-		this.#news(this.#reader.over(event.kind === "done" && event.reason !== "cancelled"));
-		this.#rest(IDLE_TIMES);
+		if (goesOn) {
+			this.#lingers = true;
+			this.#lateEnds = isUnheard ? 1 : 0;
+			this.#lateWords = false;
+			for (const { id } of this.own.working) this.#behind.add(id);
+			for (const id of this.#messages) this.#whole.add(id);
+			this.#limitLate();
+			this.#events.push({ kind: "done", reason, goesOn, why: "" });
+			this.#watchRest();
+			this.#awaitQuiet();
+			this.#wake();
+			return;
+		}
+		this.#finish(error === undefined ? { kind: "done", reason, goesOn: false, why: "" } : { kind: "failed", error });
+	}
+
+	/** Its own subagents work on for so long at most. */
+	#limitLate(): void {
+		this.#idle = setTimeout(() => {
+			if (this.own.working.length === 0) this.#limitLate();
+			else this.close(`its own subagents still worked ${(IDLE_MS * IDLE_TIMES) / 60_000} minutes after its turn.`);
+		}, IDLE_MS * IDLE_TIMES);
+		this.#idle.unref();
+	}
+
+	/** The turn is over for good. */
+	#finish(event: TurnEvent): void {
+		this.#isOwed = false;
+		this.#behind.clear();
+		clearTimeout(this.#quiet);
+		clearTimeout(this.#idle);
+		this.#endMessage();
+		if (this.#lingers) {
+			this.#lingers = false;
+			this.#dropLead();
+			for (const step of this.#newest.values()) {
+				step.question?.settle(undefined);
+				if (!isOver(step)) step.status = "cancelled";
+			}
+		}
+		this.#events.push(event);
+		this.#over();
+		this.#wake();
+		if (this.#process !== undefined) this.#rest(IDLE_TIMES);
 		this.#watchRest();
+	}
+
+	/** Its late answer is whole once nothing works, asks or is said for a while; each news of it begins that anew. */
+	#awaitQuiet(): void {
+		clearTimeout(this.#quiet);
+		if (!this.#lingers) return;
+		this.#keepLooking();
+		if (this.own.working.length > 0 || [...this.#newest.values()].some((step) => !isOver(step))) return;
+		this.#quiet = setTimeout(() => this.#endLate(), QUIET_MS);
+	}
+
+	#endLate(): void {
+		if (this.#lingers) this.#finish({ kind: "done", reason: "end_turn", goesOn: false, why: "" });
+	}
+
+	/** Claude Code says that a turn it began by itself is over: nothing more comes, if that was about the only one that ended. */
+	#endedByItself(): void {
+		if (!this.#lateWords) return;
+		if (this.#lateEnds <= 1) this.#isOwed = false;
+		if (!this.#lingers) return;
+		const ends = this.#lateEnds;
+		this.#lateEnds = 0;
+		this.#lateWords = false;
+		const isOpen = this.own.working.length > 0 || [...this.#newest.values()].some((step) => !isOver(step));
+		if (ends === 1 && !isOpen) this.#endLate();
+	}
+
+	/** What only time decides is looked at while there is something to decide: not all the while its subagents work. */
+	#keepLooking(): void {
+		const isNeeded = () =>
+			this.#running ||
+			(this.#lingers && (this.#events.length > 0 || [...this.#newest.values()].some((step) => !isOver(step))));
+		if (this.#look !== undefined || !isNeeded()) return;
+		this.#look = setInterval(() => {
+			this.#wake();
+			if (isNeeded()) return;
+			clearInterval(this.#look);
+			this.#look = undefined;
+		}, LOOK_MS);
+	}
+
+	/** Words of the harness itself. A message it told before it ended its turn isn't told again. */
+	#say(kind: "text" | "thought", text: string, id: string): void {
+		if (id !== "" && this.#whole.has(id)) return;
+		if (id !== "") this.#messages.add(id);
+		this.#lateWords = true;
+		this.#isUnheard = false;
+		if (kind === "thought") {
+			this.#endMessage();
+			this.#events.push({ kind, text });
+			this.#wake();
+			return;
+		}
+		if (id !== this.#message.id) this.#endMessage(id);
+		const message = this.#message;
+		if (message.text.length <= REPEATED_MAX) message.text += text;
+		const said = message.text.trim();
+		if (this.#lingers && this.#words.some((one) => one.startsWith(said))) {
+			message.held += text;
+			return;
+		}
+		this.#events.push({ kind, text: message.held + text });
+		message.held = "";
+		this.#wake();
+	}
+
+	#endMessage(id = ""): void {
+		const { text, held } = this.#message;
+		const said = text.trim();
+		// Only the start of an earlier one: something new after all.
+		if (held.trim() !== "" && !this.#words.includes(said)) this.#events.push({ kind: "text", text: held });
+		if (said !== "" && said.length <= REPEATED_MAX && !this.#words.includes(said))
+			this.#words = [...this.#words, said].slice(-REPEATS);
+		this.#message = { id, text: "", held: "" };
 	}
 
 	/** Lets the process go once nothing is asked of it for a while, or its own subagents took too long. */
@@ -637,6 +818,8 @@ export class HarnessTurns {
 
 	/** Asks the harness to end the turn under way and waits until it did; one that doesn't is ended itself. */
 	async cancel(): Promise<void> {
+		// Nothing is asked of it that it could end, and not each one of its own can be stopped alone: it goes, and they with it.
+		if (this.#lingers) return this.close();
 		if (!this.#running) return;
 		if (this.#cancelled) return this.#ended;
 		this.#cancelled = true;
@@ -665,6 +848,12 @@ export class HarnessTurns {
 		const words = why === "" ? "" : `${HARNESSES[this.harness].title} was closed: ${why}`;
 		this.own.ended(words, Date.now());
 		process?.close(words || undefined);
+		if (this.#lingers)
+			this.#finish(
+				why === ""
+					? { kind: "failed", error: new Error(`${HARNESSES[this.harness].title} was closed.`) }
+					: { kind: "done", reason: "end_turn", goesOn: false, why: words },
+			);
 	}
 
 	/** Stops its own subagent `id` alone, and ends the harness if that one works on all the same; false: it can't. */
@@ -702,6 +891,11 @@ export class HarnessTurns {
 		this.#resting = resting;
 		this.worksOn(true);
 		this.lessAllowed(resting.signal)
+			// Lost, as when Pi itself ends: then this turn is cut, not over. So once more, a moment later.
+			.catch(async () => {
+				await new Promise((resolve) => setTimeout(resolve, LOST_MS).unref());
+				return resting.signal.aborted ? "" : this.lessAllowed(resting.signal);
+			})
 			// Not known any more is as good as less.
 			.catch(() => "it isn't known any more how much this chat may do.")
 			.then((why) => {
@@ -730,15 +924,27 @@ export class HarnessTurns {
 	}
 
 	#news(news: readonly OwnNews[]): void {
+		const before = this.own.working.map(({ id }) => id);
 		for (const one of news) {
 			const made = this.own.take(one, Date.now());
 			// The chat shows who it started, as Pi's agent's: one under another stands in the list alone.
-			if (made !== undefined && made.parent === "" && this.#running) this.#started(made.id, made.name);
+			if (made !== undefined && made.parent === "" && this.#isOpen) this.#started(made.id, made.name);
 			const mode = one.update === undefined ? "" : modeIn(one.update);
 			if (mode !== "") this.#ownModes.set(one.child, mode);
 			this.#keepOwnLevel(one.child);
 		}
 		this.#watchRest();
+		if (news.length === 0) return;
+		const now = new Set(this.own.working.map(({ id }) => id));
+		const ended = before.filter((id) => !now.has(id));
+		if (ended.length > 0) {
+			this.#lateEnds += ended.length;
+			// Only what it says from here on can be about this one.
+			this.#lateWords = false;
+			this.#isUnheard = true;
+		}
+		for (const id of ended) if (this.#behind.delete(id)) this.#isOwed = true;
+		this.#awaitQuiet();
 	}
 
 	#started(id: string, name: string): void {
@@ -800,7 +1006,7 @@ export class HarnessTurns {
 
 	/** Has Pi do `call`; `message`: what a taking back names, `step`: the harness's own call it is, `""`: not known. */
 	#leadCall(call: LeadCall, message: unknown, step: string): Promise<LeadAnswer> {
-		if (!this.#running || this.#cancelled)
+		if (!this.#isOpen || this.#cancelled)
 			return Promise.resolve(notDone("This works only in the middle of your turn. Nothing was done."));
 		const id = `lead_${randomUUID()}`;
 		return new Promise((settle) => {
@@ -817,7 +1023,7 @@ export class HarnessTurns {
 		const opened = await openLeadHttp(LEAD_NAME, (request, signal) =>
 			answerLead(request, CLIENT_VERSION, async (call) => {
 				const { step, why } = await this.#ownCallOf(call, signal);
-				if (why !== undefined && this.#running && !this.#cancelled) return notDone(REFUSED[why]);
+				if (why !== undefined && this.#isOpen && !this.#cancelled) return notDone(REFUSED[why]);
 				// Whoever asked went away: what nobody began isn't done.
 				signal.addEventListener("abort", () => this.#takesBack(signal), { once: true });
 				return this.#leadCall(call, signal, step);
@@ -866,7 +1072,7 @@ export class HarnessTurns {
 				script.used++;
 				return { step: "" };
 			}
-			if (Date.now() > until || !this.#running || this.#cancelled || signal.aborted)
+			if (Date.now() > until || !this.#isOpen || this.#cancelled || signal.aborted)
 				return { step: "", why: scripts.length === 0 ? "unseen" : isAlone ? "many" : "shared" };
 			await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
 		}
@@ -933,12 +1139,33 @@ export class HarnessTurns {
 		}
 	}
 
-	async next(signal: AbortSignal | undefined): Promise<TurnEvent> {
-		await this.until(() => {
+	/** The next event; `undefined`: none is there, and `isCalled` says that something else has to be done first. */
+	next(signal: AbortSignal | undefined): Promise<TurnEvent>;
+	next(signal: AbortSignal | undefined, isCalled: () => boolean): Promise<TurnEvent | undefined>;
+	async next(signal: AbortSignal | undefined, isCalled: () => boolean = () => false): Promise<TurnEvent | undefined> {
+		const isThere = () => {
 			const [event] = this.#events;
 			return event !== undefined && (event.kind !== "step" || isTold(event.step, Date.now()));
-		}, signal);
-		return this.#events.shift()!;
+		};
+		await this.until(() => isThere() || isCalled(), signal);
+		return isThere() ? this.#events.shift() : undefined;
+	}
+
+	/** A step of ours, over at once: with it Pi's run goes on, where an answer would end it. */
+	mark(): Step {
+		const step = this.#stepped({
+			toolCallId: `mark-${randomUUID()}`,
+			title: "Took a message",
+			kind: CAME_KIND,
+			status: "completed",
+		});
+		this.#events = this.#events.filter((event) => event.kind !== "step" || event.step !== step);
+		return step;
+	}
+
+	/** Has whoever waits in `next` look again. */
+	look(): void {
+		this.#wake();
 	}
 
 	/** The steps told right after one another: the harness runs them at once. */
@@ -1022,18 +1249,28 @@ export class HarnessTurns {
 	#update(update: Json): void {
 		this.#toldOfItself(update);
 		// Between turns a harness only tells of itself, or replays what is known.
-		if (!this.#running) return;
+		if (!this.#isOpen) return;
 		const text = asText(asRecord(update.content).text);
 		switch (update.sessionUpdate) {
 			case "agent_message_chunk":
 			case "agent_thought_chunk":
 				if (text === "") break;
-				this.#events.push({ kind: update.sessionUpdate === "agent_message_chunk" ? "text" : "thought", text });
-				this.#wake();
+				this.#say(
+					update.sessionUpdate === "agent_message_chunk" ? "text" : "thought",
+					text,
+					asText(update.messageId),
+				);
+				this.#awaitQuiet();
 				break;
 			case "tool_call":
 			case "tool_call_update":
+				this.#endMessage();
+				this.#isUnheard = false;
 				this.#stepped(update);
+				this.#awaitQuiet();
+				break;
+			case "usage_update":
+				if (asRecord(update._meta)[BY_ITSELF_MARK] !== undefined) this.#endedByItself();
 				break;
 			case "current_mode_update":
 				this.#keepLevel(asText(update.currentModeId));
@@ -1119,7 +1356,7 @@ export class HarnessTurns {
 
 	/** Questions with fields, in a step of their own. */
 	#askFields(request: Json): Promise<Json> {
-		if (!this.#running || this.#cancelled) return Promise.resolve({ action: "cancel" });
+		if (!this.#isOpen || this.#cancelled) return Promise.resolve({ action: "cancel" });
 		const fields =
 			request.mode === undefined || request.mode === "form" ? fieldsIn(request.requestedSchema) : undefined;
 		if (fields === undefined) return Promise.resolve({ action: "decline" });
@@ -1140,8 +1377,10 @@ export class HarnessTurns {
 				resolve(answer);
 				this.changed();
 				this.#wake();
+				this.#awaitQuiet();
 			};
 			step.question = {
+				isOwns: by !== undefined,
 				detail: "",
 				options: [],
 				settle: () => over("", { action: "cancel" }),
@@ -1169,7 +1408,7 @@ export class HarnessTurns {
 	}
 
 	#ask(request: Json): Promise<string | undefined> {
-		if (!this.#running || this.#cancelled) {
+		if (!this.#isOpen || this.#cancelled) {
 			const by = this.#reader.asks(request, this.#session);
 			if (by !== undefined)
 				this.own.note(
@@ -1211,6 +1450,7 @@ export class HarnessTurns {
 			.map(({ kind, ...option }) => ({ ...option, allows: kind === "allow_once" }));
 		return new Promise((resolve) => {
 			step.question = {
+				isOwns: by !== undefined,
 				detail:
 					detail === ""
 						? "It didn't say what this would do, so it can't be allowed here."
@@ -1230,6 +1470,7 @@ export class HarnessTurns {
 					resolve(option);
 					this.changed();
 					if (by !== undefined) this.#wake();
+					this.#awaitQuiet();
 				},
 			};
 			this.changed();

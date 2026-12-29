@@ -65,11 +65,12 @@ export async function loadOwn(
 	own.load(agents, made);
 }
 
-/** Stores what is new of `own` from now on; answers how to store it at once. */
+/** Stores what is new of `own` from now on; answers how to store it at once. `isEnding`: the session may be closed already. */
 export function keepOwn(
 	own: OwnAgents,
 	durable: OpenHarness["durable"],
 	conversation: ConversationId,
+	isEnding: () => boolean,
 ): () => Promise<void> {
 	let timer: NodeJS.Timeout | undefined;
 	let writes = Promise.resolve();
@@ -101,9 +102,10 @@ export function keepOwn(
 	const flush = () => {
 		clearTimeout(timer);
 		timer = undefined;
-		writes = writes
-			.then(write)
-			.catch((error: unknown) => reportError("harnesses: its subagents", error, BACKGROUND_CONTEXT));
+		writes = writes.then(write).catch((error: unknown) => {
+			// What stood as at work is read as cut then.
+			if (!isEnding()) reportError("harnesses: its subagents", error, BACKGROUND_CONTEXT);
+		});
 		return writes;
 	};
 	own.changed = () => {

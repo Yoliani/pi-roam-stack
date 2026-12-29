@@ -176,7 +176,16 @@ A harness may split its work by itself, such as Claude Code with its Explore age
 
 Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with the real ones** on 2026-12-29, one subagent each on Bypass: Codex's and Devin's showed with their steps and as done, OpenCode's too. Claude Code's showed as stopped though it was done, and Antigravity's not at all; both are mended, which was tried with a stand-in only, as was everything else here: several at once, one under another, questions, stopping.
 
-**After a turn** Claude Code's, Codex's and OpenCode's may work on in the background; Claude Code and OpenCode were seen to do that by themselves for a plain request. You see that here, for a quarter of an hour at most; then the harness is closed and they are marked as stopped. **If you let the chat do less meanwhile, they are ended at once:** they began with what it might do before. If one asks something then, nobody can be asked and it gets a no, which its tab says. What the harness itself says about them after its turn isn't shown.
+**When they work on after the harness ended its turn,** as Claude Code and OpenCode were seen to do by themselves for a plain request, the chat stays at work until they are done and the harness has said what came of it. That stands in the same answer.
+
+- It is a turn like any other: the chat's permission counts, it keeps its place in **At work at once**, and **Stop** ends the harness and all of them at once.
+- **If one asks something, you are asked,** in the chat and in the Inbox.
+- **If you let the chat do less meanwhile, they are ended at once,** and the turn with them, which says why: they began with what it might do before.
+- What you write, and what an agent it started reports, reaches the harness at once. Its subagents work on.
+- They may work for a quarter of an hour after its turn at most. Then the harness is closed, and the chat says so.
+- Claude Code says when its late answer is over. OpenCode doesn't, nor does Claude Code always: then the turn ends once nothing was said or done for twenty seconds. **What it says later than that is lost.**
+- After a restart of Pi these subagents are gone, with what they hadn't finished. The harness is told that its turn was cut, and goes on.
+- A harness whose subagents end within its own turn ends as fast as ever.
 
 ## A harness that leads
 
@@ -274,8 +283,8 @@ For OpenCode, Antigravity and Devin, Pi opens a small server for each process of
 - `/compact` does nothing: a harness makes room in its context itself.
 - After you edit or branch a chat, the harness starts afresh and is told the text.
 - It gives no single answers beside a chat, so Council and Live Voice don't offer it.
-- **What its agents report while it works** reaches Claude Code and Codex in their turn. OpenCode, Antigravity and Devin get it when that turn is over, so a report never cuts what they are about to start. What you write reaches them at the next step, as before.
-- What a harness says after its turn isn't shown. Its own subagents that work on are: see [its part](#its-own-subagents).
+- **What its agents report while it works** reaches Claude Code and Codex in their turn. OpenCode, Antigravity and Devin get it when their own turn is over, so a report never cuts what they are about to start. What you write reaches them at the next step, as before.
+- What a harness says after its turn isn't shown, but for what it says [once its own subagents are done](#its-own-subagents).
 
 ## Harness conversations
 

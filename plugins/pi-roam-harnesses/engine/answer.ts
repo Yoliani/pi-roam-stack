@@ -23,6 +23,7 @@ function titleOf(title: string, file: string): string {
 export class Answer {
 	readonly stream = createAssistantMessageEventStream();
 	readonly #message: AssistantMessage;
+	#isApart = false;
 
 	constructor(model: { readonly id: string; readonly api: string; readonly provider: string }) {
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
@@ -45,6 +46,11 @@ export class Answer {
 	said(kind: "text" | "thought", delta: string): void {
 		const partial = this.#message;
 		const type = kind === "text" ? "text" : "thinking";
+		if (this.#isApart && type === "text") {
+			this.#isApart = false;
+			const last = partial.content.at(-1);
+			if (last?.type === "text" && last.text !== "") delta = `\n\n${delta.trimStart()}`;
+		}
 		if (partial.content.at(-1)?.type !== type) {
 			this.#endBlock();
 			partial.content.push(type === "text" ? { type, text: "" } : { type, thinking: "" });
@@ -54,6 +60,11 @@ export class Answer {
 		if (block.type === "text") block.text += delta;
 		else if (block.type === "thinking") block.thinking += delta;
 		this.stream.push({ type: `${type}_delta`, contentIndex: partial.content.length - 1, delta, partial });
+	}
+
+	/** What it says next is a paragraph of its own. */
+	apart(): void {
+		this.#isApart = true;
 	}
 
 	/** A sentence of ours, as a paragraph of its own. */

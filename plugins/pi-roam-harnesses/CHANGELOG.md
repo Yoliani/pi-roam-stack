@@ -6,7 +6,9 @@
 - They are read, not written to: the harness leads them. Claude Code's and Codex's can be stopped one by one; Stop in the chat stops those with it.
 - **Before, their steps stood among the harness's own in the chat.** Now they stand in their own.
 - A question of one says in the chat and in the Inbox who asks: "Review the cart: npm test".
-- **One never does more without asking than the chat may:** a subagent of Claude Code that says it works in a looser mode is ended, with its harness where it can't be stopped alone. Those that work on after a turn are ended too once you let the chat do less. None of them can use the tools a harness starts others with.
+- **One never does more without asking than the chat may:** a subagent of Claude Code that says it works in a looser mode is ended, with its harness where it can't be stopped alone. Those that work on after the harness's turn are ended too, and the chat's turn with them, once you let the chat do less. None of them can use the tools a harness starts others with.
+- **The answer comes when a harness's own subagents work on after its turn.** Claude Code and OpenCode often start one in the background and end with "I'll report when it finishes". The chat now stays at work until they do, for a quarter of an hour after that turn at most, and what they say then stands in the same answer. Before, it was never shown.
+- In that time a question of such a subagent reaches you, what you write reaches the harness at once, and Stop ends all of it.
 - How much each harness tells differs: see the README.
 - **Every harness can lead now.** OpenCode, Antigravity and Devin start others too, as Claude Code and Codex do: harnesses and Pi's agents, with the same checks. They get the tools over HTTP on this machine, with a new random key for each process, and Pi does only what the chat's own agent was seen to call. From a script of OpenCode's it does eight calls at most, and none while a subagent of OpenCode's works. In a chat on another machine these three don't lead.
 - **Name a harness or a model with @** to say who should do the work. Pi's agent and a harness that leads can start it from that alone, without looking through a list. A harness may also be called by its name, such as "Claude Code".
@@ -16,6 +18,7 @@
 - What is stored got new parts and none changed, so your chats and settings stay as they are.
 - **Tried with the real ones** on 2026-12-29, all on Bypass. Leading: OpenCode, Antigravity and Devin each started Codex and then Claude Code, heard both and told what they said. Subagents of their own, one each: Codex's, Devin's and OpenCode's showed as they should.
 - That showed two faults, mended since and tried with a stand-in only: Claude Code's subagent stood as stopped though it was done, and Antigravity's wasn't shown at all. Antigravity tells only that it starts one, so that one has a name, a task and a state, and no steps.
+- Claude Code's and OpenCode's late answers were tried with a stand-in only.
 - Antigravity keeps the key of its connection in its own file of the conversation, which only your account can read. The key ends with the process: see the README.
 
 ## [0.9.1] - 2026-12-28

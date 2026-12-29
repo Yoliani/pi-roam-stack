@@ -31,6 +31,7 @@ import {
 	GenerationTask,
 	getCurrentTools,
 	hook,
+	InboxDoc,
 	LiveDoc,
 	type Message,
 	type SimpleStreamOptions,
@@ -383,11 +384,15 @@ class Engine {
 		if (turn !== undefined && (turn.level !== level || turn.leads !== leads) && !turn.unread) leave();
 		// Stopped while it starts: nothing to ask it, its process goes.
 		const abort = () => void (turn?.running === true ? turn.cancel() : turn?.close());
+		let watch: { isCalled(): boolean; stop(): void } | undefined;
 		signal?.addEventListener("abort", abort, { once: true });
 		try {
 			signal?.throwIfAborted();
 			// In the middle of a turn what it can't be given leaves out that one message; the work goes on.
-			const [live, refused] = [turn?.running === true ? turn : undefined, refusedBy(harness, level)];
+			const [live, refused] = [
+				turn?.running === true || turn?.lingers === true ? turn : undefined,
+				refusedBy(harness, level),
+			];
 			const whyNot = (one: Message): string | undefined => {
 				const command = commandOf(one, refused);
 				if (command !== undefined) return notGiven(title, command);
@@ -403,7 +408,10 @@ class Engine {
 			const fitting = messages.filter((one) => whyNot(one) === undefined);
 			const isNews = reasons.length === 0 ? news : isNewIn(fitting, known);
 			for (const reason of new Set(reasons)) out.note(`${reason}\n\n`);
-			if (turn?.running === true && ((turn.steers && turn.level === level) || !isNews)) {
+			if (
+				(turn?.running === true && turn.steers && turn.level === level) ||
+				((turn?.running === true || turn?.lingers === true) && !isNews)
+			) {
 				if (isNews) await turn.steer(promptOf(toldOf(fitting, stored.told, harness), title, turn), stored.told);
 				if (news) await keep({ told: newest });
 			} else if (
@@ -422,7 +430,11 @@ class Engine {
 				// on in the next one of the same session.
 				const isSteered = turn?.unread === true;
 				let left: readonly Json[] = [];
-				if (turn !== undefined && isSteered) {
+				// It ended its turn and only its own subagents work: this is its next prompt, and they work on.
+				const isNext = turn?.lingers === true && turn.level === level && turn.leads === leads;
+				if (turn !== undefined && isNext) {
+					if (turn.held === 0) ({ left } = await turn.givenBack());
+				} else if (turn !== undefined && isSteered) {
 					await turn.cancel();
 					// Kept as told, but it didn't take it. What was held isn't kept so: it is told below by itself.
 					if (turn.held === 0) ({ left } = await turn.givenBack());
@@ -473,7 +485,13 @@ class Engine {
 			}
 			const under = turn!;
 			for (;;) {
-				const event = await under.next(signal);
+				// What is written meanwhile would wait for the end of this answer, though nothing is asked of the harness.
+				if (under.lingers && watch === undefined) watch = await this.#watchInbox(conversation, () => under.look());
+				const event = await under.next(signal, () => under.lingers && watch?.isCalled() === true);
+				if (event === undefined) {
+					// With a step Pi's run goes on, and takes it in. An answer would end it: a subagent's would be reported.
+					return out.steps([under.mark()], harness);
+				}
 				if (event.kind === "text" || event.kind === "thought") {
 					out.said(event.kind, event.text);
 					continue;
@@ -510,7 +528,13 @@ class Engine {
 					out.note(
 						`${title} didn't say whether it took what you wrote while it worked. If its answer leaves it out, send it again.`,
 					);
+				if (event.goesOn) {
+					if (event.reason !== "end_turn") out.note(endOf(title, event.reason, under));
+					out.apart();
+					continue;
+				}
 				await keep({ isOpen: false });
+				if (event.why !== "") out.note(event.why);
 				const place = await under.place?.();
 				if (place !== undefined && place !== "") out.note(place);
 				if (event.reason !== "end_turn") out.note(endOf(title, event.reason, under));
@@ -520,13 +544,38 @@ class Engine {
 		} catch (error) {
 			// Stopped or failed is over for good: the next message starts a turn of its own.
 			if (!this.#isEnding) {
+				// Nobody reads what it would still say.
+				if (turn?.lingers === true) turn.close();
 				await this.#endTurn(turn, keep);
 				await told(turn);
 			}
 			throw error;
 		} finally {
+			watch?.stop();
 			signal?.removeEventListener("abort", abort);
 		}
+	}
+
+	/** Whether something was written to `conversation` that is to reach it at once; `look` hears of each change. */
+	async #watchInbox(conversation: ConversationId, look: () => void): Promise<{ isCalled(): boolean; stop(): void }> {
+		type Inbox = { readonly items: readonly { readonly mode: string }[] };
+		const isIn = ({ items }: Inbox) => items.some(({ mode }) => mode === "steer");
+		let isCalled = false;
+		const observed = await this.#harness.value!.durable.observeDoc(
+			InboxDoc,
+			conversation,
+			{
+				advance: (call) => {
+					if (call.kind !== "value") return;
+					isCalled = isIn(call.value);
+					look();
+				},
+				end: () => {},
+			},
+			BACKGROUND_CONTEXT,
+		);
+		if (observed !== undefined) isCalled ||= isIn(observed.value);
+		return { isCalled: () => isCalled, stop: () => observed?.detach() };
 	}
 
 	/** Resolves once `conversation` may do less than `level`, or something that can't be compared, with that in words. */
@@ -986,12 +1035,13 @@ class Engine {
 				// With the plugin's end its count goes too.
 				if (!this.#isEnding) this.#busy(this.#worksOn.size);
 			};
-			if (isWorking) count();
+			// At the end of it all nothing can be kept any more: what stood as at work is read as cut.
+			if (isWorking || this.#isEnding) count();
 			// The worker may stop as soon as nothing is at work: how the last one ended has to be kept before.
 			else void turns.keepOwn().finally(count);
 		};
 		turns.lessAllowed = (signal) => this.#lessThan(level, harness, conversation, signal);
-		turns.keepOwn = keepOwn(turns.own, durable, conversation);
+		turns.keepOwn = keepOwn(turns.own, durable, conversation, () => this.#isEnding);
 		turns.machine = location.machine;
 		const settings = this.#settings.value;
 		// What answers now is this provider, so the choice names it.

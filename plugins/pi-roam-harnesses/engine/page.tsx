@@ -32,7 +32,7 @@ import { LEVELS, type Level } from "../levels.ts";
 import { messages } from "../messages.ts";
 import { AT_ONCE, HarnessFields, HarnessProvider, HarnessQuestion, levelFor, STEP_TOOL } from "./contract.ts";
 import { FieldsForm } from "./fields-form.tsx";
-import { OWN_KIND } from "./own.ts";
+import { CAME_KIND, OWN_KIND } from "./own.ts";
 import { OwnPane, OwnPaneView, OwnStarted, OwnTabName, ownRoute } from "./own-pane.tsx";
 import styles from "./page.module.css";
 import { isPartial } from "./permission.tsx";
@@ -155,6 +155,7 @@ const LOOKS: Readonly<Record<string, Label["kind"]>> = {
 
 const label = (args: CardArgs, isRunning: boolean): Label => {
 	const { title, kind } = stepOf(args);
+	if (kind === CAME_KIND) return { kind: "tool", verb: messages.message("messageCame") };
 	if (kind === OWN_KIND) return { kind: "agent", verb: messages.message("ownStarted"), object: title };
 	if (title === "") return { kind: "tool", verb: messages.message("stepUnnamed") };
 	if (kind === "execute")

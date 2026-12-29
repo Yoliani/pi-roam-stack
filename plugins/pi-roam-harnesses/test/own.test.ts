@@ -22,6 +22,7 @@ import {
 	levelTo,
 	log,
 	makeSession,
+	nextEnd,
 	owner,
 	questionOf,
 	quiet,
@@ -248,10 +249,11 @@ it("stops one alone, all of them with the chat, and says what a restart cut", as
 	await assert.rejects(halt(cut, left!.id));
 });
 
-/** A subagent that works on after the turn, once that is over. */
+/** A subagent that works on after the harness's own turn, once that is over. */
 const behind = async (session: SessionId, told: object) => {
+	const turnEnds = await nextEnd();
 	await send(session, script([{ own: { name: "behind", task: "x", behind: true, ...told } }, { say: "Turn over." }]));
-	await said(session, "Turn over.");
+	await turnEnds();
 	const [one] = await ownOf(session, (now) => now.length === 1);
 	assert.equal(one!.state, "running");
 	return one!;
@@ -346,6 +348,7 @@ it("shows one that asks with fields as waiting, and says who asks", async () => 
 it("lets one work on after the turn, in the list of the chat, and in that of a subagent of Pi's", async () => {
 	await startsAt("codex", "bypass");
 	const session = await on("codex");
+	const turnEnds = await nextEnd();
 	await send(
 		session,
 		script([
@@ -353,7 +356,7 @@ it("lets one work on after the turn, in the list of the chat, and in that of a s
 			{ say: "Turn over." },
 		]),
 	);
-	await said(session, "Turn over.");
+	await turnEnds();
 	const [behind] = await ownOf(session, (now) => now.length === 1);
 	assert.equal(behind!.state, "running");
 	await writeFile(file("go"), "");
@@ -381,8 +384,9 @@ it("keeps how one ended after the turn, though nobody looks and the session goes
 		await startsAt(harness, "bypass");
 		const session = await on(harness);
 		const steps = [{ hold: file(`go-${harness}`) }, { say: "last words" }];
+		const turnEnds = await nextEnd();
 		await send(session, script([{ own: { name: "behind", task: "x", behind: true, steps } }, { say: "Turn over." }]));
-		await said(session, "Turn over.");
+		await turnEnds();
 		await quiet();
 		await writeFile(file(`go-${harness}`), "");
 		// Nothing reads the session meanwhile: its worker stops as soon as it has nothing to do.

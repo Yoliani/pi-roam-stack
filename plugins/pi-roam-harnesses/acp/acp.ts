@@ -121,11 +121,18 @@ export class AcpProcess {
 		return this.#pipe?.folder;
 	}
 
-	request(method: string, params: Json): Promise<Json> {
+	/** `answered` hears of the answer before anything the program told after it is read. */
+	request(method: string, params: Json, answered: (result: Json) => void = () => {}): Promise<Json> {
 		if (this.#ended) return Promise.reject(new Error(`${this.#harness.title} ended.`));
 		const id = ++this.#next;
 		return new Promise((resolve, reject) => {
-			this.#waiting.set(id, { resolve, reject });
+			this.#waiting.set(id, {
+				resolve: (value) => {
+					resolve(value);
+					answered(value);
+				},
+				reject,
+			});
 			this.#send({ id, method, params });
 		});
 	}

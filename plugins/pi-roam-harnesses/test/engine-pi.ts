@@ -129,6 +129,13 @@ export const spawning = (
 	});
 export const code = (text: string) => callAnswer("codemode", { code: text });
 
+/** Waits until a harness ended one more turn of its own: Pi's stays open while subagents of the harness work on. */
+export async function nextEnd(): Promise<() => Promise<void>> {
+	const count = async () => (await log()).filter((one) => "ended" in one).length;
+	const before = await count();
+	return () => eventually(async () => (await count()) > before);
+}
+
 export function tool(title: string, hold: string) {
 	return { title, input: { command: title }, output: "ok", hold: file(hold) };
 }

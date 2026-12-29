@@ -12,7 +12,7 @@
 //   { own: { name, task?, about?, model?, mode?, under?, cannotStop?, fails?, steps } }: a subagent of its own, told as that
 //     harness tells them, with steps of { say, think, tool, ask, fields, hold, own, lead, mode: its own from then on };
 //     `deaf`: it doesn't stop when it is told; { owns: [...] }: several at once;
-//     { own: { …, behind: true } }: it works on while the harness does
+//     { own: { …, behind: true, late?: […] } }: it works on while the harness does; `late`: what the harness then says and does by itself
 //   { http: { path?, method?, headers?, body? } }: a request to that server over HTTP; { runs: { name, arguments } }: a tool of it from
 //     a script, `times` at once, or one after another with `inTurn`; `isEnded`: the script ended before; { leak: "fail" | "crash" }: it repeats the key it was given. A `lead` with `tellsAfter`: it tells of the
 //     call so many ms after making it; `isEnded`: it told its end before; `twice`: it told one and makes two.
@@ -558,7 +558,11 @@ async function own(told, under) {
 async function run(steps) {
 	for (const step of steps) {
 		if (turn === undefined) return;
-		if (step.own !== undefined) await (step.own.behind ? void own(step.own) : own(step.own));
+		if (step.own !== undefined) {
+			const { behind, late: then } = step.own;
+			const work = own(step.own).then(() => then && late(then));
+			if (!behind) await work;
+		}
 		if (step.owns !== undefined) await Promise.all(step.owns.map((one) => own(one)));
 		if (step.say !== undefined) say(step.say);
 		if (step.hold !== undefined) await until(step.hold);
@@ -622,6 +626,7 @@ async function run(steps) {
 				update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: text("ran") });
 			if (step.isEnded) end();
 			const once = async () => {
+				log({ calls: step.runs.name });
 				const { result } = await mcp("tools/call", step.runs);
 				log({ led: step.runs.name, isError: result.isError, words: result.content[0].text });
 			};
@@ -684,8 +689,55 @@ async function run(steps) {
 		update({ sessionUpdate: "tool_call_update", toolCallId, status: failed ? "failed" : "completed", ...said });
 	}
 }
+/** What a harness says and does by itself once a subagent of its own is done, with no prompt open. */
+async function late(steps) {
+	for (const step of steps) {
+		if (step.hold !== undefined) while (!existsSync(step.hold)) await wait(10);
+		if (step.say !== undefined)
+			update({
+				sessionUpdate: "agent_message_chunk",
+				...(step.id && { messageId: step.id }),
+				content: { type: "text", text: step.say },
+			});
+		if (step.own !== undefined) void own(step.own);
+		const toolCallId = `${process.pid}-${++calls}`;
+		if (step.tool !== undefined) {
+			const { title, hold, output } = step.tool;
+			update({
+				sessionUpdate: "tool_call",
+				toolCallId,
+				title,
+				kind: "execute",
+				rawInput: {},
+				status: "in_progress",
+			});
+			while (hold !== undefined && !existsSync(hold)) await wait(10);
+			update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: text(output ?? "") });
+		}
+		if (step.ask !== undefined) {
+			const about = { toolCallId, title: step.ask, kind: "execute", rawInput: { command: step.ask } };
+			update({ sessionUpdate: "tool_call", ...about, status: "pending" });
+			const option = await ask(about, {});
+			update({
+				sessionUpdate: "tool_call_update",
+				toolCallId,
+				status: "completed",
+				content: text(`answered ${option}`),
+			});
+		}
+	}
+	// Claude Code's adapter marks the last update of such a turn; OpenCode tells no end.
+	if (process.argv[2] === "claude-code")
+		update({
+			sessionUpdate: "usage_update",
+			used: 100,
+			size: 1_000,
+			_meta: { "_claude/origin": { kind: "task-notification" } },
+		});
+}
 const end = (stopReason) => {
 	if (turn === undefined) return;
+	log({ pid: process.pid, cwd: process.cwd(), ended: stopReason });
 	const usage = { totalTokens: 31_889, inputTokens: 31_875, outputTokens: 14, cachedReadTokens: 768 };
 	const isTold = isDevin && stopReason === "end_turn";
 	// The real one tells its context's use at the end, and no cost.

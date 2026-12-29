@@ -33,6 +33,7 @@ import {
 	sessionOn,
 	startsAt,
 	stepsOf,
+	stopMain,
 	t,
 	tool,
 	viewOf,
@@ -45,6 +46,7 @@ const start = (name: string, task: string, more: object = {}) => ({
 	lead: call("delegate", { name, task, model: "claude-code", ...more }),
 });
 type Line = {
+	calls?: string;
 	led?: string;
 	isError?: boolean;
 	words?: string;
@@ -169,6 +171,8 @@ it("does no call of a script that began while a subagent worked, also once that 
 	// It ends while the call waits: the call may have been its own.
 	const own = { name: "behind", task: "x", behind: true, steps: [{ tool: tool("x", "ends") }] };
 	await send(session, script([{ own }, { runs: call("children") }, { say: "Waited." }]));
+	// Not a time from the message on: the harness may take long to start.
+	await eventually(async () => (await lines()).some(({ calls }) => calls !== undefined));
 	await quiet();
 	await writeFile(file("ends"), "");
 	await saysSoon(session, "Waited.");
@@ -255,11 +259,13 @@ it("takes a script's call while no subagent works, and Antigravity's by the tool
 			{ say: "Ran." },
 		]),
 	);
-	await saysSoon(session, "Ran.");
+	// Its subagent never ends, so the chat's turn stays open.
+	await eventually(async () => (await led()).length === 2);
 	assert.deepEqual(
 		(await led()).map(({ isError }) => isError),
 		[false, true],
 	);
+	await stopMain(session);
 	process.env.FAKE_ACP_LAZY = "yes";
 	try {
 		const lazy = await on("antigravity");

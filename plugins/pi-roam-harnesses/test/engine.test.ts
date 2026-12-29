@@ -106,7 +106,10 @@ it("goes on over a restart of Pi, and still reports each once", async () => {
 	await eventually(async () => (await reports(session)).length === 2);
 	assert.deepEqual((await reports(session)).sort(), ["one answered: resumed", "two answered: resumed"]);
 	// Each in its own session again, and asking first there too.
-	const after = (await log()).slice(-8).map(({ method }) => method);
+	const after = (await log())
+		.filter(({ method }) => method !== undefined)
+		.slice(-8)
+		.map(({ method }) => method);
 	const once = ["initialize", "session/prompt", "session/resume", "session/set_config_option"];
 	assert.deepEqual(after.sort(), [...once, ...once].sort());
 	await quiet();
