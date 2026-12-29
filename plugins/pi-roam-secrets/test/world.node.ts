@@ -1,5 +1,6 @@
 // What a page test does in the test's process, on the case's server: the owner's keys, a project with a session, and
 // what that session's agent asks for.
+import { rmSync } from "node:fs";
 import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,7 @@ import { makeWorkspace, raiseAsServer, Things } from "@earendil-works/pi-roam/v1
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { agentAsks, caseServer, ids, owner } from "@earendil-works/pi-roam/v1/testing";
 import { KeyRequest, PluginKeyRequest } from "../contract.ts";
-import { type KeyRow, OwnKeys, type Scope } from "../own.ts";
+import { type ItemRow, type KeyRow, OwnItems, OwnKeys, type Parts, type Scope } from "../own.ts";
 import { KeyStore } from "../store.ts";
 
 const own = async <T>(
@@ -38,7 +39,11 @@ const held = (
 ) => ctx.get(OwnKeys, {});
 
 export async function addKey(name: string, value: string, scope: Scope): Promise<string> {
-	return own(async (keys, ctx) => (await keys.add({ name, value, about: `For ${name}`, scope }, ctx)).key);
+	return own(async (keys, ctx) => {
+		const saved = await keys.add({ name, value, about: `For ${name}`, scope }, ctx);
+		if (saved.kind !== "saved") throw new Error(saved.kind);
+		return saved.key;
+	});
 }
 
 /** Every key with its value. */
@@ -51,13 +56,90 @@ export async function kept(): Promise<(Pick<KeyRow, "name" | "about" | "scope" |
 	});
 }
 
+const asOwner = async <T>(act: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
+	(await caseServer().client(await owner(caseServer(), context), context)).root(act, context);
+
+export async function addItem(kind: ItemRow["kind"], title: string, parts: Parts): Promise<string> {
+	return asOwner(async (ctx) => (await (await ctx.get(OwnItems, {})).add({ kind, title, ...parts }, ctx)).key);
+}
+
+/** Every login and note with all of it. */
+export async function keptItems(): Promise<(Pick<ItemRow, "kind" | "title" | "agents"> & { parts: Parts })[]> {
+	return asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		const all = [];
+		for (const { key, kind, title, agents } of (await until(items.items, () => true, ctx)).rows) {
+			const part = async (name: keyof Parts) => (await items.read({ key, part: name }, ctx)).value;
+			const parts = {
+				website: await part("website"),
+				username: await part("username"),
+				password: await part("password"),
+				note: await part("note"),
+			};
+			all.push({ kind, title, agents, parts });
+		}
+		return all;
+	});
+}
+
+/** The owner allows more for a key in another tab, as it is then. */
+export async function extendKey(
+	key: string,
+	more: { readonly place?: WorkspaceId | null; readonly machine?: MachineId; readonly plugin?: string },
+): Promise<void> {
+	await own(async (keys, ctx) => keys.extend({ key, rev: (await keys.look({ key }, ctx)).rev, ...more }, ctx));
+}
+
+export async function removeKey(key: string): Promise<void> {
+	await own((keys, ctx) => keys.remove({ key }, ctx));
+}
+
+export async function rescope(key: string, scope: Scope): Promise<void> {
+	await own(async (keys, ctx) => keys.change({ key, rev: (await keys.look({ key }, ctx)).rev, scope }, ctx));
+}
+
+/** The same for a login or a note. */
+export async function editItem(key: string, change: Partial<Parts> & { readonly title?: string }): Promise<void> {
+	await asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		const { agents: _agents, ...form } = await items.form({ key }, ctx);
+		const done = await items.change({ key, ...form, ...change }, ctx);
+		if (done.kind !== "saved") throw new Error(done.kind);
+	});
+}
+
+export async function removeItem(key: string): Promise<void> {
+	await asOwner(async (ctx) => (await ctx.get(OwnItems, {})).remove({ key }, ctx));
+}
+
+export async function shareLogin(key: string, name: string, scope: Scope): Promise<void> {
+	await asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		const { rev } = await items.form({ key }, ctx);
+		await items.share({ key, rev, name, scope }, ctx);
+	});
+}
+
+export async function allowLoginMachine(key: string, machine: MachineId): Promise<void> {
+	await asOwner(async (ctx) => {
+		const items = await ctx.get(OwnItems, {});
+		await items.allowMachine({ key, rev: (await items.form({ key }, ctx)).rev, machine }, ctx);
+	});
+}
+
+export async function unshareLogin(key: string): Promise<void> {
+	await asOwner(async (ctx) => (await ctx.get(OwnItems, {})).unshare({ key }, ctx));
+}
+
 /** A project `name` in `workspace`, and a session in it. */
 export async function makeProject(
 	workspace: WorkspaceId,
 	name: string,
 ): Promise<{ readonly project: WorkspaceId; readonly session: SessionId }> {
 	const { person } = await owner(caseServer(), context);
-	const folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "secrets-project-"))));
+	const made = await realpath(await mkdtemp(join(tmpdir(), "secrets-project-")));
+	process.once("exit", () => rmSync(made, { recursive: true, force: true }));
+	const folder = ids.folder(made);
 	return caseServer().host.root(async (ctx) => {
 		const by = { kind: "person", person } as const;
 		const things = await ctx.get(Things, {});

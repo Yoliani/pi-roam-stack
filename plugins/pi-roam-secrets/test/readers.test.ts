@@ -20,11 +20,17 @@ beforeEach(async () => {
 });
 afterEach(() => pi?.close());
 
-const add = async (...args: Parameters<TestPi["add"]>) => (await pi.add(...args)).key;
-const allow = (key: string, plugin = READER) => pi.own((own, ctx) => own.allow({ key, plugin }, ctx));
+const add = async (...args: Parameters<TestPi["add"]>) => {
+	const saved = await pi.add(...args);
+	assert.ok(saved.kind === "saved");
+	return saved.key;
+};
+/** The owner allows the key as it is now. */
+const allow = (key: string, plugin = READER) =>
+	pi.own(async (own, ctx) => own.extend({ key, rev: (await own.look({ key }, ctx)).rev, plugin }, ctx));
 const disallow = (key: string, plugin = READER) => pi.own((own, ctx) => own.disallow({ key, plugin }, ctx));
 const plugins = async (key: string) =>
-	(await pi.own((own, ctx) => own.plugins({ key }, ctx))).map(({ plugin, title, allowed }) => [
+	(await pi.own((own, ctx) => own.plugins({ key }, ctx))).uses.map(({ plugin, title, allowed }) => [
 		plugin,
 		title,
 		allowed,
@@ -67,7 +73,9 @@ describe("a plugin that asks for a key", () => {
 	it("gets nothing once it is taken back, and the new value after a replace", async () => {
 		const key = await add("DEMO_KEY", VALUE);
 		await allow(key);
-		await pi.own((own, ctx) => own.replace({ key, value: OTHER }, ctx));
+		await pi.own(async (own, ctx) =>
+			own.replace({ key, rev: (await own.look({ key }, ctx)).rev, value: OTHER }, ctx),
+		);
 		assert.equal(await pi.reads("DEMO_KEY"), OTHER);
 		await disallow(key);
 		assert.equal(await pi.reads("DEMO_KEY"), null);
@@ -184,7 +192,9 @@ describe("a plugin's card", () => {
 it("only the owner allows a plugin", async () => {
 	const key = await add("DEMO_KEY", VALUE);
 	const admin = await person(pi.server(), { name: "Ada", in: [pi.root], role: "admin" }, context);
-	await refused(pi.as(admin, async (ctx) => (await ctx.get(OwnKeys, {})).allow({ key, plugin: READER }, ctx)));
+	await refused(
+		pi.as(admin, async (ctx) => (await ctx.get(OwnKeys, {})).extend({ key, rev: 0, plugin: READER }, ctx)),
+	);
 	assert.equal(await pi.reads("DEMO_KEY"), null);
 });
 

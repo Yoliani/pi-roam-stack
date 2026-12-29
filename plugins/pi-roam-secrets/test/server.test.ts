@@ -19,7 +19,7 @@ import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { person, refused } from "@earendil-works/pi-roam/v1/testing";
 import { SecretsToolsKind } from "../contract.ts";
-import { AgentKeys, EVERYWHERE, OwnKeys } from "../own.ts";
+import { AgentKeys, EVERYWHERE, OwnKeys, type Saved } from "../own.ts";
 import { eventually, namesOf, type TestPi, testPi } from "./pi.ts";
 import { tracesOf } from "./traces.ts";
 
@@ -36,11 +36,18 @@ afterEach(() => pi?.close());
 const run = (session: SessionId, command: string, keys = ["DEMO_KEY"], machine: MachineId = pi.device, timeout = 30) =>
 	pi.agents(session, (agents, ctx) => agents.run({ at: { machine, folder: pi.folder }, command, keys, timeout }, ctx));
 const listed = () =>
-	pi.own(async (own, ctx) => (await until(own.keys, () => true, ctx)).rows.map(({ savedAt: _at, ...row }) => row));
-const keyOf = (saved: { readonly kind: string; readonly key: string }) => {
-	assert.equal(saved.kind, "saved");
+	pi.own(async (own, ctx) =>
+		(await until(own.keys, () => true, ctx)).rows.map(({ savedAt: _at, rev: _rev, ...row }) => row),
+	);
+const keyOf = (saved: Saved) => {
+	assert.ok(saved.kind === "saved");
 	return saved.key;
 };
+/** What the owner does to the key as it is now. */
+const now = async <T>(
+	key: string,
+	act: (own: Reference<typeof OwnKeys>, rev: number, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+) => pi.own(async (own, ctx) => act(own, (await own.look({ key }, ctx)).rev, ctx));
 
 describe("the owner", () => {
 	it("adds, reads, changes, replaces and deletes a key", async () => {
@@ -48,9 +55,9 @@ describe("the owner", () => {
 		const row = { key, name: "DEMO_KEY", about: "For DEMO_KEY", scope: EVERYWHERE, machines: [], usedAt: 0 };
 		assert.deepEqual(await listed(), [row]);
 		assert.equal((await pi.own((own, ctx) => own.read({ key }, ctx))).value, VALUE);
-		await pi.own((own, ctx) => own.change({ key, about: "Reads payments" }, ctx));
+		await now(key, (own, rev, ctx) => own.change({ key, rev, about: "Reads payments" }, ctx));
 		assert.deepEqual(await listed(), [{ ...row, about: "Reads payments" }]);
-		await pi.own((own, ctx) => own.replace({ key, value: OTHER }, ctx));
+		await now(key, (own, rev, ctx) => own.replace({ key, rev, value: OTHER }, ctx));
 		assert.equal((await pi.own((own, ctx) => own.read({ key }, ctx))).value, OTHER);
 		await pi.own((own, ctx) => own.remove({ key }, ctx));
 		assert.deepEqual(await listed(), []);
@@ -96,7 +103,7 @@ describe("the owner", () => {
 		const taken = await pi.add("DEMO_KEY", OTHER, { kind: "places", places: [site, shop] });
 		assert.deepEqual(taken, { kind: "taken", key: first });
 		assert.deepEqual(await pi.add("DEMO_KEY", OTHER), { kind: "taken", key: everywhere });
-		const change = await pi.own((own, ctx) => own.change({ key: first, scope: EVERYWHERE }, ctx));
+		const change = await now(first, (own, rev, ctx) => own.change({ key: first, rev, scope: EVERYWHERE }, ctx));
 		assert.deepEqual(change, { kind: "taken", key: everywhere });
 		const both = await Promise.all([pi.add("RACE_KEY", VALUE), pi.add("RACE_KEY", OTHER)]);
 		assert.deepEqual(both.map(({ kind }) => kind).toSorted(), ["saved", "taken"]);
@@ -247,7 +254,7 @@ describe("where a key may be used", () => {
 			[false],
 		);
 		await assert.rejects(run(session, SHOW, ["DEMO_KEY"], box), /may not be used on the machine you work on/);
-		await pi.own((own, ctx) => own.extend({ key, machine: box }, ctx));
+		await now(key, (own, rev, ctx) => own.extend({ key, rev, machine: box }, ctx));
 		const ran = await run(session, `${SHOW}; ps -axww -o command= > seen.txt`, ["DEMO_KEY"], box);
 		assert.deepEqual(ran, { exitCode: 0, output: "[hidden DEMO_KEY]", cut: false });
 		assert.deepEqual(await tracesOf(VALUE, pi.folder), []);
@@ -280,10 +287,10 @@ describe("where a key may be used", () => {
 	it("extending a key allows that place alone, and is refused where another of its name is", async () => {
 		const [shop, site] = [await pi.makeProject("Shop"), await pi.makeProject("Site")];
 		const key = keyOf(await pi.add("DEMO_KEY", VALUE, { kind: "places", places: [shop] }));
-		await pi.own((own, ctx) => own.extend({ key, place: site }, ctx));
+		await now(key, (own, rev, ctx) => own.extend({ key, rev, place: site }, ctx));
 		assert.deepEqual((await listed())[0]!.scope, { kind: "places", places: [shop, site] });
 		const everywhere = keyOf(await pi.add("DEMO_KEY", OTHER));
-		const refusal = await pi.own((own, ctx) => own.extend({ key, place: null }, ctx));
+		const refusal = await now(key, (own, rev, ctx) => own.extend({ key, rev, place: null }, ctx));
 		assert.deepEqual(refusal, { kind: "taken", key: everywhere });
 	});
 });

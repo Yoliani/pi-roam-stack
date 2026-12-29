@@ -51,6 +51,157 @@ describe("a value in a command's output", () => {
 			assert.equal((await hidden(`<${text}>`)).replace(/=*>$/, ">"), "<[hidden KEY]>", form);
 	});
 
+	it("is hidden however an address encodes it: each kind of program leaves other symbols as they are", async () => {
+		const value = "a!B*c~D'e(F)g h/i+j%k";
+		const encoders = {
+			URLSearchParams: (text: string) => new URLSearchParams({ p: text }).toString().slice(2),
+			encodeURIComponent,
+			"Go, Python": (text: string) =>
+				encodeURIComponent(text).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`),
+			"every character": (text: string) => Buffer.from(text).toString("hex").replace(/../g, "%$&"),
+			"a slash and a space of their own": (text: string) =>
+				encodeURIComponent(text).replaceAll("%2F", "/").replaceAll("%20", "+"),
+		};
+		for (const [encoder, encoded] of Object.entries(encoders)) {
+			assert.equal(await hidden(`?p=${encoded(value)}&q=1`, value), "?p=[hidden KEY]&q=1", encoder);
+			assert.equal(await hidden(`?p=${encoded("a!b*c1D2")}&q=1`, "a!b*c1D2"), "?p=[hidden KEY]&q=1", encoder);
+			assert.equal(await hidden(`?p=${encoded(TOKEN)}&q=1`), "?p=[hidden KEY]&q=1", encoder);
+		}
+		assert.equal(await hidden("100%25 of 3%2B4 %zz %"), "100%25 of 3%2B4 %zz %");
+	});
+
+	it("is hidden however HTML or a program's string writes its signs", async () => {
+		const value = `Ab1=Cd2'Ef3"é/&<G+h%4\\n`;
+		const signs = (write: (code: number) => string) => (text: string) =>
+			text.replace(/[^A-Za-z0-9]/g, (sign) => write(sign.charCodeAt(0)));
+		const hex = (code: number, width: number) => code.toString(16).padStart(width, "0");
+		const writers = {
+			"HTML, hexadecimal": signs((code) => `&#x${hex(code, 0).toUpperCase()};`),
+			"HTML, decimal": signs((code) => `&#${code};`),
+			"HTML, as Handlebars writes it": (text: string) =>
+				text.replace(
+					/[&<>"'`=]/g,
+					(sign) =>
+						({
+							"&": "&amp;",
+							"<": "&lt;",
+							">": "&gt;",
+							'"': "&quot;",
+							"'": "&#x27;",
+							"`": "&#x60;",
+							"=": "&#x3D;",
+						})[sign]!,
+				),
+			"HTML, by names": (text: string) =>
+				text
+					.replaceAll("&", "&amp;")
+					.replaceAll("=", "&equals;")
+					.replaceAll("é", "&eacute;")
+					.replaceAll("'", "&apos;")
+					.replaceAll("<", "&lt;")
+					.replaceAll("%", "&percnt;"),
+			"HTML, every character": (text: string) => text.replace(/./g, (sign) => `&#${sign.charCodeAt(0)};`),
+			JSON: (text: string) => JSON.stringify(text).slice(1, -1),
+			"JSON, as Gson writes it": signs((code) => `\\u${hex(code, 4)}`),
+			"JavaScript, by \\x": signs((code) => `\\x${hex(code, 2)}`),
+		};
+		for (const [writer, write] of Object.entries(writers))
+			for (const each of [value, "Ab1=Cd2'"]) {
+				const out = await hidden(`<b>${write(each)}</b>`, each);
+				assert.equal(out, "<b>[hidden KEY]</b>", `${writer}: ${write(each)}`);
+			}
+		const text = "&#x110000; &#99999999; &nosuch; &amp; \\u00 \\x &#";
+		assert.equal(await hidden(text), text);
+	});
+
+	it("holds up other work for a moment at most, whatever the output holds and with forty short values", async () => {
+		const size = 256 * 1024;
+		const texts = {
+			words: "lorem ipsum dolor sit amet ".repeat(size / 27),
+			"nearly a value": "q00w!z7".repeat(size / 7),
+			accents: "éñü ".repeat(size / 4),
+			"letters beyond": "\u{1d400}".repeat(size / 2),
+			"HTML's signs": "&#233;".repeat(size / 6),
+			"JSON's signs": "\\u00e9".repeat(size / 6),
+			"an address": "a%c3%a9".repeat(size / 7),
+			unseen: "a\u200b".repeat(size / 2),
+			colours: "\u001b[1ma".repeat(size / 5),
+			"titles never ended": "\u001b]".repeat(size / 2),
+			"titles ended once": `${"\u001b]".repeat(size / 2)}\u0007`,
+			"titles, one character each": "\u009d".repeat(size),
+			"commands never ended": "\u001b[".repeat(size / 2),
+			"one long command": `\u001b[${"1".repeat(size)}`,
+			ampersands: "&".repeat(size),
+			backslashes: "\\".repeat(size),
+		};
+		const forty = Array.from({ length: 40 }, (_, at) => ({
+			name: `L${at}`,
+			value: `${at % 2 === 0 ? "q" : "é"}${String(at).padStart(2, "0")}w!z7x`,
+		}));
+		for (const [what, text] of Object.entries(texts)) {
+			// The best of three: other programs of this machine hold it up too.
+			const runs = [];
+			for (let run = 0; run < 3; run++) {
+				let [longest, last] = [0, performance.now()];
+				const beat = setInterval(() => {
+					const now = performance.now();
+					longest = Math.max(longest, now - last);
+					last = now;
+				}, 1);
+				await hide(text, forty);
+				await new Promise((later) => setTimeout(later, 5));
+				clearInterval(beat);
+				runs.push(longest);
+			}
+			assert.ok(Math.min(...runs) < 60, `${what}: ${Math.round(Math.min(...runs))} ms`);
+		}
+		assert.equal(
+			await hidden(`\u001b]0;a title\u0007${TOKEN}\u001b]never ended ${TOKEN}`),
+			"[hidden KEY]never ended [hidden KEY]",
+		);
+	});
+
+	it("is told apart from others that share a piece with it, and is hidden wherever a long text is parted to be read", async () => {
+		const keys = [
+			{ name: "A", value: "shared-piece-1234-and-A-goes-on" },
+			{ name: "B", value: "shared-piece-1234-then-B-does" },
+			{ name: "C", value: "é1w!z7xq" },
+		];
+		const out = await hide(`${keys[0]!.value} ${keys[1]!.value} ${keys[2]!.value}`, keys);
+		// The piece both have goes to the first of them, unless the other is under way.
+		assert.equal(out, "[hidden A] [hidden A][hidden B] [hidden C]");
+		// However the text is cut up to be read, also through a letter of two units.
+		for (let at = 16_370; at < 16_390; at++) {
+			const text = `${"x".repeat(at)}<${keys[2]!.value}>\u{10400}`;
+			assert.equal(await hide(text, keys), `${"x".repeat(at)}<[hidden C]>\u{10400}`, String(at));
+			const beyond = "\u{1d400}\u{10400}b1c2d3";
+			assert.equal(
+				await hide(`${"x".repeat(at)}${beyond}`, [{ name: "D", value: beyond }]),
+				`${"x".repeat(at)}[hidden D]`,
+				String(at),
+			);
+		}
+	});
+
+	it("is hidden with every accent HTML has a name for", async () => {
+		const names = {
+			...{ "&eacute;": "é", "&Egrave;": "È", "&ntilde;": "ñ", "&ccedil;": "ç", "&aring;": "å", "&ouml;": "ö" },
+			...{ "&scaron;": "š", "&Zcaron;": "Ž", "&sacute;": "ś", "&aogon;": "ą", "&zdot;": "ż", "&abreve;": "ă" },
+			...{ "&omacr;": "ō", "&odblac;": "ő", "&oslash;": "ø", "&Lstrok;": "Ł", "&szlig;": "ß", "&aelig;": "æ" },
+		};
+		for (const [name, letter] of Object.entries(names)) {
+			const value = `ab1${letter}cd2${letter}ef`;
+			assert.equal(await hidden(value.replaceAll(letter, name), value), "[hidden KEY]", name);
+		}
+	});
+
+	it("is hidden in another case, its accented letters too", async () => {
+		for (const value of ["mÁyBe6789", "contraseñaÑandú", "ΟΔΥΣΣΕΥΣ12", "µ-Ünïcode-1"])
+			for (const text of [value.toLowerCase(), value.toUpperCase(), encodeURIComponent(value.toLowerCase())])
+				assert.equal(await hidden(`<${text}>`, value), "<[hidden KEY]>", text);
+		assert.equal(await hidden("<İstanbul-9>", "İstanbul-9"), "<[hidden KEY]>", "a letter whose length would change");
+	});
+
 	it("is hidden inside a longer text's base64, at every offset", async () => {
 		for (const user of ["", "a", "ab", "abc", "user@example.com:"]) {
 			const text = await hidden(`Authorization: Basic ${b64(`${user}${TOKEN}`)}`);

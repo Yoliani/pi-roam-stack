@@ -120,7 +120,10 @@ export function serveReaders(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await meant(wish, ctx);
 					const { plugin, name, why, workspace } = wish;
 					await store.wish({ plugin, name, why, workspace: workspace ?? "" }, ctx);
-					return row === undefined ? null : store.readFor({ plugin, key: row.key }, ctx);
+					if (row === undefined) return null;
+					const value = await store.readFor({ plugin, key: row.key }, ctx);
+					// The key may have been kept to other places while it was opened.
+					return (await meant(wish, ctx))?.key === row.key ? value : null;
 				},
 				request: async (wish, ctx) => {
 					const { plugin, name, why, workspace } = wish;
