@@ -99,7 +99,7 @@ The [Devin CLI](https://docs.devin.ai/cli), over its own ACP server (`devin acp`
 - **It loads your Devin settings, and those of other tools it imports**, such as Claude Code's skills and hooks, and starts your MCP servers each time. Such a server may start a program that stays when Devin ends, as in a terminal.
 - It is started so that its agent runs in that one program: by itself it may start a background daemon that would stay.
 
-Tried with the real one (3000.18.13) on 2026-12-28: its sign-in status, its start with a new session, and one short message with its answer, its context's use and its models. Tried with a stand-in only: its steps and questions, forms, stopping it, a message while it works, pictures, another model, its commands, and going on after a restart.
+Tried with the real one (3000.18.13) on 2026-12-28: its sign-in status, its start with a new session, and one short message with its answer, its context's use and its models; and one shell command [on Bypass](#what-it-may-do-without-asking). Tried with a stand-in only: its other steps, its questions, forms, stopping it, a message while it works, pictures, another model, its commands, and going on after a restart.
 
 ## What it may do without asking
 
@@ -122,7 +122,7 @@ A button beside the model says it, on New and in every chat with a harness, and 
 | Antigravity | `plan` | `default`, only before commands | `accept-edits` | `auto` | the flag `--dangerously-skip-permissions` |
 | Devin | `plan` | `accept-edits` ("Code"), only before commands | – | `smart` | `bypass` |
 
-These are the harnesses' own modes; no question is ever answered for you. Where they come from: Claude Code's and Codex's from the code of their adapters (0.119.2 and 2.18.0), Antigravity's from `agy acp --help` and its changelog (1.6.4), Devin's from what it told over ACP (3000.18.13), OpenCode's from its help and how it behaved (2.5.1). **None of the bypasses was seen at work with a real harness yet:** they were tried with a stand-in.
+These are the harnesses' own modes; no question is ever answered for you. Where they come from: Claude Code's and Codex's from the code of their adapters (0.119.2 and 2.18.0), Antigravity's from `agy acp --help` and its changelog (1.6.4), Devin's from what it told over ACP (3000.18.13), OpenCode's from its help and how it behaved (2.5.1). **Each bypass was tried once with the real harness,** on 2026-12-28 with 0.9.0's engine, outside a chat: all five ran one shell command, which wrote its file, and asked nothing. The other permissions were tried with a stand-in only.
 
 - **It says what the harness itself may do.** A Pi agent that Claude Code or Codex starts works with Pi's tools and doesn't ask first, whatever is chosen here: [read more](#pis-own-agents).
 - **Only people change it**, those who may configure the chat. No agent, subagent or harness can: not with a tool, a command such as `/bypass`, or an answer. A harness that changes its mode by itself to one that does more is put back.
@@ -197,7 +197,7 @@ One that is to have it, or that would work in a folder where another already doe
 - Whether a harness asks before it uses one of the five is up to its own rules; a question of it reaches you as any other. It is told that `delegate`, `message` and `stop` change things and that the first two reach further than its folder.
 - A harness whose adapter doesn't offer that connection gets no such tools.
 
-**Tried with a stand-in only,** which speaks as the two adapters do by their code (0.119.2 and 2.18.0). Of the real ones only their first answer was read, without a session: both offer the connection. Whether they use the tools well is to be seen.
+**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): Pi's own agents, worktrees, a restart during a call, and leading in any other permission than Bypass.
 
 ## What it can do, and where
 
@@ -215,8 +215,8 @@ One that is to have it, or that would work in a folder where another already doe
   - A picture for a harness that takes none leaves out that one message; the chat says so, and the work goes on.
 - **A captain** (Captains plugin) can have harnesses in its crew, but its own chat should stay on Pi: a harness has none of the tools that start and lead a crew.
 - Where a model is on one of your machines only, a chat on another says so when it starts.
-- Tried with the real ones on 2026-12-28 for 0.8.0: their lists, and one short question each on a model and an effort that were chosen, for Codex also at fast. Each answered, and what was chosen is what ran, by the records of Claude Code, Codex and OpenCode and by what Antigravity said of itself. Devin answered on one of the two models of a free plan; its efforts and speeds weren't tried. All that was from before there were permissions: those, and every bypass, were tried with a stand-in only.
-- Tried with the real ones: one short question each to Claude Code, Codex and OpenCode on 2026-12-27. A message in the middle of a turn, pictures and choosing another model were tried with a stand-in only, and Antigravity not at all in this version. For Devin see [its part](#devin).
+- Tried with the real ones on 2026-12-28 for 0.8.0: their lists, and one short question each on a model and an effort that were chosen, for Codex also at fast. Each answered, and what was chosen is what ran, by the records of Claude Code, Codex and OpenCode and by what Antigravity said of itself. Devin answered on one of the two models of a free plan; its efforts and speeds weren't tried. All that was from before there were permissions; for those see [what was tried](#what-it-may-do-without-asking), and for leading others [its part](#how-it-is-protected).
+- Tried with the real ones: one short question each to Claude Code, Codex and OpenCode on 2026-12-27. A message in the middle of a turn, pictures and choosing another model were tried with a stand-in only, and Antigravity not at all then. For Devin see [its part](#devin).
 - Questions with fields to fill in are asked by Devin alone; the others aren't told that they may.
 - A turn cut by a restart goes on in the harness's own session, which looks first at what is done. A question from before is asked again.
 - A subagent can't be held to a list of tools, nor answer in a `schema`: a harness is refused with either, before it starts.
