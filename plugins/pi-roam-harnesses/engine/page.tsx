@@ -27,6 +27,7 @@ import {
 	type ToolCard,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useRef } from "react";
 import { HARNESS_IDS, HARNESSES } from "../harnesses.ts";
 import { LEVELS, type Level } from "../levels.ts";
 import { messages } from "../messages.ts";
@@ -36,6 +37,7 @@ import { CAME_KIND, OWN_KIND } from "./own.ts";
 import { OwnPane, OwnPaneView, OwnStarted, OwnTabName, ownRoute } from "./own-pane.tsx";
 import styles from "./page.module.css";
 import { isPartial } from "./permission.tsx";
+import { useStill } from "./still.ts";
 
 export function enginePage(self: FacetSelf): void {
 	thingPage(self, HarnessProvider, {
@@ -194,6 +196,8 @@ function QuestionForm({
 	answer,
 }: RequestFormProps<Static<typeof HarnessQuestion.input>, Static<typeof HarnessQuestion.answer>>) {
 	const { t } = useMessages(messages);
+	const row = useRef<HTMLDivElement>(null);
+	const still = useStill(row);
 	return (
 		<Stack gap="small">
 			<pre className={styles.detail} data-compact={compact ? "" : undefined} data-harness-asks="">
@@ -203,7 +207,7 @@ function QuestionForm({
 				<Text className={styles.note}>{t("questionTooLong")}</Text>
 			)}
 			{canAnswer && (
-				<Stack direction="row" gap="small" wrap="wrap">
+				<Stack direction="row" gap="small" ref={row} wrap="wrap" {...still}>
 					{options.map(({ id, name, allows }) => (
 						<Button
 							data-harness-option={id}

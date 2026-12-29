@@ -142,6 +142,7 @@ A harness asks before it changes files or runs commands. By its own rules a comm
 <img src="docs/question.png" width="820" alt="A harness's question in the Inbox: the command it wants to run, with Allow and Deny">
 
 - **Only people answer.** Each answer counts once: "Always allow" isn't offered, as it would change the harness's own rules for good. What can't be shown whole can only be refused.
+- **A press on an answer counts once the answers have stood still for 0.4 seconds.** A chat moves for a moment after it opens, and a press aimed at Deny must not land on Allow. A press before that does nothing: press again.
 - **When a subagent waits for you**, the chat it was started from says "1 waits for you", and its agent is told once.
 - **Antigravity and Devin ask before commands only, and change files in their folder at once.** So no agent can start them in a chat that asks first.
 - OpenCode has no mode that asks. It gets rules for that one start, over its configuration, whose files stay as they are.
@@ -357,6 +358,7 @@ engine/rows.ts, engine/known-old.ts
 engine/speed.tsx       the choice of a speed
 engine/now-line.tsx    the line under a chat's message box, and its commands
 engine/fields-form.tsx a harness's questions with fields
+engine/still.ts        lets an answer count only once it stood still
 engine/find.ts         finding a program outside desktop apps
 engine/start-row.tsx   the row on New, and Pi's model picker without the harnesses
 harness-button.tsx     the button in a session's composer, and what a switch does

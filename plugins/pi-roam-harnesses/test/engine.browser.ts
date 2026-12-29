@@ -55,6 +55,8 @@ it("asks under the step and takes the answer there", async () => {
 	await pi.browser.wait(`document.querySelector("[data-harness-asks]")?.innerText === "npm publish"`);
 	assert.ok(!(await text()).includes("Always allow"));
 	assert.ok(!(await text()).includes("harness__step"));
+	// A press counts once the answers stood still.
+	await pi.browser.wait(`document.querySelector("[data-harness-moves]") === null`);
 	await pi.browser.click("[data-harness-option=allow]");
 	await shows("Published.");
 });
