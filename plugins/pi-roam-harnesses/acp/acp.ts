@@ -8,8 +8,8 @@ export type Json = Record<string, unknown>;
 
 /** What the process asks and tells. */
 export type AcpHandlers = {
-	/** A `session/update`. */
-	update(update: Json): void;
+	/** A `session/update`, and the session it is of. */
+	update(update: Json, session: string): void;
 	/** A `session/request_permission`: answers the chosen option's id, `undefined` when cancelled. */
 	permission(request: Json): Promise<string | undefined>;
 	/** An `elicitation/create`: its answer as ACP has it. Without this it is told that forms aren't supported. */
@@ -23,7 +23,7 @@ export type AcpHandlers = {
 };
 
 /** Who we are, to a harness. */
-export const CLIENT_VERSION = "0.9.0";
+export const CLIENT_VERSION = "0.10.0";
 
 /** A JSON-RPC error the harness answered. */
 export class AcpError extends Error {
@@ -165,7 +165,7 @@ export class AcpProcess {
 
 	#asked(method: string, { id, params }: Json): void {
 		if (method === "session/update") {
-			this.#handlers.update(asRecord(asRecord(params).update));
+			this.#handlers.update(asRecord(asRecord(params).update), asText(asRecord(params).sessionId));
 			return;
 		}
 		if (id === undefined) return void this.#handlers.told?.(method, asRecord(params));
@@ -219,7 +219,7 @@ export class AcpProcess {
 }
 
 /** The handshake: Pi Roam as the client. The harness uses its own tools, never the client's. */
-export function initialize(process: AcpProcess, asksFields = false): Promise<Json> {
+export function initialize(process: AcpProcess, asksFields = false, more: Json = {}): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
 		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: CLIENT_VERSION },
@@ -227,6 +227,7 @@ export function initialize(process: AcpProcess, asksFields = false): Promise<Jso
 			fs: { readTextFile: false, writeTextFile: false },
 			terminal: false,
 			...(asksFields && { elicitation: { form: {} } }),
+			...more,
 		},
 	});
 }

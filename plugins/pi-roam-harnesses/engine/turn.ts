@@ -17,6 +17,9 @@ import type { Field, Given as Filled } from "./contract.ts";
 import { answerLead, type LeadAnswer, type LeadCall, leadServer, refused as notDone } from "./lead.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
 import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
+import { OWN_KIND } from "./own.ts";
+import { modeIn, namesCaller, OwnAgents } from "./own-kept.ts";
+import { type OwnNews, OwnReader, TELL_OWN } from "./own-reading.ts";
 import {
 	BY_ITSELF,
 	commandsIn,
@@ -103,6 +106,8 @@ const OUTPUT_MAX = 100_000;
 const STOP_MS = 10_000;
 /** How long a process stays with nothing asked of it: its session is opened again by its id. */
 const IDLE_MS = 60_000;
+/** How many times that it stays while its own subagents work on after a turn. */
+const IDLE_TIMES = 15;
 /** How long a call without news counts as told, and how long one without words is waited for. */
 const TOLD_MS = 250;
 const WORDLESS_MS = 2_000;
@@ -146,6 +151,8 @@ export class HarnessTurns {
 	readonly #launch: Launch;
 	#process: AcpProcess | undefined;
 	#session = "";
+	/** The one it is asked to open again. */
+	#opening = "";
 	#running = false;
 	/** How many turns it had. */
 	count = 0;
@@ -175,6 +182,13 @@ export class HarnessTurns {
 	tell: () => Promise<void> = async () => {};
 	/** Whether it answers with the model it has by itself. */
 	isByItself = true;
+	/** The chat it works in, as the page names it. */
+	chat = "";
+	/** Its own subagents. */
+	readonly own = new OwnAgents();
+	/** Stores what is new of them now; done once it is kept. */
+	keepOwn: () => Promise<void> = async () => {};
+	readonly #reader: OwnReader;
 	/** The machine it works on; `""`: not known. */
 	machine = "";
 	/** The harnesses' provider, as the choice it was started by names it; `""`: not known. */
@@ -188,6 +202,7 @@ export class HarnessTurns {
 	constructor(harness: HarnessId, level: Level, folder: string, launch: Launch, leads = false) {
 		this.leads = leads;
 		this.harness = harness;
+		this.#reader = new OwnReader(harness);
 		this.level = level;
 		this.#held = level;
 		this.#folder = folder;
@@ -291,27 +306,32 @@ export class HarnessTurns {
 		clearTimeout(this.#idle);
 		if (this.#process !== undefined && this.#session !== "") return { session: this.#session, fresh: false };
 		this.#session = "";
+		this.#opening = session;
 		const process: AcpProcess = new AcpProcess(
 			this.harness,
 			this.#folder,
 			{
-				update: (update) => this.#update(update),
+				update: (update, session) => this.#heard(update, session),
 				permission: (request) => this.#ask(request),
 				...(HARNESSES[this.harness].asksFields && { fields: (request: Json) => this.#askFields(request) }),
 				exited: () => {
-					if (this.#process === process) this.#process = undefined;
+					if (this.#process !== process) return;
+					this.#process = undefined;
+					this.own.ended(`${HARNESSES[this.harness].title} ended.`, Date.now());
 				},
 				...(this.leads && { mcp: (request: Json, id: unknown) => this.#asksLead(request, id) }),
 				told: (method, params) => {
 					if (method === "quota/status_update") this.#limited(params);
 					if (method === "$/cancel_request") this.#takesBack(params.requestId);
+					const news = this.#session === "" ? undefined : this.#reader.told(method, params);
+					if (news !== undefined) this.#news(news);
 				},
 			},
 			this.#launch,
 		);
 		this.#process = process;
 		try {
-			const hello = await initialize(process, HARNESSES[this.harness].asksFields);
+			const hello = await initialize(process, HARNESSES[this.harness].asksFields, TELL_OWN[this.harness]);
 			const capabilities = asRecord(hello.agentCapabilities);
 			this.#can = {
 				steers: asRecord(asRecord(hello._meta).steering).supported === true,
@@ -554,7 +574,16 @@ export class HarnessTurns {
 				(told) => this.#limited(told),
 				() => {},
 			);
-		this.#idle = setTimeout(() => this.close(), IDLE_MS);
+		this.#news(this.#reader.over());
+		this.#rest(IDLE_TIMES);
+	}
+
+	/** Lets the process go once nothing is asked of it for a while, or its own subagents took too long. */
+	#rest(times: number): void {
+		this.#idle = setTimeout(() => {
+			if (times > 1 && this.own.working.length > 0) this.#rest(times - 1);
+			else this.close();
+		}, IDLE_MS);
 		this.#idle.unref();
 	}
 
@@ -565,6 +594,8 @@ export class HarnessTurns {
 		this.#cancelled = true;
 		this.#dropLead();
 		for (const step of this.#newest.values()) step.question?.settle(undefined);
+		// Whoever stops the harness stops all of it: some of its subagents would work on.
+		for (const { id, canStop } of this.own.working) if (canStop) this.stopOwn(id);
 		this.#process?.notify("session/cancel", { sessionId: this.#session });
 		const late = setTimeout(() => this.close(), STOP_MS);
 		await this.#ended;
@@ -578,7 +609,59 @@ export class HarnessTurns {
 		this.#process = undefined;
 		this.#session = "";
 		this.#dropLead();
+		this.own.ended("", Date.now());
 		process?.close();
+	}
+
+	/** Stops its own subagent `id` alone; false: it can't. */
+	stopOwn(id: string): boolean {
+		const session = this.own.sessionOf(id);
+		if (session === undefined || this.#process === undefined || this.own.of(session)?.canStop !== true) return false;
+		this.#process.notify("session/cancel", { sessionId: session });
+		return true;
+	}
+
+	/** An update of its session, or of one of its own subagents'. */
+	#heard(update: Json, session: string): void {
+		const root = this.#session;
+		// While a session opens it may tell again what is kept already.
+		if (root === "") {
+			if (this.#opening === "" || session === "" || session === this.#opening) this.#update(update);
+			return;
+		}
+		const { news, isChats } = this.#reader.update(update, session === "" ? root : session, root);
+		this.#news(news);
+		if (isChats) this.#update(update);
+	}
+
+	#news(news: readonly OwnNews[]): void {
+		for (const one of news) {
+			const made = this.own.take(one, Date.now());
+			// The chat shows who it started, as Pi's agent's: one under another stands in the list alone.
+			if (made !== undefined && made.parent === "" && this.#running) this.#started(made.id, made.name);
+			if (one.update !== undefined) this.#keepOwnLevel(one.child, modeIn(one.update));
+		}
+	}
+
+	#started(id: string, name: string): void {
+		const step = this.#stepped({
+			toolCallId: `own-${id}`,
+			title: name || "Subagent",
+			kind: OWN_KIND,
+			status: "completed",
+		});
+		step.file = `${this.chat}/${id}`;
+	}
+
+	/** A subagent of its own never does more unasked than it was started for itself: one that would is stopped. */
+	#keepOwnLevel(session: string, mode: string): void {
+		if (this.#held === "own" || mode === "") return;
+		const level = levelOfMode(this.harness, mode);
+		if (level === undefined || rankOf(level) <= rankOf(this.#held)) return;
+		const row = this.own.of(session);
+		if (row === undefined) return;
+		this.own.note(session, `It would do more without asking (${mode}) than this chat may, so it was stopped.`);
+		if (!this.stopOwn(row.id)) void this.cancel();
 	}
 
 	/** One request to the server it leads others with. */
@@ -589,6 +672,13 @@ export class HarnessTurns {
 		if (session !== "" && this.#session !== "" && session !== this.#session)
 			throw new AcpError(-32602, "Only the agent of this chat itself may use this server");
 		const step = asText(request.toolCallId);
+		// While its own subagents work, a call that doesn't say whose it is may be one of theirs.
+		const isUnsigned = namesCaller(this.harness) && (session === "" || step === "");
+		if (asText(request.method) === "tools/call" && isUnsigned && this.own.working.length > 0)
+			throw new AcpError(
+				-32602,
+				"It isn't known whether the agent of this chat itself calls this, so it isn't done",
+			);
 		return answerLead(request, CLIENT_VERSION, (call) => {
 			if (!this.#running || this.#cancelled)
 				return Promise.resolve(notDone("This works only in the middle of your turn. Nothing was done."));
@@ -839,7 +929,7 @@ export class HarnessTurns {
 		if (fields === undefined) return Promise.resolve({ action: "decline" });
 		const step = this.#stepped({
 			toolCallId: `fields-${this.#steps.size}-${Date.now()}`,
-			title: asText(request.message) || "It has a question.",
+			title: `${this.#askerOf(request)}${asText(request.message) || "It has a question."}`,
 			status: "pending",
 		});
 		return new Promise((resolve) => {
@@ -873,9 +963,39 @@ export class HarnessTurns {
 		});
 	}
 
+	/** Who of its own subagents asks, before what it asks. */
+	#askerOf(request: Json): string {
+		const by = this.#reader.asks(request, this.#session);
+		return by === undefined ? "" : `${this.own.of(by)?.name || "A subagent"}: `;
+	}
+
 	#ask(request: Json): Promise<string | undefined> {
-		if (!this.#running || this.#cancelled) return Promise.resolve(undefined);
-		let step = this.#stepped(asRecord(request.toolCall));
+		if (!this.#running || this.#cancelled) {
+			const by = this.#reader.asks(request, this.#session);
+			if (by !== undefined)
+				this.own.note(
+					by,
+					"It asked for something while nothing was under way in this chat, so nobody was asked and it got no.",
+				);
+			return Promise.resolve(undefined);
+		}
+		const by = this.#reader.asks(request, this.#session);
+		const told = asRecord(request.toolCall);
+		// One of its own subagents asks: in a step of the chat, that says who.
+		const asker = by === undefined ? "" : this.own.of(by)?.name || "A subagent";
+		const call = asText(told.toolCallId);
+		let step = this.#stepped(
+			by === undefined
+				? told
+				: {
+						...told,
+						toolCallId: `own-asks-${by}-${call}`,
+						title: `${asker}: ${asText(told.title) || asText(told.name) || "a step"}`,
+						rawInput: told.rawInput ?? (this.own.inputOf(by, call) || undefined),
+						status: "pending",
+					},
+		);
+		if (by !== undefined) this.own.waits(by, true);
 		if (step.passed || step.isLead) step = this.#again(step);
 		const input = step.input === undefined || JSON.stringify(step.input) === "{}" ? "" : detailOf(step.input);
 		const detail = [step.changes, input].filter((text) => text !== "").join("\n\n") || step.output || step.file;
@@ -903,8 +1023,14 @@ export class HarnessTurns {
 					step.question = undefined;
 					step.asked = true;
 					step.refused = option !== undefined && options.some(({ id, allows }) => id === option && !allows);
+					if (by !== undefined) {
+						// What comes of it stands in that one's own chat.
+						this.own.waits(by, false);
+						step.status = option === undefined ? "cancelled" : "completed";
+					}
 					resolve(option);
 					this.changed();
+					if (by !== undefined) this.#wake();
 				},
 			};
 			this.changed();

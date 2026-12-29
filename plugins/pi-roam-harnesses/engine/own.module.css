@@ -1,0 +1,280 @@
+/* A harness's own subagents (`own-pill.tsx`, `own-pane.tsx`), in the measures of Pi's own summary, list and tab
+ * (pi.subagents): Elanor's tokens only. */
+
+/* Pi's summary as it is, and ours over the room after its chip: Pi's popover goes by the whole line, so that stays. */
+.bars {
+	display: grid;
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.bars > * {
+	grid-area: 1 / 1;
+}
+
+.bars[data-under="yes"] {
+	row-gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.bar {
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.bars > .bar {
+	pointer-events: none;
+	margin-inline-start: calc(var(--pis-room, 0px) - var(--transcript-composer-hang-inset, 0px));
+}
+
+.bars[data-under="yes"] > .bar {
+	grid-row: 2;
+}
+
+.bar .summary {
+	position: relative;
+	max-inline-size: 100%;
+	pointer-events: auto;
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.title {
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.summary[data-harness-own-pill="resting"] .title {
+	color: var(--semantic-color-text-secondary);
+}
+
+.count {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.count::before {
+	content: "·" / "";
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+}
+
+.count[data-failed],
+.why[data-failed],
+.quiet[data-failed] {
+	color: var(--semantic-color-text-negative);
+}
+
+.place {
+	padding-block-end: calc(var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-space-padding-small));
+}
+
+.tray {
+	--own-line: var(--semantic-dimension-space-control-padding-inline-small);
+
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: var(--anchor-width);
+	max-block-size: min(
+		calc(var(--available-height) - var(--semantic-dimension-space-padding-xxx-large)),
+		calc(var(--semantic-dimension-size-x-large) * 9)
+	);
+	max-inline-size: var(--available-width);
+	overflow: hidden;
+}
+
+@media (width < 48rem) {
+	.tray {
+		inline-size: max(16rem, var(--anchor-width));
+	}
+}
+
+.trayTitle {
+	flex: none;
+	padding-inline: var(--own-line);
+	font: var(--semantic-typography-ui-label);
+}
+
+.list {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+}
+
+.groups {
+	min-block-size: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.group + .group {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+.groupHead {
+	padding: 0 var(--own-line) var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Many rows cost nothing until they are in view. */
+.row {
+	border-radius: var(--semantic-dimension-radius-small);
+	contain-intrinsic-block-size: auto 2.25rem;
+	content-visibility: auto;
+}
+
+.open {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-control-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	margin: 0;
+	border: 0;
+	border-radius: inherit;
+	padding: var(--semantic-dimension-space-control-padding-block-small) var(--own-line);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.open:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.open:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.name {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	white-space: nowrap;
+}
+
+.cut,
+.more,
+.why {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.more {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font-weight: var(--semantic-font-weight-ui-regular);
+}
+
+.when {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.why {
+	grid-column: 1 / -1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* The tab: what it did over the line that says who leads it, as a chat over its message box. */
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	contain: size;
+}
+
+.scroller {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.scroller:focus {
+	outline: none;
+}
+
+.content {
+	padding-block: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
+}
+
+.entry {
+	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
+	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--transcript-column-padding, 0px);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.foot {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.footText {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.card {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: none;
+}
+
+/* On touch, a finger's size. */
+@media (pointer: coarse) {
+	.open {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.summary::after {
+		content: "";
+		position: absolute;
+		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+		inset-inline: 0;
+	}
+}

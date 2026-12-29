@@ -7,7 +7,13 @@
 // harnesses stand among its models.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { contribute, type FacetHost, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	contribute,
+	type FacetHost,
+	type PiRoamPrincipal,
+	type SessionId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
@@ -19,6 +25,7 @@ import {
 	type ModelPickerProps,
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
+import { SubagentsBar } from "@earendil-works/pi-roam/v1/web/subagents";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -42,6 +49,7 @@ import {
 	withoutHarnesses,
 	withoutSpeeds,
 } from "./on-page.ts";
+import { withOwn } from "./own-pill.tsx";
 import styles from "./page.module.css";
 import { NewLevel } from "./permission.tsx";
 import { SpeedPicker } from "./speed.tsx";
@@ -72,6 +80,7 @@ export function pickers(host: FacetHost<PiRoamPrincipal>): void {
 		// Kept while what they wrap stays: a new component would draw every picker anew.
 		const pickerOf = once(pickerOver);
 		const commandsOf = once(commandsOver);
+		const barOf = once(withOwn);
 		// The registry's value as we left it: the same object until some contribution changes.
 		let left: typeof components.value | undefined;
 		const wrap = () => {
@@ -83,11 +92,19 @@ export function pickers(host: FacetHost<PiRoamPrincipal>): void {
 			const Commands = under.get(ModelCommands.name)?.value.component as
 				| ComponentType<ModelCommandsProps>
 				| undefined;
-			if (Picker !== undefined && Commands !== undefined)
-				wrappers.set([
-					componentOf(ModelPicker, pickerOf(Picker), { replaces: true }),
-					componentOf(ModelCommands, commandsOf(Commands), { replaces: true }),
-				]);
+			const Bar = under.get(SubagentsBar.name)?.value.component as
+				| ComponentType<{ readonly session: SessionId }>
+				| undefined;
+			wrappers.set([
+				...(Picker !== undefined && Commands !== undefined
+					? [
+							componentOf(ModelPicker, pickerOf(Picker), { replaces: true }),
+							componentOf(ModelCommands, commandsOf(Commands), { replaces: true }),
+						]
+					: []),
+				// The harnesses' own subagents beside Pi's summary of its own.
+				...(Bar === undefined ? [] : [componentOf(SubagentsBar, barOf(Bar), { replaces: true })]),
+			]);
 			left = components.value;
 		};
 		self.on(components, (now) => {

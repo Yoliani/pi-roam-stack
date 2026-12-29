@@ -9,6 +9,9 @@
 //   { lead: { name, arguments }, silent?, over?, gives up? }: call a tool of the MCP server it was given, over ACP, as the
 //     adapters do for their harness; `silent`: it shows no step; `over`: other parts of the request; `ends`: it gives the call up
 //     after so many ms; { leads: [...] }: several at once; { ask: …, lead }: after a person said yes. { mcp: { method, params } }: any request
+//   { own: { name, task?, about?, model?, mode?, under?, cannotStop?, fails?, steps } }: a subagent of its own, told as that
+//     harness tells them, with steps of { say, think, tool, ask, hold, own, lead }; { owns: [...] }: several at once;
+//     { own: { …, behind: true } }: it works on while the harness does
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
 // them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
@@ -26,7 +29,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const { env } = process;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-const update = (value) => send({ method: "session/update", params: { sessionId: "s1", update: value } });
+const update = (value, sessionId = "s1") => send({ method: "session/update", params: { sessionId, update: value } });
 const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
 const log = (value) => env.FAKE_ACP_LOG && appendFileSync(env.FAKE_ACP_LOG, `${JSON.stringify(value)}\n`);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -212,9 +215,234 @@ async function ask(about, { always, ends, options: own }) {
 	return option;
 }
 
+/** What the client said it understands. */
+let client = {};
+let owns = 0;
+const stopped = new Set();
+/** A child's words and calls, as `kind` of harness tells them. */
+const CHILD = {
+	/** ACP's child sessions. */
+	sessions: {
+		is: ({ id, under, name, about, task, cannotStop }, state, error) => {
+			const isNew = state === "created";
+			const now =
+				{ created: { state: "running" }, done: { state: "idle", stopReason: "end_turn" } }[state] ??
+				(state === "failed"
+					? { state: "idle", stopReason: "error", error: { code: -32603, message: error } }
+					: state === "stopped"
+						? { state: "idle", stopReason: "cancelled" }
+						: { state });
+			const labels = isNew
+				? { title: name, description: about, capabilities: cannotStop ? {} : { cancel: {} } }
+				: {};
+			update({ sessionUpdate: "subagent_update", sessionId: id, ...labels, state: now }, under?.id ?? "s1");
+			if (isNew && task)
+				for (const at of [under?.id ?? "s1", id])
+					update(
+						{
+							sessionUpdate: "session_message",
+							messageId: `task-${id}`,
+							senderSessionId: under?.id ?? "s1",
+							recipientSessionId: id,
+							content: [{ type: "text", text: task }],
+						},
+						at,
+					);
+		},
+		did: ({ id }, value) => update(value, id),
+		asks: ({ id }, about) => ({ sessionId: id, toolCall: about }),
+	},
+	opencode: {
+		is: (child, state, error) =>
+			child.tell({
+				type: "status",
+				status: { done: "completed", stopped: "interrupted" }[state] ?? state,
+				...(error && { error: { message: error } }),
+			}),
+		did: (child, value) => {
+			const named = value.toolCallId
+				? {
+						toolCallId: `${child.id}:${value.toolCallId}`,
+						...(value.title && { title: `${child.name}: ${value.title}` }),
+					}
+				: {};
+			child.tell({ type: "update", update: { ...value, ...named } });
+		},
+		asks: ({ id, name }, about) => ({
+			toolCall: {
+				...about,
+				toolCallId: `${id}:${about.toolCallId}`,
+				_meta: { "opencode/child-session": { id, title: name } },
+			},
+		}),
+	},
+	devin: {
+		is: (child, state, error) => {
+			const { id, name, about, task, model, under } = child;
+			const context = under ? { "cognition.ai/subagent_context": { parentAgentId: under.id } } : {};
+			const mark =
+				state === "created"
+					? {
+							"cognition.ai/subagent_started": {
+								agentId: id,
+								title: name,
+								profile: about,
+								task,
+								model,
+								depth: 1,
+							},
+						}
+					: {
+							"cognition.ai/subagent_completed": {
+								agentId: id,
+								success: state === "done",
+								summary: error ?? child.last,
+							},
+						};
+			update({
+				sessionUpdate: state === "created" ? "tool_call" : "tool_call_update",
+				toolCallId: id,
+				title: `Subagent ${name}`,
+				status: state === "created" ? "in_progress" : "completed",
+				_meta: { ...mark, ...context },
+			});
+		},
+		did: ({ id }, value) =>
+			update({ ...value, _meta: { ...value._meta, "cognition.ai/subagent_context": { parentAgentId: id } } }),
+		asks: ({ id }, about) => ({
+			toolCall: { ...about, _meta: { "cognition.ai/subagent_context": { parentAgentId: id } } },
+		}),
+	},
+	antigravity: {
+		is: ({ id, name, task }, state) =>
+			state === "created" &&
+			update({
+				sessionUpdate: "tool_call",
+				toolCallId: `launch-${id}`,
+				title: "Running invoke_subagent",
+				kind: "other",
+				rawInput: { Subagents: [{ Role: name, Prompt: task }] },
+				status: "completed",
+			}),
+		// It passes on their calls alone.
+		did: ({ id }, value) => value.toolCallId && update({ ...value, toolCallId: `${id}:${value.toolCallId}` }),
+		asks: ({ id }, about) => ({ toolCall: { ...about, toolCallId: `${id}:${about.toolCallId}` } }),
+	},
+};
+const kind = () => (process.argv[2] === "claude-code" || process.argv[2] === "codex" ? "sessions" : process.argv[2]);
+const understands = () =>
+	({
+		sessions: client.subagents !== undefined,
+		opencode: client._meta?.["opencode/child-session-updates"] === true,
+		devin: client._meta?.["cognition.ai/subagentSupport"] === true,
+		antigravity: true,
+	})[kind()];
+
+async function own(told, under) {
+	const n = ++owns;
+	const uuid = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+	const child = { ...told, under, id: kind() === "antigravity" ? uuid : `child-${n}`, last: "" };
+	child.tell = (more) =>
+		send({
+			method: "opencode/session/child_update",
+			params: {
+				rootSessionId: "s1",
+				childSessionId: child.id,
+				parentSessionId: under?.id ?? "s1",
+				depth: under ? 2 : 1,
+				title: child.name,
+				...more,
+			},
+		});
+	const as = CHILD[kind()];
+	// Not told that anybody understands: its work shows as a step of the harness's, as before.
+	if (!understands()) return run([{ tool: { title: child.name, kind: "think", output: "agent done" } }]);
+	as.is(child, "created");
+	if (child.model && kind() === "sessions")
+		as.did(child, {
+			sessionUpdate: "config_option_update",
+			configOptions: [{ ...select("model", "model", [child.model]), currentValue: child.model }],
+		});
+	if (child.mode)
+		as.did(child, {
+			sessionUpdate: "config_option_update",
+			configOptions: [
+				{
+					id: "mode",
+					category: "mode",
+					type: "select",
+					currentValue: child.mode,
+					options: [{ value: child.mode, name: child.mode }],
+				},
+			],
+		});
+	const isStopped = () => stopped.has(child.id);
+	for (const step of child.steps ?? []) {
+		if (isStopped()) break;
+		if (step.say !== undefined) {
+			child.last = step.say;
+			as.did(child, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: step.say } });
+		}
+		if (step.think !== undefined)
+			as.did(child, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: step.think } });
+		if (step.hold !== undefined) while (!existsSync(step.hold) && !isStopped()) await wait(10);
+		if (step.own !== undefined) await own(step.own, child);
+		const toolCallId = `c${++calls}`;
+		if (step.lead !== undefined) {
+			const by = kind() === "sessions" && !step.unsigned ? { sessionId: child.id, toolCallId } : {};
+			log({ ownLed: await mcp("tools/call", step.lead, step.unsigned === "root" ? { sessionId: "s1" } : by) });
+		}
+		if (step.ask !== undefined) {
+			const about = { toolCallId, title: step.ask, kind: "execute", rawInput: { command: step.ask } };
+			as.did(child, { sessionUpdate: "tool_call", ...about, status: "pending" });
+			const id = `q${++questions}`;
+			const options = [
+				{ optionId: "allow", name: "Allow", kind: "allow_once" },
+				{ optionId: "deny", name: "Deny", kind: "reject_once" },
+			];
+			if (kind() === "sessions") as.is(child, "requires_action");
+			send({
+				id,
+				method: "session/request_permission",
+				params: { sessionId: "s1", options, ...as.asks(child, about) },
+			});
+			const option = await new Promise((resolve) => answers.set(id, resolve));
+			if (kind() === "sessions") as.is(child, "running");
+			as.did(child, {
+				sessionUpdate: "tool_call_update",
+				toolCallId,
+				status: option === "allow" ? "completed" : "failed",
+				content: text(`answered ${option}`),
+			});
+		}
+		if (step.tool !== undefined) {
+			const { title, input, output, diff, kind: what = "execute" } = step.tool;
+			as.did(child, {
+				sessionUpdate: "tool_call",
+				toolCallId,
+				title,
+				kind: what,
+				rawInput: input,
+				status: "in_progress",
+			});
+			if (step.tool.hold !== undefined) while (!existsSync(step.tool.hold) && !isStopped()) await wait(10);
+			if (isStopped()) break;
+			as.did(child, {
+				sessionUpdate: "tool_call_update",
+				toolCallId,
+				status: "completed",
+				content: [...(diff ? [{ type: "diff", ...diff }] : []), ...text(output ?? "")],
+			});
+		}
+	}
+	as.is(child, isStopped() ? "stopped" : child.fails ? "failed" : "done", child.fails);
+}
+
 async function run(steps) {
 	for (const step of steps) {
 		if (turn === undefined) return;
+		if (step.own !== undefined) await (step.own.behind ? void own(step.own) : own(step.own));
+		if (step.owns !== undefined) await Promise.all(step.owns.map((one) => own(one)));
 		if (step.say !== undefined) say(step.say);
 		if (step.hold !== undefined) await until(step.hold);
 		if (step.mode !== undefined) {
@@ -302,6 +530,7 @@ function heard(line) {
 	if (method === undefined) return answers.get(id)?.(result.outcome.optionId ?? result.outcome.outcome);
 	const said = params?.prompt?.at(-1).text;
 	if (params?.mcpServers !== undefined) servers = params.mcpServers;
+	if (method === "initialize") client = params.clientCapabilities;
 	log({
 		pid: process.pid,
 		cwd: process.cwd(),
@@ -315,6 +544,7 @@ function heard(line) {
 		}),
 		...(method === "initialize" && { client: params.clientCapabilities, args: process.argv.slice(2) }),
 		...(params?.mcpServers !== undefined && { servers: params.mcpServers }),
+		...(method === "session/cancel" && { of: params.sessionId }),
 		...(method === "session/set_config_option" && { set: `${params.configId}=${params.value}` }),
 	});
 	switch (method) {
@@ -389,6 +619,7 @@ function heard(line) {
 			return void wait(env.FAKE_ACP_STEERS === "late" ? 7_000 : 0).then(() => send({ id, result: { outcome } }));
 		}
 		case "session/cancel":
+			if (params.sessionId !== "s1") return void stopped.add(params.sessionId);
 			return end("cancelled");
 		case "session/prompt": {
 			turn = id;

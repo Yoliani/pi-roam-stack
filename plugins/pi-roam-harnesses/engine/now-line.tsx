@@ -16,12 +16,14 @@ import { messages } from "../messages.ts";
 import { ownModelIn } from "./contract.ts";
 import { type Choice, type Command, HarnessNow, type Limit, type Now } from "./now.ts";
 import { harnessOf, useProvider } from "./on-page.ts";
+import { OwnPill } from "./own-pill.tsx";
 import styles from "./page.module.css";
 import { ChatLevel, isPartial } from "./permission.tsx";
 
 const NOW = ["now"] as const;
 const MODEL = ["model"] as const;
 const AGENT = ["conversations"] as const;
+const MAIN = ["main"] as const;
 const CHILDREN = ["conversations", "subagents", "main"] as const;
 const NOBODY: { session: SessionId; conversation: ConversationKey }[] = [];
 /** The limits shown: the fullest ones. */
@@ -56,9 +58,17 @@ function InSession({ session, conversation }: { readonly session: SessionId; rea
 	return (
 		<>
 			<Children conversation={conversation} session={session} />
+			<OwnBelow conversation={conversation} session={session} />
 			{now === undefined ? null : <Line isBusy={isBusy} isItself={isItself} now={now} />}
 		</>
 	);
+}
+
+/** In a subagent's own tab, which has no line of Pi's for them: its harness's own subagents. */
+function OwnBelow({ session, conversation }: { readonly session: SessionId; readonly conversation: ConversationKey }) {
+	const agent = useSessionAgent(session, MAIN);
+	const main = agent.kind === "ready" ? agent.held.data.main : null;
+	return main === null || main === conversation ? null : <OwnPill conversation={conversation} session={session} />;
 }
 
 /** The harnesses a chat started: how many work, who waits for a person, and where Pi leads, what they may do. */

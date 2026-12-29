@@ -67,6 +67,7 @@ import {
 import { type LeadCall, refused as notDone } from "./lead.ts";
 import { type Choice, HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
 import { NowDoc, serveNow } from "./now-doc.ts";
+import { keepOwn, loadOwn, serveOwn } from "./own-doc.ts";
 import { TurnPermission } from "./permissions.ts";
 import { CUT, endsInMessage, FOR_AN_AGENT, isByPerson, personOf, saidIn, type Told, toldOf } from "./prompt.ts";
 import { Slots } from "./slots.ts";
@@ -126,6 +127,8 @@ export function serveEngineWorker(
 ): void {
 	thingHarness(facet, HarnessProvider, () => ({}));
 	serveNow(host);
+	let engineNow: Engine | undefined;
+	serveOwn(host, (conversation, agent) => engineNow?.turnOf(conversation)?.stopOwn(agent) === true);
 	contribute(host, harnessesPlugin.id("engine"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const engine = new Engine(
@@ -134,6 +137,7 @@ export function serveEngineWorker(
 			runtime,
 			self.registry(SessionSettings),
 		);
+		engineNow = engine;
 		self.open(
 			async () => null,
 			() => engine.end(),
@@ -867,6 +871,10 @@ class Engine {
 			};
 		};
 		const turns = new HarnessTurns(harness, level, env.cwd, launch, leads);
+		const { durable } = this.#harness.value!;
+		await loadOwn(turns.own, durable, conversation);
+		turns.chat = conversationKey(conversation);
+		turns.keepOwn = keepOwn(turns.own, durable, conversation);
 		turns.machine = location.machine;
 		const settings = this.#settings.value;
 		// What answers now is this provider, so the choice names it.
@@ -902,7 +910,7 @@ async function told(turn: HarnessTurns | undefined): Promise<void> {
 	const time = new Promise<void>((resolve) => {
 		late = setTimeout(resolve, TELL_MS);
 	});
-	await Promise.race([turn?.tell(), time]);
+	await Promise.race([Promise.all([turn?.tell(), turn?.keepOwn()]), time]);
 	clearTimeout(late);
 }
 

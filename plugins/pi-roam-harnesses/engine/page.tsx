@@ -9,6 +9,7 @@ import {
 	RowHeading,
 	RowList,
 	requestForm,
+	SmartToyIcon,
 	SwitchRow,
 	TerminalIcon,
 	type ThingSettingsProps,
@@ -18,12 +19,21 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { LimitRow } from "@earendil-works/pi-roam/v1/web/harness";
 import { ModelsRefreshedRow } from "@earendil-works/pi-roam/v1/web/providers";
-import { type CardArgs, type Label, type ToolCard, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	type CardArgs,
+	type Label,
+	SessionParts,
+	sidePart,
+	type ToolCard,
+	toolCard,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { HARNESS_IDS, HARNESSES } from "../harnesses.ts";
 import { LEVELS, type Level } from "../levels.ts";
 import { messages } from "../messages.ts";
 import { AT_ONCE, HarnessFields, HarnessProvider, HarnessQuestion, levelFor, STEP_TOOL } from "./contract.ts";
 import { FieldsForm } from "./fields-form.tsx";
+import { OWN_KIND } from "./own.ts";
+import { OwnPane, OwnPaneView, OwnStarted, OwnTabName, ownRoute } from "./own-pane.tsx";
 import styles from "./page.module.css";
 import { isPartial } from "./permission.tsx";
 
@@ -36,6 +46,18 @@ export function enginePage(self: FacetSelf): void {
 		settings: { component: ProviderSettings, read: SETTINGS_READ },
 	});
 	toolCard(self, STEP_TOOL, STEP_CARD);
+	self.contribute(SessionParts, [
+		sidePart({
+			token: OwnPane,
+			title: messages.message("ownUnnamed"),
+			icon: SmartToyIcon,
+			component: OwnPaneView,
+			route: ownRoute,
+			opens: "open",
+			tabs: "each",
+			tabName: OwnTabName,
+		}),
+	]);
 	requestForm(self, HarnessQuestion, QuestionForm);
 	requestForm(self, HarnessFields, FieldsForm);
 }
@@ -133,6 +155,7 @@ const LOOKS: Readonly<Record<string, Label["kind"]>> = {
 
 const label = (args: CardArgs, isRunning: boolean): Label => {
 	const { title, kind } = stepOf(args);
+	if (kind === OWN_KIND) return { kind: "agent", verb: messages.message("ownStarted"), object: title };
 	if (title === "") return { kind: "tool", verb: messages.message("stepUnnamed") };
 	if (kind === "execute")
 		return { kind: "command", verb: messages.message(isRunning ? "stepRunning" : "stepRan", title), object: title };
@@ -140,6 +163,9 @@ const label = (args: CardArgs, isRunning: boolean): Label => {
 };
 
 export const STEP_CARD: ToolCard = {
+	// A subagent of the harness's own stands in the chat as one of Pi's does.
+	standalone: (args) => stepOf(args).kind === OWN_KIND,
+	item: OwnStarted,
 	describe: ({ args }) => label(args, false),
 	running: ({ args }) => label(args, true),
 	// What came of it: the end of what it gave, else the file it was about.
