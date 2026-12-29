@@ -9,7 +9,7 @@
 
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { HARNESSES, type HarnessId } from "../harnesses.ts";
+import { HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import type { Level } from "../levels.ts";
 import { harnessIn } from "./contract.ts";
 import { type LeadAnswer, type LeadCall, refused } from "./lead.ts";
@@ -35,6 +35,8 @@ export type Child = {
 	/** Where it works; `null`: where the chat does; `""`: on another machine. */
 	readonly folder: string | null;
 	readonly isWorking: boolean;
+	/** It is done, and what it reports waits to be read by the one that started it. */
+	readonly hasReport: boolean;
 	/** What it asks a person; `""`: nothing. */
 	readonly waits: string;
 };
@@ -76,6 +78,19 @@ function pisModelIn(id: string, rows: readonly ProviderRows[]) {
 		row.models.filter(({ model }) => pisModel(row.provider, model) === id).map((one) => ({ row, one })),
 	);
 	return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * `given` as an id of `models`: a harness may be named as people do ("Claude Code"), and a mention tells a model by its
+ * provider's whole id. Anything else stays as it is.
+ */
+function meant(given: string, own: string): string {
+	const said = given.trim().toLowerCase();
+	const harness = HARNESS_IDS.find((id) => HARNESSES[id].title.toLowerCase() === said);
+	if (harness !== undefined) return harness;
+	const [, provider = "", model = ""] = /^([0-9a-f-]{36})\/(.+)$/.exec(given) ?? [];
+	if (provider === "") return given;
+	return provider === own ? model : pisModel(provider, model);
 }
 
 const no = (text: string): Done => ({ answer: refused(text) });
@@ -139,10 +154,12 @@ export async function lead({ tool, args }: LeadCall, leader: Leader): Promise<Do
 	}
 }
 
-const shown = ({ name, model, folder, isWorking, waits }: Child) => ({
+const REPORTS = "done, its report is on its way to you";
+
+const shown = ({ name, model, folder, isWorking, hasReport, waits }: Child) => ({
 	name,
 	model,
-	state: waits !== "" ? "waits for a person" : isWorking ? "working" : "idle",
+	state: waits !== "" ? "waits for a person" : isWorking ? "working" : hasReport ? REPORTS : "idle",
 	...(folder !== null && folder !== "" && { folder }),
 	...(waits !== "" && { asks: waits.slice(0, 300) }),
 });
@@ -182,7 +199,7 @@ type Wanted = {
 async function delegate(leader: Leader, wanted: Wanted): Promise<Done> {
 	const { name, task, wantsWorktree } = wanted;
 	const { shell, level } = leader;
-	const model = wanted.model ?? leader.model;
+	const model = wanted.model === undefined ? leader.model : meant(wanted.model, leader.provider);
 	const harness = harnessIn(model);
 	// Looked up in Pi's list as it is now: the harness names no provider, only what that list has.
 	const pis = harness === undefined ? pisModelIn(model, await leader.offered()) : undefined;
@@ -293,4 +310,6 @@ export const aboutChildren = (children: readonly Child[]): string =>
 		? "You have no agents at work or waiting. One you were about to start wasn't started."
 		: `These agents of yours are there, so don't start them again: ${children
 				.map((one) => `${one.name} (${shown(one).state}${!one.folder ? "" : `, in ${one.folder}`})`)
-				.join(", ")}. Each one's report comes to you as a message.`;
+				.join(
+					", ",
+				)}. Each one's report comes to you as a message; an idle one has reported before, or its report is still to come.`;

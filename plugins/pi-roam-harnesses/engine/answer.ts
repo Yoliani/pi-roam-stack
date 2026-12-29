@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HarnessId } from "../harnesses.ts";
 import { STEP_TOOL } from "./contract.ts";
+import { OWN_KIND } from "./own.ts";
 import type { Step } from "./turn.ts";
 
 /** The longest title a step's line gets. */
@@ -22,6 +23,7 @@ function titleOf(title: string, file: string): string {
 export class Answer {
 	readonly stream = createAssistantMessageEventStream();
 	readonly #message: AssistantMessage;
+	#isApart = false;
 
 	constructor(model: { readonly id: string; readonly api: string; readonly provider: string }) {
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
@@ -44,6 +46,11 @@ export class Answer {
 	said(kind: "text" | "thought", delta: string): void {
 		const partial = this.#message;
 		const type = kind === "text" ? "text" : "thinking";
+		if (this.#isApart && type === "text") {
+			this.#isApart = false;
+			const last = partial.content.at(-1);
+			if (last?.type === "text" && last.text !== "") delta = `\n\n${delta.trimStart()}`;
+		}
 		if (partial.content.at(-1)?.type !== type) {
 			this.#endBlock();
 			partial.content.push(type === "text" ? { type, text: "" } : { type, thinking: "" });
@@ -53,6 +60,11 @@ export class Answer {
 		if (block.type === "text") block.text += delta;
 		else if (block.type === "thinking") block.thinking += delta;
 		this.stream.push({ type: `${type}_delta`, contentIndex: partial.content.length - 1, delta, partial });
+	}
+
+	/** What it says next is a paragraph of its own. */
+	apart(): void {
+		this.#isApart = true;
 	}
 
 	/** A sentence of ours, as a paragraph of its own. */
@@ -72,7 +84,13 @@ export class Answer {
 		this.#endBlock();
 		const partial = this.#message;
 		for (const { key, title, kind, file } of steps) {
-			const args = { step: key, harness, title: titleOf(title, file), kind, file };
+			const args = {
+				step: key,
+				harness,
+				title: kind === OWN_KIND ? title.slice(0, TITLE_MAX) : titleOf(title, file),
+				kind,
+				file,
+			};
 			const toolCall = { type: "toolCall" as const, id: `step_${uuidv7()}`, name: STEP_TOOL, arguments: args };
 			const contentIndex = partial.content.push(toolCall) - 1;
 			this.stream.push({ type: "toolcall_start", contentIndex, partial });

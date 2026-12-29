@@ -3,10 +3,11 @@
 import { Button, Input, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { Static } from "@earendil-works/pi-roam/v1";
 import { type RequestFormProps, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import { type Field, type HarnessFields, HEADING_MAX } from "./contract.ts";
 import styles from "./page.module.css";
+import { useStill } from "./still.ts";
 
 type Values = Readonly<Record<string, readonly string[]>>;
 
@@ -18,11 +19,13 @@ export function FieldsForm({
 }: RequestFormProps<Static<typeof HarnessFields.input>, Static<typeof HarnessFields.answer>>) {
 	const { t } = useMessages(messages);
 	const [values, setValues] = useState<Values>(() => Object.fromEntries(fields.map(({ id, first }) => [id, first])));
+	const form = useRef<HTMLDivElement>(null);
+	const still = useStill(form);
 	const isMissing = fields.some(
 		({ id, kind, isNeeded }) => isNeeded && kind !== "yes" && (values[id] ?? []).every((value) => value === ""),
 	);
 	return (
-		<Stack data-harness-fields="" gap="small">
+		<Stack data-harness-fields="" gap="small" ref={form} {...still}>
 			{/* The heading has a short one already. */}
 			{title.length > HEADING_MAX && <Text render={<p />}>{title}</Text>}
 			{fields.map((field) => (

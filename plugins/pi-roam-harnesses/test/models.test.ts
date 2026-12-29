@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { it } from "node:test";
+import { it, mock } from "node:test";
+import type { Launch } from "../acp/launch.ts";
 import { modelsOf } from "../engine/contract.ts";
 import { fromV1 } from "../engine/known-old.ts";
-import { READ } from "../engine/lists.ts";
+import { listModels, READ } from "../engine/lists.ts";
 import { groupsOf, type OwnModel, variantFor } from "../engine/models.ts";
 import { learned, UNKNOWN } from "../engine/now.ts";
-import { HARNESS_IDS, type HarnessId } from "../harnesses.ts";
+import { HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
 
 const printed = (harness: HarnessId) =>
 	execFileSync(process.execPath, [join(import.meta.dirname, "fake-list.mjs"), harness], { encoding: "utf8" });
@@ -233,4 +234,68 @@ it("reads what 0.7.0 kept: one model of its efforts, and every choice of then st
 			["devin/gpt-9-high", "off"],
 		],
 	);
+});
+
+it("asks a harness that was too slow to list its models once more, with more time, and one that failed not", async () => {
+	const variable = listVariable("codex");
+	const before = process.env[variable];
+	process.env[variable] = "list";
+	mock.timers.enable({ apis: ["setTimeout"] });
+	/** Lists as `how` says for each start in turn: an exit, or `hangs` until it is closed. */
+	const starts = (...how: string[]) => {
+		const seen = { count: 0, closed: 0 };
+		const launch: Launch = async (_argv, _cwd, { stdout }) => {
+			const is = how[seen.count++] ?? "hangs";
+			let end = (_how: string) => {};
+			const exited = new Promise<string>((resolve) => {
+				end = resolve;
+			});
+			if (is === "exit 0") stdout(new TextEncoder().encode(printed("codex")));
+			if (is !== "hangs") end(is);
+			const close = () => {
+				seen.closed++;
+				end("SIGKILL");
+			};
+			return { write: () => {}, closeStdin: () => {}, close, exited };
+		};
+		return { seen, launch };
+	};
+	/** Lets all that only waits for promises go on. */
+	const settle = () => new Promise((resolve) => setImmediate(resolve));
+	try {
+		const slow = starts("hangs", "exit 0");
+		const list = listModels("codex", slow.launch, "/");
+		await settle();
+		mock.timers.tick(29_999);
+		await settle();
+		assert.equal(slow.seen.count, 1);
+		mock.timers.tick(1);
+		assert.deepEqual(
+			(await list).models.map(({ id }) => id),
+			["big", "small"],
+		);
+		assert.deepEqual(slow.seen, { count: 2, closed: 1 }, "the first is ended before the second starts");
+
+		// The second has twice the time, and there is no third.
+		const never = starts();
+		const late = assert.rejects(listModels("codex", never.launch, "/"), /too late/);
+		await settle();
+		mock.timers.tick(30_000);
+		await settle();
+		mock.timers.tick(59_999);
+		await settle();
+		assert.deepEqual(never.seen, { count: 2, closed: 1 });
+		mock.timers.tick(1);
+		await late;
+		assert.deepEqual(never.seen, { count: 2, closed: 2 });
+
+		// Signed out, for one: asked again it would say the same.
+		const failing = starts("exit 1", "exit 0");
+		await assert.rejects(listModels("codex", failing.launch, "/"), /exit 1/);
+		assert.equal(failing.seen.count, 1);
+	} finally {
+		mock.timers.reset();
+		if (before === undefined) delete process.env[variable];
+		else process.env[variable] = before;
+	}
 });

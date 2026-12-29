@@ -39,6 +39,9 @@ it("shows the agents a harness started as Pi's own, and its calls once", async (
 	assert.ok(!text.includes("mcp__pi_agents"));
 	// What its harnesses may do goes by the chat's own button, whose list says that Pi's agents don't.
 	assert.equal(await pi.browser.evaluate(`document.querySelectorAll("button[data-harness-level]").length`), 1);
+	// On a busy machine the line still moves as its last parts come.
+	await wait(500);
+	await pi.browser.settled("button[data-harness-level]");
 	await pi.browser.click("button[data-harness-level]");
 	await shows("This is what Codex itself may do. A Pi agent it starts works with Pi's tools and doesn't ask first.");
 	await pi.browser.escape();

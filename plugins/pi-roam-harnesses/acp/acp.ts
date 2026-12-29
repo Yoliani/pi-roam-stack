@@ -8,8 +8,8 @@ export type Json = Record<string, unknown>;
 
 /** What the process asks and tells. */
 export type AcpHandlers = {
-	/** A `session/update`. */
-	update(update: Json): void;
+	/** A `session/update`, and the session it is of. */
+	update(update: Json, session: string): void;
 	/** A `session/request_permission`: answers the chosen option's id, `undefined` when cancelled. */
 	permission(request: Json): Promise<string | undefined>;
 	/** An `elicitation/create`: its answer as ACP has it. Without this it is told that forms aren't supported. */
@@ -23,7 +23,7 @@ export type AcpHandlers = {
 };
 
 /** Who we are, to a harness. */
-export const CLIENT_VERSION = "0.9.1";
+export const CLIENT_VERSION = "0.10.0";
 
 /** A JSON-RPC error the harness answered. */
 export class AcpError extends Error {
@@ -65,6 +65,8 @@ export class AcpProcess {
 	#stderr = "";
 	#rest = "";
 	#ended = false;
+	/** A key it was given; `""`: none. */
+	#hidden = "";
 
 	constructor(harness: HarnessId, cwd: string, handlers: AcpHandlers, launch: Launch = launchHere) {
 		this.#handlers = handlers;
@@ -80,7 +82,7 @@ export class AcpProcess {
 			const pipe = await launch(argv, cwd, {
 				stdout: (bytes) => this.#read(out.decode(bytes, { stream: true })),
 				stderr: (bytes) => {
-					this.#stderr = (this.#stderr + err.decode(bytes, { stream: true })).slice(-STDERR_KEPT);
+					this.#stderr = this.#without(this.#stderr + err.decode(bytes, { stream: true })).slice(-STDERR_KEPT);
 				},
 			});
 			// Closed while it started: nobody else will end it.
@@ -102,7 +104,16 @@ export class AcpProcess {
 	#read(text: string): void {
 		const lines = (this.#rest + text).split("\n");
 		this.#rest = lines.pop() ?? "";
-		for (const line of lines) this.#line(line);
+		for (const line of lines) this.#line(this.#without(line));
+	}
+
+	/** Takes `key` out of all it says from now on, errors too: a program may repeat what it was given. */
+	hide(key: string): void {
+		this.#hidden = key;
+	}
+
+	#without(text: string): string {
+		return this.#hidden === "" ? text : text.replaceAll(this.#hidden, "[hidden]");
 	}
 
 	/** The full path the program runs in, once it answered; `undefined`: the folder asked for. */
@@ -110,11 +121,18 @@ export class AcpProcess {
 		return this.#pipe?.folder;
 	}
 
-	request(method: string, params: Json): Promise<Json> {
+	/** `answered` hears of the answer before anything the program told after it is read. */
+	request(method: string, params: Json, answered: (result: Json) => void = () => {}): Promise<Json> {
 		if (this.#ended) return Promise.reject(new Error(`${this.#harness.title} ended.`));
 		const id = ++this.#next;
 		return new Promise((resolve, reject) => {
-			this.#waiting.set(id, { resolve, reject });
+			this.#waiting.set(id, {
+				resolve: (value) => {
+					resolve(value);
+					answered(value);
+				},
+				reject,
+			});
 			this.#send({ id, method, params });
 		});
 	}
@@ -123,11 +141,11 @@ export class AcpProcess {
 		if (!this.#ended) this.#send({ method, params });
 	}
 
-	/** Ends the process: asked first, killed if it stays. */
-	close(): void {
+	/** Ends the process: asked first, killed if it stays. `why`: what a turn under way fails with. */
+	close(why = `${this.#harness.title} was closed.`): void {
 		if (this.#ended) return;
 		this.#ended = true;
-		this.#rejectAll(`${this.#harness.title} was closed.`);
+		this.#rejectAll(why);
 		this.#pipe?.close();
 	}
 
@@ -165,7 +183,7 @@ export class AcpProcess {
 
 	#asked(method: string, { id, params }: Json): void {
 		if (method === "session/update") {
-			this.#handlers.update(asRecord(asRecord(params).update));
+			this.#handlers.update(asRecord(asRecord(params).update), asText(asRecord(params).sessionId));
 			return;
 		}
 		if (id === undefined) return void this.#handlers.told?.(method, asRecord(params));
@@ -219,7 +237,7 @@ export class AcpProcess {
 }
 
 /** The handshake: Pi Roam as the client. The harness uses its own tools, never the client's. */
-export function initialize(process: AcpProcess, asksFields = false): Promise<Json> {
+export function initialize(process: AcpProcess, asksFields = false, more: Json = {}): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
 		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: CLIENT_VERSION },
@@ -227,6 +245,7 @@ export function initialize(process: AcpProcess, asksFields = false): Promise<Jso
 			fs: { readTextFile: false, writeTextFile: false },
 			terminal: false,
 			...(asksFields && { elicitation: { form: {} } }),
+			...more,
 		},
 	});
 }

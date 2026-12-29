@@ -143,7 +143,9 @@ export const ENGINE_TYPE = "agent-harnesses" as ProviderTypeId;
 export const ENGINE_API = "agent-harness";
 export const PROVIDER_NAME = "Agent harnesses";
 
-/** The variable a request carries the settings in, from the server to the request's code. */
+/** What a request carries of them, with the machine Pi runs on; `""`: not known. */
+export type CarriedSettings = EngineSettings & { readonly device: string };
+/** The variable it carries that in, from the server to the request's code. */
 export const SETTINGS_ENV = "PI_HARNESSES_SETTINGS";
 
 /** The tool whose calls are the harness's own: Pi shows them, stops them and asks for them; the harness makes them. */

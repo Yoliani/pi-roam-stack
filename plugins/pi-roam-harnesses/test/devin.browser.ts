@@ -49,14 +49,15 @@ it("asks with a form that needs its answer, on a phone too, and gives it to the 
 	await shows("How shall I build it?");
 	const send = "[data-harness-fields] [data-harness-send]";
 	await pi.browser.wait(`document.querySelector("${send}")?.disabled === true`);
-	// The chat scrolls to its end once the form is there: a press before that lands beside it.
-	await pi.browser.wait(
-		`(() => { const { top } = document.querySelector("${send}").getBoundingClientRect(); const was = window.wasAt; window.wasAt = top; return was === top; })()`,
-	);
+	// A press counts once the form stood still: the harness's line below the message box comes after it and moves it up.
+	await pi.browser.wait(`document.querySelector("[data-harness-no-steer]") !== null`);
+	const still = () => pi.browser.wait(`document.querySelector("[data-harness-moves]") === null`);
+	await still();
 	await pi.browser.click(`[data-harness-fields] input[value="list"]`);
 	await pi.browser.click(`[data-harness-fields] input[value="yes"]`);
 	await pi.browser.type("[data-harness-fields] textarea", "Keep it short");
 	assert.ok(await pi.browser.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+	await still();
 	await pi.browser.click(send);
 	await shows('"content":{"approach":"list","tests":true,"note":"Keep it short"}');
 	await shows("Built.");

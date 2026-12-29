@@ -23,6 +23,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelInfo,
@@ -30,11 +31,12 @@ import {
 	PromptCache,
 	SessionModels,
 } from "@earendil-works/pi-roam/v1/providers";
-import { makeThing, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, OneThing, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ModelDefinitions, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
 import { CONVERSATION_IDS, HARNESS_ID_MAX, type HarnessId } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import {
+	type CarriedSettings,
 	definitionOf,
 	ENGINE_TYPE,
 	type EngineSettings,
@@ -192,6 +194,7 @@ export function serveEngine(
 			const kept = Settings.at(self, thing);
 			const cache = Cache.at(self, thing);
 			const rows = self.get(Rows, { thing });
+			const device = self.get(OneThing, { kind: ThisDevice.name });
 			const change = (to: (now: EngineSettings) => EngineSettings, ctx: Parameters<typeof kept.update>[1]) =>
 				kept.update((now) => ({ ...now, settings: to(now.settings) }), ctx);
 			return {
@@ -211,7 +214,12 @@ export function serveEngine(
 				// Each harness signs in by itself: nothing secret passes through Pi.
 				authorize: async () => ({
 					auth: { apiKey: "external-process" },
-					env: { [SETTINGS_ENV]: JSON.stringify(kept.value.value.settings) },
+					env: {
+						[SETTINGS_ENV]: JSON.stringify({
+							...kept.value.value.settings,
+							device: device.thing.value ?? "",
+						} satisfies CarriedSettings),
+					},
 					source: "the harness's own sign-in",
 				}),
 				signInAgain: async () => {

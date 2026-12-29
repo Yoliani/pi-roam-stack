@@ -55,11 +55,23 @@ it("asks under the step and takes the answer there", async () => {
 	await pi.browser.wait(`document.querySelector("[data-harness-asks]")?.innerText === "npm publish"`);
 	assert.ok(!(await text()).includes("Always allow"));
 	assert.ok(!(await text()).includes("harness__step"));
+	// A press counts once the answers stood still.
+	await pi.browser.wait(`document.querySelector("[data-harness-moves]") === null`);
 	await pi.browser.click("[data-harness-option=allow]");
 	await shows("Published.");
 });
 
 const choice = (id: string) => `[data-harness-choice="${id}"]`;
+/** Presses `selector` once it stands still: the start screen is centred, so its row moves as words come under it. */
+const pressStill = async (selector: string) => {
+	const top = () => pi.browser.evaluate<number>(`document.querySelector('${selector}').getBoundingClientRect().top`);
+	for (let last = Number.NaN, same = 0; same < 5; await wait(50)) {
+		const now = await top();
+		same = now === last ? same + 1 : 0;
+		last = now;
+	}
+	await pi.browser.click(selector);
+};
 const pressed = () =>
 	pi.browser.evaluate<string>(
 		`document.querySelector("[data-harness-choice][aria-pressed=true]").dataset.harnessChoice`,
@@ -77,7 +89,7 @@ it("lets New start on a harness, which gets the first message in an ordinary ses
 	await pi.browser.wait(`document.querySelector('${choice("opencode")}').hasAttribute("data-missing")`);
 	await pi.browser.click(choice("opencode"));
 	await shows("OpenCode isn't installed on");
-	await pi.browser.click(choice("codex"));
+	await pressStill(choice("codex"));
 	await shows("Codex works with its own tools and rules.");
 	assert.equal(await pressed(), "codex");
 	const before = await sessionsIn(pi);

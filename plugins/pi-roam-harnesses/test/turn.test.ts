@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { type Launch, launchHere, withLoginPath } from "../acp/launch.ts";
@@ -12,7 +12,7 @@ import { ask } from "../engine/here-server.ts";
 import { learned, MODELS_MAX, UNKNOWN } from "../engine/now.ts";
 import { toldOf } from "../engine/prompt.ts";
 import { Slots } from "../engine/slots.ts";
-import { HarnessTurns } from "../engine/turn.ts";
+import { HarnessTurns, QUIET_MS, type TurnEvent } from "../engine/turn.ts";
 import { commandVariable, HARNESS_IDS } from "../harnesses.ts";
 
 let folder: string;
@@ -200,4 +200,83 @@ it("drops a call to start another agent that the harness gave up, or whose turn 
 	assert.equal(event.kind, "lead");
 	await turn.cancel();
 	turn.close();
+});
+
+it("counts the quiet seconds anew at each word, and not while a step is open", async () => {
+	// Named, so that it tells of its subagents as that one does.
+	process.env[commandVariable("opencode")] += " opencode";
+	const turn = new HarnessTurns("opencode", "bypass", folder, launchHere);
+	turn.lessAllowed = () => new Promise(() => {});
+	await turn.open("");
+	mock.timers.enable({ apis: ["setTimeout"] });
+	try {
+		const at = (name: string) => join(folder, name);
+		const late = [
+			{ say: "One." },
+			{ hold: at("word") },
+			{ say: "Two." },
+			{ hold: at("step") },
+			{ tool: { title: "ls", hold: at("over") } },
+		];
+		const own = { name: "sub", task: "x", behind: true, steps: [{ hold: at("go") }], late };
+		turn.start(`script:${JSON.stringify([{ own }, { say: "Runs." }])}`, () => {});
+		const until = async (isIt: (event: TurnEvent) => boolean) => {
+			for (;;) {
+				const event = await turn.next(undefined);
+				if (isIt(event)) return event;
+			}
+		};
+		const says = (text: string) => until((event) => event.kind === "text" && event.text === text);
+		await until(({ kind }) => kind === "done");
+		writeFileSync(at("go"), "");
+		await says("One.");
+		mock.timers.tick(QUIET_MS - 1);
+		writeFileSync(at("word"), "");
+		await says("Two.");
+		mock.timers.tick(QUIET_MS - 1);
+		assert.ok(turn.lingers, "each word begins it anew");
+		writeFileSync(at("step"), "");
+		const event = await until(({ kind }) => kind === "step");
+		assert.ok(event.kind === "step");
+		mock.timers.tick(5 * QUIET_MS);
+		assert.ok(turn.lingers, "not while a step is open");
+		writeFileSync(at("over"), "");
+		await turn.until(() => event.step.status === "completed", undefined);
+		mock.timers.tick(QUIET_MS - 1);
+		assert.ok(turn.lingers);
+		mock.timers.tick(1);
+		assert.ok(!turn.lingers);
+	} finally {
+		mock.timers.reset();
+		turn.close();
+	}
+});
+
+it("closes a harness whose own subagents still work a quarter of an hour after its turn, and says so", async () => {
+	// Named, so that it tells of its subagents as that one does.
+	process.env[commandVariable("claude-code")] += " claude-code";
+	const turn = new HarnessTurns("claude-code", "bypass", folder, launchHere);
+	turn.lessAllowed = () => new Promise(() => {});
+	await turn.open("");
+	mock.timers.enable({ apis: ["setTimeout"] });
+	try {
+		const own = { name: "endless", task: "x", behind: true, steps: [{ hold: join(folder, "never") }] };
+		turn.start(`script:${JSON.stringify([{ own }, { say: "Runs." }])}`, () => {});
+		const next = async () => {
+			for (;;) {
+				const event = await turn.next(undefined);
+				if (event.kind === "done") return event;
+			}
+		};
+		assert.equal((await next()).goesOn, true);
+		mock.timers.tick(14 * 60_000);
+		assert.ok(turn.lingers);
+		mock.timers.tick(60_000);
+		const { goesOn, why } = await next();
+		assert.equal(goesOn, false);
+		assert.match(why, /Claude Code was closed: its own subagents still worked 15 minutes after its turn/);
+	} finally {
+		mock.timers.reset();
+		turn.close();
+	}
 });

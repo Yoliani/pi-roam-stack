@@ -36,7 +36,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { TranscriptColumn, TranscriptDock, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentType, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentType, memo, useLayoutEffect, useRef, useState } from "react";
 import type { ConversationKind, Entry, Permission, ToolKind } from "./contract.ts";
 import styles from "./conversation.module.css";
 import { HarnessFooter } from "./harness-footer.tsx";
@@ -154,7 +154,8 @@ function MachineName({ machine, workspace }: { readonly machine: string; readonl
 	return row === undefined ? null : `${row.name}: `;
 }
 
-function Line({ entry, live }: { readonly entry: Entry; readonly live: boolean }) {
+/** One line of a conversation, drawn anew only when it changed. */
+export const Line = memo(function Line({ entry, live }: { readonly entry: Entry; readonly live: boolean }) {
 	switch (entry.kind) {
 		case "user":
 			return <UserLine text={entry.text} />;
@@ -167,7 +168,7 @@ function Line({ entry, live }: { readonly entry: Entry; readonly live: boolean }
 		case "tool":
 			return <Tool entry={entry} live={live} />;
 	}
-}
+});
 
 /** What the reader wrote, as the transcript's own messages: a bubble at the end side, its line breaks kept. */
 function UserLine({ text }: { readonly text: string }) {

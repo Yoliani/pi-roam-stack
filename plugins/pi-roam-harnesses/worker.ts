@@ -52,8 +52,9 @@ export default defineFacet((host, self) => {
 	serveEngineWorker(host, self);
 	thingTools(self, ConversationKind, {
 		description:
-			"Agent harnesses: other coding agents (Claude Code, Codex, OpenCode, Antigravity, Devin) with their own tools, on the " +
-			"person's plans. Start them as subagents: pi__subagents__tools__spawn with a model of the provider Agent harnesses.",
+			// The agent's list of tools shows only the start of this.
+			"Agent harnesses: Claude Code, Codex, OpenCode, Antigravity, Devin as subagents, when a person names one. Other coding " +
+			"agents with their own tools, on the person's plans: pi__subagents__tools__spawn with a model of the provider Agent harnesses.",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), prompt(), read(), stop()],
 	});
@@ -67,6 +68,7 @@ const INSTRUCTIONS = [
 		"to you by itself, and you can send to, stop and archive it as any subagent:",
 	'const [row] = await tools.pi__providers__model_provider__models({ query: "agent harnesses" });',
 	`await tools.${SPAWN}({ name: "codex-review", task, model: { provider: row.provider, model: "codex", thinking: "off" } });`,
+	"- Where the person named one with @, its mention has the `provider` and `model` to give, so no list is needed.",
 	"- `model` is the harness's id, which takes its own default model, or a row's `<harness>/<model>` for one of its " +
 		"models, with `thinking` one of that row's `thinkingLevels`: its effort. A row that ends in a speed, such as " +
 		"`codex/<model>+fast`, is the same model answering faster, which often uses more of the person's plan: only when " +
@@ -145,7 +147,9 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes a harness conversation in your session, or in a place (${WORKSPACE_FROM}): \`harness\` one of ` +
+			`Not to have a harness do a task: for that give ${SPAWN} \`model: { provider, model: "codex", thinking: "off" }\`, ` +
+			'`provider` from pi__providers__model_provider__models({ query: "agent harnesses" }) or the @mention. ' +
+			`Makes a harness conversation, an older way that never reports, in your session, or in a place (${WORKSPACE_FROM}): \`harness\` one of ` +
 			`${CONVERSATION_IDS.join(", ")}, working in \`folder\` (a full path, or ~/…) on \`machine\` (a machine's id; This device when left out). \`model\`: the harness's own ` +
 			"model id (Claude Code: opus, sonnet; Codex: gpt-…; OpenCode: provider/model); when left out, the plugin's " +
 			"default for that harness (OpenCode: opencode-go/deepseek-v4.1-flash) or the harness's own. " +

@@ -5,7 +5,7 @@ Claude Code, Codex, OpenCode, Antigravity and Devin in Pi Roam, each with its ow
 - **As a session:** press **New** and pick who works on it, right under the message box: Pi, Claude Code, Codex, OpenCode, Antigravity or Devin. The session is one of Pi's: in the sidebar, with its transcript, Stop, search and Inbox. The harness does the work.
 - **In a chat you have:** the logo before the model goes on with another harness, or back with Pi. It says first what that does.
 - **As subagents:** ask Pi's agent, such as "let Claude Code review this and Codex run the tests". They work beside it, report by themselves, can be messaged, stopped and archived, and go on after a restart of Pi.
-- **A harness can lead too:** in a chat on Claude Code or Codex, it starts others itself. [How, and what it can't do](#a-harness-that-leads).
+- **A harness can lead too:** in a chat on any of the five, it starts others itself. [How, and what it can't do](#a-harness-that-leads).
 - **Each with its own model, effort and speed,** before its first use: on New, in a chat and for subagents.
 - **By itself a harness asks nothing (Bypass).** It changes files and runs any command, also outside its folder. [What that means, and how to change it](#what-it-may-do-without-asking).
 
@@ -58,7 +58,7 @@ Pick the harness, then its model, then its effort, then how fast it answers, eac
 
 - **No prompt is sent and no session is opened for a list.** What else a command prints, such as Claude Code's account, isn't kept.
 - **When:** once when Pi starts, for the machine it runs on, and when somebody looks at a harness on New or in a chat, on the machines used there. A list serves half a day. **Look again** on New and **Refresh models** in the settings read them at once. New says how old a list is.
-- **A list that fails** keeps the last good one, New says so, and the harness starts all the same.
+- **A list that fails** keeps the last good one, New says so, and the harness starts all the same. One that takes longer than 30 seconds, as on a busy machine, is asked once more with twice the time. After that it is asked by itself again in ten minutes; **Look again** does so at once.
 - **What a harness tells while it works counts more than its list.** A model its list has and its session doesn't offer isn't listed for that machine any more. One that was at work stays for a month, as your machines may have different ones. A pick that is refused names the models there are.
 - **What runs is read back.** If the harness works with another model, effort or speed than you chose, the line below the message box says so, with its reason where it gives one, and so does the start of the answer, for an agent that started it.
 - **Fast is off at first,** and again when you choose another model. It often uses more of your plan: what the harness says of that stands under it.
@@ -124,9 +124,9 @@ A button beside the model says it, on New and in every chat with a harness, and 
 
 These are the harnesses' own modes; no question is ever answered for you. Where they come from: Claude Code's and Codex's from the code of their adapters (0.119.2 and 2.18.0), Antigravity's from `agy acp --help` and its changelog (1.6.4), Devin's from what it told over ACP (3000.18.13), OpenCode's from its help and how it behaved (2.5.1). **Each bypass was tried once with the real harness,** on 2026-12-28 with 0.9.0's engine, outside a chat: all five ran one shell command, which wrote its file, and asked nothing. The other permissions were tried with a stand-in only.
 
-- **It says what the harness itself may do.** A Pi agent that Claude Code or Codex starts works with Pi's tools and doesn't ask first, whatever is chosen here: [read more](#pis-own-agents).
+- **It says what the harness itself may do.** A Pi agent that a harness starts works with Pi's tools and doesn't ask first, whatever is chosen here: [read more](#pis-own-agents).
 - **Only people change it**, those who may configure the chat. No agent, subagent or harness can: not with a tool, a command such as `/bypass`, or an answer. A harness that changes its mode by itself to one that does more is put back.
-- **A change counts from your next message.** One you send while it works ends that turn at its step, and it goes on with the new permission.
+- **A change counts from your next message.** Only [subagents of its own](#its-own-subagents) that still work after a turn are ended at once when the chat may do less. One you send while it works ends that turn at its step, and it goes on with the new permission.
 - **On New** it is kept for you and that harness: your next new chats start with it, until you choose again. A chat has what stood there when it was made. **In a chat** it stays with the chat, also when you go on with another harness.
 - **A harness as a subagent never gets more than the chat it was started from.** Where Pi leads, the line below the message box has the button for the harnesses that chat starts; until you use it, each starts as new chats do.
 - **What the harness says it has is read back.** If it refuses Bypass, as Claude Code does when it runs as root or its settings forbid it, it asks first, and the line below the message box says so. One that can't ask either isn't started. Antigravity's bypass is a flag, so it can't be read back.
@@ -142,25 +142,70 @@ A harness asks before it changes files or runs commands. By its own rules a comm
 <img src="docs/question.png" width="820" alt="A harness's question in the Inbox: the command it wants to run, with Allow and Deny">
 
 - **Only people answer.** Each answer counts once: "Always allow" isn't offered, as it would change the harness's own rules for good. What can't be shown whole can only be refused.
+- **A press on an answer, or in a form of Devin's, counts once it has stood still for 0.4 seconds.** A chat moves for a moment after it opens, and a press aimed at Deny must not land on Allow. A press before that does nothing: press again.
 - **When a subagent waits for you**, the chat it was started from says "1 waits for you", and its agent is told once.
 - **Antigravity and Devin ask before commands only, and change files in their folder at once.** So no agent can start them in a chat that asks first.
 - OpenCode has no mode that asks. It gets rules for that one start, over its configuration, whose files stay as they are.
 
 A place can switch the harnesses off for itself and what is below it, as any model provider.
 
+## Its own subagents
+
+A harness may split its work by itself, such as Claude Code with its Explore agents. Those are its own: not Pi's, and not the ones [it starts through Pi](#a-harness-that-leads).
+
+<img src="docs/own.png" width="820" alt="A chat on Claude Code: beside Pi's Subagents a chip says Claude Code, 2 running, 1 failed; one is open in a tab with its task, its steps and its answer, and a line that says that Claude Code leads it, with Stop">
+
+- **A chip beside Pi's Subagents** says how many work and how many failed. Its list has each with its state, and what it is and its model where told. One under another says under which.
+- **A press opens one** in a tab: its task, thinking, steps, changes and answers, live while it works and there after a reload. The card in the chat opens it too.
+- **You read it and don't write to it:** the harness leads it, so write to the harness. **Stop** is there where the harness can stop one alone. Stop in the chat stops the harness and those of its subagents it can stop one by one; the others end as the harness ends them.
+- **A question of one** stands in the chat and in the Inbox, with its name before it. Only people answer.
+- **It never does more unasked than the chat may.** One that says it works in a mode that does more is told to stop, and its tab says so. Only Claude Code tells that; with the others the harness's own rules hold.
+- **One that can't be stopped alone, or works on ten seconds after it was told to stop,** ends with its harness: that is closed, and the tab says why. The chat goes on with your next message.
+- None of them can start others through Pi. While one of Claude Code's or Codex's works, a call that doesn't say whose it is is refused too.
+- **At work at once** doesn't count them: they are part of their harness's one place.
+- The newest 200 of a chat are kept, and of each the newest 400 lines, with long texts cut. What one did is only sent to a page that has it open.
+
+| | Claude Code | Codex | OpenCode | Devin | Antigravity |
+| --- | --- | --- | --- | --- | --- |
+| How it tells them | ACP child sessions | ACP child sessions | a notification of its own | marks on its updates | the call that starts one; also that one's calls, where it tells them |
+| Name and state | yes | yes | yes | yes | the name; when one is done, it doesn't say: they count as done with the turn, or as stopped if you stop it |
+| Task, thinking and words | yes | yes | not the task | yes | the task only |
+| Steps and changes | yes | yes | yes | yes | 1.6.4 told none |
+| Model | once it answered | yes, with its effort | no | yes | no |
+| One under another | yes | yes | yes | yes | no |
+| Stop one alone | yes | while it works | no | no | no |
+
+Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with the real ones** on 2026-12-29, one subagent each on Bypass: those of Claude Code, Codex, OpenCode and Devin showed with their steps and as done, and Antigravity's with its name, kind and task. OpenCode's worked on after OpenCode's own turn: its answer came a second after the subagent was done, stood in the same answer, and the chat ended some twenty seconds later. Claude Code waited within its own turn that time, though it had worked on after it in an earlier run. **Tried with a stand-in only:** Claude Code's late answer and how it says that it is over, several at once, one under another, questions, stopping, and a restart meanwhile.
+
+**When they work on after the harness ended its turn,** as Claude Code and OpenCode were seen to do by themselves for a plain request, the chat stays at work until they are done and the harness has said what came of it. That stands in the same answer.
+
+- It is a turn like any other: the chat's permission counts, it keeps its place in **At work at once**, and **Stop** ends the harness and all of them at once.
+- **If one asks something, you are asked,** in the chat and in the Inbox.
+- **If you let the chat do less meanwhile, they are ended at once,** and the turn with them, which says why: they began with what it might do before.
+- What you write, and what an agent it started reports, reaches the harness at once. Its subagents work on.
+- They may work for a quarter of an hour after its turn at most. Then the harness is closed, and the chat says so.
+- Claude Code says when its late answer is over. OpenCode doesn't, nor does Claude Code always: then the turn ends once nothing was said or done for twenty seconds. **What it says later than that is lost.**
+- After a restart of Pi these subagents are gone, with what they hadn't finished. The harness is told that its turn was cut, and goes on.
+- A harness whose subagents end within its own turn ends as fast as ever.
+
 ## A harness that leads
 
-In a chat on **Claude Code** or **Codex**, ask it for help from others: "let Codex run the tests and Claude Code review this". It starts them beside it and goes on, and each one's report reaches it as a message. It starts [Pi's own agents](#pis-own-agents) the same way: "let a Pi agent on … look at the logs".
+In a chat on any harness, ask it for help from others: "let Codex run the tests and Claude Code review this", or name a model with **@**. It starts them beside it and goes on, and each one's report reaches it as a message. It starts [Pi's own agents](#pis-own-agents) the same way: "let a Pi agent on … look at the logs".
 
 <img src="docs/lead.png" width="820" alt="A chat on Codex that started two agents, reviewer and docs: each has a card, the reviewer's report has come and Codex answers it, and one harness is still at work">
 
+| The chat is on | How it gets the tools | Where it leads |
+| --- | --- | --- |
+| Claude Code, Codex | over its own connection | on any machine it works on |
+| OpenCode, Antigravity, Devin | [over HTTP](#over-http) | only on the machine Pi runs on |
+
 - **You see them as any subagent:** a card for each, the list above the message box, their own chats, their questions in the Inbox. You can write to one or stop it there.
-- **Each can have its own model, effort and speed,** from the same lists as Pi's, and its own folder. It may be any harness, also OpenCode, Antigravity or Devin; those don't lead themselves yet.
+- **Each can have its own model, effort and speed,** from the same lists as Pi's, and its own folder. It may be any harness.
 - **Harnesses it starts may do no more than this chat.** ([Pi's own agents](#pis-own-agents) are different.) What each may do is what new chats start with, or this chat's permission where that is less, looked up before every turn. In a chat that isn't on Bypass they work in its folder or below it. The harness can neither read nor change a permission.
 - **One level:** those it started can't start others.
 - **Stop ends the chat's own turn, not its agents,** as with Pi's agent. Stop each in its own chat, or ask for it.
 - **At work at once** counts for them too, and by itself has no limit: each uses your plan with its company.
-- **After a restart of Pi** they go on, and the harness is told which are there before it goes on itself.
+- **After a restart of Pi** they go on, and the harness is told which are there before it goes on itself, and of each whether it works or is done with its report on the way.
 - **To switch it off:** in the settings of the place Global, Agent harnesses, **Harnesses may start other agents**, which covers Pi's own too. It counts from a chat's next message, or from the next step of a turn at work. Where a place gives its agents no code mode, harnesses don't lead either.
 
 ### Pi's own agents
@@ -190,14 +235,30 @@ One that is to have it, or that would work in a folder where another already doe
 
 ### How it is protected
 
-- **The harness gets five tools and no other of Pi's:** `models`, `delegate`, `message`, `stop` and `children`. They come over the connection it was started with (MCP over ACP), so Pi opens no port and there is no key. The adapters of Claude Code and Codex pass them on to their own program through an address of their own on this machine.
+- **The harness gets five tools and no other of Pi's:** `models`, `delegate`, `message`, `stop` and `children`. **Claude Code and Codex** get them over the connection they were started with (MCP over ACP), so Pi opens no port and there is no key. Their adapters pass them on to their own program through an address of their own on this machine. **OpenCode, Antigravity and Devin** don't take that, so they get them [over HTTP](#over-http).
 - Each call is checked part by part: an unknown name, one field too many or a value of the wrong kind is refused, and nothing happens.
 - A call that passes becomes a fixed script for Pi's own subagent tools, with the harness's values as plain texts in it. So Pi checks names, models and machines as for its own agent, and the call stands in the chat.
 - It names no provider freely: a model of Pi's is looked up in the list of those this chat may use.
 - Whether a harness asks before it uses one of the five is up to its own rules; a question of it reaches you as any other. It is told that `delegate`, `message` and `stop` change things and that the first two reach further than its folder.
-- A harness whose adapter doesn't offer that connection gets no such tools.
+- A harness that offers neither way gets no such tools.
 
-**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report; and with 0.9.1, each started one agent of Pi's, which wrote a file, and asked nothing. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): worktrees, a restart during a call, and leading in any other permission than Bypass.
+#### Over HTTP
+
+For OpenCode, Antigravity and Devin, Pi opens a small server for each process of the harness, on `127.0.0.1` and a free port. It is gone when that process ends.
+
+- **Its key is random and new for each process.** The harness gets it over its standard input alone. Pi puts it in no argument, variable, file, log or error of its own, and takes it out of what the harness says, should that repeat it.
+- **What the harness's program does with the key is up to that program.** We looked after one real run of each:
+  - **Antigravity 1.6.4 keeps it,** with our address, in its own file of the conversation (`~/.gemini/antigravity-cli/conversations/`), which only your account can read. It also leaves the descriptions of our five tools in `~/.gemini/antigravity-cli/mcp/pi_agents`, without key or address.
+  - Devin's log had our address and no key. Of OpenCode we found neither.
+  - A key that was kept opens nothing later: it ends with the process it was made for.
+- **So the key alone starts nothing.** A call is done only while the harness also tells Pi, over its own connection, that the chat's agent makes this very call: the same tool with the same values. One told call allows one, and one that is over allows none. A call marked as a subagent's doesn't count.
+- **Inside a script of OpenCode's the values aren't compared:** OpenCode tells only the script, not what it calls with, so this check is weaker. One script may make eight calls, only of the tools it names and only while it runs, and none if a subagent of OpenCode's works meanwhile. After that the harness is told to call the tool directly.
+- Without such a word nothing happens after five seconds. The harness is told why, to try once more directly, and then to stop and tell you.
+- Pi refuses a request that comes from a web page, names another host, has a wrong key, isn't a `POST` of JSON or is longer than a megabyte.
+- **Only on the machine Pi runs on.** In a chat on another machine these three don't lead.
+- **If a later version of one tells its calls differently, it can't lead,** and does nothing instead.
+
+**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report; and with 0.9.1, each started one agent of Pi's, which wrote a file, and asked nothing. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): worktrees, a restart during a call, and leading in any other permission than Bypass. **OpenCode, Antigravity and Devin** led with the real ones on 2026-12-29, on Bypass: each started Codex, heard its report, then started Claude Code, heard that too and told both. No call was refused and nobody was asked. OpenCode did it from a script. Leading in another permission, and what is refused, was tried with a stand-in only.
 
 ## What it can do, and where
 
@@ -223,7 +284,8 @@ One that is to have it, or that would work in a folder where another already doe
 - `/compact` does nothing: a harness makes room in its context itself.
 - After you edit or branch a chat, the harness starts afresh and is told the text.
 - It gives no single answers beside a chat, so Council and Live Voice don't offer it.
-- A harness that says it works on in the background is not followed after its turn.
+- **What its agents report while it works** reaches Claude Code and Codex in their turn. OpenCode, Antigravity and Devin get it when their own turn is over, so a report never cuts what they are about to start. What you write reaches them at the next step, as before.
+- What a harness says after its turn isn't shown, but for what it says [once its own subagents are done](#its-own-subagents).
 
 ## Harness conversations
 
@@ -257,6 +319,7 @@ CHROMIUM_BIN=<chromium> npm run shots -- [folder]
 CHROMIUM_BIN=<chromium> npm run shots:models -- [folder]
 CHROMIUM_BIN=<chromium> npm run shots:permission -- [folder]
 CHROMIUM_BIN=<chromium> npm run shots:lead -- [folder]
+CHROMIUM_BIN=<chromium> npm run shots:own -- [folder]
 ```
 
 ```text
@@ -271,7 +334,14 @@ engine/turn.ts         one conversation's harness: its session, its turn and its
 engine/step.ts         the tool that shows a step, waits for it and asks people
 engine/prompt.ts       what a harness is told of the conversation
 engine/lead.ts         the MCP server a harness leads others with: its five tools, and every check of a call
+engine/lead-http.ts    the same tools over HTTP on this machine, for a harness that takes them no other way
+engine/lead-calls.ts   which call over HTTP is the chat's own agent's
 engine/children.ts     what a harness that leads asks for, done through Pi's own subagent tools
+engine/own-reading.ts  what each harness tells of its own subagents
+engine/own-kept.ts, engine/own-doc.ts, engine/own.ts
+                       them while they work, within limits; kept in the session, and told to the page
+engine/own-pill.tsx, engine/own-pane.tsx
+                       their chip and list beside Pi's, and the tab of one
 engine/worktree.ts     the folder a started one works in, and a git worktree of its own
 engine/slots.ts        how many work at once, where there is a limit
 levels.ts, engine/permissions.ts, engine/permissions-server.ts, engine/permission.tsx
@@ -288,6 +358,7 @@ engine/rows.ts, engine/known-old.ts
 engine/speed.tsx       the choice of a speed
 engine/now-line.tsx    the line under a chat's message box, and its commands
 engine/fields-form.tsx a harness's questions with fields
+engine/still.ts        lets an answer count only once it stood still
 engine/find.ts         finding a program outside desktop apps
 engine/start-row.tsx   the row on New, and Pi's model picker without the harnesses
 harness-button.tsx     the button in a session's composer, and what a switch does
@@ -297,6 +368,6 @@ contract.ts, acp/run.ts, runs.ts, store.ts, server.ts, worker.ts, conversation-*
 test/fake-harness.mjs, test/fake-acp.mjs, test/fake-list.mjs   the stand-ins the tests run
 ```
 
-The choice of model, effort and speed, and harnesses that start others, follow the idea of [T3 Code](https://github.com/pingdotgg/t3code) (MIT); none of its code is here.
+The choice of model, effort and speed, and harnesses that start others, and how a harness's own subagents are read, follow the idea of [T3 Code](https://github.com/pingdotgg/t3code) (MIT); none of its code is here.
 
 The conversation's ACP client began as the Antigravity conversation of `edgardo.antigravity`.
