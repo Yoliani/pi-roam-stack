@@ -20,7 +20,7 @@
 - Its list of models has both, each of Pi's with its provider, so the same model at two providers is told apart.
 - **Harnesses may start other agents** in the settings switches both off.
 - The harness is told that these tools change things. By its own rules it may ask you before it uses them; you answer, as always.
-- Tried with a stand-in only.
+- Tried with the real Claude Code and Codex on Bypass: each started one agent of Pi's, which wrote a file, and nobody was asked. The rest was tried with a stand-in.
 
 ## [0.9.0] - 2026-12-28
 
