@@ -10,7 +10,7 @@ import { waitFor } from "@testing-library/dom";
 import { type ComponentProps, useMemo, useState } from "react";
 import { CommandsBar } from "../bar.tsx";
 import { MachinePart } from "../machine-part.tsx";
-import type { CommandId } from "../own.ts";
+import { type CommandId, SessionCommands } from "../own.ts";
 import { Pane } from "../pane.tsx";
 import { waitFor as agentWaitsFor, makeSession, openShell, start, stored, thisDevice } from "./world.node.ts";
 
@@ -128,10 +128,22 @@ it("offers to move what the agent waits for, by a button and by Ctrl+B, and says
 	assert.match(text("[data-shell-call]"), /npm testThe agent waits for this command · Running for 1 min/);
 	const inBar = () => document.querySelector<HTMLElement>("[data-shell-waiting] button")!;
 	await waitFor(() => assert.equal(inBar().getAttribute("aria-label"), "Move npm test to the background"));
+	assert.match(inBar().title, /^npm test\nThe agent goes on/);
 	// No worker runs it here, so it is over already for all the server knows.
 	const over = () => page.screen.queryAllByText(/over already/).length;
+	const call = page.calls.hold(SessionCommands, "move");
 	await page.user.click(inBar());
+	await call.made;
+	await waitFor(() => assert.equal(inBar().getAttribute("aria-busy"), "true"));
+	assert.equal(inBar().getAttribute("aria-disabled"), "true");
+	assert.ok(document.activeElement === inBar(), "the focus stays");
+	// Neither a press nor the keys ask again meanwhile.
+	await page.user.keyboard("{Enter}");
+	await page.user.keyboard("{Control>}b{/Control}");
+	call.release();
 	await waitFor(() => assert.equal(over(), 1), { timeout: 20_000 });
+	assert.equal(inBar().getAttribute("aria-busy"), "false");
+	assert.match(text("[data-shell-refused] [role=alert]"), /over already/);
 	assert.deepEqual(await stored(session), [], "nothing is left of the try");
 	await agentWaitsFor(session, []);
 	await waitFor(() => assert.equal(count("[data-shell-waiting]"), 0));
@@ -163,13 +175,17 @@ it("lists on a machine what runs there, whichever session started it, and stops 
 it("fits a phone, with room for a finger", async () => {
 	const page = await componentPage({ as: "editor", viewport: { width: 402, height: 874, phone: true } });
 	const session = await makeSession(page.team, page.person, "Shop");
+	await agentWaitsFor(session, ["make"]);
 	await start(session, [`echo ${"long".repeat(80)}; sleep 60`]);
 	page.render(<Area session={session} />);
 	await page.screen.findByRole("button", { name: /^1 command running/ });
+	assert.equal(count("[data-shell-waiting] button"), 1);
 	const check = () => {
 		assert.ok(document.documentElement.scrollWidth <= window.innerWidth, "nothing runs out of the side");
 		for (const button of document.querySelectorAll("button")) {
-			const { height, width } = button.getBoundingClientRect();
+			const { height: drawn, width } = button.getBoundingClientRect();
+			// A pill is as high as Pi's own; what takes the finger reaches past its edges.
+			const height = Math.max(drawn, Number.parseFloat(getComputedStyle(button, "::after").height) || 0);
 			assert.ok(height >= 44 && width >= 44, `${button.textContent}: ${width} by ${height}`);
 		}
 	};

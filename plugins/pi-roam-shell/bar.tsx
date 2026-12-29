@@ -3,9 +3,16 @@
 // stands with Pi's line about subagents: that is wrapped, not drawn again. Pi hides the row unless what stands there
 // says it is that line (`data-subagents-bar`), so this one says so too.
 
-import { Button, Chip } from "@earendil-works/elanor-react";
+import { Chip } from "@earendil-works/elanor-react";
 import { contribute, type FacetHost, type PiRoamPrincipal, type SessionId } from "@earendil-works/pi-roam/v1";
-import { Components, componentOf, ErrorLine, useAction, useCommand, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	Components,
+	componentOf,
+	SubdirectoryArrowRightIcon,
+	useAction,
+	useCommand,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { SubagentsBar } from "@earendil-works/pi-roam/v1/web/subagents";
 import { useSessionSide, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentType } from "react";
@@ -35,7 +42,8 @@ export function bar(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-function withCommands(BuiltIn: ComponentType<BarProps>) {
+/** Pi's own line, with this plugin's pills beside it. */
+export function withCommands(BuiltIn: ComponentType<BarProps>) {
 	return function BarWithCommands({ session }: BarProps) {
 		return (
 			<div className={styles.bars}>
@@ -90,24 +98,45 @@ function Move({ waiting, calls }: { readonly waiting: readonly WaitingCall[]; re
 	const { t } = useMessages(messages);
 	const { run, pending, error } = useAction();
 	const [first] = waiting;
-	const move = first === undefined ? undefined : () => run((ctx) => calls.move({ call: first.call }, ctx));
+	const move = first === undefined || pending ? undefined : () => run((ctx) => calls.move({ call: first.call }, ctx));
 	useCommand(MoveCommand, move);
 	if (first === undefined) return null;
 	const line = inLine(first.command);
 	return (
-		<div className={styles.bar} data-shell-waiting={waiting.length} data-subagents-bar="">
-			<Button
-				aria-label={t("moveNamed", line)}
-				className={styles.press}
-				density="compact"
-				hierarchy="secondary"
-				onClick={() => void move?.()}
-				pending={pending}
-				title={`${line}\n${t("moveNote")}`}
-			>
-				{t("move")}
-			</Button>
-			{error === undefined ? null : <ErrorLine text={error} />}
-		</div>
+		<>
+			<div className={`${styles.bar} ${styles.move}`} data-shell-waiting={waiting.length} data-subagents-bar="">
+				<Chip.Root
+					className={styles.chip}
+					render={
+						<button
+							aria-busy={pending}
+							aria-disabled={pending}
+							aria-label={t("moveNamed", line)}
+							onClick={() => void move?.()}
+							title={`${line}\n${t("moveNote")}`}
+							type="button"
+						/>
+					}
+					variant="soft"
+				>
+					<Chip.Icon>{pending ? <WorkingMark working /> : <SubdirectoryArrowRightIcon />}</Chip.Icon>
+					<Chip.Label>
+						<span className={styles.chipText}>{t("move")}</span>
+					</Chip.Label>
+				</Chip.Root>
+			</div>
+			{error === undefined ? null : (
+				<div className={`${styles.bar} ${styles.move}`} data-shell-refused="">
+					<Chip.Root
+						className={`${styles.chip} ${styles.refused}`}
+						role="alert"
+						semantic="negative"
+						variant="soft"
+					>
+						<Chip.Label>{error}</Chip.Label>
+					</Chip.Root>
+				</div>
+			)}
+		</>
 	);
 }

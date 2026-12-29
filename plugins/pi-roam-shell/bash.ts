@@ -110,8 +110,11 @@ class Teller {
 	readonly #busy: (count: number) => void;
 	/** How far the server knows each moved one. */
 	readonly #told = new Map<string, Told>();
-	/** The long calls the server was last told of. */
-	#shown = "";
+	/**
+	 * The long calls the server was last told of; `undefined`: nobody knows, as at first (a worker before this one may
+	 * have told of some) and after a failure. Then it is told also of none.
+	 */
+	#shown: string | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#dueAt = 0;
 	#isTelling = false;
@@ -177,6 +180,7 @@ class Teller {
 			await this.#send();
 		} catch (error) {
 			failed = true;
+			this.#shown = undefined;
 			// An archived session has nothing to tell any more: its worker is about to end.
 			if (!this.#isEnded && !isChordError(error, "forbidden"))
 				reportError("shell: telling the server of bash commands", error);

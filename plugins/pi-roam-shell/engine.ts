@@ -374,6 +374,10 @@ export class Engine {
 			await this.#store.unmove({ session, id: row.id }, ctx);
 			throw callOver();
 		}
+		// Nobody waits for it any more; its worker says so too, a moment later.
+		const now = this.#calls.get(session);
+		if (now !== undefined)
+			this.#calls.set(session, { ...now, calls: now.calls.filter((each) => each.call !== call) });
 		this.#changed(session);
 		return row;
 	}
