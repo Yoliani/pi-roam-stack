@@ -139,22 +139,44 @@ it("does one call for one that was told, also told a moment late, and none for o
 	}
 });
 
-it("does a few calls of one script, and none that began while a subagent worked", async () => {
+it("does eight calls of one script, at once or one after another, and none of one that ended", async () => {
+	await startsAt("opencode", "bypass");
+	const session = await on("opencode");
+	const refused = async (step: object, says: string) => {
+		const before = (await led()).length;
+		await send(session, script([step, { say: says }]));
+		await saysSoon(session, says);
+		return (await led()).slice(before).flatMap(({ isError, words }) => (isError ? [words!] : []));
+	};
+	const runs = call("children");
+	for (const [says, inTurn] of [
+		["At once.", false],
+		["In turn.", true],
+	] as const) {
+		// The next script has its own eight.
+		const over = await refused({ runs, times: 10, inTurn }, says);
+		assert.equal(over.length, 2, says);
+		for (const words of over) assert.match(words, /at most 8 calls.*Call the tool directly/s);
+	}
+	const [ended, ...more] = await refused({ runs, isEnded: true }, "Ended.");
+	assert.match(ended!, /didn't see the agent of this chat itself/);
+	assert.equal(more.length, 0);
+});
+
+it("does no call of a script that began while a subagent worked, also once that one is done", async () => {
 	for (const one of ["opencode", "claude-code"] as const) await startsAt(one, "bypass");
 	const session = await on("opencode");
-	await send(session, script([{ runs: call("children"), times: 10 }, { runs: call("children") }, { say: "Many." }]));
-	await saysSoon(session, "Many.");
-	const many = await led();
-	assert.equal(many.filter(({ isError }) => isError).length, 2);
-	assert.equal(many.at(-1)!.isError, false, "the next script has its own");
-	for (const { isError, words } of many) if (isError) assert.match(words!, /at most 8 calls.*Call the tool directly/s);
-	// The subagent ends while the call waits: it may have been its own.
+	// It ends while the call waits: the call may have been its own.
 	const own = { name: "behind", task: "x", behind: true, steps: [{ tool: tool("x", "ends") }] };
 	await send(session, script([{ own }, { runs: call("children") }, { say: "Waited." }]));
 	await quiet();
 	await writeFile(file("ends"), "");
 	await saysSoon(session, "Waited.");
-	assert.equal((await led()).at(-1)!.isError, true);
+	assert.deepEqual(
+		(await led()).map(({ isError }) => isError),
+		[true],
+	);
+	assert.match((await led())[0]!.words!, /a subagent of your own is at work/);
 });
 
 it("keeps the key out of the chat and of every error, whatever the harness repeats", async () => {

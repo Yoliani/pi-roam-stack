@@ -1,6 +1,7 @@
 // The five tools with which a harness leads others: an MCP server that lives in the connection to the harness (MCP over
-// ACP, revision 2026-07-28), so there is no port and no token; `lead-http.ts` carries the
-// same for a harness that doesn't take that. It reads what the harness sends and gives on a call only as one of `LeadCall`, whose every part was checked. Knows nothing of Pi: `children.ts` does what is asked.
+// ACP, revision 2026-07-28), so there is no port and no token; `lead-http.ts` carries the same for a harness that doesn't
+// take that. It reads what the harness sends and gives on a call only as one of `LeadCall`, whose every part was checked.
+// Knows nothing of Pi: `children.ts` does what is asked.
 
 import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { asRecord, asText, type Json } from "../acp/acp.ts";

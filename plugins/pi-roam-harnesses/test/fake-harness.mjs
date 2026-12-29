@@ -14,7 +14,7 @@
 //     `deaf`: it doesn't stop when it is told; { owns: [...] }: several at once;
 //     { own: { …, behind: true } }: it works on while the harness does
 //   { http: { path?, method?, headers?, body? } }: a request to that server over HTTP; { runs: { name, arguments } }: a tool of it from
-//     a script, `times` at once; { leak: "fail" | "crash" }: it repeats the key it was given. A `lead` with `tellsAfter`: it tells of the
+//     a script, `times` at once, or one after another with `inTurn`; `isEnded`: the script ended before; { leak: "fail" | "crash" }: it repeats the key it was given. A `lead` with `tellsAfter`: it tells of the
 //     call so many ms after making it; `isEnded`: it told its end before; `twice`: it told one and makes two.
 //     FAKE_ACP_LAZY: Antigravity reaches its tools by one that calls any
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
@@ -608,13 +608,16 @@ async function run(steps) {
 				rawInput: { code },
 				status: "in_progress",
 			});
-			await Promise.all(
-				Array.from({ length: step.times ?? 1 }, async () => {
-					const { result } = await mcp("tools/call", step.runs);
-					log({ led: step.runs.name, isError: result.isError, words: result.content[0].text });
-				}),
-			);
-			update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: text("ran") });
+			const end = () =>
+				update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: text("ran") });
+			if (step.isEnded) end();
+			const once = async () => {
+				const { result } = await mcp("tools/call", step.runs);
+				log({ led: step.runs.name, isError: result.isError, words: result.content[0].text });
+			};
+			if (step.inTurn) for (let at = 0; at < step.times; at++) await once();
+			else await Promise.all(Array.from({ length: step.times ?? 1 }, once));
+			if (!step.isEnded) end();
 		}
 		if (step.mcp !== undefined) log({ mcp: await mcp(step.mcp.method, step.mcp.params, step.over) });
 		if (step.lead !== undefined && step.ask === undefined) await lead(step);

@@ -239,7 +239,7 @@ For OpenCode, Antigravity and Devin, Pi opens a small server for each process of
 - **Its key is random and new for each process.** The harness gets it over its standard input alone. Pi puts it in no argument, variable, file, log or error of its own, and takes it out of what the harness says, should that repeat it.
 - **What the harness's program does with the key is up to that program.** For Devin we couldn't see whether it writes it to its own logs, which other accounts on the machine may be able to read.
 - **So the key alone starts nothing.** A call is done only while the harness also tells Pi, over its own connection, that the chat's agent makes this very call: the same tool with the same values. One told call allows one, and one that is over allows none. A call marked as a subagent's doesn't count.
-- **From a script, OpenCode tells only the script,** not what it calls with, so this check is weaker. One script may make eight calls of the tools it names, only while it runs, and none if a subagent of OpenCode's works meanwhile.
+- **Inside a script of OpenCode's the values aren't compared:** OpenCode tells only the script, not what it calls with, so this check is weaker. One script may make eight calls, only of the tools it names and only while it runs, and none if a subagent of OpenCode's works meanwhile. After that the harness is told to call the tool directly.
 - Without such a word nothing happens after five seconds. The harness is told why, to try once more directly, and then to stop and tell you.
 - Pi refuses a request that comes from a web page, names another host, has a wrong key, isn't a `POST` of JSON or is longer than a megabyte.
 - **Only on the machine Pi runs on.** In a chat on another machine these three don't lead.
