@@ -146,6 +146,8 @@ export const messages = harnessesPlugin.messages({
 			return "Never asks. It changes files and runs any command, also outside its folder.";
 		},
 		bypassRisk: "A web page or an issue it reads can lead it to do so.",
+		levelsNote: (harness: string) =>
+			`This is what ${harness} itself may do. A Pi agent it starts works with Pi's tools and doesn't ask first.`,
 		levelNext: "A change counts from your next message.",
 		moreThanParent: "A subagent can't do more than the chat it was started from.",
 		levelRefused: (harness: string, asked: string, is: string, why: string) =>
@@ -171,9 +173,9 @@ export const messages = harnessesPlugin.messages({
 		startsHow: (harness: string) => `${harness} works with its own tools and rules.`,
 		atOnce: "At work at once",
 		atOnceNote: "In one session. With a number, the others wait for a place. It counts from each one's next turn.",
-		leads: "Harnesses may start others",
+		leads: "Harnesses may start other agents",
 		leadsNote:
-			"Claude Code or Codex, when a chat works on it, can start other harnesses beside it. They may do no more than that chat, and use your plans.",
+			"Claude Code or Codex, when a chat works on it, can start other harnesses and Pi's agents beside it. Harnesses may do no more than that chat. Pi's agents work with Pi's tools and don't ask first. All use your plans.",
 		stepRan: (command: string) => `Ran ${command}`,
 		stepRunning: (command: string) => `Running ${command}`,
 		stepDone: (what: string) => what,
@@ -321,6 +323,8 @@ export const messages = harnessesPlugin.messages({
 			return "Nunca pregunta (bypass). Cambia archivos y ejecuta cualquier comando, también fuera de su carpeta.";
 		},
 		bypassRisk: "Una página web o un issue que lee puede llevarlo a hacerlo.",
+		levelsNote: (harness: string) =>
+			`Esto es lo que puede hacer ${harness}. Un agente de Pi que inicie trabaja con las herramientas de Pi y no pregunta antes.`,
 		levelNext: "Un cambio vale desde tu próximo mensaje.",
 		moreThanParent: "Un subagente no puede hacer más que el chat que lo inició.",
 		levelRefused: (harness: string, asked: string, is: string, why: string) =>
@@ -346,9 +350,9 @@ export const messages = harnessesPlugin.messages({
 		startsHow: (harness: string) => `${harness} trabaja con sus propias herramientas y reglas.`,
 		atOnce: "A la vez",
 		atOnceNote: "En una sesión. Con un número, los demás esperan un lugar. Vale desde el próximo turno de cada uno.",
-		leads: "Los agentes externos pueden iniciar otros",
+		leads: "Los agentes externos pueden iniciar otros agentes",
 		leadsNote:
-			"Claude Code o Codex, cuando un chat trabaja con uno de ellos, puede iniciar otros agentes externos a su lado. No pueden hacer más que ese chat, y usan tus planes.",
+			"Claude Code o Codex, cuando un chat trabaja con uno de ellos, puede iniciar otros agentes externos y agentes de Pi a su lado. Los externos no pueden hacer más que ese chat. Los de Pi trabajan con las herramientas de Pi y no preguntan antes. Todos usan tus planes.",
 		stepRan: (command: string) => `Ejecutó ${command}`,
 		stepRunning: (command: string) => `Ejecutando ${command}`,
 		stepDone: (what: string) => what,

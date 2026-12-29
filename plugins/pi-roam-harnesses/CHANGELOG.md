@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.1] - 2026-12-28
+
+- **A harness that leads starts Pi's own agents too.** Claude Code or Codex can put an agent of Pi's on any model of Pi's that the chat may use, write to it, read and stop it, and hears its report. Ask it, such as "let a Pi agent on … look at the logs".
+- **Such an agent has Pi's tools and doesn't ask before it acts, in every permission of the chat, also Plan only and Ask first.** It can do more than run commands in a folder: whatever this session's agents may, such as use other machines and connected services. The permission of a chat says what the harness itself may do; the button's list says so.
+- Harnesses it starts are as before: at most what their chat may, and in its folder unless that is on Bypass.
+- It leads only those of Pi's agents it started from this chat, not one that Pi's agent or a person started.
+- Its list of models has both, each of Pi's with its provider, so the same model at two providers is told apart.
+- **Harnesses may start other agents** in the settings switches both off.
+- The harness is told that these tools change things. By its own rules it may ask you before it uses them; you answer, as always.
+- Tried with the real Claude Code and Codex on Bypass: each started one agent of Pi's, which wrote a file, and nobody was asked. The rest was tried with a stand-in.
+
 ## [0.9.0] - 2026-12-28
 
 - **A harness can lead.** In a chat on Claude Code or Codex, the harness starts other harnesses beside it, writes to them, stops them and hears each one's report, as Pi's agent does. Ask it, such as "let Codex run the tests and Claude Code review this".

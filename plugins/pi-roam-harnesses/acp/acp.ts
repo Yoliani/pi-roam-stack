@@ -23,7 +23,7 @@ export type AcpHandlers = {
 };
 
 /** Who we are, to a harness. */
-export const CLIENT_VERSION = "0.9.0";
+export const CLIENT_VERSION = "0.9.1";
 
 /** A JSON-RPC error the harness answered. */
 export class AcpError extends Error {
