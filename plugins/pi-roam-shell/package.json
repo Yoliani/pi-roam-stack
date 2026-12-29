@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-shell",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Background commands your agents start and are told about when they end, shells that keep their folder, and moving a running bash command to the background. You see what runs and stop it.",
 	"keywords": [
 		"pi-roam-plugin"

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1]
+
+- The pills above the message box no longer cover each other. They stand one gap apart, are cut when there is little room, and go to the next line when there is none.
+- **Move to background** looks like the pills beside it.
+- The list of subagents is as wide as the row again when a pill of this plugin stands beside it.
+- **Move to background** goes at once when the command was moved, and no longer stays for up to a minute when the server missed that a command ended.
+
 ## [0.1.0]
 
 - Agents start commands in the background, several at once, and get a message with the end of the output when one ends by itself. The commands go on while the plugin reloads and Pi restarts.

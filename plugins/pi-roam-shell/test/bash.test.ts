@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { epochOf, type SessionId } from "@earendil-works/pi-roam/v1";
 import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
 import type { CommandId } from "../own.ts";
-import { eventually, isAlive, script, type TestPi, testPi } from "./pi.ts";
+import { eventually, isAlive, MAIN, script, type TestPi, testPi } from "./pi.ts";
 
 let pi: TestPi;
 let plain: TestPi;
@@ -171,6 +171,25 @@ it("switches off at the next call, without a reload", async () => {
 	await eventually("it can be moved", async () => (await pi.waiting(on)).length === 1);
 	await says(pi, on, "Over.");
 	assert.deepEqual(await pi.waiting(on), []);
+});
+
+it("forgets what a worker before this one waited for", async () => {
+	// The last a worker told before it was gone: nobody runs this any more.
+	const location = { machine: pi.machine, folder: pi.folder };
+	const left = { call: "gone", command: "make", startedAt: epochOf(Date.now()), conversation: MAIN, location };
+	const session = await pi.makeSession("Left over", { model: await pi.model("Left over", ["Here."]) });
+	await pi.asAgent(session, (own, ctx) => own.report({ calls: [left], moved: [] }, ctx));
+	assert.equal((await pi.waiting(session)).length, 1);
+	await pi.say(session, "Go");
+	await says(pi, session, "Here.");
+	await eventually("nothing to move", async () => (await pi.waiting(session)).length === 0, 10);
+});
+
+it("takes a moved command from what can be moved at once", async () => {
+	const session = await go(pi, "At once", [bash("sleep 5"), "On.", "Told."]);
+	await pi.move(session);
+	assert.deepEqual(await pi.waiting(session), []);
+	await says(pi, session, "Told.");
 });
 
 it("lets only who may use the machine move one", async () => {

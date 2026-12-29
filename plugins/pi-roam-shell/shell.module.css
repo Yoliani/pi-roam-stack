@@ -1,25 +1,84 @@
-/* The line above the message box. It starts where the message box does, as Pi's own there. */
+/*
+ * The line above the message box: Pi's pill and ours, all one gap apart. What has no room is cut, then goes to the next
+ * line. The row hangs over both edges of its slot as Pi's own bar does; that bar's own margins go, or its negative end
+ * would pull the next pill over it.
+ */
 .bars {
+	--shell-hang: var(--transcript-composer-hang-inset, 0px);
+
+	anchor-name: --shell-bars;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
+	margin-inline: calc(-1 * var(--shell-hang));
+}
+
+/* A pill asks for this much of a line and grows to its words, never past them. */
+.bars.bars > * {
+	flex: 1 1 8rem;
+	min-inline-size: 0;
+	max-inline-size: max-content;
+	margin-inline: 0;
+}
+
+.bars.bars > :not(.bar) {
+	flex-basis: 10rem;
+}
+
+/* Alone, Pi's bar is as wide as the row: its list opens as wide as the bar. */
+.bars.bars > :only-child:not(.bar) {
+	max-inline-size: none;
+}
+
+/* Beside our pills it isn't, so there the list takes the row's width. */
+@supports (inline-size: anchor-size(--shell-bars inline)) {
+	:root:has(.bars > .bar) :has(> [data-subagents-list]) {
+		inline-size: anchor-size(--shell-bars inline);
+	}
+
+	:root:has(.bars > .bar) [data-subagents-list] {
+		inline-size: 100%;
+	}
+}
+
+/* With another plugin's line in the row, ours asks for room for its pills, or gets a line of its own. */
+:has(> .bars > :nth-child(2)):has(~ [data-subagents-bar]) {
+	flex-basis: 26rem;
+}
+
+/* On a phone the pills often take two lines, over the transcript's end: none of its words show between them. */
+@media (width < 48rem) {
+	.bars:has(> :nth-child(2)) {
+		background: var(--semantic-color-background-canvas);
+		box-shadow: 0 0 var(--semantic-dimension-space-gap-small) var(--semantic-color-background-canvas);
+	}
 }
 
 .bar {
-	min-inline-size: 0;
-	max-inline-size: 100%;
+	display: flex;
 }
 
-.bars > .bar:first-child {
-	margin-inline-start: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+/* Its words are the point of it: they aren't cut while a line has room for them. */
+.bars.bars > .move {
+	flex: 0 1 auto;
 }
 
 .bar .chip {
-	max-inline-size: min(100%, 22rem);
+	max-inline-size: 22rem;
 	border-radius: var(--semantic-dimension-radius-small);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+.bar .chip[aria-disabled="true"] {
+	cursor: default;
+}
+
+/* Why it wasn't moved: all of it, on as many lines as it needs. */
+.bar .refused {
+	max-inline-size: 100%;
+	white-space: normal;
 }
 
 .chipText {
@@ -220,7 +279,14 @@
 }
 
 @media (pointer: coarse) {
-	.bar .chip,
+	/* As high as Pi's pill beside it; a finger's target is an unseen area around it, as there. */
+	.bar button.chip::after {
+		content: "";
+		position: absolute;
+		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+		inset-inline: 0;
+	}
+
 	.press,
 	.back {
 		min-block-size: 2.75rem;
