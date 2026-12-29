@@ -9,7 +9,7 @@
 
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { HARNESSES, type HarnessId } from "../harnesses.ts";
+import { HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
 import type { Level } from "../levels.ts";
 import { harnessIn } from "./contract.ts";
 import { type LeadAnswer, type LeadCall, refused } from "./lead.ts";
@@ -76,6 +76,19 @@ function pisModelIn(id: string, rows: readonly ProviderRows[]) {
 		row.models.filter(({ model }) => pisModel(row.provider, model) === id).map((one) => ({ row, one })),
 	);
 	return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * `given` as an id of `models`: a harness may be named as people do ("Claude Code"), and a mention tells a model by its
+ * provider's whole id. Anything else stays as it is.
+ */
+function meant(given: string, own: string): string {
+	const said = given.trim().toLowerCase();
+	const harness = HARNESS_IDS.find((id) => HARNESSES[id].title.toLowerCase() === said);
+	if (harness !== undefined) return harness;
+	const [, provider = "", model = ""] = /^([0-9a-f-]{36})\/(.+)$/.exec(given) ?? [];
+	if (provider === "") return given;
+	return provider === own ? model : pisModel(provider, model);
 }
 
 const no = (text: string): Done => ({ answer: refused(text) });
@@ -182,7 +195,7 @@ type Wanted = {
 async function delegate(leader: Leader, wanted: Wanted): Promise<Done> {
 	const { name, task, wantsWorktree } = wanted;
 	const { shell, level } = leader;
-	const model = wanted.model ?? leader.model;
+	const model = wanted.model === undefined ? leader.model : meant(wanted.model, leader.provider);
 	const harness = harnessIn(model);
 	// Looked up in Pi's list as it is now: the harness names no provider, only what that list has.
 	const pis = harness === undefined ? pisModelIn(model, await leader.offered()) : undefined;

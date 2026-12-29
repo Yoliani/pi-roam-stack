@@ -56,9 +56,9 @@ import { harnessesPlugin } from "../plugin.ts";
 import { Answer } from "./answer.ts";
 import { aboutChildren, type Child, type Leader, lead, pisModel, startedIn } from "./children.ts";
 import {
+	type CarriedSettings,
 	ENGINE_API,
 	ENGINE_TYPE,
-	type EngineSettings,
 	FIRST_SETTINGS,
 	HarnessProvider,
 	harnessIn,
@@ -217,9 +217,9 @@ function withoutStep(message: Message): Message {
 }
 
 /** The settings a request carries; the first ones, which ask, when it carries none. */
-function settingsIn(options: SimpleStreamOptions | undefined): EngineSettings {
+function settingsIn(options: SimpleStreamOptions | undefined): CarriedSettings {
 	const text = options?.env?.[SETTINGS_ENV];
-	return text === undefined ? FIRST_SETTINGS : (JSON.parse(text) as EngineSettings);
+	return text === undefined ? { ...FIRST_SETTINGS, device: "" } : (JSON.parse(text) as CarriedSettings);
 }
 
 /** The session's harnesses: each conversation's, and the places they work in. */
@@ -365,7 +365,9 @@ class Engine {
 				sessions[harness] = { ...(sessions[harness] ?? NEW_SESSION), ...change };
 			}, BACKGROUND_CONTEXT);
 		const newest = Math.max(stored.told, ...messages.map(({ timestamp }) => timestamp));
-		const news = isNewIn(messages, stored.told);
+		// What waits for the end of the turn under way isn't told yet, nor is it new.
+		const known = Math.max(stored.told, turn?.held ?? 0);
+		const news = isNewIn(messages, known);
 		// Read before every turn, and before a message reaches the one under way: nothing starts without knowing it.
 		const chosen =
 			turn?.unread === true && !news
@@ -392,26 +394,38 @@ class Engine {
 				if (one.timestamp <= stored.told) return undefined;
 				return live !== undefined && !live.takesPictures && hasPictures(one) ? noPictures(title) : undefined;
 			};
-			const reasons = messages.flatMap((one) => (one.timestamp > stored.told ? (whyNot(one) ?? []) : []));
+			const reasons = messages.flatMap((one) => (one.timestamp > known ? (whyNot(one) ?? []) : []));
 			if (live === undefined && reasons[0] !== undefined) {
 				await keep({ told: newest });
 				throw new Error(reasons[0]);
 			}
 			// A command that isn't given isn't retold later either.
 			const fitting = messages.filter((one) => whyNot(one) === undefined);
-			const isNews = reasons.length === 0 ? news : isNewIn(fitting, stored.told);
+			const isNews = reasons.length === 0 ? news : isNewIn(fitting, known);
 			for (const reason of new Set(reasons)) out.note(`${reason}\n\n`);
 			if (turn?.running === true && ((turn.steers && turn.level === level) || !isNews)) {
 				if (isNews) await turn.steer(promptOf(toldOf(fitting, stored.told, harness), title, turn), stored.told);
 				if (news) await keep({ told: newest });
+			} else if (
+				turn?.running === true &&
+				turn.level === level &&
+				turn.leads &&
+				leads &&
+				fitting.every((one) => one.timestamp <= known || one.role !== "user" || !isByPerson(one))
+			) {
+				// What the agents it started report waits for the end of its turn: it may be about to start the next one.
+				turn.hold(promptOf(toldOf(fitting, known, harness), title, turn), known, newest);
 			} else if (turn?.unread !== true || isNews) {
 				if (stored.told === 0) this.#checkStart(harness, messages, isSubagent);
 				this.#checkLevel(harness, chosen, messages, isSubagent);
 				// One that takes nothing in the middle of a turn: what was written meanwhile ends it at this step, and goes
 				// on in the next one of the same session.
 				const isSteered = turn?.unread === true;
+				let left: readonly Json[] = [];
 				if (turn !== undefined && isSteered) {
 					await turn.cancel();
+					// Kept as told, but it didn't take it. What was held isn't kept so: it is told below by itself.
+					if (turn.held === 0) ({ left } = await turn.givenBack());
 					for (const event of turn.rest())
 						if (event.kind === "text" || event.kind === "thought") out.said(event.kind, event.text);
 					// How much it may do changed: it starts anew for that, in the same session of its own.
@@ -426,6 +440,7 @@ class Engine {
 				try {
 					if (turn === undefined) {
 						const started = await this.#start(harness, level, conversation, { isSubagent, leads }, signal);
+						started.isHere = settings.device !== "" && started.machine === settings.device;
 						turn = started;
 						this.#turns.set(conversation, started);
 						this.#follow(started, conversation);
@@ -450,7 +465,7 @@ class Engine {
 						isCut ? CUT : "",
 						isCut && leads ? aboutChildren(await this.#childrenOf(conversation)) : "",
 					]);
-					turn.start(prompt, () => this.#slots.give(conversation));
+					turn.start([...left, ...prompt], () => this.#slots.give(conversation));
 				} catch (error) {
 					this.#slots.give(conversation);
 					throw error;
@@ -487,6 +502,7 @@ class Engine {
 				const { left, isUnsure } = await under.givenBack();
 				if (left.length > 0) {
 					await this.#slots.take(conversation, limit, signal);
+					if (under.held > 0) await keep({ told: under.held });
 					under.start(left, () => this.#slots.give(conversation));
 					continue;
 				}

@@ -14,7 +14,17 @@ import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId, levelOfMode } from "../harnesses.ts";
 import { type Level, rankOf } from "../levels.ts";
 import type { Field, Given as Filled } from "./contract.ts";
-import { answerLead, type LeadAnswer, type LeadCall, leadServer, refused as notDone } from "./lead.ts";
+import {
+	answerLead,
+	fieldsOf,
+	LEAD_NAME,
+	type LeadAnswer,
+	type LeadCall,
+	leadServer,
+	refused as notDone,
+} from "./lead.ts";
+import { isOurs, NOT_KNOWN, type Reported, runs, tellsOf } from "./lead-calls.ts";
+import { type LeadHttp, openLeadHttp } from "./lead-http.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
 import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
 import { isAtWork, OWN_KIND } from "./own.ts";
@@ -117,6 +127,8 @@ const SHOWN_MS = 10_000;
 const STEER_MS = 5_000;
 /** The same for a turn that is stopped: nobody should wait for that. */
 const SOON_MS = 500;
+/** How long a call over HTTP waits for the harness to tell of it: both come at once, on two ways. */
+const REPORTED_MS = 5_000;
 /** How often what only time decides is looked at. */
 const LOOK_MS = 100;
 
@@ -144,6 +156,11 @@ export class HarnessTurns {
 	readonly leads: boolean;
 	/** The server it gets for that, by an id only its process knows. */
 	#leadId = "";
+	/** Whether the harness runs on Pi's own machine, where it can reach a server of ours. */
+	isHere = false;
+	/** That server, for a harness that takes none over its connection, and the calls of the chat's own agent it told. */
+	#leadHttp: LeadHttp | undefined;
+	readonly #reported = new Map<string, Reported>();
 	readonly #leading = new Map<string, Waiting>();
 	/** The harness's own calls that are calls of ours. */
 	readonly #leadSteps = new Set<string>();
@@ -328,6 +345,7 @@ export class HarnessTurns {
 					// Nothing is left to end, but what waited for it goes too.
 					this.own.ended(`${HARNESSES[this.harness].title} ended.`, Date.now());
 					this.#process = undefined;
+					this.#closeHttp();
 					this.#watchRest();
 				},
 				...(this.leads && { mcp: (request: Json, id: unknown) => this.#asksLead(request, id) }),
@@ -349,12 +367,17 @@ export class HarnessTurns {
 				pictures: asRecord(capabilities.promptCapabilities).image === true,
 				limits: Object.hasOwn(capabilities, "quota"),
 			};
-			// Only a harness that takes a server over this very connection gets one.
-			const canLead = this.leads && asRecord(capabilities.mcpCapabilities).acp === true;
-			this.#leadId = canLead ? randomUUID() : "";
+			// Over this very connection where it takes that, else by HTTP on this machine.
+			const takes = asRecord(capabilities.mcpCapabilities);
+			const isOver = this.leads && takes.acp === true;
+			this.#leadId = isOver ? randomUUID() : "";
+			if (this.leads && !isOver && takes.http === true && this.isHere) await this.#openHttp();
 			const where = {
 				cwd: process.folder ?? this.#folder,
-				mcpServers: canLead ? [leadServer(this.#leadId)] : [],
+				mcpServers: isOver ? [leadServer(this.#leadId)] : this.#leadHttp ? [this.#leadHttp.declared] : [],
+				// Else its model finds these tools only by looking for them.
+				...(this.#leadHttp !== undefined &&
+					this.harness === "antigravity" && { _meta: { antigravity: { eagerMcpServers: [LEAD_NAME] } } }),
 			};
 			let opened: Json | undefined;
 			if (session !== "") {
@@ -373,6 +396,7 @@ export class HarnessTurns {
 			this.changed();
 			return { session: id, fresh };
 		} catch (error) {
+			this.#closeHttp();
 			process.close();
 			if (this.#process === process) this.#process = undefined;
 			throw error;
@@ -519,6 +543,15 @@ export class HarnessTurns {
 		await this.#toldOf(given);
 	}
 
+	/** Until when what was written waits for the end of its turn (`hold`); 0: nothing does. Not told yet, so not kept as told. */
+	held = 0;
+
+	/** Keeps `prompt`, written until `newest`, for after its turn: it takes nothing in the middle of one, and this can wait. */
+	hold(prompt: readonly Json[], since: number, newest: number): void {
+		this.#given.push({ since, prompt, is: "left", told: Promise.resolve() });
+		this.held = newest;
+	}
+
 	#toldOf({ told }: Given, wait = STEER_MS): Promise<void> {
 		let late: NodeJS.Timeout | undefined;
 		const time = new Promise<void>((resolve) => {
@@ -547,9 +580,11 @@ export class HarnessTurns {
 	start(said: string | readonly Json[], over: () => void): void {
 		this.#events = [];
 		this.#given = [];
+		this.held = 0;
 		this.#newest.clear();
 		this.#steps.clear();
 		this.#leadSteps.clear();
+		this.#reported.clear();
 		this.#running = true;
 		this.#watchRest();
 		this.count++;
@@ -626,6 +661,7 @@ export class HarnessTurns {
 		this.#process = undefined;
 		this.#session = "";
 		this.#dropLead();
+		this.#closeHttp();
 		const words = why === "" ? "" : `${HARNESSES[this.harness].title} was closed: ${why}`;
 		this.own.ended(words, Date.now());
 		process?.close(words || undefined);
@@ -759,23 +795,74 @@ export class HarnessTurns {
 				-32602,
 				"It isn't known whether the agent of this chat itself calls this, so it isn't done",
 			);
-		return answerLead(request, CLIENT_VERSION, (call) => {
-			if (!this.#running || this.#cancelled)
-				return Promise.resolve(notDone("This works only in the middle of your turn. Nothing was done."));
-			const id = `lead_${randomUUID()}`;
-			return new Promise((settle) => {
-				this.#leading.set(id, { message, step, settle });
-				if (step !== "") this.#hideLead(step);
-				this.#events.push({ kind: "lead", id, call });
-				this.#wake();
-			});
+		return answerLead(request, CLIENT_VERSION, (call) => this.#leadCall(call, message, step));
+	}
+
+	/** Has Pi do `call`; `message`: what a taking back names, `step`: the harness's own call it is, `""`: not known. */
+	#leadCall(call: LeadCall, message: unknown, step: string): Promise<LeadAnswer> {
+		if (!this.#running || this.#cancelled)
+			return Promise.resolve(notDone("This works only in the middle of your turn. Nothing was done."));
+		const id = `lead_${randomUUID()}`;
+		return new Promise((settle) => {
+			this.#leading.set(id, { message, step, settle });
+			if (step !== "") this.#hideLead(step);
+			this.#events.push({ kind: "lead", id, call });
+			this.#wake();
 		});
 	}
 
+	/** The same server over HTTP, for this process of the harness alone. */
+	async #openHttp(): Promise<void> {
+		const process = this.#process;
+		const opened = await openLeadHttp(LEAD_NAME, (request, signal) =>
+			answerLead(request, CLIENT_VERSION, async (call) => {
+				const step = await this.#ownCallOf(call, signal);
+				if (step === undefined && this.#running && !this.#cancelled) return notDone(NOT_KNOWN);
+				// Whoever asked went away: what nobody began isn't done.
+				signal.addEventListener("abort", () => this.#takesBack(signal), { once: true });
+				return this.#leadCall(call, signal, step ?? "");
+			}),
+		);
+		// Closed meanwhile.
+		if (this.#process !== process || process === undefined) opened.close();
+		else this.#leadHttp = opened;
+	}
+
+	#closeHttp(): void {
+		this.#leadHttp?.close();
+		this.#leadHttp = undefined;
+		this.#reported.clear();
+	}
+
+	/**
+	 * The call of the chat's own agent that `call` is, by the harness's id, once the harness told of it; `undefined`: it told of
+	 * none in time (`lead-calls.ts`). `""`: a script of that agent's makes it, which is shown as what it is.
+	 */
+	async #ownCallOf(call: LeadCall, signal: AbortSignal): Promise<string | undefined> {
+		const isOpen = ({ id }: Reported) => {
+			const step = this.#newest.get(id);
+			return step !== undefined && !isOver(step);
+		};
+		const until = Date.now() + REPORTED_MS;
+		for (;;) {
+			if (!this.#running || this.#cancelled || signal.aborted) return undefined;
+			const open = [...this.#reported.values()].filter(isOpen);
+			const found = open.find((one) => !one.isUsed && tellsOf(one, call, fieldsOf(call.tool)));
+			if (found !== undefined) {
+				// One that was told stands for one call.
+				found.isUsed = true;
+				return found.id;
+			}
+			// A script doesn't say what it calls with: only while nobody else is at work.
+			if (this.own.working.length === 0 && open.some((one) => runs(one, call))) return "";
+			if (Date.now() > until) return undefined;
+			await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+		}
+	}
+
 	/** Its own call `call` is one of ours: Pi shows it, so it isn't shown twice. */
-	#hideLead(call: string): void {
+	#hideLead(call: string, step = this.#newest.get(call)): void {
 		this.#leadSteps.add(call);
-		const step = this.#newest.get(call);
 		if (step === undefined) return;
 		step.isLead = true;
 		this.#events = this.#events.filter((event) => event.kind !== "step" || event.step !== step);
@@ -981,6 +1068,18 @@ export class HarnessTurns {
 			since: now,
 			news: now,
 		};
+		if (this.#leadHttp !== undefined) {
+			const before = this.#reported.get(call);
+			const news = Object.fromEntries(Object.entries(update).filter(([, value]) => value != null));
+			this.#reported.set(call, {
+				id: call,
+				told: { ...before?.told, ...news, _meta: { ...asRecord(before?.told._meta), ...asRecord(update._meta) } },
+				isUsed: before?.isUsed ?? false,
+			});
+		}
+		const reported = this.#reported.get(call);
+		// Told before the call itself comes, or before what it is called with: not shown until it is known who shows it.
+		if (reported !== undefined && !step.isLead && !step.passed && isOurs(reported)) this.#hideLead(call, step);
 		const wasOver = isOver(step);
 		step.news = now;
 		step.title = cut(asText(update.title) || step.title || asText(update.name), 1_000);
@@ -993,6 +1092,11 @@ export class HarnessTurns {
 		const more = terminalOf(update);
 		const said = contentOf(asList(update.content).filter(({ type }) => type !== "diff"));
 		step.output = cut(said || (more && step.output + more) || rawOutputOf(update), OUTPUT_MAX) || step.output;
+		if (step.isLead && reported?.isUsed === false && isOver(step) && !wasOver) {
+			// Pi did none of it: the harness's own step says what came of it.
+			this.#newest.set(call, step);
+			return this.#again(step);
+		}
 		if (known === undefined) {
 			this.#newest.set(call, step);
 			if (!step.isLead) this.#told(step);

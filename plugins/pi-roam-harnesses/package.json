@@ -1,7 +1,7 @@
 {
 	"name": "edgardo-harnesses",
 	"version": "0.10.0",
-	"description": "Claude Code, Codex, OpenCode, Antigravity and Devin with their own agent loop, tools and sign-in: as the model of a session, or as subagents that Pi's agent, Claude Code or Codex starts, several at once.",
+	"description": "Claude Code, Codex, OpenCode, Antigravity and Devin with their own agent loop, tools and sign-in: as the model of a session, or as subagents that Pi's agent or one of them starts, several at once.",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -22,7 +22,7 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.ts\"",
+		"test": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit --test-concurrency=4 \"test/*.test.ts\"",
 		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit --test-concurrency=2 \"test/*.test.tsx\" test/engine.browser.ts test/pickers.browser.ts test/whole.browser.ts test/devin.browser.ts test/models.browser.ts test/permission.browser.ts test/lead.browser.ts test/own.browser.ts",
 		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts",
 		"shots:models": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots-models.ts",

@@ -13,6 +13,8 @@
 //     harness tells them, with steps of { say, think, tool, ask, fields, hold, own, lead, mode: its own from then on };
 //     `deaf`: it doesn't stop when it is told; { owns: [...] }: several at once;
 //     { own: { …, behind: true } }: it works on while the harness does
+//   { http: { path?, method?, headers?, body? } }: a request to that server over HTTP; { runs: { name, arguments } }: a tool of it from
+//     a script. FAKE_ACP_LAZY: Antigravity reaches its tools by one that calls any
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
 // them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
@@ -27,6 +29,7 @@
 // 2026-12-28, with made-up values where those were personal; its questions and steps follow ACP, not seen from the real one:
 //   { fields, message }: ask with an ACP form. { ask, options }: a permission's own options.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { request } from "node:http";
 
 const { env } = process;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -170,8 +173,41 @@ const META = {
 	"io.modelcontextprotocol/clientInfo": { name: "fake", version: "1" },
 };
 /** One request to that server; its answer as ACP carries it. */
+/** How each of those three tells a call of an MCP tool, by its program's own code or T3 Code's readers. */
+const TOLD = {
+	opencode: ({ name, arguments: rawInput }) => ({ name: `pi_agents_${name}`, title: `pi_agents_${name}`, rawInput }),
+	devin: ({ name, arguments: args }) => ({
+		title: "Tool",
+		rawInput: { server_name: "pi_agents", tool_name: name, arguments: args },
+		_meta: { "cognition.ai/inferenceToolName": "mcp_call_tool" },
+	}),
+	antigravity: ({ name, arguments: args }) =>
+		env.FAKE_ACP_LAZY
+			? {
+					title: `MCP Tool ${name}`,
+					kind: "execute",
+					rawInput: { ServerName: "pi_agents", ToolName: name, Arguments: args },
+				}
+			: { title: `Run mcp_pi_agents_${name}`, rawInput: args },
+};
 async function mcp(method, params, over = {}, ends) {
 	const id = `m${++questions}`;
+	// OpenCode, Antigravity and Devin take a server over HTTP, with the headers they were given.
+	if (servers[0]?.type === "http") {
+		const { url, headers } = servers[0];
+		const response = await fetch(url, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				accept: "application/json, text/event-stream",
+				...Object.fromEntries(headers.map(({ name, value }) => [name, value])),
+			},
+			body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+			...(ends !== undefined && { signal: AbortSignal.timeout(ends) }),
+		}).catch((error) => ({ status: 0, text: async () => String(error) }));
+		const words = await response.text();
+		return response.status === 200 ? JSON.parse(words) : { outer: { status: response.status, words } };
+	}
 	const about = { serverId: servers[0]?.serverId ?? "none", requestId: `mcp:${id}`, method };
 	send({ id, method: "mcp/message", params: { ...about, params: { ...params, _meta: META }, ...over } });
 	if (ends !== undefined) setTimeout(() => send({ method: "$/cancel_request", params: { requestId: id } }), ends);
@@ -181,7 +217,23 @@ async function mcp(method, params, over = {}, ends) {
 async function lead({ lead: called, silent, over, ends, asked }) {
 	const toolCallId = asked ?? `${process.pid}-${++calls}`;
 	const about = { toolCallId, title: `mcp__pi_agents__${called.name}`, kind: "other", rawInput: called.arguments };
-	if (!silent && !asked) update({ sessionUpdate: "tool_call", ...about, status: "pending" });
+	const told = { ...about, ...TOLD[process.argv[2]]?.(called) };
+	if (!silent && !asked) {
+		// OpenCode names a call first and says with what a moment later.
+		const isLate = process.argv[2] === "opencode";
+		update({ sessionUpdate: "tool_call", ...told, ...(isLate && { rawInput: {} }), status: "pending" });
+		if (isLate)
+			setTimeout(
+				() =>
+					update({
+						sessionUpdate: "tool_call_update",
+						toolCallId,
+						status: "in_progress",
+						rawInput: told.rawInput,
+					}),
+				150,
+			);
+	}
 	if (over?.late) await wait(over.late);
 	const answer = await mcp("tools/call", called, { sessionId: "s1", ...(!silent && { toolCallId }), ...over }, ends);
 	const result = answer.result ?? { isError: true, content: [{ text: JSON.stringify(answer) }] };
@@ -419,7 +471,19 @@ async function own(told, under) {
 		if (step.hold !== undefined) while (!existsSync(step.hold) && !isStopped()) await wait(10);
 		if (step.own !== undefined) await own(step.own, child);
 		const toolCallId = `c${++calls}`;
-		if (step.lead !== undefined) {
+		if (step.lead !== undefined && servers[0]?.type === "http") {
+			// What it calls is told as its own, unless it goes around its harness with the token.
+			const { name } = step.lead;
+			const told = {
+				toolCallId,
+				title: name,
+				kind: "other",
+				rawInput: step.lead.arguments,
+				...TOLD[process.argv[2]](step.lead),
+			};
+			if (!step.unsigned) as.did(child, { sessionUpdate: "tool_call", ...told, status: "in_progress" });
+			log({ ownLed: await mcp("tools/call", step.lead) });
+		} else if (step.lead !== undefined) {
 			const by = kind() === "sessions" && !step.unsigned ? { sessionId: child.id, toolCallId } : {};
 			log({ ownLed: await mcp("tools/call", step.lead, step.unsigned === "root" ? { sessionId: "s1" } : by) });
 		}
@@ -482,6 +546,51 @@ async function run(steps) {
 			await wait(100);
 		}
 		if (step.tell !== undefined) update(step.tell);
+		if (step.http !== undefined) {
+			// A request to that server as somebody else would make it.
+			const { url, headers } = servers[0];
+			const own = Object.fromEntries(headers.map(({ name, value }) => [name.toLowerCase(), value]));
+			const { path = "/mcp", method = "POST", headers: more = {}, body } = step.http;
+			const text = body ?? JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+			const at = new URL(url);
+			const status = await new Promise((resolve) => {
+				const asked = request(
+					{
+						host: at.hostname,
+						port: at.port,
+						path,
+						method,
+						headers: { host: at.host, "content-type": "application/json", ...own, ...more },
+					},
+					(got) => {
+						let said = "";
+						got.on("data", (part) => {
+							said += part;
+						}).on("end", () => resolve([got.statusCode, said.slice(0, 200)]));
+					},
+				);
+				asked.on("error", (error) => resolve([0, error.code]));
+				asked.end(method === "GET" ? undefined : text.replace("BIG", "x".repeat(1_100_000)));
+			});
+			log({ http: status });
+		}
+		if (step.runs !== undefined) {
+			// OpenCode's model may call tools from a script: its call says the script alone.
+			const toolCallId = `${process.pid}-${++calls}`;
+			const code = `await tools.pi_agents.${step.runs.name}({ name: "from a script" })`;
+			update({
+				sessionUpdate: "tool_call",
+				toolCallId,
+				name: "execute",
+				title: "execute",
+				kind: "other",
+				rawInput: { code },
+				status: "in_progress",
+			});
+			const { result } = await mcp("tools/call", step.runs);
+			log({ led: step.runs.name, isError: result.isError, words: result.content[0].text });
+			update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: text("ran") });
+		}
 		if (step.mcp !== undefined) log({ mcp: await mcp(step.mcp.method, step.mcp.params, step.over) });
 		if (step.lead !== undefined && step.ask === undefined) await lead(step);
 		if (step.leads !== undefined) await Promise.all(step.leads.map((one) => lead({ lead: one })));
@@ -564,6 +673,8 @@ function heard(line) {
 	if (method === "initialize") client = params.clientCapabilities;
 	log({
 		pid: process.pid,
+		// Every text of a prompt; `text` is the last alone.
+		...(params?.prompt?.length > 1 && { texts: params.prompt.map((one) => one.text ?? one.type) }),
 		cwd: process.cwd(),
 		method,
 		mode,
@@ -605,7 +716,13 @@ function heard(line) {
 					protocolVersion: 1,
 					agentCapabilities: {
 						sessionCapabilities: { resume: {} },
-						...(env.FAKE_ACP_NO_MCP === undefined && { mcpCapabilities: { http: true, sse: false, acp: true } }),
+						...(env.FAKE_ACP_NO_MCP === undefined && {
+							mcpCapabilities: {
+								http: true,
+								sse: false,
+								...(!["opencode", "antigravity"].includes(process.argv[2]) && { acp: true }),
+							},
+						}),
 						promptCapabilities: { image: env.FAKE_ACP_NO_PICTURES === undefined },
 						...(env.FAKE_ACP_LIMITS && { quota: {} }),
 					},

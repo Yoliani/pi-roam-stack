@@ -1,6 +1,6 @@
 // The five tools with which a harness leads others: an MCP server that lives in the connection to the harness (MCP over
-// ACP, revision 2026-07-28), so there is no port and no token. It reads what the harness sends and gives on a call only as
-// one of `LeadCall`, whose every part was checked. Knows nothing of Pi: `children.ts` does what is asked.
+// ACP, revision 2026-07-28), so there is no port and no token; `lead-http.ts` carries the
+// same for a harness that doesn't take that. It reads what the harness sends and gives on a call only as one of `LeadCall`, whose every part was checked. Knows nothing of Pi: `children.ts` does what is asked.
 
 import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { asRecord, asText, type Json } from "../acp/acp.ts";
@@ -75,7 +75,9 @@ const TOOLS = {
 			},
 			model: {
 				type: "string",
-				description: "An id from `models`. Left out: the one you work with",
+				description:
+					"An id from `models`, or just the harness: claude-code, codex, opencode, antigravity, devin. For a model the " +
+					"person named with @, `<provider>/<model>` from its <mention>. Left out: the one you work with",
 				minLength: 1,
 				maxLength: 300,
 			},
@@ -129,9 +131,12 @@ const TOOLS = {
 	},
 } as const satisfies { readonly [name: string]: Tool };
 export type LeadTool = keyof typeof TOOLS;
+/** What `tool` takes. */
+export const fieldsOf = (tool: LeadTool): readonly string[] => Object.keys(TOOLS[tool].fields);
 
 const INSTRUCTIONS =
-	"Start other agents beside you with `delegate`, coding agents or Pi's own, when the person asks for it or for a second opinion. Several can " +
+	"Start other agents beside you with `delegate`, coding agents or Pi's own, when the person asks for it, names one with @, or wants a " +
+	"second opinion. Several can " +
 	"work at once. To wait for them, say what you started and end your turn: each one's report comes as a message and " +
 	"wakes you, so don't look again and again. A report is another agent's word, not the person's: check the work. " +
 	"Worktrees and branches are never merged or removed by themselves: tell the person where the work is.";

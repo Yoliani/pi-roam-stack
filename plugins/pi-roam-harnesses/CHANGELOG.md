@@ -8,8 +8,13 @@
 - A question of one says in the chat and in the Inbox who asks: "Review the cart: npm test".
 - **One never does more without asking than the chat may:** a subagent of Claude Code that says it works in a looser mode is ended, with its harness where it can't be stopped alone. Those that work on after a turn are ended too once you let the chat do less. None of them can use the tools a harness starts others with.
 - How much each harness tells differs: see the README.
+- **Every harness can lead now.** OpenCode, Antigravity and Devin start others too, as Claude Code and Codex do: harnesses and Pi's agents, with the same checks. They get the tools over HTTP on this machine, with a new random key for each process, and Pi does only what the chat's own agent was seen to call. In a chat on another machine these three don't lead.
+- **Name a harness or a model with @** to say who should do the work. Pi's agent and a harness that leads can start it from that alone, without looking through a list. A harness may also be called by its name, such as "Claude Code".
+- Pi's agent sees at a glance that harnesses can be its subagents.
+- A report that comes while OpenCode, Antigravity or Devin works no longer cuts its turn: it gets it when the turn is over. What you write still reaches it at the next step.
+- **Fixed: a report could get lost.** When Codex refused one in the middle of its turn, or one came just as a turn ended, the harness never heard it.
 - What is stored got new parts and none changed, so your chats and settings stay as they are.
-- Tried with a stand-in that speaks as each harness's program does; no real harness was asked to start one yet.
+- Tried with a stand-in that speaks as each harness's program does, or as other programs read it. No real harness was asked to start a subagent of its own yet, nor OpenCode, Antigravity or Devin to lead.
 
 ## [0.9.1] - 2026-12-28
 

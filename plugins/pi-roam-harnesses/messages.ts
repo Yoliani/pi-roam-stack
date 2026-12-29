@@ -175,7 +175,7 @@ export const messages = harnessesPlugin.messages({
 		atOnceNote: "In one session. With a number, the others wait for a place. It counts from each one's next turn.",
 		leads: "Harnesses may start other agents",
 		leadsNote:
-			"Claude Code or Codex, when a chat works on it, can start other harnesses and Pi's agents beside it. Harnesses may do no more than that chat. Pi's agents work with Pi's tools and don't ask first. All use your plans.",
+			"A harness that a chat works on can start other harnesses and Pi's agents beside it. Harnesses may do no more than that chat. Pi's agents work with Pi's tools and don't ask first. All use your plans.",
 		stepRan: (command: string) => `Ran ${command}`,
 		stepRunning: (command: string) => `Running ${command}`,
 		stepDone: (what: string) => what,
@@ -380,7 +380,7 @@ export const messages = harnessesPlugin.messages({
 		atOnceNote: "En una sesión. Con un número, los demás esperan un lugar. Vale desde el próximo turno de cada uno.",
 		leads: "Los agentes externos pueden iniciar otros agentes",
 		leadsNote:
-			"Claude Code o Codex, cuando un chat trabaja con uno de ellos, puede iniciar otros agentes externos y agentes de Pi a su lado. Los externos no pueden hacer más que ese chat. Los de Pi trabajan con las herramientas de Pi y no preguntan antes. Todos usan tus planes.",
+			"El agente externo con el que trabaja un chat puede iniciar otros agentes externos y agentes de Pi a su lado. Los externos no pueden hacer más que ese chat. Los de Pi trabajan con las herramientas de Pi y no preguntan antes. Todos usan tus planes.",
 		stepRan: (command: string) => `Ejecutó ${command}`,
 		stepRunning: (command: string) => `Ejecutando ${command}`,
 		stepDone: (what: string) => what,

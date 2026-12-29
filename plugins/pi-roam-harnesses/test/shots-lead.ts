@@ -1,5 +1,5 @@
 // Pictures of a harness that leads others, as `shots-permission.ts` makes those of its permission: `npm run shots:lead --
-// [folder]`.
+// [folder] [the harness that leads]`.
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -40,7 +40,11 @@ try {
 		},
 		{ say: "Both are at work. I go on when they report." },
 	]);
-	const session = await pi.start("Check the cart", pi.harness("codex"), "Check the cart, with help.");
+	const session = await pi.start(
+		"Check the cart",
+		pi.harness(process.argv[3] ?? "codex"),
+		"Check the cart, with help.",
+	);
 	await pi.open(session);
 	await wait(6_000);
 	await both("lead-chat");
