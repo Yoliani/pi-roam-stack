@@ -23,6 +23,8 @@ const BEFORE = ["2025-11-25", "2025-06-18", "2025-03-26"];
 export type LeadHttp = {
 	/** As `session/new` declares it. */
 	readonly declared: Json;
+	/** The token in it, to be taken out of what the harness says. */
+	readonly key: string;
 	close(): void;
 };
 /** Answers one MCP request with its `result` or `error`; `signal` aborts when whoever asked went away. */
@@ -71,6 +73,7 @@ export async function openLeadHttp(name: string, answer: AnswerMcp): Promise<Lea
 	server.unref();
 	host = `${HOST}:${(server.address() as AddressInfo).port}`;
 	return {
+		key: token,
 		declared: {
 			type: "http",
 			name,

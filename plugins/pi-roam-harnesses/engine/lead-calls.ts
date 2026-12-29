@@ -11,12 +11,14 @@ export type Reported = {
 	readonly id: string;
 	/** Its updates, joined. */
 	readonly told: Json;
-	/** Stands for a call already. */
-	isUsed: boolean;
+	/** How many calls it stood for: one is all, but for a script. */
+	used: number;
 };
 
 /** The tool a harness that runs scripts calls them with. */
 const SCRIPT = "execute";
+/** How many calls one script may make: what it calls with isn't told, so they are only counted. */
+export const SCRIPT_CALLS = 8;
 /** From how many characters on a text that was cut short may stand for the whole. */
 const CUT_MIN = 40;
 
@@ -88,6 +90,17 @@ export function runs(reported: Reported, { tool }: LeadCall): boolean {
 	return code.includes(LEAD_NAME) && new RegExp(`\\b(?:${LEAD_NAME}_{1,2})?${tool}\\b`).test(code);
 }
 
-export const NOT_KNOWN =
-	"Nothing was done: Pi didn't see the agent of this chat itself make this call. Only that one may use these tools, not a " +
-	"subagent of its own. If you are that one, call the tool directly, once more.";
+const NOTHING = "Nothing was done:";
+/** What a refused call is told: what happened, what to do instead, and when to give up. */
+export const REFUSED = {
+	unseen:
+		`${NOTHING} Pi didn't see the agent of this chat itself make this call. Only that one may use these tools, not a ` +
+		"subagent of its own. If you are that one, call the tool directly, not from a script, once more. If that is refused " +
+		"too, stop trying and tell the person that you can't start or reach other agents here.",
+	many:
+		`${NOTHING} one script makes at most ${SCRIPT_CALLS} calls of these tools, and this one made them. What those did ` +
+		"stays. Call the tool directly for the rest.",
+	shared:
+		`${NOTHING} a subagent of your own is at work, so Pi can't tell which of you runs this script. Call the tool ` +
+		"directly, not from a script. If you are that subagent, you can't use these tools: stop trying.",
+} as const;

@@ -116,6 +116,65 @@ it("does no call that the chat's own agent didn't make: not a subagent's, nor on
 	assert.equal((await lines()).filter(({ servers }) => servers !== undefined).length, 3, "nobody was started");
 });
 
+it("does one call for one that was told, also told a moment late, and none for one that is over", async () => {
+	for (const harness of THREE) {
+		await startsAt(harness, "bypass");
+		const session = await on(harness);
+		const before = (await led()).length;
+		await send(
+			session,
+			script([
+				{ lead: call("children"), twice: true },
+				{ lead: call("children"), tellsAfter: 1_500 },
+				{ lead: call("children"), isEnded: true },
+				{ say: "Tried." },
+			]),
+		);
+		await saysSoon(session, "Tried.");
+		const [one, other, late, ended, ...more] = (await led()).slice(before);
+		assert.deepEqual([one!.isError, other!.isError].sort(), [false, true], harness);
+		assert.deepEqual([late!.isError, ended!.isError, more.length], [false, true, 0], harness);
+		// What it is told keeps it from trying without end.
+		assert.match(ended!.words!, /Nothing was done.*once more.*stop trying.*tell the person/s);
+	}
+});
+
+it("does a few calls of one script, and none that began while a subagent worked", async () => {
+	for (const one of ["opencode", "claude-code"] as const) await startsAt(one, "bypass");
+	const session = await on("opencode");
+	await send(session, script([{ runs: call("children"), times: 10 }, { runs: call("children") }, { say: "Many." }]));
+	await saysSoon(session, "Many.");
+	const many = await led();
+	assert.equal(many.filter(({ isError }) => isError).length, 2);
+	assert.equal(many.at(-1)!.isError, false, "the next script has its own");
+	for (const { isError, words } of many) if (isError) assert.match(words!, /at most 8 calls.*Call the tool directly/s);
+	// The subagent ends while the call waits: it may have been its own.
+	const own = { name: "behind", task: "x", behind: true, steps: [{ tool: tool("x", "ends") }] };
+	await send(session, script([{ own }, { runs: call("children") }, { say: "Waited." }]));
+	await quiet();
+	await writeFile(file("ends"), "");
+	await saysSoon(session, "Waited.");
+	assert.equal((await led()).at(-1)!.isError, true);
+});
+
+it("keeps the key out of the chat and of every error, whatever the harness repeats", async () => {
+	for (const harness of THREE) {
+		await startsAt(harness, "bypass");
+		for (const leak of ["fail", "crash"]) {
+			const session = await on(harness);
+			await send(session, script([{ leak }]));
+			await eventually(async () => JSON.stringify(await viewOf(session)).includes("bad header"));
+			const all = JSON.stringify(await viewOf(session));
+			const keys = (await lines()).flatMap(
+				({ servers }) => servers?.[0]?.headers[0]?.value.replace("Bearer ", "") ?? [],
+			);
+			assert.ok(keys.length > 0);
+			for (const key of keys) assert.ok(!all.includes(key), `${harness} ${leak}`);
+			assert.match(all, /given Bearer \[hidden\]/);
+		}
+	}
+});
+
 it("shows the harness's own step for a call that Pi didn't do", async () => {
 	await startsAt("opencode", "bypass");
 	const session = await on("opencode");
@@ -131,7 +190,7 @@ it("shows the harness's own step for a call that Pi didn't do", async () => {
 });
 
 it("takes one call told for one, and only as it was told", () => {
-	const told = (update: object) => ({ id: "1", told: update as never, isUsed: false });
+	const told = (update: object) => ({ id: "1", told: update as never, used: 0 });
 	const wanted = { tool: "stop", args: { name: "a" } } as const;
 	const fields = ["name", "archive"];
 	const as = (rawInput: object, more: object = {}) =>

@@ -184,6 +184,11 @@ In a chat on any harness, ask it for help from others: "let Codex run the tests 
 
 <img src="docs/lead.png" width="820" alt="A chat on Codex that started two agents, reviewer and docs: each has a card, the reviewer's report has come and Codex answers it, and one harness is still at work">
 
+| The chat is on | How it gets the tools | Where it leads |
+| --- | --- | --- |
+| Claude Code, Codex | over its own connection | on any machine it works on |
+| OpenCode, Antigravity, Devin | [over HTTP](#over-http), tried with a stand-in only | only on the machine Pi runs on |
+
 - **You see them as any subagent:** a card for each, the list above the message box, their own chats, their questions in the Inbox. You can write to one or stop it there.
 - **Each can have its own model, effort and speed,** from the same lists as Pi's, and its own folder. It may be any harness.
 - **Harnesses it starts may do no more than this chat.** ([Pi's own agents](#pis-own-agents) are different.) What each may do is what new chats start with, or this chat's permission where that is less, looked up before every turn. In a chat that isn't on Bypass they work in its folder or below it. The harness can neither read nor change a permission.
@@ -231,9 +236,11 @@ One that is to have it, or that would work in a folder where another already doe
 
 For OpenCode, Antigravity and Devin, Pi opens a small server for each process of the harness, on `127.0.0.1` and a free port. It is gone when that process ends.
 
-- **Its key is random and new for each process.** The harness gets it over its standard input alone. Pi doesn't put it in an argument, a variable, a file, a log or an error. What the harness's own program does with it is up to that program: whether Devin leaves it out of its own logs isn't known.
-- **So the key alone does nothing.** A call is done only when the harness has also told Pi, over its own connection, that the chat's agent makes this very call: the same tool with the same values. One told call stands for one. Without that, nothing happens after five seconds, and the harness is told so. That also keeps out the harness's own subagents.
-- OpenCode can call tools from a script, and then tells only the script. Such a call is done if the script names the tool and none of OpenCode's own subagents is at work.
+- **Its key is random and new for each process.** The harness gets it over its standard input alone. Pi puts it in no argument, variable, file, log or error of its own, and takes it out of what the harness says, should that repeat it.
+- **What the harness's program does with the key is up to that program.** For Devin we couldn't see whether it writes it to its own logs, which other accounts on the machine may be able to read.
+- **So the key alone starts nothing.** A call is done only while the harness also tells Pi, over its own connection, that the chat's agent makes this very call: the same tool with the same values. One told call allows one, and one that is over allows none. A call marked as a subagent's doesn't count.
+- **From a script, OpenCode tells only the script,** not what it calls with, so this check is weaker. One script may make eight calls of the tools it names, only while it runs, and none if a subagent of OpenCode's works meanwhile.
+- Without such a word nothing happens after five seconds. The harness is told why, to try once more directly, and then to stop and tell you.
 - Pi refuses a request that comes from a web page, names another host, has a wrong key, isn't a `POST` of JSON or is longer than a megabyte.
 - **Only on the machine Pi runs on.** In a chat on another machine these three don't lead.
 - **If one of them tells its calls differently than its code reads, it can't lead,** and does nothing instead. That has to show with the real ones: see below.

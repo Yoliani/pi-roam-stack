@@ -23,7 +23,7 @@ import {
 	leadServer,
 	refused as notDone,
 } from "./lead.ts";
-import { isOurs, NOT_KNOWN, type Reported, runs, tellsOf } from "./lead-calls.ts";
+import { isOurs, REFUSED, type Reported, runs, SCRIPT_CALLS, tellsOf } from "./lead-calls.ts";
 import { type LeadHttp, openLeadHttp } from "./lead-http.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
 import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
@@ -816,16 +816,19 @@ export class HarnessTurns {
 		const process = this.#process;
 		const opened = await openLeadHttp(LEAD_NAME, (request, signal) =>
 			answerLead(request, CLIENT_VERSION, async (call) => {
-				const step = await this.#ownCallOf(call, signal);
-				if (step === undefined && this.#running && !this.#cancelled) return notDone(NOT_KNOWN);
+				const { step, why } = await this.#ownCallOf(call, signal);
+				if (why !== undefined && this.#running && !this.#cancelled) return notDone(REFUSED[why]);
 				// Whoever asked went away: what nobody began isn't done.
 				signal.addEventListener("abort", () => this.#takesBack(signal), { once: true });
-				return this.#leadCall(call, signal, step ?? "");
+				return this.#leadCall(call, signal, step);
 			}),
 		);
 		// Closed meanwhile.
 		if (this.#process !== process || process === undefined) opened.close();
-		else this.#leadHttp = opened;
+		else {
+			this.#leadHttp = opened;
+			process.hide(opened.key);
+		}
 	}
 
 	#closeHttp(): void {
@@ -835,27 +838,36 @@ export class HarnessTurns {
 	}
 
 	/**
-	 * The call of the chat's own agent that `call` is, by the harness's id, once the harness told of it; `undefined`: it told of
-	 * none in time (`lead-calls.ts`). `""`: a script of that agent's makes it, which is shown as what it is.
+	 * The call of the chat's own agent that `call` is: `step`, by the harness's id, once the harness told of it, `""` when a script
+	 * of that agent's makes it, which is shown as what it is. `why`: it told of none in time (`lead-calls.ts`).
 	 */
-	async #ownCallOf(call: LeadCall, signal: AbortSignal): Promise<string | undefined> {
+	async #ownCallOf(
+		call: LeadCall,
+		signal: AbortSignal,
+	): Promise<{ readonly step: string; readonly why?: keyof typeof REFUSED }> {
 		const isOpen = ({ id }: Reported) => {
 			const step = this.#newest.get(id);
 			return step !== undefined && !isOver(step);
 		};
 		const until = Date.now() + REPORTED_MS;
+		let isAlone = true;
 		for (;;) {
-			if (!this.#running || this.#cancelled || signal.aborted) return undefined;
 			const open = [...this.#reported.values()].filter(isOpen);
-			const found = open.find((one) => !one.isUsed && tellsOf(one, call, fieldsOf(call.tool)));
+			const found = open.find((one) => one.used === 0 && tellsOf(one, call, fieldsOf(call.tool)));
 			if (found !== undefined) {
-				// One that was told stands for one call.
-				found.isUsed = true;
-				return found.id;
+				found.used++;
+				return { step: found.id };
 			}
-			// A script doesn't say what it calls with: only while nobody else is at work.
-			if (this.own.working.length === 0 && open.some((one) => runs(one, call))) return "";
-			if (Date.now() > until) return undefined;
+			// A script doesn't say what it calls with: a subagent at work at any moment since may be the one that calls.
+			isAlone &&= this.own.working.length === 0;
+			const scripts = open.filter((one) => runs(one, call));
+			const script = scripts.find((one) => one.used < SCRIPT_CALLS);
+			if (isAlone && script !== undefined) {
+				script.used++;
+				return { step: "" };
+			}
+			if (Date.now() > until || !this.#running || this.#cancelled || signal.aborted)
+				return { step: "", why: scripts.length === 0 ? "unseen" : isAlone ? "many" : "shared" };
 			await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
 		}
 	}
@@ -1074,7 +1086,7 @@ export class HarnessTurns {
 			this.#reported.set(call, {
 				id: call,
 				told: { ...before?.told, ...news, _meta: { ...asRecord(before?.told._meta), ...asRecord(update._meta) } },
-				isUsed: before?.isUsed ?? false,
+				used: before?.used ?? 0,
 			});
 		}
 		const reported = this.#reported.get(call);
@@ -1092,7 +1104,7 @@ export class HarnessTurns {
 		const more = terminalOf(update);
 		const said = contentOf(asList(update.content).filter(({ type }) => type !== "diff"));
 		step.output = cut(said || (more && step.output + more) || rawOutputOf(update), OUTPUT_MAX) || step.output;
-		if (step.isLead && reported?.isUsed === false && isOver(step) && !wasOver) {
+		if (step.isLead && reported?.used === 0 && isOver(step) && !wasOver) {
 			// Pi did none of it: the harness's own step says what came of it.
 			this.#newest.set(call, step);
 			return this.#again(step);

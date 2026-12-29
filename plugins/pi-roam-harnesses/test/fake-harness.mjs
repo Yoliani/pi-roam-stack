@@ -14,7 +14,9 @@
 //     `deaf`: it doesn't stop when it is told; { owns: [...] }: several at once;
 //     { own: { …, behind: true } }: it works on while the harness does
 //   { http: { path?, method?, headers?, body? } }: a request to that server over HTTP; { runs: { name, arguments } }: a tool of it from
-//     a script. FAKE_ACP_LAZY: Antigravity reaches its tools by one that calls any
+//     a script, `times` at once; { leak: "fail" | "crash" }: it repeats the key it was given. A `lead` with `tellsAfter`: it tells of the
+//     call so many ms after making it; `isEnded`: it told its end before; `twice`: it told one and makes two.
+//     FAKE_ACP_LAZY: Antigravity reaches its tools by one that calls any
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
 // them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
@@ -214,11 +216,16 @@ async function mcp(method, params, over = {}, ends) {
 	return new Promise((resolve) => forms.set(id, resolve));
 }
 /** A call of one of its tools, with the step a harness shows for it. */
-async function lead({ lead: called, silent, over, ends, asked }) {
+async function lead({ lead: called, silent, over, ends, asked, tellsAfter, isEnded, twice }) {
 	const toolCallId = asked ?? `${process.pid}-${++calls}`;
 	const about = { toolCallId, title: `mcp__pi_agents__${called.name}`, kind: "other", rawInput: called.arguments };
 	const told = { ...about, ...TOLD[process.argv[2]]?.(called) };
-	if (!silent && !asked) {
+	if (tellsAfter !== undefined)
+		setTimeout(() => update({ sessionUpdate: "tool_call", ...told, status: "in_progress" }), tellsAfter);
+	else if (isEnded) {
+		update({ sessionUpdate: "tool_call", ...told, status: "in_progress" });
+		update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+	} else if (!silent && !asked) {
 		// OpenCode names a call first and says with what a moment later.
 		const isLate = process.argv[2] === "opencode";
 		update({ sessionUpdate: "tool_call", ...told, ...(isLate && { rawInput: {} }), status: "pending" });
@@ -235,7 +242,12 @@ async function lead({ lead: called, silent, over, ends, asked }) {
 			);
 	}
 	if (over?.late) await wait(over.late);
-	const answer = await mcp("tools/call", called, { sessionId: "s1", ...(!silent && { toolCallId }), ...over }, ends);
+	const by = { sessionId: "s1", ...(!silent && { toolCallId }), ...over };
+	const [answer, other] = await Promise.all(
+		(twice ? [called, called] : [called]).map((one) => mcp("tools/call", one, by, ends)),
+	);
+	if (other !== undefined)
+		log({ led: called.name, isError: other.result.isError, words: other.result.content[0].text });
 	const result = answer.result ?? { isError: true, content: [{ text: JSON.stringify(answer) }] };
 	const words = result.content.map((part) => part.text).join("");
 	log({ led: called.name, isError: result.isError, words });
@@ -574,6 +586,15 @@ async function run(steps) {
 			});
 			log({ http: status });
 		}
+		if (step.leak !== undefined) {
+			// A harness that repeats what it was given: in its answer, then in an error or in its last words.
+			const { value } = servers[0].headers[0];
+			say(`given ${value}`);
+			if (step.leak === "crash") return void process.stderr.write(`bad header ${value}\n`, () => process.exit(3));
+			send({ id: turn, error: { code: -32603, message: `bad header ${value}`, data: { message: value } } });
+			turn = undefined;
+			return;
+		}
 		if (step.runs !== undefined) {
 			// OpenCode's model may call tools from a script: its call says the script alone.
 			const toolCallId = `${process.pid}-${++calls}`;
@@ -587,8 +608,12 @@ async function run(steps) {
 				rawInput: { code },
 				status: "in_progress",
 			});
-			const { result } = await mcp("tools/call", step.runs);
-			log({ led: step.runs.name, isError: result.isError, words: result.content[0].text });
+			await Promise.all(
+				Array.from({ length: step.times ?? 1 }, async () => {
+					const { result } = await mcp("tools/call", step.runs);
+					log({ led: step.runs.name, isError: result.isError, words: result.content[0].text });
+				}),
+			);
 			update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: text("ran") });
 		}
 		if (step.mcp !== undefined) log({ mcp: await mcp(step.mcp.method, step.mcp.params, step.over) });
