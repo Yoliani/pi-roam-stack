@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HarnessId } from "../harnesses.ts";
 import { STEP_TOOL } from "./contract.ts";
+import { OWN_KIND } from "./own.ts";
 import type { Step } from "./turn.ts";
 
 /** The longest title a step's line gets. */
@@ -72,7 +73,13 @@ export class Answer {
 		this.#endBlock();
 		const partial = this.#message;
 		for (const { key, title, kind, file } of steps) {
-			const args = { step: key, harness, title: titleOf(title, file), kind, file };
+			const args = {
+				step: key,
+				harness,
+				title: kind === OWN_KIND ? title.slice(0, TITLE_MAX) : titleOf(title, file),
+				kind,
+				file,
+			};
 			const toolCall = { type: "toolCall" as const, id: `step_${uuidv7()}`, name: STEP_TOOL, arguments: args };
 			const contentIndex = partial.content.push(toolCall) - 1;
 			this.stream.push({ type: "toolcall_start", contentIndex, partial });

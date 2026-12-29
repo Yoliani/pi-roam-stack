@@ -71,7 +71,8 @@ export function OwnPaneView({ session, route }: SidePartProps<OwnAt>) {
 	const at = useMemo(() => ({ session, conversation, agent }), [session, conversation, agent]);
 	const own = useOwn(session, route.value);
 	const hold = useHeld(HarnessOwnSteps, at, ENTRIES);
-	const now = useHeld(HarnessNow, at, NOW);
+	const chat = useMemo(() => ({ session, conversation }), [session, conversation]);
+	const now = useHeld(HarnessNow, chat, NOW);
 	const harness = now.kind === "ready" ? now.held.data.now.harness : "";
 	const title = harness === "" ? t("harness") : HARNESSES[harness].title;
 	if (hold.kind === "unavailable") return <NotAvailable />;

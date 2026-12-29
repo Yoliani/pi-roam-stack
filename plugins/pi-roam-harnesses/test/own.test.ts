@@ -312,7 +312,7 @@ it("keeps so many of them, so much of each, and nothing twice in memory", () => 
 	for (let n = 0; n < ENTRIES_MAX * 2; n++) say("c3", `call ${n}`, "completed", `t${n}`);
 	assert.equal(own.drain()!.lines.get("a4")!.length, ENTRIES_MAX * 2);
 	// Told again, a stored call changes nothing.
-	say("c3", "again", "completed", "t1");
+	say("c3", "again", "completed", `t${ENTRIES_MAX * 2 - 9}`);
 	assert.equal(own.drain()!.lines.size, 0);
 	own.take(
 		{ child: "c3", update: { sessionUpdate: "agent_message_chunk", content: { text: "x".repeat(50_000) } } },

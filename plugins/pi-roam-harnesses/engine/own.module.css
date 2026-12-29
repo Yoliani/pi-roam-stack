@@ -12,10 +12,6 @@
 	grid-area: 1 / 1;
 }
 
-.bars[data-under="yes"] {
-	row-gap: var(--semantic-dimension-space-gap-x-small);
-}
-
 .bar {
 	display: flex;
 	align-items: center;
@@ -26,11 +22,8 @@
 
 .bars > .bar {
 	pointer-events: none;
-	margin-inline-start: calc(var(--pis-room, 0px) - var(--transcript-composer-hang-inset, 0px));
-}
-
-.bars[data-under="yes"] > .bar {
-	grid-row: 2;
+	margin-inline: var(--pis-room, calc(-1 * var(--transcript-composer-hang-inset, 0px)))
+		calc(-1 * var(--transcript-composer-hang-inset, 0px));
 }
 
 .bar .summary {
@@ -50,6 +43,26 @@
 
 .summary[data-harness-own-pill="resting"] .title {
 	color: var(--semantic-color-text-secondary);
+}
+
+/* Where Pi's leaves little room, its logo says whose it is. */
+.logo,
+.brief {
+	display: none;
+}
+
+.bar[data-short="yes"] .title,
+.bar[data-short="yes"] .long {
+	display: none;
+}
+
+.bar[data-short="yes"] .brief {
+	display: inline;
+}
+
+.bar[data-short="yes"] .logo {
+	display: inline-flex;
+	vertical-align: middle;
 }
 
 .count {

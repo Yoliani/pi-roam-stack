@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0] - 2026-12-29
+
+- **A harness's own subagents show as Pi's do.** When Claude Code, Codex, OpenCode, Devin or Antigravity splits its work by itself, a chip beside Pi's Subagents says how many work, its list has each with its state, and a press opens one with what it was asked, did, changed and said, live and still there after a reload. The chat has a card for each it starts.
+- They are read, not written to: the harness leads them. Claude Code's and Codex's can be stopped one by one; Stop in the chat stops those with it.
+- **Before, their steps stood among the harness's own in the chat.** Now they stand in their own.
+- A question of one says in the chat and in the Inbox who asks: "Review the cart: npm test".
+- **One never does more without asking than the chat may:** a subagent of Claude Code that says it works in a looser mode is stopped. None of them can use the tools a harness starts others with.
+- How much each harness tells differs: see the README.
+- What is stored got new parts and none changed, so your chats and settings stay as they are.
+- Tried with a stand-in that speaks as each harness's program does; no real harness was asked to start one yet.
+
 ## [0.9.1] - 2026-12-28
 
 - **A harness that leads starts Pi's own agents too.** Claude Code or Codex can put an agent of Pi's on any model of Pi's that the chat may use, write to it, read and stop it, and hears its report. Ask it, such as "let a Pi agent on … look at the logs".

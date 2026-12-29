@@ -6,10 +6,13 @@ import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { testModelProvider, within } from "@earendil-works/pi-roam/v1/testing";
+import { HarnessOwn } from "../engine/own.ts";
 import {
+	agentOf,
 	answers,
+	as,
 	code,
 	eventually,
 	file,
@@ -73,6 +76,7 @@ it("goes on leading after the update, and starts agents of Pi's from then on", a
 			call("message", { name: "old", text: "again" }),
 			call("message", { name: "theirs", text: "again" }),
 			call("delegate", { name: "new", task: "x", model: `pi/${provider.slice(-8)}/faux-1` }),
+			{ own: { name: "its own", task: "x", steps: [{ say: "Mine." }] } },
 			{ say: "Led again." },
 		]),
 	);
@@ -87,6 +91,18 @@ it("goes on leading after the update, and starts agents of Pi's from then on", a
 		led.map(({ isError }) => isError),
 		[false, false, true, false],
 	);
+	// Its own subagents are listed from then on.
+	const conversation = await as(owner, async (ctx) =>
+		until((await agentOf(session, ctx)).main, (key) => key !== null, ctx),
+	);
+	await as(owner, async (ctx) => {
+		const held = withTicks(await ctx.get(HarnessOwn, { session, conversation: conversation! }), "read")!;
+		await until(
+			held.agents,
+			(now) => now.some(({ name, state }) => name === "its own" && state === "done"),
+			within("it", ctx),
+		);
+	});
 	assert.match(led[0]!.words, /old/);
 	assert.doesNotMatch(led[0]!.words, /theirs/);
 	assert.deepEqual(t.errors, []);

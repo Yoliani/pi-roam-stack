@@ -9,6 +9,7 @@ import { Popover, SearchField, useHeld, useMessages, usePopup } from "@earendil-
 import { TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useSessionSide, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { HarnessLogo } from "../harness-footer.tsx";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
 import { messages } from "../messages.ts";
 import { HarnessNow } from "./now.ts";
@@ -23,6 +24,8 @@ const NOW = ["now"] as const;
 const MAIN = ["main"] as const;
 /** From how many on a name can be searched, as in Pi's list. */
 const FILTER_FROM = 8;
+/** Between Pi's chip and ours, in pixels. */
+const GAP = 8;
 
 /** The harness a chat works or worked on last; `undefined`: none, or not known yet. */
 export function useOwnHarness(chat: Chat): HarnessId | undefined {
@@ -71,10 +74,10 @@ function Pill({
 	const line = useRef<HTMLDivElement>(null);
 	const list = useRef<HTMLDivElement>(null);
 	const toTab = useRef(false);
-	useRoomForPis(line);
 	const running = agents.filter(isAtWork).length;
 	const failed = agents.filter(isFailed).length;
 	const words = running > 0 ? t("ownRunning", running) : String(agents.length);
+	useRoomForPis(line, `${words} ${failed}`);
 	const { onOpenChange } = popup;
 	const open = useCallback(
 		(agent: string) => {
@@ -91,7 +94,8 @@ function Pill({
 		return !isTab;
 	}, []);
 	return (
-		<div className={styles.bar} data-harness-own={agents.length} ref={line}>
+		// Pi draws this line only where a bar of its own is in it, by this mark.
+		<div className={styles.bar} data-harness-own={agents.length} data-subagents-bar="" ref={line}>
 			<Popover.Root popup={popup}>
 				<Popover.Trigger
 					render={
@@ -108,10 +112,14 @@ function Pill({
 					</Chip.Icon>
 					<Chip.Label>
 						<span className={styles.title}>{title}</span>
+						<span className={styles.logo}>
+							<HarnessLogo harness={harness} />
+						</span>
 						<span className={styles.count}>{words}</span>
 						{failed === 0 ? null : (
 							<span className={styles.count} data-failed="">
-								{t("ownFailed", failed)}
+								<span className={styles.long}>{t("ownFailed", failed)}</span>
+								<span className={styles.brief}>{failed}</span>
 							</span>
 						)}
 					</Chip.Label>
@@ -119,7 +127,10 @@ function Pill({
 				<Popover.Portal>
 					<Popover.Positioner
 						align="start"
-						anchor={() => line.current?.parentElement ?? null}
+						anchor={() =>
+							line.current?.parentElement?.querySelector("[data-subagents-bar]:not([data-harness-own])") ??
+							line.current
+						}
 						className={styles.place}
 						collisionAvoidance={{ side: "none" }}
 						side="top"
@@ -141,8 +152,9 @@ function Pill({
 	);
 }
 
-/** Keeps ours after Pi's chip, whatever that says; under it where both don't fit in one line. */
-function useRoomForPis(line: React.RefObject<HTMLDivElement | null>): void {
+/** Keeps ours after Pi's chip, whatever that says; in short where both don't fit in the one line there is. */
+function useRoomForPis(line: React.RefObject<HTMLDivElement | null>, says: string): void {
+	// biome-ignore lint/correctness/useExhaustiveDependencies: other words take another width.
 	useLayoutEffect(() => {
 		const own = line.current;
 		const both = own?.parentElement;
@@ -150,20 +162,22 @@ function useRoomForPis(line: React.RefObject<HTMLDivElement | null>): void {
 		const place = () => {
 			const pis = both.querySelector<HTMLElement>("[data-subagents-summary]");
 			const from = both.getBoundingClientRect();
-			const end = pis === null ? 0 : pis.getBoundingClientRect().right - from.left;
-			const chip = own.querySelector<HTMLElement>("[data-harness-own-pill]")?.scrollWidth ?? 0;
-			const isUnder = pis !== null && end + chip + 8 > from.width;
-			both.dataset.under = isUnder ? "yes" : "no";
-			own.style.setProperty("--pis-room", isUnder || pis === null ? "0px" : `${Math.ceil(end) + 8}px`);
+			// None: it starts where Pi's would.
+			if (pis === null) own.style.removeProperty("--pis-room");
+			else
+				own.style.setProperty("--pis-room", `${Math.ceil(pis.getBoundingClientRect().right - from.left) + GAP}px`);
+			own.dataset.short = "no";
+			const chip = own.querySelector("[data-harness-own-pill]")?.getBoundingClientRect();
+			const words = own.querySelector(`.${styles.title}`)?.parentElement;
+			const isCut = words != null && words.scrollWidth > words.clientWidth + 1;
+			own.dataset.short = isCut || (chip?.right ?? 0) > from.right + 1 ? "yes" : "no";
 		};
-		place();
 		const sizes = new ResizeObserver(place);
 		const watch = () => {
 			sizes.disconnect();
 			sizes.observe(both);
 			const pis = both.querySelector("[data-subagents-summary]");
 			if (pis !== null) sizes.observe(pis);
-			sizes.observe(own);
 			place();
 		};
 		// Pi's comes with its first subagent and goes with its last.
@@ -174,7 +188,7 @@ function useRoomForPis(line: React.RefObject<HTMLDivElement | null>): void {
 			sizes.disconnect();
 			comes.disconnect();
 		};
-	}, [line]);
+	}, [line, says]);
 }
 
 type Group = "ownGroupFailed" | "ownGroupRunning" | "ownGroupDone";

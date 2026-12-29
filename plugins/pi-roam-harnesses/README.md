@@ -148,6 +148,35 @@ A harness asks before it changes files or runs commands. By its own rules a comm
 
 A place can switch the harnesses off for itself and what is below it, as any model provider.
 
+## Its own subagents
+
+A harness may split its work by itself, such as Claude Code with its Explore agents. Those are its own: not Pi's, and not the ones [it starts through Pi](#a-harness-that-leads).
+
+<img src="docs/own.png" width="820" alt="A chat on Claude Code: beside Pi's Subagents a chip says Claude Code, 2 running, 1 failed; one is open in a tab with its task, its steps and its answer, and a line that says that Claude Code leads it, with Stop">
+
+- **A chip beside Pi's Subagents** says how many work and how many failed. Its list has each with its state, and what it is and its model where told. One under another says under which.
+- **A press opens one** in a tab: its task, thinking, steps, changes and answers, live while it works and there after a reload. The card in the chat opens it too.
+- **You read it and don't write to it:** the harness leads it, so write to the harness. **Stop** is there where the harness can stop one alone. Stop in the chat stops the harness and those of its subagents it can stop one by one; the others end as the harness ends them.
+- **A question of one** stands in the chat and in the Inbox, with its name before it. Only people answer.
+- **It never does more unasked than the chat may.** One that says it works in a mode that does more is stopped, and its tab says so. Only Claude Code tells that; with the others the harness's own rules hold.
+- None of them can start others through Pi. While one of Claude Code's or Codex's works, a call that doesn't say whose it is is refused too.
+- **At work at once** doesn't count them: they are part of their harness's one place.
+- The newest 200 of a chat are kept, and of each the newest 400 lines, with long texts cut. What one did is only sent to a page that has it open.
+
+| | Claude Code | Codex | OpenCode | Devin | Antigravity |
+| --- | --- | --- | --- | --- | --- |
+| How it tells them | ACP child sessions | ACP child sessions | a notification of its own | marks on its updates | its calls, with the subagent's id |
+| Name and state | yes | yes | yes | yes | the name if it starts one at a time; when one is done, it doesn't say: they count as done with the turn |
+| Task, thinking and words | yes | yes | not the task | yes | the task only |
+| Steps and changes | yes | yes | yes | yes | yes |
+| Model | once it answered | yes, with its effort | no | yes | no |
+| One under another | yes | yes | yes | yes | no |
+| Stop one alone | yes | while it works | no | no | no |
+
+Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with a stand-in only** that tells them in each of these ways.
+
+**After a turn** Claude Code's and Codex's may work on in the background. You see that here, for a quarter of an hour at most; then the harness is closed and they are marked as stopped. If one asks something then, nobody can be asked and it gets a no, which its tab says. What the harness itself says about them after its turn isn't shown.
+
 ## A harness that leads
 
 In a chat on **Claude Code** or **Codex**, ask it for help from others: "let Codex run the tests and Claude Code review this". It starts them beside it and goes on, and each one's report reaches it as a message. It starts [Pi's own agents](#pis-own-agents) the same way: "let a Pi agent on … look at the logs".
@@ -223,7 +252,7 @@ One that is to have it, or that would work in a folder where another already doe
 - `/compact` does nothing: a harness makes room in its context itself.
 - After you edit or branch a chat, the harness starts afresh and is told the text.
 - It gives no single answers beside a chat, so Council and Live Voice don't offer it.
-- A harness that says it works on in the background is not followed after its turn.
+- What a harness says after its turn isn't shown. Its own subagents that work on are: see [its part](#its-own-subagents).
 
 ## Harness conversations
 
@@ -257,6 +286,7 @@ CHROMIUM_BIN=<chromium> npm run shots -- [folder]
 CHROMIUM_BIN=<chromium> npm run shots:models -- [folder]
 CHROMIUM_BIN=<chromium> npm run shots:permission -- [folder]
 CHROMIUM_BIN=<chromium> npm run shots:lead -- [folder]
+CHROMIUM_BIN=<chromium> npm run shots:own -- [folder]
 ```
 
 ```text
@@ -272,6 +302,11 @@ engine/step.ts         the tool that shows a step, waits for it and asks people
 engine/prompt.ts       what a harness is told of the conversation
 engine/lead.ts         the MCP server a harness leads others with: its five tools, and every check of a call
 engine/children.ts     what a harness that leads asks for, done through Pi's own subagent tools
+engine/own-reading.ts  what each harness tells of its own subagents
+engine/own-kept.ts, engine/own-doc.ts, engine/own.ts
+                       them while they work, within limits; kept in the session, and told to the page
+engine/own-pill.tsx, engine/own-pane.tsx
+                       their chip and list beside Pi's, and the tab of one
 engine/worktree.ts     the folder a started one works in, and a git worktree of its own
 engine/slots.ts        how many work at once, where there is a limit
 levels.ts, engine/permissions.ts, engine/permissions-server.ts, engine/permission.tsx
@@ -297,6 +332,6 @@ contract.ts, acp/run.ts, runs.ts, store.ts, server.ts, worker.ts, conversation-*
 test/fake-harness.mjs, test/fake-acp.mjs, test/fake-list.mjs   the stand-ins the tests run
 ```
 
-The choice of model, effort and speed, and harnesses that start others, follow the idea of [T3 Code](https://github.com/pingdotgg/t3code) (MIT); none of its code is here.
+The choice of model, effort and speed, and harnesses that start others, and how a harness's own subagents are read, follow the idea of [T3 Code](https://github.com/pingdotgg/t3code) (MIT); none of its code is here.
 
 The conversation's ACP client began as the Antigravity conversation of `edgardo.antigravity`.

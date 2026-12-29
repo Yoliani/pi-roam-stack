@@ -276,7 +276,21 @@ export class OwnAgents {
 			return;
 		}
 		const isIts = update.senderSessionId === child.session;
-		child.sent.set(id, this.#add(child, { kind: isIts ? "agent" : "user", text: cut(text, TEXT_MAX) }));
+		const other = isIts ? this.of(asText(update.recipientSessionId)) : undefined;
+		const entry: Entry =
+			// What it asks one under it is a step of its own, not something it says.
+			other !== undefined
+				? {
+						kind: "tool",
+						call: `to-${id}`,
+						title: other.name || "Subagent",
+						tool: "think",
+						status: "done",
+						output: "",
+						input: cut(text, OUTPUT_MAX),
+					}
+				: { kind: isIts ? "agent" : "user", text: cut(text, TEXT_MAX) };
+		child.sent.set(id, this.#add(child, entry));
 	}
 
 	#called(child: Child, update: Json): void {
