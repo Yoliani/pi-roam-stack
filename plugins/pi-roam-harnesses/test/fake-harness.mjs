@@ -6,6 +6,9 @@
 //   { ask, always?, ends? }: ask before a command; `ends`: a "no" ends the turn, as with Codex and OpenCode
 //   { agent: [steps], title }: a subagent of its own, whose steps run while its call is open
 //   { mode }: change its mode by itself
+//   { lead: { name, arguments }, silent?, over?, gives up? }: call a tool of the MCP server it was given, over ACP, as the
+//     adapters do for their harness; `silent`: it shows no step; `over`: other parts of the request; `ends`: it gives the call up
+//     after so many ms; { leads: [...] }: several at once; { ask: …, lead }: after a person said yes. { mcp: { method, params } }: any request
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
 // them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
@@ -20,7 +23,6 @@
 // 2026-12-28, with made-up values where those were personal; its questions and steps follow ACP, not seen from the real one:
 //   { fields, message }: ask with an ACP form. { ask, options }: a permission's own options.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
 
 const { env } = process;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -156,6 +158,34 @@ let turn;
 let calls = 0;
 let questions = 0;
 const answers = new Map();
+/** The MCP servers it was given, as declared. */
+let servers = [];
+const META = {
+	"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+	"io.modelcontextprotocol/clientCapabilities": {},
+	"io.modelcontextprotocol/clientInfo": { name: "fake", version: "1" },
+};
+/** One request to that server; its answer as ACP carries it. */
+async function mcp(method, params, over = {}, ends) {
+	const id = `m${++questions}`;
+	const about = { serverId: servers[0]?.serverId ?? "none", requestId: `mcp:${id}`, method };
+	send({ id, method: "mcp/message", params: { ...about, params: { ...params, _meta: META }, ...over } });
+	if (ends !== undefined) setTimeout(() => send({ method: "$/cancel_request", params: { requestId: id } }), ends);
+	return new Promise((resolve) => forms.set(id, resolve));
+}
+/** A call of one of its tools, with the step a harness shows for it. */
+async function lead({ lead: called, silent, over, ends, asked }) {
+	const toolCallId = asked ?? `${process.pid}-${++calls}`;
+	const about = { toolCallId, title: `mcp__pi_agents__${called.name}`, kind: "other", rawInput: called.arguments };
+	if (!silent && !asked) update({ sessionUpdate: "tool_call", ...about, status: "pending" });
+	if (over?.late) await wait(over.late);
+	const answer = await mcp("tools/call", called, { sessionId: "s1", ...(!silent && { toolCallId }), ...over }, ends);
+	const result = answer.result ?? { isError: true, content: [{ text: JSON.stringify(answer) }] };
+	const words = result.content.map((part) => part.text).join("");
+	log({ led: called.name, isError: result.isError, words });
+	const status = result.isError ? "failed" : "completed";
+	if (!silent) update({ sessionUpdate: "tool_call_update", toolCallId, status, content: text(words) });
+}
 const forms = new Map();
 
 /** An ACP form: what came back, in words. */
@@ -193,6 +223,9 @@ async function run(steps) {
 			await wait(100);
 		}
 		if (step.tell !== undefined) update(step.tell);
+		if (step.mcp !== undefined) log({ mcp: await mcp(step.mcp.method, step.mcp.params, step.over) });
+		if (step.lead !== undefined && step.ask === undefined) await lead(step);
+		if (step.leads !== undefined) await Promise.all(step.leads.map((one) => lead({ lead: one })));
 		if (step.fields !== undefined) await askFields(step);
 		if (step.fail !== undefined) {
 			const { fail: message, code = -32603, data } = step;
@@ -224,6 +257,10 @@ async function run(steps) {
 			failed = option === "deny";
 		}
 		if (step.agent !== undefined) await run(step.agent);
+		if (step.lead !== undefined && !failed) {
+			await lead({ ...step, asked: toolCallId });
+			continue;
+		}
 		if (call.hold !== undefined) await until(call.hold);
 		if (turn === undefined) return;
 		const said =
@@ -251,11 +288,20 @@ const end = (stopReason) => {
 	turn = undefined;
 };
 
-createInterface({ input: process.stdin }).on("line", (line) => {
-	const { id, method, params, result } = JSON.parse(line);
-	if (method === undefined && forms.has(id)) return forms.get(id)(result ?? "refused");
+// As the adapters read: `readline` would end a line at U+2028 too.
+let rest = "";
+process.stdin.setEncoding("utf8").on("data", (data) => {
+	const lines = (rest + data).split("\n");
+	rest = lines.pop();
+	lines.forEach(heard);
+});
+function heard(line) {
+	const { id, method, params, result, error } = JSON.parse(line);
+	if (method === undefined && forms.has(id))
+		return forms.get(id)(result ?? (String(id).startsWith("m") ? { outer: error } : "refused"));
 	if (method === undefined) return answers.get(id)?.(result.outcome.optionId ?? result.outcome.outcome);
 	const said = params?.prompt?.at(-1).text;
+	if (params?.mcpServers !== undefined) servers = params.mcpServers;
 	log({
 		pid: process.pid,
 		cwd: process.cwd(),
@@ -268,6 +314,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			pictures: params.prompt.filter(({ type }) => type === "image").map(({ mimeType }) => mimeType),
 		}),
 		...(method === "initialize" && { client: params.clientCapabilities, args: process.argv.slice(2) }),
+		...(params?.mcpServers !== undefined && { servers: params.mcpServers }),
 		...(method === "session/set_config_option" && { set: `${params.configId}=${params.value}` }),
 	});
 	switch (method) {
@@ -297,6 +344,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 					protocolVersion: 1,
 					agentCapabilities: {
 						sessionCapabilities: { resume: {} },
+						...(env.FAKE_ACP_NO_MCP === undefined && { mcpCapabilities: { http: true, sse: false, acp: true } }),
 						promptCapabilities: { image: env.FAKE_ACP_NO_PICTURES === undefined },
 						...(env.FAKE_ACP_LIMITS && { quota: {} }),
 					},
@@ -362,4 +410,4 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return void run(steps).then(() => end("end_turn"));
 		}
 	}
-});
+}

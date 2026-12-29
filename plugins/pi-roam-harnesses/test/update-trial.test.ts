@@ -92,7 +92,7 @@ it("keeps the trial's lists, chats and settings, takes out what Devin's plan lac
 		owner,
 		async (ctx) => withTicks(await ctx.get(HarnessProvider.contract, at), "look")!.settings.value,
 	);
-	assert.deepEqual(settings, { levels: [{ harness: "opencode", level: "own" }], atOnce: 5 });
+	assert.deepEqual(settings, { levels: [{ harness: "opencode", level: "own" }], atOnce: 5, leads: true });
 	const told = await as(owner, async (ctx) => {
 		const { main } = await agentOf(chat, ctx);
 		const conversation = (await until(main, (key) => key !== null, ctx))!;

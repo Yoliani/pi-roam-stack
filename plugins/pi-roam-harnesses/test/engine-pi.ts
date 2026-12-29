@@ -41,7 +41,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { HarnessProvider, STEP_TOOL } from "../engine/contract.ts";
+import { HarnessProvider, HarnessProviderV3, STEP_TOOL } from "../engine/contract.ts";
 import { keyIn } from "../engine/rows.ts";
 import { commandVariable, HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
 import type { Level } from "../levels.ts";
@@ -254,13 +254,31 @@ export const startsAt = (harness: HarnessId, level: Level) =>
 /** The provider's settings as `who` holds them. */
 export const settingsAs = <T>(
 	who: PagePerson,
-	fn: (held: { rules?: RulesOf | undefined; levels?: LevelsOf | undefined }, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	fn: (
+		held: { rules?: RulesOf | undefined; levels?: LevelsOf | undefined; leading?: LeadingOf | undefined },
+		ctx: Ctx<PiRoamPrincipal>,
+	) => Promise<T>,
 ) =>
 	as(who, async (ctx) => {
-		const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
-		const [rules, levels] = [withTicks(held, "rules"), withTicks(held, "levels")];
-		return fn({ rules: rules as RulesOf | undefined, levels: levels as LevelsOf | undefined }, ctx);
+		// The tests of an update start with a 0.8.0.
+		const isNow = existsSync(join(plugin, "engine/lead.ts"));
+		const contract = (isNow ? HarnessProvider : HarnessProviderV3).contract as typeof HarnessProvider.contract;
+		const held = await ctx.get(contract, { workspace: root, thing: engines as never });
+		const [rules, levels, leading] = [
+			withTicks(held, "rules"),
+			withTicks(held, "levels"),
+			isNow ? withTicks(held, "leading") : undefined,
+		];
+		return fn(
+			{
+				rules: rules as RulesOf | undefined,
+				levels: levels as LevelsOf | undefined,
+				leading: leading as LeadingOf | undefined,
+			},
+			ctx,
+		);
 	});
+type LeadingOf = { setLeads(args: { leads: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown> };
 type LevelsOf = {
 	setLevel(args: { harness: HarnessId; level: Level }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
 };
@@ -295,6 +313,19 @@ export async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>, conv
 	const main = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
 	return ctx.get(AgentConversation, { session, conversation: conversation ?? main });
 }
+
+/** The chat goes on with another model, chosen by its owner. */
+export const goOnWith = (session: SessionId, model: string) =>
+	as(owner, async (ctx) => {
+		const held = await agentOf(session, ctx);
+		const conversation = (await until(held.main, (key) => key !== null, within("the main conversation", ctx)))!;
+		const choice = { provider: engines, model: ids.model(model), thinking: "off" as const };
+		await withTicks(held, "configure")!.setModel({ conversation, model: choice }, ctx);
+	});
+
+/** Stops the chat's own turn. */
+export const stopMain = (session: SessionId) =>
+	as(owner, async (ctx) => withTicks(await mainOf(session, ctx), "stop")!.abort(ctx));
 
 export function subagent(session: SessionId, name: string): Promise<ConversationKey> {
 	return as(owner, async (ctx) => {

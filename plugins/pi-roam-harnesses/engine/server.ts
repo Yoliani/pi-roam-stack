@@ -7,6 +7,7 @@
 
 import {
 	allow,
+	arr,
 	bool,
 	constant,
 	contribute,
@@ -14,11 +15,13 @@ import {
 	deny,
 	type EpochMs,
 	type FacetHost,
+	int,
 	invalid,
 	map,
 	obj,
 	type PiRoamPrincipal,
 	type Static,
+	str,
 } from "@earendil-works/pi-roam/v1";
 import {
 	DEFAULT_PROMPT_CACHE,
@@ -29,13 +32,14 @@ import {
 } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ModelDefinitions, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
-import { CONVERSATION_IDS } from "../harnesses.ts";
+import { CONVERSATION_IDS, HARNESS_ID_MAX, type HarnessId } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import {
 	definitionOf,
 	ENGINE_TYPE,
 	type EngineSettings,
 	EngineSettingsV2,
+	EngineSettingsV3,
 	effortsOf,
 	FIRST_SETTINGS,
 	HarnessFields,
@@ -48,6 +52,7 @@ import {
 	PROVIDER_NAME,
 	SETTINGS_ENV,
 	settingsForV2,
+	settingsForV3,
 	settingsFromV2,
 	withLevel,
 } from "./contract.ts";
@@ -58,10 +63,21 @@ import { Kept, keyIn, Rows } from "./rows.ts";
 
 /** Until the 0.8.0 that has levels. */
 const KeptV2 = obj({ settings: EngineSettingsV2, isOffered: bool() });
+/** 0.8.0's. */
+const KeptV3 = obj({
+	settings: EngineSettingsV3,
+	isOffered: bool(),
+	since: int({ min: 0 }),
+	before: arr(str<HarnessId>({ max: HARNESS_ID_MAX })),
+});
 const Settings = harnessesPlugin.thingValue(HarnessProvider, "provider-settings", {
-	// Version 1 knew four harnesses by name and version 2 any; version 3 has a level for each.
-	version: 3,
-	migrate: (old) => {
+	// Version 1 knew four harnesses by name and version 2 any; version 3 has a level for each, version 4 whether they lead.
+	version: 4,
+	migrate: (old, from) => {
+		if (from === 3) {
+			const kept = old as Static<typeof KeptV3>;
+			return { ...kept, settings: { ...kept.settings, leads: FIRST_SETTINGS.leads } };
+		}
 		const { settings, isOffered } = old as Static<typeof KeptV2>;
 		return { settings: settingsFromV2(settings), isOffered, since: 0, before: settings.unasked };
 	},
@@ -169,6 +185,7 @@ export function serveEngine(
 				state: { settings: settingsForV2 },
 				methods: { setAtOnce: { args: (args) => args, result: (result) => result } },
 			},
+			3: { state: { settings: settingsForV3 } },
 		},
 		values: [Settings, Cache, Learned],
 		implement: ({ thing, self }) => {
@@ -181,6 +198,7 @@ export function serveEngine(
 				settings: () => self.derive([kept.value], ([{ settings }]) => settings),
 				setAsks: ({ harness, asks }, ctx) => change((now) => withLevel(now, harness, asks ? "ask" : "own"), ctx),
 				setLevel: ({ harness, level }, ctx) => change((now) => withLevel(now, harness, level), ctx),
+				setLeads: ({ leads }, ctx) => change((now) => ({ ...now, leads }), ctx),
 				setAtOnce: ({ atOnce }, ctx) => change((now) => ({ ...now, atOnce }), ctx),
 				info: constant({
 					providerType: ENGINE_TYPE,

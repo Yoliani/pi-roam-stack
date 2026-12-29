@@ -9,6 +9,7 @@ import {
 	RowHeading,
 	RowList,
 	requestForm,
+	SwitchRow,
 	TerminalIcon,
 	type ThingSettingsProps,
 	thingPage,
@@ -45,9 +46,10 @@ function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessP
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { settings } = held.data;
-	const { atOnce } = settings;
+	const { atOnce, leads } = settings;
 	const rules = readOnly ? undefined : held.can.rules;
 	const levels = readOnly ? undefined : held.can.levels;
+	const leading = readOnly ? undefined : held.can.leading;
 	// Its own action: reading the lists takes a while, and the rest goes on.
 	const refreshing = useAction(held);
 	const manage = readOnly ? undefined : held.can.manage;
@@ -89,6 +91,14 @@ function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessP
 					{...(rules && {
 						onPick: (to: number) => void action.run((ctx) => rules.setAtOnce({ atOnce: to }, ctx)),
 					})}
+				/>
+				<SwitchRow
+					checked={leads}
+					data={{ "data-harness-leads": leads ? "on" : "off" }}
+					description={t("leadsNote")}
+					disabled={action.pending}
+					label={t("leads")}
+					onChange={leading && ((to: boolean) => void action.run((ctx) => leading.setLeads({ leads: to }, ctx)))}
 				/>
 				<ModelsRefreshedRow
 					refreshedAt={held.data.modelsRefreshedAt}

@@ -162,6 +162,7 @@ export const messages = harnessesPlugin.messages({
 		tickLook: "See its settings",
 		tickRules: "Change how harnesses start",
 		tickLevels: "Change what new chats with harnesses may do",
+		tickLeading: "Change whether harnesses start others",
 		questionTitle: "Answer a harness",
 		questionTooLong: "It can only be refused.",
 		settingsNote:
@@ -170,6 +171,9 @@ export const messages = harnessesPlugin.messages({
 		startsHow: (harness: string) => `${harness} works with its own tools and rules.`,
 		atOnce: "At work at once",
 		atOnceNote: "In one session. With a number, the others wait for a place. It counts from each one's next turn.",
+		leads: "Harnesses may start others",
+		leadsNote:
+			"Claude Code or Codex, when a chat works on it, can start other harnesses beside it. They may do no more than that chat, and use your plans.",
 		stepRan: (command: string) => `Ran ${command}`,
 		stepRunning: (command: string) => `Running ${command}`,
 		stepDone: (what: string) => what,
@@ -333,6 +337,7 @@ export const messages = harnessesPlugin.messages({
 		tickLook: "Ver sus ajustes",
 		tickRules: "Cambiar cómo se inician",
 		tickLevels: "Cambiar lo que pueden hacer los chats nuevos",
+		tickLeading: "Cambiar si los agentes externos inician otros",
 		questionTitle: "Responder a un agente externo",
 		questionTooLong: "Solo se puede rechazar.",
 		settingsNote:
@@ -341,6 +346,9 @@ export const messages = harnessesPlugin.messages({
 		startsHow: (harness: string) => `${harness} trabaja con sus propias herramientas y reglas.`,
 		atOnce: "A la vez",
 		atOnceNote: "En una sesión. Con un número, los demás esperan un lugar. Vale desde el próximo turno de cada uno.",
+		leads: "Los agentes externos pueden iniciar otros",
+		leadsNote:
+			"Claude Code o Codex, cuando un chat trabaja con uno de ellos, puede iniciar otros agentes externos a su lado. No pueden hacer más que ese chat, y usan tus planes.",
 		stepRan: (command: string) => `Ejecutó ${command}`,
 		stepRunning: (command: string) => `Ejecutando ${command}`,
 		stepDone: (what: string) => what,

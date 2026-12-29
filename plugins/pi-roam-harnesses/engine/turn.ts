@@ -6,13 +6,15 @@
 // shown so far may have to let another be seen: a harness's own subagent works on while its commands ask. Such a step is
 // passed, and told once more, as a new one, when it is over or asks itself.
 
+import { randomUUID } from "node:crypto";
 import type { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
-import { AcpError, AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
+import { AcpError, AcpProcess, asList, asRecord, asText, CLIENT_VERSION, initialize, type Json } from "../acp/acp.ts";
 import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
 import { HARNESSES, type HarnessId, levelOfMode } from "../harnesses.ts";
 import { type Level, rankOf } from "../levels.ts";
 import type { Field, Given as Filled } from "./contract.ts";
+import { answerLead, type LeadAnswer, type LeadCall, leadServer, refused as notDone } from "./lead.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
 import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
 import {
@@ -61,6 +63,8 @@ export type Step = {
 	asked: boolean;
 	/** No longer shown: news of it make a new step. */
 	passed: boolean;
+	/** A call of ours (`lead.ts`), which Pi shows itself. */
+	isLead: boolean;
 	readonly since: number;
 	news: number;
 };
@@ -69,6 +73,8 @@ export type TurnEvent =
 	| { readonly kind: "text"; readonly text: string }
 	| { readonly kind: "thought"; readonly text: string }
 	| { readonly kind: "step"; readonly step: Step }
+	/** It asks Pi for something of `lead.ts` and waits for `answer`. */
+	| { readonly kind: "lead"; readonly id: string; readonly call: LeadCall }
 	| { readonly kind: "done"; readonly reason: string }
 	| { readonly kind: "failed"; readonly error: Error };
 
@@ -78,6 +84,15 @@ type Given = {
 	readonly prompt: readonly Json[];
 	is: "taken" | "left" | "unsure";
 	told: Promise<void>;
+};
+
+/** A call of ours that waits for its answer. */
+type Waiting = {
+	/** The id of its message, which a taking back names. */
+	readonly message: unknown;
+	/** The harness's own call it belongs to; `""`: it didn't say. */
+	readonly step: string;
+	settle(answer: LeadAnswer): void;
 };
 
 /** The longest question a person is asked: what can't be read whole can't be allowed. */
@@ -120,6 +135,13 @@ export class HarnessTurns {
 	#held: Level;
 	/** Why that isn't the level asked for, in the harness's words. */
 	#refusal = "";
+	/** Whether it may start others. */
+	readonly leads: boolean;
+	/** The server it gets for that, by an id only its process knows. */
+	#leadId = "";
+	readonly #leading = new Map<string, Waiting>();
+	/** The harness's own calls that are calls of ours. */
+	readonly #leadSteps = new Set<string>();
 	readonly #folder: string;
 	readonly #launch: Launch;
 	#process: AcpProcess | undefined;
@@ -155,11 +177,16 @@ export class HarnessTurns {
 	isByItself = true;
 	/** The machine it works on; `""`: not known. */
 	machine = "";
+	/** The harnesses' provider, as the choice it was started by names it; `""`: not known. */
+	provider = "";
+	/** Where it works in a worktree of ours: what to say of it at the end of a turn. */
+	place: (() => Promise<string>) | undefined;
 	/** What was chosen for it, `effort` by Pi's name; none: its own default. */
 	#picked: (Choice & { readonly id: string }) | undefined;
 	#idle: NodeJS.Timeout | undefined;
 
-	constructor(harness: HarnessId, level: Level, folder: string, launch: Launch) {
+	constructor(harness: HarnessId, level: Level, folder: string, launch: Launch, leads = false) {
+		this.leads = leads;
 		this.harness = harness;
 		this.level = level;
 		this.#held = level;
@@ -274,8 +301,10 @@ export class HarnessTurns {
 				exited: () => {
 					if (this.#process === process) this.#process = undefined;
 				},
+				...(this.leads && { mcp: (request: Json, id: unknown) => this.#asksLead(request, id) }),
 				told: (method, params) => {
 					if (method === "quota/status_update") this.#limited(params);
+					if (method === "$/cancel_request") this.#takesBack(params.requestId);
 				},
 			},
 			this.#launch,
@@ -289,7 +318,13 @@ export class HarnessTurns {
 				pictures: asRecord(capabilities.promptCapabilities).image === true,
 				limits: Object.hasOwn(capabilities, "quota"),
 			};
-			const where = { cwd: process.folder ?? this.#folder, mcpServers: [] };
+			// Only a harness that takes a server over this very connection gets one.
+			const canLead = this.leads && asRecord(capabilities.mcpCapabilities).acp === true;
+			this.#leadId = canLead ? randomUUID() : "";
+			const where = {
+				cwd: process.folder ?? this.#folder,
+				mcpServers: canLead ? [leadServer(this.#leadId)] : [],
+			};
 			let opened: Json | undefined;
 			if (session !== "") {
 				const resumes = Object.hasOwn(asRecord(capabilities.sessionCapabilities), "resume");
@@ -483,6 +518,7 @@ export class HarnessTurns {
 		this.#given = [];
 		this.#newest.clear();
 		this.#steps.clear();
+		this.#leadSteps.clear();
 		this.#running = true;
 		this.count++;
 		this.#cancelled = false;
@@ -505,6 +541,7 @@ export class HarnessTurns {
 		}
 		clearInterval(look);
 		this.#running = false;
+		this.#dropLead();
 		for (const step of this.#newest.values()) {
 			step.question?.settle(undefined);
 			if (!isOver(step)) step.status = "cancelled";
@@ -526,6 +563,7 @@ export class HarnessTurns {
 		if (!this.#running) return;
 		if (this.#cancelled) return this.#ended;
 		this.#cancelled = true;
+		this.#dropLead();
 		for (const step of this.#newest.values()) step.question?.settle(undefined);
 		this.#process?.notify("session/cancel", { sessionId: this.#session });
 		const late = setTimeout(() => this.close(), STOP_MS);
@@ -539,7 +577,71 @@ export class HarnessTurns {
 		const process = this.#process;
 		this.#process = undefined;
 		this.#session = "";
+		this.#dropLead();
 		process?.close();
+	}
+
+	/** One request to the server it leads others with. */
+	async #asksLead(request: Json, message: unknown): Promise<Json> {
+		if (this.#leadId === "" || request.serverId !== this.#leadId) throw new AcpError(-32002, "No such MCP server");
+		// A session of its own subagents isn't the one that leads here.
+		const session = asText(request.sessionId);
+		if (session !== "" && this.#session !== "" && session !== this.#session)
+			throw new AcpError(-32602, "Only the agent of this chat itself may use this server");
+		const step = asText(request.toolCallId);
+		return answerLead(request, CLIENT_VERSION, (call) => {
+			if (!this.#running || this.#cancelled)
+				return Promise.resolve(notDone("This works only in the middle of your turn. Nothing was done."));
+			const id = `lead_${randomUUID()}`;
+			return new Promise((settle) => {
+				this.#leading.set(id, { message, step, settle });
+				if (step !== "") this.#hideLead(step);
+				this.#events.push({ kind: "lead", id, call });
+				this.#wake();
+			});
+		});
+	}
+
+	/** Its own call `call` is one of ours: Pi shows it, so it isn't shown twice. */
+	#hideLead(call: string): void {
+		this.#leadSteps.add(call);
+		const step = this.#newest.get(call);
+		if (step === undefined) return;
+		step.isLead = true;
+		this.#events = this.#events.filter((event) => event.kind !== "step" || event.step !== step);
+	}
+
+	/** What came of the call `id`; `isShown`: Pi shows it, else the harness's own step does. */
+	answer(id: string, answer: LeadAnswer, isShown = true): void {
+		const waiting = this.#leading.get(id);
+		if (waiting === undefined) return;
+		this.#leading.delete(id);
+		if (!isShown) {
+			this.#leadSteps.delete(waiting.step);
+			const step = this.#newest.get(waiting.step);
+			if (step !== undefined) {
+				step.isLead = false;
+				// It was taken out before anybody saw it: its end makes it seen.
+				step.passed = true;
+			}
+		}
+		waiting.settle(answer);
+	}
+
+	/** It gave up a call: one that nobody began isn't done any more. */
+	#takesBack(message: unknown): void {
+		for (const [id, waiting] of this.#leading) {
+			if (waiting.message !== message) continue;
+			this.#events = this.#events.filter((event) => event.kind !== "lead" || event.id !== id);
+			this.answer(id, notDone("You gave this up before it was done. Look with `children` whether it happened."));
+		}
+	}
+
+	/** The turn is over: nobody waits for its calls. */
+	#dropLead(): void {
+		this.#events = this.#events.filter(({ kind }) => kind !== "lead");
+		for (const id of [...this.#leading.keys()])
+			this.answer(id, notDone("Your turn ended before this was done. Look with `children` whether it happened."));
 	}
 
 	step(key: string): Step | undefined {
@@ -584,7 +686,9 @@ export class HarnessTurns {
 	/** Whether `step`, still at work, has to let a later one be seen: one that asks, or any once it was long shown. */
 	hides(step: Step): boolean {
 		const long = Date.now() - step.since > SHOWN_MS;
-		return this.#events.some((event) => event.kind === "step" && (long || event.step.question !== undefined));
+		return this.#events.some(
+			(event) => event.kind === "lead" || (event.kind === "step" && (long || event.step.question !== undefined)),
+		);
 	}
 
 	/** `step` is shown no longer: what comes of it makes a new one. */
@@ -599,6 +703,7 @@ export class HarnessTurns {
 			...step,
 			key: `${step.call}#${this.#steps.size}`,
 			passed: false,
+			isLead: false,
 			asked: false,
 			refused: false,
 			since: Date.now(),
@@ -702,6 +807,7 @@ export class HarnessTurns {
 			refused: false,
 			asked: false,
 			passed: false,
+			isLead: this.#leadSteps.has(call),
 			since: now,
 			news: now,
 		};
@@ -719,8 +825,8 @@ export class HarnessTurns {
 		step.output = cut(said || (more && step.output + more) || rawOutputOf(update), OUTPUT_MAX) || step.output;
 		if (known === undefined) {
 			this.#newest.set(call, step);
-			this.#told(step);
-		} else if (step.passed && isOver(step) && !wasOver) return this.#again(step);
+			if (!step.isLead) this.#told(step);
+		} else if (step.passed && !step.isLead && isOver(step) && !wasOver) return this.#again(step);
 		else this.#wake();
 		return step;
 	}
@@ -770,7 +876,7 @@ export class HarnessTurns {
 	#ask(request: Json): Promise<string | undefined> {
 		if (!this.#running || this.#cancelled) return Promise.resolve(undefined);
 		let step = this.#stepped(asRecord(request.toolCall));
-		if (step.passed) step = this.#again(step);
+		if (step.passed || step.isLead) step = this.#again(step);
 		const input = step.input === undefined || JSON.stringify(step.input) === "{}" ? "" : detailOf(step.input);
 		const detail = [step.changes, input].filter((text) => text !== "").join("\n\n") || step.output || step.file;
 		const isWhole = detail.length <= DETAIL_MAX && detail !== "";

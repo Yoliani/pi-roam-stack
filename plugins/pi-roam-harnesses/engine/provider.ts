@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	CODEMODE_TOOL_NAME,
 	CompactionTask,
 	type ConversationId,
 	chord,
@@ -27,6 +28,7 @@ import {
 	GenerationTask,
 	getCurrentTools,
 	hook,
+	LiveDoc,
 	type Message,
 	type SimpleStreamOptions,
 	type TranscriptContext,
@@ -48,6 +50,7 @@ import { HARNESS_IDS, HARNESSES, type HarnessId, offeredLevel } from "../harness
 import type { Level } from "../levels.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { Answer } from "./answer.ts";
+import { aboutChildren, type Child, type Leader, lead } from "./children.ts";
 import {
 	ENGINE_API,
 	ENGINE_TYPE,
@@ -61,6 +64,7 @@ import {
 	STEP_TOOL,
 	speedIn,
 } from "./contract.ts";
+import { type LeadCall, refused as notDone } from "./lead.ts";
 import { type Choice, HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
 import { NowDoc, serveNow } from "./now-doc.ts";
 import { TurnPermission } from "./permissions.ts";
@@ -68,6 +72,7 @@ import { CUT, endsInMessage, FOR_AN_AGENT, isByPerson, personOf, saidIn, type To
 import { Slots } from "./slots.ts";
 import { stepTool } from "./step.ts";
 import { HarnessTurns, refusedBy } from "./turn.ts";
+import { isOurs, type Shell, worktreeAt } from "./worktree.ts";
 
 /**
  * A conversation's harness sessions, by harness: `told`, the time of the newest message it was given (0: none);
@@ -93,7 +98,12 @@ const REPLY_TOOL = "reply";
 const KEEP_MS = 300;
 /** How long the end of an answer waits for that at most. */
 const TELL_MS = 2_000;
+/** How long a command for a folder or a worktree may take. */
+const SHELL_MS = 60_000;
+/** The most of what it prints that is kept. */
+const SHELL_MAX = 100_000;
 
+type Env = NonNullable<Awaited<ReturnType<OpenHarness["env"]>>>;
 type Model = {
 	readonly id: string;
 	readonly api: string;
@@ -103,6 +113,8 @@ type Model = {
 };
 /** What a request's model is, for the harness: one of its own (`""`: the one it has by itself), and its speed. */
 type Picked = {
+	/** As Pi's lists have it. */
+	readonly id: string;
 	readonly model: string;
 	readonly speed: string;
 	readonly hasNone: boolean;
@@ -185,6 +197,8 @@ class Engine {
 	readonly #runtime: RegistryValue<WorkerRuntime>;
 	readonly #turns = new Map<ConversationId, HarnessTurns>();
 	readonly #slots = new Slots();
+	/** What to take back when a call of code mode for a harness that leads fails, by the call's id. */
+	readonly #undo = new Map<string, () => Promise<void>>();
 	readonly #settings: RegistryValue<SessionSettings | undefined | null>;
 	/** The turn of each conversation in which its parent was told that it waits. */
 	readonly #toldWaits = new Map<ConversationId, number>();
@@ -219,6 +233,7 @@ class Engine {
 			const out = new Answer(model);
 			const harness = harnessIn(model.id);
 			const picked = {
+				id: model.id,
 				model: ownModelIn(model.id),
 				speed: speedIn(model.id),
 				hasNone: model.thinkingLevelMap?.off === "off",
@@ -278,6 +293,8 @@ class Engine {
 			await turn.cancel();
 			leave();
 		}
+		// What came of what it asked Pi for in the turn under way.
+		for (const one of messages) if (one.role === "toolResult") await this.#led(turn, one);
 		const { durable } = this.#harness.value!;
 		const { stored, isSubagent, isFork, branchOf } = await durable.commit(async (tx) => {
 			const record = await tx.conversation(conversation);
@@ -297,6 +314,12 @@ class Engine {
 			throw new Error(
 				`${title} works with its own tools, so it can't answer in a \`schema\`. Start it without one, and say in the task how to answer.`,
 			);
+		// Only the chat itself leads, one level deep, where Pi's agents may start subagents at all.
+		const leads =
+			settings.leads &&
+			!isSubagent &&
+			this.#mainOf() === conversationKey(conversation) &&
+			getCurrentTools(messages).some(({ name }) => name === CODEMODE_TOOL_NAME);
 		const keep = (change: Partial<typeof NEW_SESSION>) =>
 			durable.commit(async (tx) => {
 				const { sessions } = await tx.doc(SessionsDoc, conversation);
@@ -316,7 +339,7 @@ class Engine {
 						signal,
 					);
 		const level = offeredLevel(harness, chosen);
-		if (turn !== undefined && turn.level !== level && !turn.unread) leave();
+		if (turn !== undefined && (turn.level !== level || turn.leads !== leads) && !turn.unread) leave();
 		// Stopped while it starts: nothing to ask it, its process goes.
 		const abort = () => void (turn?.running === true ? turn.cancel() : turn?.close());
 		signal?.addEventListener("abort", abort, { once: true });
@@ -353,7 +376,7 @@ class Engine {
 					for (const event of turn.rest())
 						if (event.kind === "text" || event.kind === "thought") out.said(event.kind, event.text);
 					// How much it may do changed: it starts anew for that, in the same session of its own.
-					if (turn.level !== level) leave();
+					if (turn.level !== level || turn.leads !== leads) leave();
 				}
 				if (this.#slots.isFull(conversation, limit))
 					out.said(
@@ -363,7 +386,7 @@ class Engine {
 				await this.#slots.take(conversation, limit, signal);
 				try {
 					if (turn === undefined) {
-						const started = await this.#start(harness, level, conversation, signal);
+						const started = await this.#start(harness, level, conversation, { isSubagent, leads }, signal);
 						turn = started;
 						this.#turns.set(conversation, started);
 						this.#follow(started, conversation);
@@ -386,6 +409,7 @@ class Engine {
 						told.isTask && opened.fresh ? FOR_AN_AGENT : "",
 						told.before,
 						isCut ? CUT : "",
+						isCut && leads ? aboutChildren(await this.#childrenOf(conversation)) : "",
 					]);
 					turn.start(prompt, () => this.#slots.give(conversation));
 				} catch (error) {
@@ -402,6 +426,18 @@ class Engine {
 				}
 				if (under.usage !== undefined) out.used(under.usage.used, await this.#spent(under, conversation));
 				if (event.kind === "step") return out.steps([event.step, ...under.together()], harness);
+				if (event.kind === "lead") {
+					const { id, call } = event;
+					const done = leads
+						? await this.#lead(under, picked, options?.reasoning, conversation, call, signal)
+						: { answer: notDone("A person switched off that harnesses start others. Nothing was done.") };
+					if ("answer" in done) {
+						under.answer(id, done.answer, false);
+						continue;
+					}
+					if (done.undo !== undefined) this.#undo.set(id, done.undo);
+					return out.call(id, CODEMODE_TOOL_NAME, { code: done.code });
+				}
 				if (event.kind === "failed") throw event.error;
 				if (event.reason === "cancelled") {
 					await this.#endTurn(under, keep);
@@ -420,6 +456,8 @@ class Engine {
 						`${title} didn't say whether it took what you wrote while it worked. If its answer leaves it out, send it again.`,
 					);
 				await keep({ isOpen: false });
+				const place = await under.place?.();
+				if (place !== undefined && place !== "") out.note(place);
 				if (event.reason !== "end_turn") out.note(endOf(title, event.reason, under));
 				await told(under);
 				return out.done(event.reason === "max_tokens" ? "length" : "stop");
@@ -489,6 +527,108 @@ class Engine {
 			return told.filter(({ at }) => at > 0).sort((a, b) => b.at - a.at)[0]?.harness;
 		}, BACKGROUND_CONTEXT);
 		return { conversation: main, harness: worked ?? null };
+	}
+
+	/** The session's main conversation, once it is known. */
+	#mainOf(): ConversationKey | undefined {
+		const settings = this.#settings.value;
+		return settings?.known === true ? settings.main : undefined;
+	}
+
+	/** Gives the harness what came of its call, and takes back what a failed one had made. */
+	async #led(turn: HarnessTurns | undefined, result: Extract<Message, { role: "toolResult" }>): Promise<void> {
+		const { toolCallId: id, isError, content } = result;
+		if (!id.startsWith("lead_")) return;
+		const undo = this.#undo.get(id);
+		this.#undo.delete(id);
+		if (isError)
+			await undo?.().catch((error: unknown) =>
+				reportError("harnesses: a worktree nobody uses", error, BACKGROUND_CONTEXT),
+			);
+		const text = content.map((part) => (part.type === "text" ? part.text : "")).join("");
+		// Without what code mode says of its script.
+		turn?.answer(id, { isError, text: text.replace(/^Script [\s\S]*?\nOutput:\n/, "") });
+	}
+
+	/** The subagents of `main` that a harness works on, as they are now. */
+	async #childrenOf(main: ConversationId): Promise<Child[]> {
+		const settings = this.#settings.value;
+		if (settings?.known !== true) return [];
+		const modelOf = (one: ConversationKey) => settings.conversations.get(one)?.model ?? settings.model;
+		const provider = modelOf(conversationKey(main))?.provider;
+		const own = [...settings.conversations].flatMap(([key, { name, archived, location }]) => {
+			const model = modelOf(key);
+			const isLed = name !== undefined && archived !== true && model != null && model.provider === provider;
+			return isLed && harnessIn(model.model) !== undefined ? [{ key, name, model: model.model, location }] : [];
+		});
+		const here = settings.conversations.get(conversationKey(main))?.location ?? settings.location;
+		return this.#harness.value!.durable.commit(async (tx) => {
+			const children: Child[] = [];
+			for (const { key, name, model, location } of own) {
+				const { run } = await tx.doc(LiveDoc, conversationId(key));
+				children.push({
+					conversation: key,
+					name,
+					model,
+					// One on another machine shares no folder with it.
+					folder:
+						location == null || location.folder === here?.folder
+							? null
+							: location.machine === here?.machine
+								? location.folder
+								: "",
+					isWorking: run !== undefined,
+					waits: this.#turns.get(conversationId(key))?.waits ?? "",
+				});
+			}
+			return children;
+		}, BACKGROUND_CONTEXT);
+	}
+
+	/** Makes a script of what the harness of `conversation` asks for, or refuses it (`children.ts`). */
+	async #lead(
+		turn: HarnessTurns,
+		picked: Picked,
+		effort: SimpleStreamOptions["reasoning"],
+		conversation: ConversationId,
+		call: LeadCall,
+		signal: AbortSignal | undefined,
+	): Promise<Awaited<ReturnType<typeof lead>>> {
+		const settings = this.#settings.value;
+		const key = conversationKey(conversation);
+		const own = settings?.known === true ? (settings.conversations.get(key)?.model ?? settings.model) : null;
+		// Between two pieces a person may have gone on with another model: then it leads no more, nor starts one on that.
+		const isOurs = own != null && own.provider === turn.provider && harnessIn(own.model) === turn.harness;
+		if (settings?.known !== true || !isOurs)
+			return { answer: notDone("This chat goes on with another model. Nothing was done.") };
+		const { env } = await this.#placeOf(turn.harness, conversation, signal);
+		const leader: Leader = {
+			provider: own.provider,
+			model: picked.id,
+			effort: effort ?? "off",
+			harness: turn.harness,
+			level: turn.level,
+			folder: env.cwd,
+			shell: this.#shellIn(env),
+			children: () => this.#childrenOf(conversation),
+			isTaken: (name) => {
+				const now = this.#settings.value;
+				return (
+					now?.known === true &&
+					[...now.conversations.values()].some((one) => one.name === name && one.archived !== true)
+				);
+			},
+		};
+		try {
+			const done = await lead(call, leader);
+			// Stopped meanwhile: nothing is started any more.
+			if (signal?.aborted === true && "undo" in done) await done.undo?.();
+			signal?.throwIfAborted();
+			return done;
+		} catch (error) {
+			signal?.throwIfAborted();
+			return { answer: notDone(error instanceof Error ? error.message : String(error)) };
+		}
 	}
 
 	/** Tells the chat it was started from, once in a turn, that a subagent waits for a person. */
@@ -646,15 +786,9 @@ class Engine {
 			);
 	}
 
-	/** A harness for `conversation`, in the folder and on the machine it works on, while the agents may work there. */
-	async #start(
-		harness: HarnessId,
-		level: Level,
-		conversation: ConversationId,
-		signal: AbortSignal | undefined,
-	): Promise<HarnessTurns> {
-		const { title, starts, notInApp } = HARNESSES[harness];
-		const { args = [], env: variables } = (level === "own" ? undefined : starts[level]) ?? {};
+	/** The folder and the machine `conversation` works on, while the agents may work there. */
+	async #placeOf(harness: HarnessId, conversation: ConversationId, signal: AbortSignal | undefined) {
+		const { title } = HARNESSES[harness];
 		const open = this.#harness.value!;
 		const own = withChordHost(this.#runtime.value.host, BACKGROUND_CONTEXT);
 		const context = signal === undefined ? own : withAbortSignal(signal, own);
@@ -665,6 +799,55 @@ class Engine {
 			throw new Error(
 				`${title} wasn't started: the agents of this session may not work on that machine, or it can't be reached now.`,
 			);
+		return { env, location };
+	}
+
+	/** Runs short commands in `env`, each for a minute at most. */
+	#shellIn(env: Env): Shell {
+		const context = withChordHost(this.#runtime.value.host, BACKGROUND_CONTEXT);
+		return async (script, args) => {
+			const said = { out: "", err: "" };
+			const reads = (to: "out" | "err") => {
+				const decoder = new TextDecoder();
+				return (bytes: Uint8Array) => {
+					said[to] = (said[to] + decoder.decode(bytes, { stream: true })).slice(0, SHELL_MAX);
+				};
+			};
+			// Git may stand where only a login shell looks.
+			const line = `PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; export PATH\n${script}`;
+			const program = await this.#starter.value.start(
+				env,
+				{ argv: ["/bin/sh", "-c", line, "sh", ...args], onStdout: reads("out"), onStderr: reads("err") },
+				context,
+			);
+			program.closeStdin();
+			let isLate = false;
+			const late = setTimeout(() => {
+				isLate = true;
+				program.close();
+			}, SHELL_MS);
+			try {
+				const code = await program.exited;
+				if (isLate) throw new Error("It took longer than a minute, so it was stopped.");
+				return { code, ...said };
+			} finally {
+				clearTimeout(late);
+			}
+		};
+	}
+
+	/** A harness for `conversation`, where that works. */
+	async #start(
+		harness: HarnessId,
+		level: Level,
+		conversation: ConversationId,
+		{ isSubagent, leads }: { readonly isSubagent: boolean; readonly leads: boolean },
+		signal: AbortSignal | undefined,
+	): Promise<HarnessTurns> {
+		const { starts, notInApp } = HARNESSES[harness];
+		const { args = [], env: variables } = (level === "own" ? undefined : starts[level]) ?? {};
+		const { env, location } = await this.#placeOf(harness, conversation, signal);
+		const own = withChordHost(this.#runtime.value.host, BACKGROUND_CONTEXT);
 		const launch: Launch = async (argv, _cwd, { stdout, stderr }) => {
 			const program = await this.#starter.value.start(
 				env,
@@ -683,8 +866,21 @@ class Engine {
 				exited: program.exited.then((code) => `exit ${code}`),
 			};
 		};
-		const turns = new HarnessTurns(harness, level, env.cwd, launch);
+		const turns = new HarnessTurns(harness, level, env.cwd, launch, leads);
 		turns.machine = location.machine;
+		const settings = this.#settings.value;
+		// What answers now is this provider, so the choice names it.
+		if (settings?.known === true)
+			turns.provider =
+				(settings.conversations.get(conversationKey(conversation))?.model ?? settings.model)?.provider ?? "";
+		// Who started it reads where its work is, whatever it says of that itself.
+		if (isSubagent && isOurs(env.cwd))
+			turns.place = async () => {
+				const tree = await worktreeAt(this.#shellIn(env), env.cwd).catch(() => undefined);
+				return tree === undefined
+					? ""
+					: `Where the work is: ${tree.branch === "" ? "no branch" : `the branch ${tree.branch}`}, in ${tree.top}. Nobody merged or removed it.`;
+			};
 		return turns;
 	}
 }

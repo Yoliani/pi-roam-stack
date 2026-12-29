@@ -82,6 +82,18 @@ export class Answer {
 		this.#end("toolUse");
 	}
 
+	/** Ends with a call of a tool of Pi's own, which Pi checks and runs as any agent's. */
+	call(id: string, name: string, args: { readonly code: string }): void {
+		this.#endBlock();
+		const partial = this.#message;
+		const toolCall = { type: "toolCall" as const, id, name, arguments: { ...args } };
+		const contentIndex = partial.content.push(toolCall) - 1;
+		this.stream.push({ type: "toolcall_start", contentIndex, partial });
+		this.stream.push({ type: "toolcall_delta", contentIndex, delta: JSON.stringify(args), partial });
+		this.stream.push({ type: "toolcall_end", contentIndex, toolCall, partial });
+		this.#end("toolUse");
+	}
+
 	done(reason: "stop" | "length"): void {
 		this.#endBlock();
 		this.#end(reason);

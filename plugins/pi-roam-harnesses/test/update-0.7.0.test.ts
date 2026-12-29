@@ -100,6 +100,6 @@ it("keeps the models 0.7.0 learned, its chats and its choices, and joins those t
 		const at = { workspace: root, thing: engines as never };
 		return withTicks(await ctx.get(HarnessProvider.contract, at), "look")!.settings.value;
 	});
-	assert.deepEqual(settings, { levels: [], atOnce: 0 });
+	assert.deepEqual(settings, { levels: [], atOnce: 0, leads: true });
 	assert.deepEqual(t.errors, []);
 });

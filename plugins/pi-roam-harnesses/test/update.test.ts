@@ -129,7 +129,11 @@ it("keeps settings, chats, questions and the older conversations of 0.6.0, and o
 			const held = withTicks(await ctx.get(HarnessProvider.contract, at), "rules")!;
 			return { held, value: held.settings.value, ctx };
 		});
-	assert.deepEqual((await settings()).value, { levels: [{ harness: "opencode", level: "own" }], atOnce: 2 });
+	assert.deepEqual((await settings()).value, {
+		levels: [{ harness: "opencode", level: "own" }],
+		atOnce: 2,
+		leads: true,
+	});
 	// The question asked before reads as it was, whatever became of it.
 	assert.equal((await questionOf(question)).title, "npm test");
 	assert.ok(await as(owner, async (ctx) => (await ctx.get(Request, { request: question })) !== undefined));
@@ -141,7 +145,7 @@ it("keeps settings, chats, questions and the older conversations of 0.6.0, and o
 	});
 	await restart();
 	const own = ["opencode", "devin"].map((harness) => ({ harness, level: "own" }));
-	assert.deepEqual((await settings()).value, { levels: own, atOnce: 2 });
+	assert.deepEqual((await settings()).value, { levels: own, atOnce: 2, leads: true });
 	assert.deepEqual(await saidThere(), ["beside", "heard: beside"]);
 	assert.deepEqual(answers(await viewOf(chat)), ["heard: one", "heard: two"]);
 	const names = (await offered(root)).flatMap(({ models }) => models.map(({ model }) => String(model)));

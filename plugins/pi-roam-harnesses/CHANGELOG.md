@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0] - 2026-12-28
+
+- **A harness can lead.** In a chat on Claude Code or Codex, the harness starts other harnesses beside it, writes to them, stops them and hears each one's report, as Pi's agent does. Ask it, such as "let Codex run the tests and Claude Code review this".
+- They show in the chat as any subagent, each with its own model, effort, speed and folder.
+- **They may do no more than the chat they were started from,** and start nobody themselves. In a chat that isn't on Bypass they stay in its folder.
+- **A git worktree and a branch of its own** for one that is to have it, and for one that would work where another already does. Its report names both. Nothing is merged or removed by itself.
+- After a restart of Pi the harness is told which of its agents are there, so none starts twice.
+- **Harnesses may start others** in the settings switches it off. It is on by default.
+- OpenCode, Antigravity and Devin can be started this way, but don't lead yet.
+- Your settings, chats and choices stay as they are. What is stored got a new version, so going back to 0.8.0 afterwards isn't possible without a backup.
+- Tried with a stand-in only. Of the real Claude Code and Codex, just that their adapters offer the connection it needs.
+
 ## [0.8.0] - 2026-12-28
 
 - **New chats with a harness ask nothing (Bypass).** The harness changes files and runs any command, also outside its folder, and text it reads, such as a web page or an issue, can lead it to do so. This replaces "asks first" as what new chats and new subagents start with, also when an agent starts them, so agents can start Antigravity and Devin too. Chats you have go on asking, and what an Admin had set stays.

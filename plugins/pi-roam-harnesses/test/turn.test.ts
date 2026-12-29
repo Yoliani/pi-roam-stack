@@ -176,3 +176,28 @@ it("keeps a thousand models of a harness, the first ones and those that were at 
 	// It stays so when it isn't the one at work any more.
 	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, atWork(0)), first);
 });
+
+it("drops a call to start another agent that the harness gave up, or whose turn ended, before anybody began it", async () => {
+	const turn = new HarnessTurns("codex", "bypass", folder, launchHere, true);
+	await turn.open("");
+	const lead = { name: "delegate", arguments: { name: "a", task: "x" } };
+	turn.start(`script:${JSON.stringify([{ lead, ends: 50 }, { say: "gave up" }])}`, () => {});
+	const led = () =>
+		readFileSync(join(folder, "log"), "utf8")
+			.split("\n")
+			.filter((line) => line.includes('"led"'));
+	while (led().length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+	const kinds = [];
+	for (;;) {
+		const { kind } = await turn.next(undefined);
+		kinds.push(kind);
+		if (kind === "done") break;
+	}
+	assert.ok(!kinds.includes("lead"), kinds.join());
+	assert.match(led()[0]!, /gave this up/);
+	turn.start(`script:${JSON.stringify([{ lead }])}`, () => {});
+	const event = await turn.next(undefined);
+	assert.equal(event.kind, "lead");
+	await turn.cancel();
+	turn.close();
+});

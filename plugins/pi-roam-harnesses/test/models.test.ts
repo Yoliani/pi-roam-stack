@@ -221,7 +221,9 @@ it("reads what 0.7.0 kept: one model of its efforts, and every choice of then st
 		window: 5,
 		models: [one("big", "BIG", { efforts: ["low", "high"], window: 9, isUsed: true }), one("small", "SMALL")],
 	});
-	const rows = modelsOf({ levels: [], atOnce: 0 }, known).filter(({ model }) => model.startsWith("devin/"));
+	const rows = modelsOf({ levels: [], atOnce: 0, leads: true }, known).filter(({ model }) =>
+		model.startsWith("devin/"),
+	);
 	assert.deepEqual(
 		rows.map(({ model, thinkingLevels }) => [String(model), thinkingLevels.join(" ")]),
 		[

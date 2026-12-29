@@ -40,10 +40,12 @@ export const EngineSettings = obj({
 	levels: arr(obj({ harness: HarnessName, level: Level })),
 	/** How many work at once in one session, the others wait; 0: no limit. */
 	atOnce: int({ min: 0, max: 20 }),
+	/** Whether a harness that a chat works on may start others beside it. */
+	leads: bool(),
 });
 export type EngineSettings = Static<typeof EngineSettings>;
 
-export const FIRST_SETTINGS: EngineSettings = { levels: [], atOnce: 0 };
+export const FIRST_SETTINGS: EngineSettings = { levels: [], atOnce: 0, leads: true };
 
 export const levelFor = ({ levels }: EngineSettings, harness: HarnessId): Level =>
 	levels.find((one) => one.harness === harness)?.level ?? FIRST_LEVEL;
@@ -52,6 +54,17 @@ export const levelFor = ({ levels }: EngineSettings, harness: HarnessId): Level 
 export const withLevel = (settings: EngineSettings, harness: HarnessId, level: Level): EngineSettings => ({
 	...settings,
 	levels: [...settings.levels.filter((one) => one.harness !== harness), { harness, level }],
+});
+
+/** 0.8.0: no harness started others. */
+export const EngineSettingsV3 = obj({
+	levels: arr(obj({ harness: HarnessName, level: Level })),
+	atOnce: int({ min: 0, max: 20 }),
+});
+/** For a holder of then, such as a page still open over the update. */
+export const settingsForV3 = ({ levels, atOnce }: EngineSettings): Static<typeof EngineSettingsV3> => ({
+	levels,
+	atOnce,
 });
 
 /** Until the 0.8.0 that has levels: `unasked`, the harnesses started by their own settings; every other one asked first. */
@@ -64,6 +77,7 @@ const AT_ONCE_THEN = 3;
 export const settingsFromV2 = ({ unasked, atOnce }: EngineSettingsV2): EngineSettings => ({
 	levels: unasked.map((harness) => ({ harness, level: "own" })),
 	atOnce: atOnce === AT_ONCE_THEN ? 0 : atOnce,
+	leads: FIRST_SETTINGS.leads,
 });
 
 /** For a holder of then, such as a page still open over the update. */
@@ -102,14 +116,24 @@ export const HarnessProviderV2 = HarnessProviderV1.evolve((e) =>
 );
 
 /** Version 3: how much each may do in a new chat, and no limit at once. */
-export const HarnessProvider = HarnessProviderV2.evolve(
+export const HarnessProviderV3 = HarnessProviderV2.evolve(
 	(e) =>
 		e
-			.state("settings", EngineSettings)
+			.state("settings", EngineSettingsV3)
 			.method("setAtOnce", obj({ atOnce: int({ min: 0, max: 20 }) }), nul())
 			.addMethod("setLevel", obj({ harness: HarnessName, level: Level }), nul())
 			.addTick("levels", { label: messages.message("tickLevels"), gives: ["look", "setLevel"] }),
 	{ for: { levels: "people" }, atLeast: { levels: admin } },
+);
+
+/** Version 4: whether a harness may start others. */
+export const HarnessProvider = HarnessProviderV3.evolve(
+	(e) =>
+		e
+			.state("settings", EngineSettings)
+			.addMethod("setLeads", obj({ leads: bool() }), nul())
+			.addTick("leading", { label: messages.message("tickLeading"), gives: ["look", "setLeads"] }),
+	{ for: { leading: "people" }, atLeast: { leading: admin } },
 );
 
 export type HarnessProviderId = IdOf<typeof HarnessProvider>;
