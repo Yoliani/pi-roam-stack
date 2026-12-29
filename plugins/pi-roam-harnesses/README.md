@@ -197,7 +197,7 @@ One that is to have it, or that would work in a folder where another already doe
 - Whether a harness asks before it uses one of the five is up to its own rules; a question of it reaches you as any other. It is told that `delegate`, `message` and `stop` change things and that the first two reach further than its folder.
 - A harness whose adapter doesn't offer that connection gets no such tools.
 
-**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): Pi's own agents, worktrees, a restart during a call, and leading in any other permission than Bypass.
+**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report; and with 0.9.1, each started one agent of Pi's, which wrote a file, and asked nothing. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): worktrees, a restart during a call, and leading in any other permission than Bypass.
 
 ## What it can do, and where
 
