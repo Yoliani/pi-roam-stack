@@ -14,7 +14,9 @@
 - A report that comes while OpenCode, Antigravity or Devin works no longer cuts its turn: it gets it when the turn is over. What you write still reaches it at the next step.
 - **Fixed: a report could get lost.** When Codex refused one in the middle of its turn, or one came just as a turn ended, the harness never heard it.
 - What is stored got new parts and none changed, so your chats and settings stay as they are.
-- Tried with a stand-in that speaks as each harness's program does, or as other programs read it. No real harness was asked to start a subagent of its own yet, nor OpenCode, Antigravity or Devin to lead.
+- **Tried with the real ones** on 2026-12-29, all on Bypass. Leading: OpenCode, Antigravity and Devin each started Codex and then Claude Code, heard both and told what they said. Subagents of their own, one each: Codex's, Devin's and OpenCode's showed as they should.
+- That showed two faults, mended since and tried with a stand-in only: Claude Code's subagent stood as stopped though it was done, and Antigravity's wasn't shown at all. Antigravity tells only that it starts one, so that one has a name, a task and a state, and no steps.
+- Antigravity keeps the key of its connection in its own file of the conversation, which only your account can read. The key ends with the process: see the README.
 
 ## [0.9.1] - 2026-12-28
 

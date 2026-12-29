@@ -977,11 +977,18 @@ class Engine {
 		const { durable } = this.#harness.value!;
 		await loadOwn(turns.own, durable, conversation);
 		turns.chat = conversationKey(conversation);
+		let works = false;
 		turns.worksOn = (isWorking) => {
-			if (isWorking) this.#worksOn.add(turns);
-			else this.#worksOn.delete(turns);
-			// With the plugin's end its count goes too.
-			if (!this.#isEnding) this.#busy(this.#worksOn.size);
+			works = isWorking;
+			const count = () => {
+				if (works) this.#worksOn.add(turns);
+				else this.#worksOn.delete(turns);
+				// With the plugin's end its count goes too.
+				if (!this.#isEnding) this.#busy(this.#worksOn.size);
+			};
+			if (isWorking) count();
+			// The worker may stop as soon as nothing is at work: how the last one ended has to be kept before.
+			else void turns.keepOwn().finally(count);
 		};
 		turns.lessAllowed = (signal) => this.#lessThan(level, harness, conversation, signal);
 		turns.keepOwn = keepOwn(turns.own, durable, conversation);

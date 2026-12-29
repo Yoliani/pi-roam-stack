@@ -175,13 +175,18 @@ const META = {
 	"io.modelcontextprotocol/clientInfo": { name: "fake", version: "1" },
 };
 /** One request to that server; its answer as ACP carries it. */
-/** How each of those three tells a call of an MCP tool, by its program's own code or T3 Code's readers. */
+/** How each of those three tells a call of an MCP tool, as the real ones were seen to on 2026-12-29. */
 const TOLD = {
 	opencode: ({ name, arguments: rawInput }) => ({ name: `pi_agents_${name}`, title: `pi_agents_${name}`, rawInput }),
-	devin: ({ name, arguments: args }) => ({
-		title: "Tool",
-		rawInput: { server_name: "pi_agents", tool_name: name, arguments: args },
-		_meta: { "cognition.ai/inferenceToolName": "mcp_call_tool" },
+	// As 3000.18.13 was seen to.
+	devin: ({ name, arguments: rawInput }) => ({
+		title: `Calling ${name} from pi_agents`,
+		rawInput,
+		_meta: {
+			"cognition.ai/eventType": "mcp_tool_call",
+			"cognition.ai/inferenceToolName": `mcp__pi_agents__${name}`,
+			"cognition.ai/toolName": `mcp__pi_agents__${name}`,
+		},
 	}),
 	antigravity: ({ name, arguments: args }) =>
 		env.FAKE_ACP_LAZY
@@ -379,18 +384,22 @@ const CHILD = {
 		}),
 	},
 	antigravity: {
-		is: ({ id, name, task }, state) =>
-			state === "created" &&
-			update({
-				sessionUpdate: "tool_call",
+		is: ({ id, name, task, about = "research", refused }, state) => {
+			if (state !== "created") return;
+			const rawInput = { Prompt: task, Role: name, TypeName: about };
+			const call = {
 				toolCallId: `launch-${id}`,
-				title: "Running invoke_subagent",
+				name: "invoke_subagent",
+				title: "Run invoke_subagent",
 				kind: "other",
-				rawInput: { Subagents: [{ Role: name, Prompt: task }] },
-				status: "completed",
-			}),
-		// It passes on their calls alone.
-		did: ({ id }, value) => value.toolCallId && update({ ...value, toolCallId: `${id}:${value.toolCallId}` }),
+				rawInput,
+			};
+			update({ sessionUpdate: "tool_call", ...call, status: "in_progress" });
+			update({ sessionUpdate: "tool_call_update", ...call, status: refused ? "failed" : "completed" });
+		},
+		// It passes on their calls alone; 1.6.4 was seen to pass on none (`mute`).
+		did: ({ id, mute }, value) =>
+			!mute && value.toolCallId && update({ ...value, toolCallId: `${id}:${value.toolCallId}` }),
 		asks: ({ id }, about) => ({ toolCall: { ...about, toolCallId: `${id}:${about.toolCallId}` } }),
 	},
 };
@@ -405,7 +414,8 @@ const understands = () =>
 
 async function own(told, under) {
 	const n = ++owns;
-	const uuid = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+	// Another one after a restart too, as the real ones are.
+	const uuid = `00000000-0000-4000-8000-${String(process.pid).padStart(8, "0")}${String(n).padStart(4, "0")}`;
 	const child = { ...told, under, id: kind() === "antigravity" ? uuid : `child-${n}`, last: "" };
 	child.tell = (more) =>
 		send({

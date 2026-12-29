@@ -621,7 +621,7 @@ export class HarnessTurns {
 				(told) => this.#limited(told),
 				() => {},
 			);
-		this.#news(this.#reader.over());
+		this.#news(this.#reader.over(event.kind === "done" && event.reason !== "cancelled"));
 		this.#rest(IDLE_TIMES);
 		this.#watchRest();
 	}

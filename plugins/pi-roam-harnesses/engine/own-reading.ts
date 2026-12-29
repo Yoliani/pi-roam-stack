@@ -3,10 +3,11 @@
 //   Claude Code, Codex  ACP's child sessions: `subagent_update` on the parent, then the child's updates under its own id
 //   OpenCode            a notification of its own, `opencode/session/child_update`
 //   Devin               marks on the updates of the one session, `cognition.ai/subagent_…`
-//   Antigravity         a call that starts them, and their calls with the child's id before each call's
+//   Antigravity         a call that starts them, and, where it tells them, their calls with the child's id before each call's
 // Where a harness says less, less is known. The marks of the last two are those T3 Code reads.
 
 import { asList, asRecord, asText, type Json } from "../acp/acp.ts";
+import { contentOf, rawOutputOf } from "../acp/told.ts";
 import type { HarnessId } from "../harnesses.ts";
 import type { OwnState } from "./own.ts";
 
@@ -57,9 +58,12 @@ const LAUNCH = /^run(ning)? (start_subagent|invoke_subagent|swarm)\??$/i;
 
 export class OwnReader {
 	readonly #harness: HarnessId;
-	/** Antigravity's: what was started and isn't known by an id yet, and the ids. */
-	#started: { readonly call: string; readonly name: string; readonly task: string }[] = [];
-	readonly #ids = new Set<string>();
+	/** Antigravity's: those each call started, as we name them, and those of them no id is known of yet. */
+	readonly #launched = new Map<string, readonly string[]>();
+	#unnamed: string[] = [];
+	/** Its ids for them, each with our name, and those that work in this turn. */
+	readonly #ids = new Map<string, string>();
+	readonly #atWork = new Set<string>();
 
 	constructor(harness: HarnessId) {
 		this.#harness = harness;
@@ -120,47 +124,76 @@ export class OwnReader {
 			case "devin":
 				return under({ ...asRecord(request._meta), ...asRecord(call._meta) });
 			case "antigravity":
-				return forwarded(call, root)?.child;
+				return this.#nameOf(forwarded(call, root)?.child);
 		}
 	}
 
-	/** The turn is over: of what was started and never told of again nothing more is to come. */
-	over(): readonly OwnNews[] {
-		this.#started = [];
-		// Antigravity doesn't say when one is done.
-		return this.#harness === "antigravity" ? [...this.#ids].map((child) => ({ child, told: { state: "done" } })) : [];
+	/** The turn is over, `isWhole`: not stopped or failed. Antigravity doesn't say when one is done, so they are with it. */
+	over(isWhole: boolean): readonly OwnNews[] {
+		this.#unnamed = [];
+		const news = [...this.#atWork].map(
+			(child): OwnNews => ({ child, told: { state: isWhole ? "done" : "stopped" } }),
+		);
+		this.#atWork.clear();
+		return news;
 	}
 
-	/** Antigravity's: the call that starts some, and the calls of those that work. */
+	/** Our name for the one Antigravity knows by `id`. */
+	#nameOf(id: string | undefined): string | undefined {
+		if (id === undefined) return undefined;
+		const known = this.#ids.get(id);
+		if (known !== undefined) return known;
+		// Which of several it is, it doesn't say: then it stands by itself without a name, rather than under a wrong one.
+		const [first, second] = this.#unnamed;
+		const name = first !== undefined && second === undefined ? first : id;
+		if (name === first) this.#unnamed = [];
+		this.#ids.set(id, name);
+		return name;
+	}
+
+	/** Antigravity's: the call that starts some, and the calls of those that work, which it may leave out. */
 	#calls(update: Json, root: string): OwnRead {
 		const own = forwarded(update, root);
 		if (own !== undefined) {
-			const { child, call } = own;
-			const isNew = !this.#ids.has(child);
-			this.#ids.add(child);
-			const news: OwnNews = { child, update: { ...update, toolCallId: call } };
-			if (!isNew) return { news: [news], isChats: false };
-			// Which of several it is, it doesn't say: then it gets no name, rather than a wrong one.
-			const [first, second] = this.#started;
-			const known = first !== undefined && second === undefined ? first : undefined;
-			if (known !== undefined) this.#started = [];
-			return {
-				news: [{ ...news, told: { state: "running", ...(known && { name: known.name, task: known.task }) } }],
-				isChats: false,
-			};
+			const child = this.#nameOf(own.child)!;
+			const isWorking = this.#atWork.has(child);
+			this.#atWork.add(child);
+			const news: OwnNews = { child, update: { ...update, toolCallId: own.call } };
+			return { news: [isWorking ? news : { ...news, told: { state: "running" } }], isChats: false };
 		}
-		const isMcp = asRecord(update._meta).is_mcp_tool_call === true;
 		const call = asText(update.toolCallId);
-		if (!isMcp && LAUNCH.test(asText(update.title).trim()) && !this.#started.some((one) => one.call === call)) {
+		const before = this.#launched.get(call);
+		if (before === undefined) {
+			const isMcp = asRecord(update._meta).is_mcp_tool_call === true;
+			if (isMcp || call === "" || !LAUNCH.test(asText(update.title).trim())) return CHATS;
 			const input = asRecord(update.rawInput);
-			const all = Array.isArray(input.Subagents) ? asList(input.Subagents) : [input];
-			for (const one of all) {
-				const name = worded(one.Role) ?? worded(one.name);
-				const task = worded(one.Prompt) ?? worded(one.brief) ?? "";
-				if (name !== undefined) this.#started.push({ call, name: name.replace(/^@/, ""), task });
-			}
+			const all = (Array.isArray(input.Subagents) ? asList(input.Subagents) : [input]).map((one) => ({
+				name: (worded(one.Role) ?? worded(one.name))?.replace(/^@/, ""),
+				about: worded(one.TypeName),
+				task: worded(one.Prompt) ?? worded(one.brief),
+			}));
+			// It may say only later whom it starts.
+			if (all.every(({ name, task }) => name === undefined && task === undefined)) return CHATS;
+			const names = all.map((_, at) => `${call}/${at}`);
+			this.#launched.set(call, names);
+			this.#unnamed.push(...names);
+			for (const name of names) this.#atWork.add(name);
+			const started = all.map(
+				(one, at): OwnNews => ({ child: names[at]!, told: only({ ...one, state: "running" }) }),
+			);
+			return { news: [...started, ...this.#refused(update, names)], isChats: false };
 		}
-		return CHATS;
+		return { news: this.#refused(update, before), isChats: false };
+	}
+
+	/** The call that starts `names` failed: none of them works. That it is over says only that they were started. */
+	#refused(update: Json, names: readonly string[]): readonly OwnNews[] {
+		if (update.status !== "failed") return [];
+		this.#unnamed = this.#unnamed.filter((one) => !names.includes(one));
+		const error = worded(contentOf(update.content)) ?? worded(rawOutputOf(update));
+		return names
+			.filter((child) => this.#atWork.delete(child))
+			.map((child) => ({ child, told: only({ state: "failed", error }) }));
 	}
 }
 

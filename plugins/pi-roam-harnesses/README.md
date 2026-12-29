@@ -166,17 +166,17 @@ A harness may split its work by itself, such as Claude Code with its Explore age
 
 | | Claude Code | Codex | OpenCode | Devin | Antigravity |
 | --- | --- | --- | --- | --- | --- |
-| How it tells them | ACP child sessions | ACP child sessions | a notification of its own | marks on its updates | its calls, with the subagent's id |
-| Name and state | yes | yes | yes | yes | the name if it starts one at a time; when one is done, it doesn't say: they count as done with the turn |
+| How it tells them | ACP child sessions | ACP child sessions | a notification of its own | marks on its updates | the call that starts one; also that one's calls, where it tells them |
+| Name and state | yes | yes | yes | yes | the name; when one is done, it doesn't say: they count as done with the turn, or as stopped if you stop it |
 | Task, thinking and words | yes | yes | not the task | yes | the task only |
-| Steps and changes | yes | yes | yes | yes | yes |
+| Steps and changes | yes | yes | yes | yes | 1.6.4 told none |
 | Model | once it answered | yes, with its effort | no | yes | no |
 | One under another | yes | yes | yes | yes | no |
 | Stop one alone | yes | while it works | no | no | no |
 
-Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with a stand-in only** that tells them in each of these ways.
+Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with the real ones** on 2026-12-29, one subagent each on Bypass: Codex's and Devin's showed with their steps and as done, OpenCode's too. Claude Code's showed as stopped though it was done, and Antigravity's not at all; both are mended, which was tried with a stand-in only, as was everything else here: several at once, one under another, questions, stopping.
 
-**After a turn** Claude Code's and Codex's may work on in the background. You see that here, for a quarter of an hour at most; then the harness is closed and they are marked as stopped. **If you let the chat do less meanwhile, they are ended at once:** they began with what it might do before. If one asks something then, nobody can be asked and it gets a no, which its tab says. What the harness itself says about them after its turn isn't shown.
+**After a turn** Claude Code's, Codex's and OpenCode's may work on in the background; Claude Code and OpenCode were seen to do that by themselves for a plain request. You see that here, for a quarter of an hour at most; then the harness is closed and they are marked as stopped. **If you let the chat do less meanwhile, they are ended at once:** they began with what it might do before. If one asks something then, nobody can be asked and it gets a no, which its tab says. What the harness itself says about them after its turn isn't shown.
 
 ## A harness that leads
 
@@ -187,7 +187,7 @@ In a chat on any harness, ask it for help from others: "let Codex run the tests 
 | The chat is on | How it gets the tools | Where it leads |
 | --- | --- | --- |
 | Claude Code, Codex | over its own connection | on any machine it works on |
-| OpenCode, Antigravity, Devin | [over HTTP](#over-http), tried with a stand-in only | only on the machine Pi runs on |
+| OpenCode, Antigravity, Devin | [over HTTP](#over-http) | only on the machine Pi runs on |
 
 - **You see them as any subagent:** a card for each, the list above the message box, their own chats, their questions in the Inbox. You can write to one or stop it there.
 - **Each can have its own model, effort and speed,** from the same lists as Pi's, and its own folder. It may be any harness.
@@ -237,15 +237,18 @@ One that is to have it, or that would work in a folder where another already doe
 For OpenCode, Antigravity and Devin, Pi opens a small server for each process of the harness, on `127.0.0.1` and a free port. It is gone when that process ends.
 
 - **Its key is random and new for each process.** The harness gets it over its standard input alone. Pi puts it in no argument, variable, file, log or error of its own, and takes it out of what the harness says, should that repeat it.
-- **What the harness's program does with the key is up to that program.** For Devin we couldn't see whether it writes it to its own logs, which other accounts on the machine may be able to read.
+- **What the harness's program does with the key is up to that program.** We looked after one real run of each:
+  - **Antigravity 1.6.4 keeps it,** with our address, in its own file of the conversation (`~/.gemini/antigravity-cli/conversations/`), which only your account can read. It also leaves the descriptions of our five tools in `~/.gemini/antigravity-cli/mcp/pi_agents`, without key or address.
+  - Devin's log had our address and no key. Of OpenCode we found neither.
+  - A key that was kept opens nothing later: it ends with the process it was made for.
 - **So the key alone starts nothing.** A call is done only while the harness also tells Pi, over its own connection, that the chat's agent makes this very call: the same tool with the same values. One told call allows one, and one that is over allows none. A call marked as a subagent's doesn't count.
 - **Inside a script of OpenCode's the values aren't compared:** OpenCode tells only the script, not what it calls with, so this check is weaker. One script may make eight calls, only of the tools it names and only while it runs, and none if a subagent of OpenCode's works meanwhile. After that the harness is told to call the tool directly.
 - Without such a word nothing happens after five seconds. The harness is told why, to try once more directly, and then to stop and tell you.
 - Pi refuses a request that comes from a web page, names another host, has a wrong key, isn't a `POST` of JSON or is longer than a megabyte.
 - **Only on the machine Pi runs on.** In a chat on another machine these three don't lead.
-- **If one of them tells its calls differently than its code reads, it can't lead,** and does nothing instead. That has to show with the real ones: see below.
+- **If a later version of one tells its calls differently, it can't lead,** and does nothing instead.
 
-**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report; and with 0.9.1, each started one agent of Pi's, which wrote a file, and asked nothing. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): worktrees, a restart during a call, and leading in any other permission than Bypass. **OpenCode, Antigravity and Devin have led only as a stand-in so far:** it tells its calls as OpenCode's code does, and for the other two as other programs read them.
+**Tried with the real ones** on 2026-12-28, with 0.9.0: Claude Code and Codex each started one agent in a chat and got its report; and with 0.9.1, each started one agent of Pi's, which wrote a file, and asked nothing. Tried with a stand-in only, which speaks as their adapters do by their code (0.119.2 and 2.18.0): worktrees, a restart during a call, and leading in any other permission than Bypass. **OpenCode, Antigravity and Devin** led with the real ones on 2026-12-29, on Bypass: each started Codex, heard its report, then started Claude Code, heard that too and told both. No call was refused and nobody was asked. OpenCode did it from a script. Leading in another permission, and what is refused, was tried with a stand-in only.
 
 ## What it can do, and where
 

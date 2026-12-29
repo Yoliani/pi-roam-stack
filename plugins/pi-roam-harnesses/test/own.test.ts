@@ -104,7 +104,7 @@ const TELLS: Readonly<
 	codex: { model: true, task: true, words: true, about: true, nested: true },
 	opencode: { model: false, task: false, words: true, about: false, nested: true },
 	devin: { model: true, task: true, words: true, about: true, nested: true },
-	antigravity: { model: false, task: true, words: false, about: false, nested: false },
+	antigravity: { model: false, task: true, words: false, about: true, nested: false },
 };
 for (const harness of Object.keys(TELLS) as HarnessId[])
 	it(`lists what ${harness} tells of its own subagents, and what each did, also after a restart`, async () => {
@@ -374,6 +374,61 @@ it("lets one work on after the turn, in the list of the chat, and in that of a s
 	await send(lead, "go");
 	await eventually(async () => (await reports(lead)).length === 1);
 	assert.deepEqual(states(await ownOf(lead, (now) => now[0]?.state === "done", "deep")), ["deeper done"]);
+});
+
+it("keeps how one ended after the turn, though nobody looks and the session goes to sleep at once", async () => {
+	for (const harness of ["claude-code", "opencode"] as const) {
+		await startsAt(harness, "bypass");
+		const session = await on(harness);
+		const steps = [{ hold: file(`go-${harness}`) }, { say: "last words" }];
+		await send(session, script([{ own: { name: "behind", task: "x", behind: true, steps } }, { say: "Turn over." }]));
+		await said(session, "Turn over.");
+		await quiet();
+		await writeFile(file(`go-${harness}`), "");
+		// Nothing reads the session meanwhile: its worker stops as soon as it has nothing to do.
+		await quiet();
+		await quiet();
+		const [behind] = await ownOf(session, () => true);
+		assert.equal(behind!.state, "done", harness);
+		assert.ok(behind!.until > behind!.since, harness);
+		assert.ok(words(await did(session, behind!.id)).includes("agent: last words"), harness);
+	}
+});
+
+it("lists what Antigravity starts by the call that starts it, though it tells no more of it", async () => {
+	await startsAt("antigravity", "bypass");
+	const session = await on("antigravity");
+	const own = (name: string, more: object = {}) => ({
+		own: { name, task: `Do ${name}.`, mute: true, steps: [], ...more },
+	});
+	await send(
+		session,
+		script([
+			own("lister"),
+			own("checker"),
+			own("nobody", { refused: true }),
+			{ hold: file("go") },
+			{ say: "Listed." },
+		]),
+	);
+	const during = await ownOf(session, (now) => now.length === 3 && now[2]!.state === "failed");
+	assert.deepEqual(states(during), ["lister running", "checker running", "nobody failed"]);
+	assert.equal(during[0]!.about, "research");
+	await writeFile(file("go"), "");
+	await said(session, "Listed.");
+	const after = await ownOf(session, (now) => now.every(({ state }) => state !== "running"));
+	assert.deepEqual(states(after), ["lister done", "checker done", "nobody failed"]);
+	assert.deepEqual(words(await did(session, after[0]!.id)), ["user: Do lister."]);
+	assert.ok(stepsOf(await viewOf(session)).some(([title]) => title === "lister"));
+
+	// A stopped turn says nothing of them being done, and a later turn doesn't change those of before.
+	await send(session, script([own("cut"), { hold: "/never" }]));
+	await ownOf(session, (now) => now[3]?.state === "running");
+	await stopMain(session);
+	await ownOf(session, (now) => now[3]?.state === "stopped");
+	await send(session, script([{ say: "Next." }]));
+	await said(session, "Next.");
+	assert.deepEqual(states(await ownOf(session, () => true)), [...states(after), "cut stopped"]);
 });
 
 it("stays light with forty at once: few writes, and none of their steps in the list", async () => {
