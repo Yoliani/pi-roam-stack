@@ -37,14 +37,17 @@ it("shows the agents a harness started as Pi's own, and its calls once", async (
 	await shows("1 running");
 	const text = await pi.browser.evaluate<string>("document.body.innerText");
 	assert.ok(!text.includes("mcp__pi_agents"));
-	// What its agents may do goes by the chat's own button.
+	// What its harnesses may do goes by the chat's own button, whose list says that Pi's agents don't.
 	assert.equal(await pi.browser.evaluate(`document.querySelectorAll("button[data-harness-level]").length`), 1);
+	await pi.browser.click("button[data-harness-level]");
+	await shows("This is what Codex itself may do. A Pi agent it starts works with Pi's tools and doesn't ask first.");
+	await pi.browser.escape();
 });
 
 it("lets an Admin switch off that harnesses start others", async () => {
 	await pi.browser.size(PHONE);
 	await pi.openThing(pi.root, pi.engines);
-	await shows("Harnesses may start others");
+	await shows("Harnesses may start other agents");
 	const row = "[data-harness-leads]";
 	const is = (value: string) =>
 		pi.browser.wait(`document.querySelector("${row}")?.dataset.harnessLeads === "${value}"`);

@@ -100,6 +100,11 @@ export function PermissionPicker({
 									</Dropdown.Item>
 								))}
 							</Dropdown.List>
+							{harness !== undefined && LEADERS.includes(harness) && most === undefined ? (
+								<p className={styles.levelsNote} data-harness-levels-note="">
+									{t("levelsNote", HARNESSES[harness].title)}
+								</p>
+							) : null}
 						</Dropdown.Popup>
 					</Dropdown.Positioner>
 				</Dropdown.Portal>
@@ -113,6 +118,8 @@ export function PermissionPicker({
 	);
 }
 
+/** Those that can start others, agents of Pi's among them. */
+const LEADERS: readonly HarnessId[] = ["claude-code", "codex"];
 const IN_CHAT = ["level", "most", "found"] as const;
 const ON_NEW = ["level"] as const;
 const NONE: readonly HarnessId[] = [];

@@ -1,10 +1,14 @@
 // What a harness that leads asks for (`lead.ts`), done through Pi: each call becomes a fixed script for Pi's own code
 // mode, which runs it as any agent's. So the names, the models offered, the machines, the switch for subagents and the
 // permissions are checked by Pi and by `permissions-server.ts`, and the call shows in the chat. Of the harness come only
-// values, put in as JSON: it never reaches code mode itself, nor another tool of Pi's. It leads harnesses alone: an agent
-// of Pi's has Pi's tools and asks nothing, which would be more than the chat it was started from may.
+// values, put in as JSON: it never reaches code mode itself, nor another tool of Pi's.
+//
+// It leads other harnesses, which get at most what its chat may, and Pi's own agents on the models of Pi's other providers.
+// Those have Pi's tools and don't ask before they act, in every mode of the chat: the owner of this plugin wants it so, and
+// the page and the tools' words say it. Of Pi's agents it leads only those it started from this chat.
 
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { HARNESSES, type HarnessId } from "../harnesses.ts";
 import type { Level } from "../levels.ts";
 import { harnessIn } from "./contract.ts";
@@ -24,7 +28,10 @@ import {
 export type Child = {
 	readonly conversation: ConversationKey;
 	readonly name: string;
+	/** As `models` names it. */
 	readonly model: string;
+	/** An agent of Pi's own, not a harness. */
+	readonly isPis: boolean;
 	/** Where it works; `null`: where the chat does; `""`: on another machine. */
 	readonly folder: string | null;
 	readonly isWorking: boolean;
@@ -42,8 +49,10 @@ export type Leader = {
 	readonly level: Level;
 	readonly folder: string;
 	readonly shell: Shell;
-	/** Its subagents on harnesses, without those put away. */
+	/** Its subagents on harnesses and those of Pi's it started, without those put away. */
 	children(): Promise<readonly Child[]>;
+	/** The models of every provider this chat's agents may use now, as Pi lists them. */
+	offered(): Promise<readonly ProviderRows[]>;
 	/** Whether a subagent that isn't put away has `name`, on whatever model. */
 	isTaken(name: string): boolean;
 };
@@ -53,8 +62,21 @@ export type Done = { readonly code: string; readonly undo?: () => Promise<void> 
 
 /** The longest answer of a subagent that is read back. */
 const ANSWER_MAX = 20_000;
-/** How many models one call lists. */
+/** How many models one call lists; each kind has half of it, and what the other leaves. */
 const MODELS_MAX = 60;
+
+/** How many signs of a provider's id its models carry: the end, as the start only tells when it was made. */
+const PROVIDER_SIGNS = 8;
+/** The id a harness knows one of Pi's models by: two providers may have the same model. */
+export const pisModel = (provider: string, model: string): string => `pi/${provider.slice(-PROVIDER_SIGNS)}/${model}`;
+
+/** The provider and model `id` names among `rows`; `undefined`: none, or not only one. */
+function pisModelIn(id: string, rows: readonly ProviderRows[]) {
+	const found = rows.flatMap((row) =>
+		row.models.filter(({ model }) => pisModel(row.provider, model) === id).map((one) => ({ row, one })),
+	);
+	return found.length === 1 ? found[0] : undefined;
+}
 
 const no = (text: string): Done => ({ answer: refused(text) });
 /** `value` as an expression. Every key is ours; JSON's texts are JavaScript's. */
@@ -93,8 +115,14 @@ export async function lead({ tool, args }: LeadCall, leader: Leader): Promise<Do
 			const name = text("name")!;
 			const one = children.find((child) => child.name === name);
 			if (one === undefined) return no(noSuch(name, children));
-			// Started elsewhere while this chat was on Bypass, which it isn't any more.
-			if (tool === "message" && leader.level !== "bypass" && one.folder !== null && !isOurs(one.folder)) {
+			// Started elsewhere while this chat was on Bypass, which it isn't any more. Pi's agents work anywhere.
+			if (
+				tool === "message" &&
+				!one.isPis &&
+				leader.level !== "bypass" &&
+				one.folder !== null &&
+				!isOurs(one.folder)
+			) {
 				const [own = "", folder = ""] = await realFolders(leader.shell, [leader.folder, one.folder]);
 				if (one.folder === "" || !isWithin(own, folder))
 					return no(
@@ -122,17 +150,24 @@ const shown = ({ name, model, folder, isWorking, waits }: Child) => ({
 const noSuch = (name: string, children: readonly Child[]): string =>
 	`You have no agent named ${JSON.stringify(name)}. ${children.length === 0 ? "None is there." : `There are: ${children.map((one) => one.name).join(", ")}.`}`;
 
-/** The harnesses' rows of Pi's own list, by their ids and efforts. */
+/** Pi's own list, by ids and efforts: the harnesses' rows, and those of its other providers as agents of Pi's. */
 const modelsScript = (provider: string, query: string): string =>
 	[
 		"const lists = await tools.pi__providers__model_provider__models({});",
-		`const own = lists.filter((list) => list.provider === ${json(provider)}).flatMap((list) => list.models);`,
 		`const words = ${json(query.toLowerCase().split(/\s+/).filter(Boolean))};`,
-		'const found = own.filter(({ model, name }) => words.every((word) => (model + " " + name).toLowerCase().includes(word)));',
-		`const models = found.slice(0, ${MODELS_MAX}).map(({ model, name, thinkingLevels }) => ({`,
-		'\tmodel, name: name.replace(/ \\((asks nothing|changes files unasked)\\)/, ""),',
-		'\tefforts: thinkingLevels.filter((level) => level !== "off" || thinkingLevels.length > 1) }));',
-		"return { models, ...(found.length > models.length && { more: found.length - models.length }) };",
+		'const fits = ({ model, name }) => words.every((word) => (model + " " + name).toLowerCase().includes(word));',
+		"const row = (model, name, levels) => ({ model, name,",
+		'\tefforts: levels.filter((level) => level !== "off" || levels.length > 1) });',
+		`const harnesses = lists.filter((list) => list.provider === ${json(provider)}).flatMap((list) => list.models.map((one) =>`,
+		'\trow(one.model, one.name.replace(/ \\((asks nothing|changes files unasked)\\)/, ""), one.thinkingLevels))).filter(fits);',
+		`const pis = lists.filter((list) => list.provider !== ${json(provider)}).flatMap((list) => list.models.map((one) =>`,
+		`\trow("pi/" + list.provider.slice(-${PROVIDER_SIGNS}) + "/" + one.model, "Pi's agent on " + one.name + " (" + list.name + ")", one.thinkingLevels))).filter(fits);`,
+		`const half = ${MODELS_MAX / 2};`,
+		`const some = harnesses.slice(0, Math.max(half, ${MODELS_MAX} - pis.length));`,
+		`const others = pis.slice(0, ${MODELS_MAX} - some.length);`,
+		"return { harnesses: some, pisAgents: others,",
+		"\t...(harnesses.length > some.length && { moreHarnesses: harnesses.length - some.length }),",
+		"\t...(pis.length > others.length && { morePisAgents: pis.length - others.length }) };",
 	].join("\n");
 
 type Wanted = {
@@ -149,32 +184,43 @@ async function delegate(leader: Leader, wanted: Wanted): Promise<Done> {
 	const { shell, level } = leader;
 	const model = wanted.model ?? leader.model;
 	const harness = harnessIn(model);
-	if (harness === undefined)
+	// Looked up in Pi's list as it is now: the harness names no provider, only what that list has.
+	const pis = harness === undefined ? pisModelIn(model, await leader.offered()) : undefined;
+	const isPis = pis !== undefined && pis.row.provider !== leader.provider;
+	if (harness === undefined && !isPis)
 		return no(`There is no model ${JSON.stringify(model.slice(0, 100))}. Ask \`models\` for the ids.`);
 	// Before a worktree is made: Pi would refuse it too.
 	if (name.toLowerCase() === "main") return no("main is this chat. Give it another name.");
+	const children = await leader.children();
 	if (leader.isTaken(name))
-		return no(`An agent named ${name} is there already. Write to it with \`message\`, or choose another name.`);
+		return no(
+			children.some((child) => child.name === name)
+				? `An agent named ${name} is there already. Write to it with \`message\`, or choose another name.`
+				: `An agent named ${name} is there already, which you didn't start and can't write to. Choose another name.`,
+		);
 	const thinking = wanted.effort ?? (wanted.model === undefined ? leader.effort : "off");
 
 	const isElsewhere = wanted.folder !== undefined;
 	const asked = wanted.folder ?? leader.folder;
 	const at = /^[/~]/.test(asked) ? asked : `${leader.folder}/${asked}`;
-	const working = (await leader.children()).filter((child) => child.isWorking && child.folder !== "");
+	// In a chat that may only plan, the harnesses only read: nobody has to keep away from them.
+	const mayChange = (one: { readonly isPis: boolean }) => one.isPis || level !== "plan";
+	const working = children.filter((child) => child.isWorking && child.folder !== "" && mayChange(child));
 	const [own = "", folder = "", ...others] = await realFolders(shell, [
 		leader.folder,
 		at,
 		...working.map((child) => child.folder ?? leader.folder),
 	]);
 	if (folder === "") return no(`There is no folder ${asked} on this machine.`);
-	// What a harness may change unasked goes by its folder: another one would be more than this chat may.
-	if (level !== "bypass" && !isWithin(own, folder))
+	// What a harness may change unasked goes by its folder: another one would be more than this chat may. Pi's agents work
+	// with Pi's tools, wherever this session's agents may.
+	if (!isPis && level !== "bypass" && !isWithin(own, folder))
 		return no(
 			`This chat isn't on Bypass, so an agent works in its folder or below it, not in ${folder}. A person can change that.`,
 		);
 
 	const isShared = others.some((one) => one !== "" && overlap(folder, one));
-	const changesNothing = level === "plan";
+	const changesNothing = !mayChange({ isPis });
 	if (wantsWorktree && changesNothing)
 		return no("This chat may only plan, so no worktree is made. Leave `worktree` out.");
 	let tree: Worktree | undefined;
@@ -196,12 +242,12 @@ async function delegate(leader: Leader, wanted: Wanted): Promise<Done> {
 	const spawned = {
 		name,
 		task: tree === undefined ? task : `${task}\n\n${aboutWorktree(tree)}`,
-		model: { provider: leader.provider, model, thinking },
+		model: { provider: pis?.row.provider ?? leader.provider, model: pis?.one.model ?? model, thinking },
 		...(tree !== undefined ? { location: { folder: tree.folder } } : isElsewhere && { location: { folder } }),
 	};
 	const started = {
 		started: name,
-		agent: HARNESSES[harness].title,
+		agent: harness === undefined ? "Pi" : HARNESSES[harness].title,
 		model,
 		folder: tree?.folder ?? folder,
 		...(tree !== undefined && { branch: tree.branch, from: tree.commit }),
@@ -210,8 +256,8 @@ async function delegate(leader: Leader, wanted: Wanted): Promise<Done> {
 	const made = tree;
 	return {
 		code: [
-			`const { note } = await tools.pi__subagents__tools__spawn(${json(spawned)});`,
-			`return { ...${json(started)}, ...(note && { problem: note }) };`,
+			`const { note, conversation } = await tools.pi__subagents__tools__spawn(${json(spawned)});`,
+			`return { ...${json(started)}, conversation, ...(note && { problem: note }) };`,
 		].join("\n"),
 		...(made !== undefined && {
 			undo: async () => {
@@ -223,7 +269,23 @@ async function delegate(leader: Leader, wanted: Wanted): Promise<Done> {
 
 const aboutWorktree = ({ folder, branch, commit }: Worktree): string =>
 	`You work in a git worktree of your own: ${folder}, on the branch ${branch}, cut from ${commit}. Work only there. Commit ` +
-	"what you did on that branch. Don't merge, push or delete anything, and don't remove the worktree.";
+	"what you did on that branch. Don't merge, push or delete anything, and don't remove the worktree. Name the branch and " +
+	"the folder in your last message.";
+
+/** The conversation a `delegate` started, in what its script answered; `undefined`: it was another call. */
+export function startedIn(answer: string): ConversationKey | undefined {
+	try {
+		const { started, conversation } = JSON.parse(answer) as {
+			readonly started?: unknown;
+			readonly conversation?: unknown;
+		};
+		return typeof started === "string" && typeof conversation === "string"
+			? (conversation as ConversationKey)
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 /** What a harness is told of its agents when a restart cut its turn, so that it starts none twice. */
 export const aboutChildren = (children: readonly Child[]): string =>

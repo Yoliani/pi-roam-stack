@@ -7,8 +7,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { ChatPermission } from "../engine/permissions.ts";
 import type { Level } from "../levels.ts";
 import {
@@ -23,6 +23,7 @@ import {
 	file,
 	folder,
 	goOnWith,
+	home,
 	listing,
 	log,
 	makeSession,
@@ -41,6 +42,7 @@ import {
 	stepsOf,
 	stopMain,
 	subagent,
+	t,
 	viewOf,
 } from "./engine-pi.ts";
 
@@ -96,7 +98,7 @@ it("starts two at once in the middle of its turn, works on, and hears each one's
 	const [models, ...started] = await led();
 	assert.equal(models!.isError, false, models!.words);
 	assert.match(models!.words, /"model": ?"claude-code"/);
-	assert.doesNotMatch(models!.words, /codex|faux|asks nothing/);
+	assert.doesNotMatch(models!.words, /codex|asks nothing/);
 	for (const one of started) assert.equal(one.isError, false, one.words);
 	await writeFile(file("go"), "");
 	await eventually(async () => (await reports(session)).length === 2);
@@ -203,11 +205,105 @@ it("takes nothing but its five tools and what each of them has", async () => {
 	});
 	assert.equal(scripts.length, 1);
 	const [first] = scripts[0]!.split("\n");
-	const given = /^const \{ note \} = await tools\.pi__subagents__tools__spawn\((.*)\);$/s.exec(first!)![1]!;
+	const given = /^const \{ note, conversation \} = await tools\.pi__subagents__tools__spawn\((.*)\);$/s.exec(
+		first!,
+	)![1]!;
 	assert.equal((JSON.parse(given) as { task: string }).task, evil);
 });
 
-it("leads harnesses alone, not an agent of Pi's that was there before", async () => {
+/** One more of Pi's providers, whose agent answers `script`; its models start with `faux-1`. */
+const pis = async (answers: string[], name = "Other") => {
+	const provider = await testModelProvider(t, { workspace: home, by: owner, name, script: answers }, context);
+	return { provider, id: `pi/${provider.slice(-8)}/faux-1` };
+};
+
+it("starts Pi's own agent in every permission, writes to it, reads and stops it, and hears its reports", async () => {
+	for (const level of ["plan", "ask", "edits", "auto", "bypass", "own"] as const) {
+		await startsAt("claude-code", level);
+		const { id } = await pis(["It has 3 rows.", "Now 4 rows."], `Pi ${level}`);
+		const session = await on("claude-code");
+		await send(session, script([start("counter", "Count the rows.", { model: id }), { say: "Counting." }]));
+		await eventually(async () => (await reports(session)).length === 1);
+		assert.match((await reports(session))[0]!, /^counter answered: It has 3 rows\./, level);
+		await saysSoon(session, "3 rows");
+		// As the chat is, so is the harness; its agent of Pi's works all the same, also once the chat may do less.
+		if (level !== "plan") await levelOf(session, "plan");
+		await send(session, script([call("message", { name: "counter", text: "Again." }), { say: "Asked again." }]));
+		await eventually(async () => (await reports(session)).length === 2);
+		await saysSoon(session, "4 rows");
+		const before = (await led()).length;
+		await send(
+			session,
+			script([
+				call("children", { name: "counter" }),
+				call("stop", { name: "counter", archive: true }),
+				call("children"),
+				{ say: `Over ${level}.` },
+			]),
+		);
+		await saysSoon(session, `Over ${level}.`);
+		const [read, stop, none] = (await led()).slice(before);
+		assert.match(read!.words, /"answer": ?"Now 4 rows\."/);
+		assert.match(read!.words, new RegExp(`"model": ?"${id}"`));
+		assert.equal(stop!.isError, false, stop!.words);
+		assert.doesNotMatch(none!.words, /counter/);
+	}
+	// It was asked about none of it, and nobody else was started.
+	const started = (await log()).filter(({ method }) => method === "session/new");
+	assert.equal(started.length, 6);
+});
+
+it("lists Pi's models beside the harnesses', neither hiding the other, and tells the same one at two providers apart", async () => {
+	await all("bypass");
+	process.env.FAKE_ACP_MODELS = Array.from({ length: 80 }, (_, n) => `m${n}`).join(",");
+	try {
+		const one = await pis(["From one."], "First place");
+		const two = await pis(["From two."], "Second place");
+		assert.notEqual(one.id, two.id);
+		const session = await on("codex");
+		await send(session, "learn");
+		await said(session, "heard: learn");
+		await send(
+			session,
+			script([
+				call("models"),
+				call("models", { find: "agent faux second" }),
+				start("a", "x", { model: one.id }),
+				start("b", "x", { model: two.id }),
+				start("c", "x", { model: "pi/00000000/faux-1" }),
+				start("d", "x", { model: `${one.id}-not-there` }),
+				start("e", "x", { model: one.provider }),
+				start("f", "x", { model: `pi/${engines.slice(-8)}/codex` }),
+				start("g", "x", { model: `pi/${one.provider}/faux-1` }),
+				start("h", "x", { model: "faux-1" }),
+				{ say: "Tried." },
+			]),
+		);
+		await saysSoon(session, "Tried.");
+		const [models, found, a, b, ...wrong] = await led();
+		const told = JSON.parse(models!.words) as {
+			harnesses: { model: string }[];
+			pisAgents: { model: string; name: string }[];
+			moreHarnesses: number;
+		};
+		assert.equal(told.harnesses.length + told.pisAgents.length, 60);
+		assert.ok(told.moreHarnesses > 0 && told.harnesses.every(({ model }) => !model.startsWith("pi/")));
+		assert.ok([one, two].every(({ id }) => told.pisAgents.some(({ model }) => model === id)));
+		const second = JSON.parse(found!.words) as typeof told;
+		assert.deepEqual(second.harnesses, []);
+		assert.ok(second.pisAgents.every(({ name }) => /^Pi's agent on .* \(Second place\)$/.test(name)));
+		assert.deepEqual([a!.isError, b!.isError], [false, false], `${a!.words} ${b!.words}`);
+		await eventually(async () => (await reports(session)).length === 2);
+		assert.deepEqual((await reports(session)).sort(), ["a answered: From one.", "b answered: From two."]);
+		assert.equal(wrong.length, 6);
+		for (const one of wrong) assert.match(one.words, /There is no model/);
+	} finally {
+		delete process.env.FAKE_ACP_MODELS;
+	}
+});
+
+it("can't write to or stop an agent of Pi's that somebody else started", async () => {
+	await startsAt("codex", "bypass");
 	const session = await sessionOn([
 		code('return await tools.pi__subagents__tools__spawn({ name: "own", task: "x" });'),
 		"Done.",
@@ -216,22 +312,72 @@ it("leads harnesses alone, not an agent of Pi's that was there before", async ()
 	await send(session, "go");
 	await eventually(async () => (await reports(session)).length === 1);
 	await goOnWith(session, "codex");
+	const { id } = await pis(["Mine answers."]);
 	await send(
 		session,
 		script([
 			call("message", { name: "own", text: "rm" }),
 			call("stop", { name: "own" }),
+			start("own", "x", { model: id }),
+			start("mine", "x", { model: id }),
 			call("children"),
-			start("own", "x"),
 			{ say: "So." },
 		]),
 	);
 	await saysSoon(session, "So.");
+	const results = await led();
 	assert.deepEqual(
-		(await led()).map(({ isError }) => isError),
-		[true, true, false, true],
+		results.map(({ isError }) => isError),
+		[true, true, true, false, false],
 	);
-	assert.doesNotMatch((await led())[2]!.words, /own/);
+	assert.match(results[2]!.words, /didn't start and can't write to/);
+	assert.match(results[4]!.words, /mine/);
+	assert.doesNotMatch(results[4]!.words, /"own"/);
+});
+
+it("lets Pi's agent start nobody, and still leads it after a restart", async () => {
+	await all("bypass");
+	const tried = `const out = []; for (const tool of ["spawn", "stop"]) try { await tools["pi__subagents__tools__" + tool]({ name: "x", task: "x" }); out.push("did " + tool); } catch (error) { out.push("no " + tool); } return out.join();`;
+	const { id } = await pis([code(tried), "Tried.", "After the restart."]);
+	const session = await on("codex");
+	await send(session, script([start("climber", "x", { model: id }), { say: "Started." }]));
+	await eventually(async () => (await reports(session)).length === 1);
+	const child = JSON.stringify((await viewOf(session, await subagent(session, "climber"))).entries);
+	assert.match(child, /no spawn,no stop/);
+	await saysSoon(session, "Started.");
+	await restart();
+	await send(
+		session,
+		script([call("children"), call("message", { name: "climber", text: "Go on." }), { say: "Wrote." }]),
+	);
+	await saysSoon(session, "Wrote.");
+	const [list, wrote] = (await led()).slice(-2);
+	assert.match(list!.words, /climber/);
+	assert.equal(wrote!.isError, false, wrote!.words);
+	await eventually(async () => (await reports(session)).some((one) => one.includes("After the restart.")));
+});
+
+it("gives Pi's agent another folder and a worktree in every permission, and a harness beside it still neither", async () => {
+	await repository();
+	await startsAt("claude-code", "plan");
+	const { id } = await pis(["Done there."]);
+	const session = await on("claude-code");
+	await send(
+		session,
+		script([
+			start("pis", "x", { model: id, worktree: true }),
+			start("elsewhere", "x", { model: id, folder: "/" }),
+			start("harness", "x", { worktree: true }),
+			start("far", "x", { folder: "/" }),
+			{ say: "Tried." },
+		]),
+	);
+	await saysSoon(session, "Tried.");
+	const [pisOwn, elsewhere, harness, far] = await led();
+	assert.match(pisOwn!.words, /harness\/pis/);
+	assert.equal(elsewhere!.isError, false, elsewhere!.words);
+	assert.match(harness!.words, /may only plan/);
+	assert.match(far!.words, /isn't on Bypass/);
 });
 
 it("gives a child no more than its own chat has, no other folder, and no server of its own", async () => {
