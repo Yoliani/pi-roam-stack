@@ -10,7 +10,7 @@ They need Pi Roam 1.10.0 or newer.
 | --- | --- |
 | [Captains](plugins/pi-roam-captains/README.md) | Long-lived agents that direct a crew of sessions, with documents and reminders |
 | [Automations](plugins/pi-roam-automations/README.md) | Tasks that run by themselves, once, every so often or on a clock, in a session you have or a new one each time; and reminders for you |
-| [Agent harnesses](plugins/pi-roam-harnesses/README.md) | Claude Code, Codex, OpenCode, Antigravity and Devin as the model of a session, or as subagents that Pi's agent starts, several at once |
+| [Agent harnesses](plugins/pi-roam-harnesses/README.md) | Claude Code, Codex, OpenCode, Antigravity and Devin as the model of a session, or as subagents that Pi's agent, Claude Code or Codex starts, several at once |
 | [Claude Code](plugins/pi-roam-claude-code/README.md) | Claude models in Pi's model picker, through the Claude Code CLI |
 | [Antigravity](plugins/pi-roam-antigravity/README.md) | Antigravity's models in the model picker, and conversations with its own agent |
 | [Pull requests](plugins/pi-roam-pull-requests/README.md) | Each session's GitHub pull request: its status in the sidebar and under the message box, and all of it in a tab |

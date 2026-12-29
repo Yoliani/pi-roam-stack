@@ -1,7 +1,7 @@
 {
 	"name": "edgardo-harnesses",
-	"version": "0.7.0",
-	"description": "Claude Code, Codex, OpenCode, Antigravity and Devin with their own agent loop, tools and sign-in: as the model of a session, or as subagents that Pi's agent starts, several at once.",
+	"version": "0.9.0",
+	"description": "Claude Code, Codex, OpenCode, Antigravity and Devin with their own agent loop, tools and sign-in: as the model of a session, or as subagents that Pi's agent, Claude Code or Codex starts, several at once.",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
@@ -23,8 +23,11 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.ts\"",
-		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit --test-concurrency=2 \"test/*.test.tsx\" test/engine.browser.ts test/pickers.browser.ts test/whole.browser.ts test/devin.browser.ts",
-		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts"
+		"test:page": "node test/memory-guard.ts node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit --test-concurrency=2 \"test/*.test.tsx\" test/engine.browser.ts test/pickers.browser.ts test/whole.browser.ts test/devin.browser.ts test/models.browser.ts test/permission.browser.ts test/lead.browser.ts",
+		"shots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots.ts",
+		"shots:models": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots-models.ts",
+		"shots:permission": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots-permission.ts",
+		"shots:lead": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/shots-lead.ts"
 	},
 	"overrides": {
 		"marked-cjk-friendly": "0.1.3"

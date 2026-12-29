@@ -2,6 +2,7 @@
 
 import { formatTime } from "@earendil-works/pi-roam/v1";
 import type { HarnessId } from "./harnesses.ts";
+import type { Level } from "./levels.ts";
 import { harnessesPlugin } from "./plugin.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { weekday: "short", hour: "numeric", minute: "2-digit" };
@@ -51,6 +52,7 @@ export const messages = harnessesPlugin.messages({
 			`${harness} takes over with your next message. It is told the messages and answers of this chat, not what tools gave. That text goes to its company and counts against ${billing}.`,
 		toHarnessTools: (harness: string) =>
 			`${harness} has its own tools, rules and memory. Pi's skills, subagents, checklist and other plugins aren't there.`,
+		toHarnessMay: "It may work without asking: the button beside its model says what it may do here, and changes it.",
 		toHarnessBack: "Nothing here is lost, and you can go back at any time.",
 		toPiReads: (model: string, harness: string) =>
 			`Pi takes over with your next message, with ${model}. It reads this whole chat, also what ${harness} said and did.`,
@@ -73,10 +75,6 @@ export const messages = harnessesPlugin.messages({
 				devin: "the Devin CLI (brew install --cask devin-cli, or docs.devin.ai/cli; the desktop app alone isn't enough)",
 			})[harness],
 		whoWorks: "Who works on it",
-		startsAsking: (harness: string) =>
-			`${harness} works with its own tools and asks before it changes files or runs commands, unless its settings here say otherwise. A command that only looks may run without a question.`,
-		startsUnasked: (harness: string) =>
-			`${harness} works with its own tools. It asks before it runs commands, but changes files in its folder without asking.`,
 		notInstalled: (harness: string, machine: string, install: string) =>
 			`${harness} isn't installed on ${machine}. Install ${install} there, then look again.`,
 		notSignedIn: (harness: string, machine: string, login: string) =>
@@ -85,6 +83,24 @@ export const messages = harnessesPlugin.messages({
 		remoteControl:
 			"Where your Claude Code turns on Remote Control at startup, it does so here too, and the chat may show in your Claude account.",
 		itsDefault: "Its default model",
+		speed: "Speed",
+		speedIs: (id: string, name: string): string => (id === "" ? "normal" : name.toLowerCase()),
+		speedTimes: (times: number) => `${times}x the price of its normal speed`,
+		speedClaude: "Needs extra usage turned on in your Claude account.",
+		modelsAsked: "Reading its models…",
+		modelsAt: (at: number) => `Its models, as of ${formatTime(at, WHEN)}`,
+		modelsTold: "Its models, as it told them at work",
+		modelsKept: (harness: string, at: number) =>
+			at === 0
+				? `${harness} didn't list its models just now. These are from before.`
+				: `${harness} didn't list its models just now. These are from ${formatTime(at, WHEN)}.`,
+		modelsFailed: (harness: string, _at: number) =>
+			`${harness} didn't list its models. It can still start on its default.`,
+		runsWith: (what: string) => `Works with ${what}`,
+		runsAtSpeed: (runs: string, asked: string, why: string) =>
+			`Works at ${runs} speed, not ${asked} as chosen${why === "" ? "" : `: ${why}`}`,
+		runsElse: (runs: string, asked: string, why: string) =>
+			`Works with ${runs}, not ${asked} as chosen${why === "" ? "" : `: ${why}`}`,
 		itsCommands: "The harness's commands",
 		modeIs: (mode: string) => `Mode: ${mode}`,
 		limitUsed: (name: string, used: number) => `${name}: ${used}% used`,
@@ -102,27 +118,62 @@ export const messages = harnessesPlugin.messages({
 		fieldYes: "Yes",
 		fieldNone: "No answer",
 		fieldNeeded: (field: string) => `${field} (needed)`,
+		// How much a harness may do without asking
+		permission: (level: string) => `Permission: ${level}. What it may do without asking`,
+		levelName: (level: Level | "", isPartial: boolean): string =>
+			({
+				"": "Its own mode",
+				plan: "Plan only",
+				ask: isPartial ? "Ask before commands" : "Ask first",
+				edits: "Accept edits",
+				auto: "Auto",
+				bypass: "Bypass",
+				own: "Its own settings",
+			})[level],
+		levelAbout: (level: Level, harness: HarnessId): string => {
+			const isPartial = harness === "antigravity" || harness === "devin";
+			if (level === "plan") return "Reads and plans, and changes nothing.";
+			if (level === "ask")
+				return isPartial
+					? "Asks before it runs commands. Files in its folder it changes at once."
+					: "Asks before it changes files or runs commands. One that only looks may run at once.";
+			if (level === "edits")
+				return harness === "codex"
+					? "Works in its folder without asking. Asks before it goes outside or uses the internet."
+					: "Changes files in its folder at once. Asks before it runs commands.";
+			if (level === "auto") return "Does what it judges safe without asking, and asks about the rest.";
+			if (level === "own") return "Does what its own settings allow, as in a terminal.";
+			return "Never asks. It changes files and runs any command, also outside its folder.";
+		},
+		bypassRisk: "A web page or an issue it reads can lead it to do so.",
+		levelNext: "A change counts from your next message.",
+		moreThanParent: "A subagent can't do more than the chat it was started from.",
+		levelRefused: (harness: string, asked: string, is: string, why: string) =>
+			`${harness} didn't take ${asked}: ${why}. It works with ${is}.`,
+		levelElse: (is: string, asked: string) => `Works with ${is}, not ${asked}`,
+		waitForYou: (count: number) => (count === 1 ? "1 waits for you" : `${count} wait for you`),
+		childrenAtWork: (count: number) => (count === 1 ? "1 harness at work" : `${count} harnesses at work`),
+		childrenPermission: "What the harnesses this chat starts may do",
+		listMayHoldMore:
+			"This list may hold models your plan lacks. After its first answer here only those it offers are listed.",
+		noLimit: "No limit",
 		// The harnesses as models
 		providerTitle: "Agent harnesses",
 		tickLook: "See its settings",
 		tickRules: "Change how harnesses start",
+		tickLevels: "Change what new chats with harnesses may do",
+		tickLeading: "Change whether harnesses start others",
 		questionTitle: "Answer a harness",
 		questionTooLong: "It can only be refused.",
 		settingsNote:
 			"These agents work with their own tools, rules and sign-in, on the machine a session works on. Choose one as a session's model, or let Pi's agent start several as subagents. The rules of their own settings, such as commands you always allowed there, still count.",
-		howStarts: "How they start",
-		asksFirst: "Asks first",
-		ownSettings: "By its own settings",
-		asksFirstNote: (harness: string) =>
-			`${harness} asks before it changes files or runs commands; one that only looks may run without a question. Only people can answer.`,
-		asksCommandsNote: (harness: string) =>
-			`${harness} asks before it runs commands, but changes files in its folder without asking. So no agent can start it.`,
-		ownSettingsNote: (harness: string) =>
-			`${harness} does what its own settings allow, as in a terminal, also when an agent starts it.`,
-		ownNothingNote: (harness: string) =>
-			`${harness} then asks nothing: it runs commands and changes files at once, also when an agent starts it.`,
+		howStarts: "What new chats and subagents may do without asking",
+		startsHow: (harness: string) => `${harness} works with its own tools and rules.`,
 		atOnce: "At work at once",
-		atOnceNote: "In one session. The others wait for a place. It counts from each one's next turn.",
+		atOnceNote: "In one session. With a number, the others wait for a place. It counts from each one's next turn.",
+		leads: "Harnesses may start others",
+		leadsNote:
+			"Claude Code or Codex, when a chat works on it, can start other harnesses beside it. They may do no more than that chat, and use your plans.",
 		stepRan: (command: string) => `Ran ${command}`,
 		stepRunning: (command: string) => `Running ${command}`,
 		stepDone: (what: string) => what,
@@ -173,6 +224,8 @@ export const messages = harnessesPlugin.messages({
 			`${harness} sigue con tu próximo mensaje. Recibe los mensajes y respuestas de este chat, no lo que dieron las herramientas. Ese texto va a su empresa y cuenta para ${billing}.`,
 		toHarnessTools: (harness: string) =>
 			`${harness} tiene sus propias herramientas, reglas y memoria. Las habilidades, los subagentes, la lista de tareas y otros complementos de Pi no están ahí.`,
+		toHarnessMay:
+			"Puede trabajar sin preguntar: el botón junto a su modelo dice lo que puede hacer aquí, y lo cambia.",
 		toHarnessBack: "Aquí no se pierde nada, y puedes volver cuando quieras.",
 		toPiReads: (model: string, harness: string) =>
 			`Pi sigue con tu próximo mensaje, con ${model}. Lee todo este chat, también lo que dijo e hizo ${harness}.`,
@@ -195,10 +248,6 @@ export const messages = harnessesPlugin.messages({
 				devin: "la CLI de Devin (brew install --cask devin-cli, o docs.devin.ai/cli; la app de escritorio sola no basta)",
 			})[harness],
 		whoWorks: "Quién trabaja en esto",
-		startsAsking: (harness: string) =>
-			`${harness} trabaja con sus propias herramientas y pregunta antes de cambiar archivos o ejecutar comandos, salvo que sus ajustes aquí digan otra cosa. Un comando que solo mira puede ejecutarse sin preguntar.`,
-		startsUnasked: (harness: string) =>
-			`${harness} trabaja con sus propias herramientas. Pregunta antes de ejecutar comandos, pero cambia archivos de su carpeta sin preguntar.`,
 		notInstalled: (harness: string, machine: string, install: string) =>
 			`${harness} no está instalado en ${machine}. Instala allí: ${install}. Luego vuelve a comprobar.`,
 		notSignedIn: (harness: string, machine: string, login: string) =>
@@ -207,6 +256,27 @@ export const messages = harnessesPlugin.messages({
 		remoteControl:
 			"Si tu Claude Code activa Remote Control al iniciar, aquí también lo hace, y el chat puede aparecer en tu cuenta de Claude.",
 		itsDefault: "Su modelo predeterminado",
+		speed: "Velocidad",
+		speedIs: (id: string, name: string): string =>
+			({ "": "normal", fast: "rápido", ultrafast: "ultrarrápido", priority: "prioritario" })[id] ??
+			name.toLowerCase(),
+		speedTimes: (times: number) => `${times} veces el precio de su velocidad normal`,
+		speedClaude: "Necesita el uso adicional activado en tu cuenta de Claude.",
+		modelsAsked: "Leyendo sus modelos…",
+		modelsAt: (at: number) => `Sus modelos, leídos: ${formatTime(at, WHEN)}`,
+		modelsTold: "Sus modelos, como los dijo al trabajar",
+		modelsKept: (harness: string, at: number) =>
+			at === 0
+				? `${harness} no dio su lista de modelos ahora. Estos son de antes.`
+				: `${harness} no dio su lista de modelos ahora. Estos son de antes: ${formatTime(at, WHEN)}.`,
+		modelsFailed: (harness: string, _at: number) =>
+			`${harness} no dio su lista de modelos. Aun así puede empezar con el predeterminado.`,
+		runsWith: (what: string) => `Trabaja con ${what}`,
+		// "Velocidad" is feminine: rápida.
+		runsAtSpeed: (runs: string, asked: string, why: string) =>
+			`Trabaja a velocidad ${runs.replace(/o$/, "a")}, no ${asked.replace(/o$/, "a")} como se eligió${why === "" ? "" : `: ${why}`}`,
+		runsElse: (runs: string, asked: string, why: string) =>
+			`Trabaja con ${runs}, no con ${asked} como se eligió${why === "" ? "" : `: ${why}`}`,
 		itsCommands: "Comandos del agente",
 		modeIs: (mode: string) => `Modo: ${mode}`,
 		limitUsed: (name: string, used: number) => `${name}: ${used} % usado`,
@@ -224,26 +294,61 @@ export const messages = harnessesPlugin.messages({
 		fieldYes: "Sí",
 		fieldNone: "Sin respuesta",
 		fieldNeeded: (field: string) => `${field} (necesario)`,
+		permission: (level: string) => `Permiso: ${level}. Lo que puede hacer sin preguntar`,
+		levelName: (level: Level | "", isPartial: boolean): string =>
+			({
+				"": "Su propio modo",
+				plan: "Solo planear",
+				ask: isPartial ? "Preguntar antes de comandos" : "Preguntar antes",
+				edits: "Aceptar cambios",
+				auto: "Auto",
+				bypass: "Sin preguntar",
+				own: "Su configuración",
+			})[level],
+		levelAbout: (level: Level, harness: HarnessId): string => {
+			const isPartial = harness === "antigravity" || harness === "devin";
+			if (level === "plan") return "Lee y planea, y no cambia nada.";
+			if (level === "ask")
+				return isPartial
+					? "Pregunta antes de ejecutar comandos. Los archivos de su carpeta los cambia de inmediato."
+					: "Pregunta antes de cambiar archivos o ejecutar comandos. Uno que solo mira puede ejecutarse de inmediato.";
+			if (level === "edits")
+				return harness === "codex"
+					? "Trabaja en su carpeta sin preguntar. Pregunta antes de salir de ella o usar internet."
+					: "Cambia archivos de su carpeta de inmediato. Pregunta antes de ejecutar comandos.";
+			if (level === "auto") return "Hace sin preguntar lo que considera seguro, y pregunta por lo demás.";
+			if (level === "own") return "Hace lo que permite su propia configuración, como en una terminal.";
+			return "Nunca pregunta (bypass). Cambia archivos y ejecuta cualquier comando, también fuera de su carpeta.";
+		},
+		bypassRisk: "Una página web o un issue que lee puede llevarlo a hacerlo.",
+		levelNext: "Un cambio vale desde tu próximo mensaje.",
+		moreThanParent: "Un subagente no puede hacer más que el chat que lo inició.",
+		levelRefused: (harness: string, asked: string, is: string, why: string) =>
+			`${harness} no aceptó «${asked}»: ${why}. Trabaja con «${is}».`,
+		levelElse: (is: string, asked: string) => `Trabaja con «${is}», no con «${asked}»`,
+		waitForYou: (count: number) => (count === 1 ? "1 espera tu respuesta" : `${count} esperan tu respuesta`),
+		childrenAtWork: (count: number) =>
+			count === 1 ? "1 agente externo trabaja" : `${count} agentes externos trabajan`,
+		childrenPermission: "Lo que pueden hacer los agentes externos que inicia este chat",
+		listMayHoldMore:
+			"Esta lista puede tener modelos que tu plan no incluye. Tras su primera respuesta aquí solo se muestran los que ofrece.",
+		noLimit: "Sin límite",
 		providerTitle: "Agentes externos",
 		tickLook: "Ver sus ajustes",
 		tickRules: "Cambiar cómo se inician",
+		tickLevels: "Cambiar lo que pueden hacer los chats nuevos",
+		tickLeading: "Cambiar si los agentes externos inician otros",
 		questionTitle: "Responder a un agente externo",
 		questionTooLong: "Solo se puede rechazar.",
 		settingsNote:
 			"Estos agentes trabajan con sus propias herramientas, reglas e inicio de sesión, en la máquina de cada sesión. Elige uno como modelo de una sesión, o deja que el agente de Pi inicie varios como subagentes. Las reglas de su propia configuración, como los comandos que siempre permitiste allí, siguen valiendo.",
-		howStarts: "Cómo se inician",
-		asksFirst: "Pregunta antes",
-		ownSettings: "Según su propia configuración",
-		asksFirstNote: (harness: string) =>
-			`${harness} pregunta antes de cambiar archivos o ejecutar comandos; uno que solo mira puede ejecutarse sin preguntar. Solo las personas pueden responder.`,
-		asksCommandsNote: (harness: string) =>
-			`${harness} pregunta antes de ejecutar comandos, pero cambia archivos de su carpeta sin preguntar. Por eso ningún agente lo puede iniciar.`,
-		ownSettingsNote: (harness: string) =>
-			`${harness} hace lo que permite su propia configuración, como en una terminal, también cuando lo inicia un agente.`,
-		ownNothingNote: (harness: string) =>
-			`Entonces ${harness} no pregunta nada: ejecuta comandos y cambia archivos de inmediato, también cuando lo inicia un agente.`,
+		howStarts: "Lo que los chats y subagentes nuevos pueden hacer sin preguntar",
+		startsHow: (harness: string) => `${harness} trabaja con sus propias herramientas y reglas.`,
 		atOnce: "A la vez",
-		atOnceNote: "En una sesión. Los demás esperan un lugar. Vale desde el próximo turno de cada uno.",
+		atOnceNote: "En una sesión. Con un número, los demás esperan un lugar. Vale desde el próximo turno de cada uno.",
+		leads: "Los agentes externos pueden iniciar otros",
+		leadsNote:
+			"Claude Code o Codex, cuando un chat trabaja con uno de ellos, puede iniciar otros agentes externos a su lado. No pueden hacer más que ese chat, y usan tus planes.",
 		stepRan: (command: string) => `Ejecutó ${command}`,
 		stepRunning: (command: string) => `Ejecutando ${command}`,
 		stepDone: (what: string) => what,

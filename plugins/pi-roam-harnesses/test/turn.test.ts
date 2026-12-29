@@ -42,7 +42,7 @@ it("runs as on another machine: by the login shell's PATH, told the full folder 
 		...(await launchHere(withLoginPath(argv), folder, output)),
 		folder,
 	});
-	const turn = new HarnessTurns("codex", true, "~", elsewhere);
+	const turn = new HarnessTurns("codex", "ask", "~", elsewhere);
 	assert.deepEqual(await turn.open(""), { session: "s1", fresh: true });
 	turn.start("hi", () => {});
 	assert.equal(await words(turn), "heard: hi");
@@ -56,7 +56,7 @@ it("runs as on another machine: by the login shell's PATH, told the full folder 
 		.map((line) => JSON.parse(line).cwd);
 	assert.deepEqual([...new Set(cwds)], [folder]);
 	process.env[commandVariable("codex")] = "no-such-harness acp";
-	await assert.rejects(new HarnessTurns("codex", true, "~", elsewhere).open(""), /isn't installed on this machine/);
+	await assert.rejects(new HarnessTurns("codex", "ask", "~", elsewhere).open(""), /isn't installed on this machine/);
 });
 
 it("gives places in turn, keeps one's own, and lets a waiting one leave", async () => {
@@ -150,27 +150,54 @@ it("tells whether each harness can work on a machine: there, with what it needs,
 	assert.equal((await ask(there, folder))[0]?.is, "missing");
 });
 
+const atWork = (at: number) => ({ machine: "", isList: false, at });
+
 it("keeps a harness's model listed for a month after it was last told of", () => {
 	const day = 86_400_000;
 	const told = (...ids: string[]) => ({
 		...UNKNOWN,
 		models: ids.map((id) => ({ id, name: id, window: 0, seen: 0 })),
 	});
-	const first = learned(UNKNOWN, told("a", "b"), 100 * day);
-	const names = (at: number) => learned(first, told("a", "c"), at * day).models.map(({ id }) => id);
+	const first = learned(UNKNOWN, told("a", "b"), atWork(100 * day));
+	const names = (at: number) => learned(first, told("a", "c"), atWork(at * day)).models.map(({ id }) => id);
 	assert.deepEqual(names(129), ["a", "c", "b"]);
 	assert.deepEqual(names(130), ["a", "c"]);
 });
 
 it("keeps a thousand models of a harness, the first ones and those that were at work", () => {
 	const all = Array.from({ length: 1_500 }, (_, at) => ({ id: `m${at}`, name: `m${at}`, window: 0, seen: 0 }));
-	const models = all.map((one) => (one.id === "m1400" ? { ...one, efforts: ["low" as const] } : one));
-	const first = learned(UNKNOWN, { ...UNKNOWN, models }, 0);
+	const models = all.map((one) => (one.id === "m1400" ? { ...one, efforts: ["low" as const], isUsed: true } : one));
+	const first = learned(UNKNOWN, { ...UNKNOWN, models }, atWork(0));
 	assert.equal(first.models.length, MODELS_MAX);
 	assert.deepEqual(
 		first.models.slice(-2).map(({ id }) => id),
 		["m998", "m1400"],
 	);
 	// It stays so when it isn't the one at work any more.
-	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, 0), first);
+	assert.deepEqual(learned(first, { ...UNKNOWN, models: all }, atWork(0)), first);
+});
+
+it("drops a call to start another agent that the harness gave up, or whose turn ended, before anybody began it", async () => {
+	const turn = new HarnessTurns("codex", "bypass", folder, launchHere, true);
+	await turn.open("");
+	const lead = { name: "delegate", arguments: { name: "a", task: "x" } };
+	turn.start(`script:${JSON.stringify([{ lead, ends: 50 }, { say: "gave up" }])}`, () => {});
+	const led = () =>
+		readFileSync(join(folder, "log"), "utf8")
+			.split("\n")
+			.filter((line) => line.includes('"led"'));
+	while (led().length === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+	const kinds = [];
+	for (;;) {
+		const { kind } = await turn.next(undefined);
+		kinds.push(kind);
+		if (kind === "done") break;
+	}
+	assert.ok(!kinds.includes("lead"), kinds.join());
+	assert.match(led()[0]!, /gave this up/);
+	turn.start(`script:${JSON.stringify([{ lead }])}`, () => {});
+	const event = await turn.next(undefined);
+	assert.equal(event.kind, "lead");
+	await turn.cancel();
+	turn.close();
 });

@@ -1,4 +1,4 @@
-// Devin on the page: on New with what it does unasked, its models, and its questions with fields as a form.
+// Devin on the page: on New, its models, and its questions with fields as a form.
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -29,12 +29,10 @@ const fields = {
 	},
 };
 
-it("starts from New, says that it changes files unasked, and lists its models afterwards", async () => {
+it("starts from New, and lists its models afterwards", async () => {
 	await pi.open(pi.home);
 	await pi.browser.click("[data-harness-choice=devin]");
-	await shows(
-		"Devin works with its own tools. It asks before it runs commands, but changes files in its folder without",
-	);
+	await shows("Devin works with its own tools and rules.");
 	assert.ok(await pi.browser.evaluate(`document.querySelector("img[data-harness-logo=devin]").naturalWidth > 0`));
 	await pi.browser.type("[data-coding-start-composer] [data-message]", "Count the shelves");
 	await pi.browser.enter();

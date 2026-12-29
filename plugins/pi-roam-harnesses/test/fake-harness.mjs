@@ -6,17 +6,23 @@
 //   { ask, always?, ends? }: ask before a command; `ends`: a "no" ends the turn, as with Codex and OpenCode
 //   { agent: [steps], title }: a subagent of its own, whose steps run while its call is open
 //   { mode }: change its mode by itself
+//   { lead: { name, arguments }, silent?, over?, gives up? }: call a tool of the MCP server it was given, over ACP, as the
+//     adapters do for their harness; `silent`: it shows no step; `over`: other parts of the request; `ends`: it gives the call up
+//     after so many ms; { leads: [...] }: several at once; { ask: …, lead }: after a person said yes. { mcp: { method, params } }: any request
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
 // them; `late` says so after 7 s, `refuses` says no, `silent` says nothing. FAKE_ACP_MODELS: its other models. FAKE_ACP_LIMITS: what it answers to `quota/status`. FAKE_ACP_NO_PICTURES: it takes none.
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
+// FAKE_ACP_SPEEDS: `big` has a speed too, as Codex's adapter tells it; `refuses` never leaves the normal one and says why, as
+// Claude's does; `quietly` only once it works. FAKE_ACP_DEVIN: Devin has a model with its effort and speed in its ids too.
+// Started with a harness's id it has that one's modes. FAKE_ACP_REFUSES: modes it doesn't offer; FAKE_ACP_STAYS: those it offers
+// and refuses with why.
 // FAKE_ACP_SLOW names a file it waits for before it opens a session.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
 // Started with the word `devin` it answers as Devin CLI 3000.18.13 did to `initialize`, `session/new` and one short prompt on
 // 2026-12-28, with made-up values where those were personal; its questions and steps follow ACP, not seen from the real one:
 //   { fields, message }: ask with an ACP form. { ask, options }: a permission's own options.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
 
 const { env } = process;
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -30,7 +36,7 @@ const until = async (file) => {
 const text = (words) => [{ type: "content", content: { type: "text", text: words } }];
 const isDevin = process.argv[2] === "devin";
 let mode = env.FAKE_ACP_MODE ?? (isDevin ? "accept-edits" : "auto");
-const chosen = { model: "default", effort: "medium" };
+const chosen = { model: "default", effort: "medium", speed: "off" };
 const select = (id, category, values) => ({
 	id,
 	name: id,
@@ -46,7 +52,38 @@ const DEVIN_MODES = [
 	["plan", "Plan", "Plan changes before implementing"],
 	["bypass", "Bypass Permissions", "Auto-approve all tool calls unless your organization's policy requires approval"],
 ];
+const speedOption = () => ({
+	id: "fast-mode",
+	name: "Speed",
+	description: `Response speed and usage${env.FAKE_ACP_SPEEDS === "refuses" ? " — needs extra usage" : ""}`,
+	category: "speed",
+	type: "select",
+	currentValue: chosen.speed,
+	options: [
+		{ value: "off", name: "Standard", description: "Default speed, normal usage" },
+		{ value: "fast", name: "Fast", description: "1.5x speed, increased usage" },
+	],
+});
+/** The modes of each harness, by the word it is started with. */
+const MODES = {
+	"claude-code": ["default", "acceptEdits", "plan", "auto", "bypassPermissions"],
+	codex: ["read-only", "workspace-write", "agent", "agent-full-access"],
+	opencode: ["build", "plan"],
+	antigravity: ["default", "accept-edits", "plan", "auto"],
+};
+const modes = () =>
+	(
+		MODES[process.argv[2]] ?? ["default", "read-only", "build", "auto", "bypassPermissions", "agent-full-access"]
+	).filter((one) => !(env.FAKE_ACP_REFUSES ?? "").split(",").includes(one));
 const DEVIN_MODELS = [
+	...(env.FAKE_ACP_DEVIN
+		? [
+				["gpt-9-none", "GPT-9 No Thinking", true],
+				["gpt-9-low", "GPT-9 Low Thinking", true],
+				["gpt-9-high", "GPT-9 High Thinking", true],
+				["gpt-9-high-priority", "GPT-9 High Thinking Fast", true],
+			]
+		: []),
 	["swe-2-flash-medium", "SWE-2 Flash Medium", false],
 	["swe-1-6-slow", "SWE-1.6 Slow", true],
 ];
@@ -111,15 +148,44 @@ const configOptions = () =>
 						category: "mode",
 						type: "select",
 						currentValue: mode,
-						options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
+						options: [...new Set([...modes(), mode])].map((value) => ({ value, name: value })),
 					},
 					select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
+					...(env.FAKE_ACP_SPEEDS && /^big/.test(chosen.model) ? [speedOption()] : []),
 					...(/^small/.test(chosen.model) ? [] : [select("effort", "thought_level", ["low", "medium", "high"])]),
 				];
 let turn;
 let calls = 0;
 let questions = 0;
 const answers = new Map();
+/** The MCP servers it was given, as declared. */
+let servers = [];
+const META = {
+	"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+	"io.modelcontextprotocol/clientCapabilities": {},
+	"io.modelcontextprotocol/clientInfo": { name: "fake", version: "1" },
+};
+/** One request to that server; its answer as ACP carries it. */
+async function mcp(method, params, over = {}, ends) {
+	const id = `m${++questions}`;
+	const about = { serverId: servers[0]?.serverId ?? "none", requestId: `mcp:${id}`, method };
+	send({ id, method: "mcp/message", params: { ...about, params: { ...params, _meta: META }, ...over } });
+	if (ends !== undefined) setTimeout(() => send({ method: "$/cancel_request", params: { requestId: id } }), ends);
+	return new Promise((resolve) => forms.set(id, resolve));
+}
+/** A call of one of its tools, with the step a harness shows for it. */
+async function lead({ lead: called, silent, over, ends, asked }) {
+	const toolCallId = asked ?? `${process.pid}-${++calls}`;
+	const about = { toolCallId, title: `mcp__pi_agents__${called.name}`, kind: "other", rawInput: called.arguments };
+	if (!silent && !asked) update({ sessionUpdate: "tool_call", ...about, status: "pending" });
+	if (over?.late) await wait(over.late);
+	const answer = await mcp("tools/call", called, { sessionId: "s1", ...(!silent && { toolCallId }), ...over }, ends);
+	const result = answer.result ?? { isError: true, content: [{ text: JSON.stringify(answer) }] };
+	const words = result.content.map((part) => part.text).join("");
+	log({ led: called.name, isError: result.isError, words });
+	const status = result.isError ? "failed" : "completed";
+	if (!silent) update({ sessionUpdate: "tool_call_update", toolCallId, status, content: text(words) });
+}
 const forms = new Map();
 
 /** An ACP form: what came back, in words. */
@@ -157,6 +223,9 @@ async function run(steps) {
 			await wait(100);
 		}
 		if (step.tell !== undefined) update(step.tell);
+		if (step.mcp !== undefined) log({ mcp: await mcp(step.mcp.method, step.mcp.params, step.over) });
+		if (step.lead !== undefined && step.ask === undefined) await lead(step);
+		if (step.leads !== undefined) await Promise.all(step.leads.map((one) => lead({ lead: one })));
 		if (step.fields !== undefined) await askFields(step);
 		if (step.fail !== undefined) {
 			const { fail: message, code = -32603, data } = step;
@@ -188,6 +257,10 @@ async function run(steps) {
 			failed = option === "deny";
 		}
 		if (step.agent !== undefined) await run(step.agent);
+		if (step.lead !== undefined && !failed) {
+			await lead({ ...step, asked: toolCallId });
+			continue;
+		}
 		if (call.hold !== undefined) await until(call.hold);
 		if (turn === undefined) return;
 		const said =
@@ -215,22 +288,33 @@ const end = (stopReason) => {
 	turn = undefined;
 };
 
-createInterface({ input: process.stdin }).on("line", (line) => {
-	const { id, method, params, result } = JSON.parse(line);
-	if (method === undefined && forms.has(id)) return forms.get(id)(result ?? "refused");
+// As the adapters read: `readline` would end a line at U+2028 too.
+let rest = "";
+process.stdin.setEncoding("utf8").on("data", (data) => {
+	const lines = (rest + data).split("\n");
+	rest = lines.pop();
+	lines.forEach(heard);
+});
+function heard(line) {
+	const { id, method, params, result, error } = JSON.parse(line);
+	if (method === undefined && forms.has(id))
+		return forms.get(id)(result ?? (String(id).startsWith("m") ? { outer: error } : "refused"));
 	if (method === undefined) return answers.get(id)?.(result.outcome.optionId ?? result.outcome.outcome);
 	const said = params?.prompt?.at(-1).text;
+	if (params?.mcpServers !== undefined) servers = params.mcpServers;
 	log({
 		pid: process.pid,
 		cwd: process.cwd(),
 		method,
 		mode,
 		rules: env.OPENCODE_CONFIG_CONTENT !== undefined,
+		...(process.argv.includes("--dangerously-skip-permissions") && { flag: true }),
 		...(said === undefined ? {} : { text: said }),
 		...(params?.prompt?.some(({ type }) => type === "image") && {
 			pictures: params.prompt.filter(({ type }) => type === "image").map(({ mimeType }) => mimeType),
 		}),
 		...(method === "initialize" && { client: params.clientCapabilities, args: process.argv.slice(2) }),
+		...(params?.mcpServers !== undefined && { servers: params.mcpServers }),
 		...(method === "session/set_config_option" && { set: `${params.configId}=${params.value}` }),
 	});
 	switch (method) {
@@ -260,6 +344,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 					protocolVersion: 1,
 					agentCapabilities: {
 						sessionCapabilities: { resume: {} },
+						...(env.FAKE_ACP_NO_MCP === undefined && { mcpCapabilities: { http: true, sse: false, acp: true } }),
 						promptCapabilities: { image: env.FAKE_ACP_NO_PICTURES === undefined },
 						...(env.FAKE_ACP_LIMITS && { quota: {} }),
 					},
@@ -287,8 +372,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		case "session/resume":
 			return send({ id, result: { configOptions: configOptions() } });
 		case "session/set_config_option":
+			if (params.configId === "mode" && (env.FAKE_ACP_STAYS ?? "").split(",").includes(params.value))
+				return send({ id, error: { code: -32602, message: "Bypass is turned off by its settings" } });
 			if (params.configId === "mode") mode = params.value;
-			else chosen[params.configId] = params.value;
+			else if (params.configId === "fast-mode") {
+				if (env.FAKE_ACP_SPEEDS !== "refuses") chosen.speed = params.value;
+			} else chosen[params.configId] = params.value;
 			return send({ id, result: { configOptions: configOptions() } });
 		case "quota/status":
 			return send({ id, result: JSON.parse(env.FAKE_ACP_LIMITS) });
@@ -303,6 +392,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return end("cancelled");
 		case "session/prompt": {
 			turn = id;
+			if (env.FAKE_ACP_SPEEDS === "quietly" && chosen.speed !== "off") {
+				chosen.speed = "off";
+				update({ sessionUpdate: "config_option_update", configOptions: configOptions() });
+			}
 			if (said === "crash") process.exit(3);
 			const script = /cut off/.test(said) ? null : /script:(\[.*\])/s.exec(said);
 			const known = env.FAKE_ACP_SCRIPTS ? JSON.parse(readFileSync(env.FAKE_ACP_SCRIPTS, "utf8")) : {};
@@ -317,4 +410,4 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 			return void run(steps).then(() => end("end_turn"));
 		}
 	}
-});
+}

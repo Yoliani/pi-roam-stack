@@ -16,9 +16,14 @@ export type AcpHandlers = {
 	fields?(request: Json): Promise<Json>;
 	/** The process ended on its own. */
 	exited(why: string): void;
+	/** An `mcp/message`: a request to an MCP server of ours, `id` the one of its message. Without this there is none. */
+	mcp?(request: Json, id: unknown): Promise<Json>;
 	/** Any other notification: its limits, for one. */
 	told?(method: string, params: Json): void;
 };
+
+/** Who we are, to a harness. */
+export const CLIENT_VERSION = "0.9.0";
 
 /** A JSON-RPC error the harness answered. */
 export class AcpError extends Error {
@@ -173,6 +178,19 @@ export class AcpProcess {
 				});
 			return;
 		}
+		if (method === "mcp/message" && this.#handlers.mcp !== undefined) {
+			this.#handlers.mcp(asRecord(params), id).then(
+				(result) => {
+					if (!this.#ended) this.#send({ id, result });
+				},
+				(error: unknown) => {
+					const code = error instanceof AcpError ? error.code : -32603;
+					const message = error instanceof Error ? error.message : String(error);
+					if (!this.#ended) this.#send({ id, error: { code, message } });
+				},
+			);
+			return;
+		}
 		if (method !== "session/request_permission") {
 			this.#send({ id, error: { code: -32601, message: `Not supported: ${method}` } });
 			return;
@@ -204,7 +222,7 @@ export class AcpProcess {
 export function initialize(process: AcpProcess, asksFields = false): Promise<Json> {
 	return process.request("initialize", {
 		protocolVersion: 1,
-		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: "0.7.0" },
+		clientInfo: { name: "pi-roam-harnesses", title: "Pi Roam", version: CLIENT_VERSION },
 		clientCapabilities: {
 			fs: { readTextFile: false, writeTextFile: false },
 			terminal: false,

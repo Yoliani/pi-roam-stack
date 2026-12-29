@@ -49,7 +49,7 @@ it("chooses a harness's own model on New, once the harness worked here", async (
 	await pi.open(pi.home);
 	await pi.browser.click("[data-harness-choice=claude-code]");
 	await pi.browser.wait(`document.querySelector("${footer}").innerText.includes("Its default model")`);
-	await pi.browser.click(`${footer} button`);
+	await pi.browser.click(`${footer} [data-providers-model-trigger]`);
 	await shows("BIG");
 	const listed = await pi.browser.evaluate<string>("document.body.innerText");
 	assert.ok(!listed.includes("its own agent") && !listed.includes("faux"), "only its own models");
@@ -84,7 +84,6 @@ it("shows its limits, plan and mode, offers its commands, and says what a messag
 	await writeFile(pi.never, "");
 	await shows("5-hour limit: 42% used");
 	await pi.browser.wait(`document.querySelector("[data-harness-no-steer]") === null`);
-	await shows("Mode: default");
 	await pi.browser.type("[data-message]", "/rev");
 	await shows("Review the changes");
 	await pi.browser.enter();

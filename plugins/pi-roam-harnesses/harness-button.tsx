@@ -21,6 +21,7 @@ import { useNearestDefaults, useSessionAgent } from "@earendil-works/pi-roam/v1/
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import { choiceOf, harnessOf, piChoice, useProvider } from "./engine/on-page.ts";
+import { ChatLevel } from "./engine/permission.tsx";
 import { useFooterRoom } from "./footer-room.ts";
 import styles from "./harness-footer.module.css";
 import { HarnessLogo } from "./harness-footer.tsx";
@@ -62,22 +63,29 @@ function InSession({ session, conversation }: { readonly session: SessionId; rea
 	const defaults = nearest.kind === "ready" ? nearest.defaults?.model : undefined;
 	const back = piChoice(rows, provider, last, defaults);
 	return (
-		<HarnessMenu
-			back={back === null ? undefined : (nameIn(rows, back) ?? back.model)}
-			harness={harness}
-			isBusy={now?.run.kind === "busy"}
-			isNew={now === undefined || now.lastActivityAt === 0}
-			onSwitch={
-				isSubagent || configure === undefined
-					? undefined
-					: async (to) => {
-							const next = to === undefined ? back : choiceOf(provider, to);
-							if (next === null) return undefined;
-							const result = await action.run((ctx) => configure.setModel({ conversation, model: next }, ctx));
-							return result.kind === "failed" ? result.error : undefined;
-						}
-			}
-		/>
+		<>
+			<HarnessMenu
+				back={back === null ? undefined : (nameIn(rows, back) ?? back.model)}
+				harness={harness}
+				isBusy={now?.run.kind === "busy"}
+				isNew={now === undefined || now.lastActivityAt === 0}
+				onSwitch={
+					isSubagent || configure === undefined
+						? undefined
+						: async (to) => {
+								const next = to === undefined ? back : choiceOf(provider, to);
+								if (next === null) return undefined;
+								const result = await action.run((ctx) =>
+									configure.setModel({ conversation, model: next }, ctx),
+								);
+								return result.kind === "failed" ? result.error : undefined;
+							}
+				}
+			/>
+			{harness === undefined ? null : (
+				<ChatLevel conversation={conversation} harness={harness} provider={provider} session={session} />
+			)}
+		</>
 	);
 }
 
@@ -212,7 +220,7 @@ function Switch({
 			: [
 					t("toHarnessTold", HARNESSES[to].title, t("plan", to)),
 					t("toHarnessTools", HARNESSES[to].title),
-					t(HARNESSES[to].unasked === "files" ? "startsUnasked" : "startsAsking", HARNESSES[to].title),
+					t("toHarnessMay"),
 					...(to === "claude-code" ? [t("remoteControl")] : []),
 					t("toHarnessBack"),
 				];

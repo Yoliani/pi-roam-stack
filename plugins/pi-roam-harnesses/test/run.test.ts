@@ -187,6 +187,14 @@ it("keeps what a turn said while it runs, and says after a restart that it was c
 	assert.equal(kept.at(-1)?.error, "");
 });
 
+const isThere = (pid: number) => {
+	try {
+		return process.kill(pid, 0);
+	} catch {
+		return false;
+	}
+};
+
 it("leaves no process behind when the harness's own child outlives its wrapper", async () => {
 	const pid = join(folder, "pid");
 	const stubborn = join(folder, "stubborn.mjs");
@@ -211,6 +219,9 @@ setInterval(() => {}, 1_000);`,
 	try {
 		pipe.close();
 		await Promise.race([pipe.exited, new Promise((resolve) => setTimeout(resolve, 8_000))]);
+		// Killed, it may stand in the system's list for a moment more.
+		const gone = Date.now() + 2_000;
+		while (isThere(child) && Date.now() < gone) await new Promise((resolve) => setTimeout(resolve, 20));
 		assert.throws(() => process.kill(child, 0), { code: "ESRCH" });
 	} finally {
 		try {

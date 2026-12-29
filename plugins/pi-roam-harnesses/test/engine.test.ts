@@ -44,6 +44,7 @@ import {
 	sessionOn,
 	settingsAs,
 	spawning,
+	startsAt,
 	stepsOf,
 	subagent,
 	t,
@@ -302,7 +303,8 @@ it("is never what a new session starts with by itself", async () => {
 	assert.notEqual(await first(), engines);
 });
 
-it("lets three work at once, says that the others wait, and starts them as places come free", async () => {
+it("lets three work at once where that is set, says that the others wait, and starts them as places come free", async () => {
+	await settingsAs(owner, (held, ctx) => held.rules!.setAtOnce({ atOnce: 3 }, ctx));
 	const names = ["one", "two", "three", "four"];
 	const session = await sessionOn([
 		spawning(
@@ -345,7 +347,7 @@ it("starts every harness so that it asks, and only an Admin changes that", async
 	);
 	const editor = await person(t, { name: "Ada", in: [root], role: "editor" }, context);
 	await settingsAs(editor, async ({ rules }) => assert.equal(rules, undefined));
-	await settingsAs(owner, (held, ctx) => held.rules!.setAsks({ harness: "opencode", asks: false }, ctx));
+	await startsAt("opencode", "own");
 	assert.deepEqual(await start("opencode"), ["opencode", "auto", false]);
 	assert.deepEqual(await start("codex"), ["codex", "read-only", false]);
 	const row = (await offered(root)).find(({ provider }) => provider === engines)!;
@@ -398,7 +400,7 @@ it("gives a harness the task alone, never a fork of the chat, and says so", asyn
 	assert.deepEqual(await log(), []);
 });
 
-it("lets no agent start a harness that changes files unasked, until an Admin allows it", async () => {
+it("lets no agent start a harness that changes files unasked where new chats ask first", async () => {
 	const start = () =>
 		sessionOn([spawning([{ name: "gravity", harness: "antigravity", task: "hi" }]), "Started.", "Noted."]);
 	const refused = await start();
@@ -406,10 +408,10 @@ it("lets no agent start a harness that changes files unasked, until an Admin all
 	await eventually(async () => (await reports(refused)).length === 1);
 	assert.match(
 		(await reports(refused))[0]!,
-		/^gravity failed: .*changes files without asking, so an agent can't start it/,
+		/^gravity failed: .*changes files without asking also where it is to ask first, so an agent can't start it/,
 	);
 	assert.deepEqual(await log(), []);
-	await settingsAs(owner, (held, ctx) => held.rules!.setAsks({ harness: "antigravity", asks: false }, ctx));
+	await startsAt("antigravity", "bypass");
 	const allowed = await start();
 	await send(allowed, "Go.");
 	await eventually(async () => (await reports(allowed)).length === 1);

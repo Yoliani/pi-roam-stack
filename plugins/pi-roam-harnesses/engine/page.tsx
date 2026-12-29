@@ -9,6 +9,7 @@ import {
 	RowHeading,
 	RowList,
 	requestForm,
+	SwitchRow,
 	TerminalIcon,
 	type ThingSettingsProps,
 	thingPage,
@@ -16,12 +17,15 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { LimitRow } from "@earendil-works/pi-roam/v1/web/harness";
+import { ModelsRefreshedRow } from "@earendil-works/pi-roam/v1/web/providers";
 import { type CardArgs, type Label, type ToolCard, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { HARNESS_IDS, HARNESSES } from "../harnesses.ts";
+import { LEVELS, type Level } from "../levels.ts";
 import { messages } from "../messages.ts";
-import { AT_ONCE, HarnessFields, HarnessProvider, HarnessQuestion, STEP_TOOL } from "./contract.ts";
+import { AT_ONCE, HarnessFields, HarnessProvider, HarnessQuestion, levelFor, STEP_TOOL } from "./contract.ts";
 import { FieldsForm } from "./fields-form.tsx";
 import styles from "./page.module.css";
+import { isPartial } from "./permission.tsx";
 
 export function enginePage(self: FacetSelf): void {
 	thingPage(self, HarnessProvider, {
@@ -36,46 +40,42 @@ export function enginePage(self: FacetSelf): void {
 	requestForm(self, HarnessFields, FieldsForm);
 }
 
-const SETTINGS_READ = ["settings"] as const;
+const SETTINGS_READ = ["settings", "modelsRefreshedAt"] as const;
 
 function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessProvider, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const { unasked, atOnce } = held.data.settings;
+	const { settings } = held.data;
+	const { atOnce, leads } = settings;
 	const rules = readOnly ? undefined : held.can.rules;
+	const levels = readOnly ? undefined : held.can.levels;
+	const leading = readOnly ? undefined : held.can.leading;
+	// Its own action: reading the lists takes a while, and the rest goes on.
+	const refreshing = useAction(held);
+	const manage = readOnly ? undefined : held.can.manage;
 	return (
 		<Stack gap="small">
 			<Text className={styles.note}>{t("settingsNote")}</Text>
 			<RowHeading>{t("howStarts")}</RowHeading>
 			<RowList>
 				{HARNESS_IDS.map((id) => {
-					const { title, unasked: does, asksNothing } = HARNESSES[id];
-					const asks = !unasked.includes(id);
+					const { title, starts } = HARNESSES[id];
+					const level = levelFor(settings, id);
+					const offered: readonly Level[] = [...LEVELS.filter((one) => starts[one] !== undefined), "own"];
 					return (
 						<PickRow
 							data={{ "data-harness-start": id }}
-							description={t(
-								asks
-									? does === "files"
-										? "asksCommandsNote"
-										: "asksFirstNote"
-									: asksNothing
-										? "ownNothingNote"
-										: "ownSettingsNote",
-								title,
-							)}
+							description={`${t("levelAbout", level, id)}${level === "bypass" ? ` ${t("bypassRisk")}` : ""}`}
 							key={id}
 							label={title}
-							options={[
-								{ value: "asks", label: t("asksFirst") },
-								{ value: "own", label: t("ownSettings") },
-							]}
+							options={offered.map((one) => ({ value: one, label: t("levelName", one, isPartial(id)) }))}
 							pending={action.pending}
 							presentation="dropdown"
-							value={asks ? "asks" : "own"}
-							{...(rules && {
+							value={level}
+							{...(levels && {
 								onPick: (to: string) =>
-									void action.run((ctx) => rules.setAsks({ harness: id, asks: to === "asks" }, ctx)),
+									// Cast: one of the options above.
+									void action.run((ctx) => levels.setLevel({ harness: id, level: to as Level }, ctx)),
 							})}
 						/>
 					);
@@ -83,7 +83,7 @@ function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessP
 				<LimitRow
 					data={{ "data-harness-at-once": "" }}
 					description={t("atOnceNote")}
-					format={String}
+					format={(count) => (count === 0 ? t("noLimit") : String(count))}
 					label={t("atOnce")}
 					pending={action.pending}
 					presets={AT_ONCE}
@@ -92,8 +92,25 @@ function ProviderSettings({ held, readOnly }: ThingSettingsProps<typeof HarnessP
 						onPick: (to: number) => void action.run((ctx) => rules.setAtOnce({ atOnce: to }, ctx)),
 					})}
 				/>
+				<SwitchRow
+					checked={leads}
+					data={{ "data-harness-leads": leads ? "on" : "off" }}
+					description={t("leadsNote")}
+					disabled={action.pending}
+					label={t("leads")}
+					onChange={leading && ((to: boolean) => void action.run((ctx) => leading.setLeads({ leads: to }, ctx)))}
+				/>
+				<ModelsRefreshedRow
+					refreshedAt={held.data.modelsRefreshedAt}
+					{...(manage && {
+						refresh: {
+							run: () => void refreshing.run((ctx) => manage.refreshModels({}, ctx)),
+							pending: refreshing.pending,
+						},
+					})}
+				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={action.error ?? refreshing.error} />
 		</Stack>
 	);
 }

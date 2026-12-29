@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.9.0] - 2026-12-28
+
+- **A harness can lead.** In a chat on Claude Code or Codex, the harness starts other harnesses beside it, writes to them, stops them and hears each one's report, as Pi's agent does. Ask it, such as "let Codex run the tests and Claude Code review this".
+- They show in the chat as any subagent, each with its own model, effort, speed and folder.
+- **They may do no more than the chat they were started from,** and start nobody themselves. In a chat that isn't on Bypass they stay in its folder.
+- **A git worktree and a branch of its own** for one that is to have it, and for one that would work where another already does. Its report names both. Nothing is merged or removed by itself.
+- After a restart of Pi the harness is told which of its agents are there, so none starts twice.
+- **Harnesses may start others** in the settings switches it off. It is on by default.
+- OpenCode, Antigravity and Devin can be started this way, but don't lead yet.
+- Your settings, chats and choices stay as they are. What is stored got a new version, so going back to 0.8.0 afterwards isn't possible without a backup.
+- Tried with a stand-in only. Of the real Claude Code and Codex, just that their adapters offer the connection it needs.
+
+## [0.8.0] - 2026-12-28
+
+- **New chats with a harness ask nothing (Bypass).** The harness changes files and runs any command, also outside its folder, and text it reads, such as a web page or an issue, can lead it to do so. This replaces "asks first" as what new chats and new subagents start with, also when an agent starts them, so agents can start Antigravity and Devin too. Chats you have go on asking, and what an Admin had set stays.
+- **A button beside the model says what the harness may do without asking,** with a warning sign for Bypass, and changes it in one press: Plan only, Ask first, Accept edits, Auto or Bypass, each where the harness has such a mode of its own. Only people change it, and a subagent never gets more than its parent chat.
+- If a harness refuses Bypass, it asks first and the chat says so.
+- **No limit on how many work at once.** A number other than three that somebody had set stays; three was what it was by itself.
+- **"1 waits for you"** in the chat whose subagent waits for an answer, and its agent is told once.
+- A subagent with a `schema` is refused before it starts, not after it did the whole task.
+- **Devin offers the models your plan has,** as far as its list tells, and any harness only those a session offered. A pick that is refused names them.
+- **Choose a harness's model, effort and speed before its first use,** on New, in a chat and for subagents. Before, the models came only once the harness had worked on this Pi, a model's effort only once that model had, and there was no speed.
+- **The lists are the harnesses' own,** read by commands that send no prompt and open no session: when Pi starts, when you look at a harness, with **Look again**, and with **Refresh models** in the settings. One that fails keeps the last good one.
+- **Fast** beside the effort, for Claude Code, Codex and Devin where a model has it, with what the harness says of its use or price. It is off at first. Agents write it as `codex/<model>+fast`.
+- **Antigravity's and Devin's models are listed once each,** with their efforts and speeds beside them, not once for every combination.
+- **What runs is read back:** the line below the message box says which model "Its default model" is, and when a harness works at another effort or speed than you chose.
+- A model starts with the effort its maker gives it, where the harness tells that, else with a middle one.
+- An own model chosen by an agent with `thinking: "off"` now works at its lowest effort, as Pi's picker always showed it; before, at the harness's own.
+- Your settings, chats and choices stay as they are. What is stored got a new version, so going back to 0.7.0 afterwards isn't possible without a backup.
+- Tried with the real programs: their lists, and one short question each on a chosen model and effort. The permissions, Bypass among them, were tried with a stand-in only.
+
 ## [0.7.0] - 2026-12-28
 
 - **Devin beside the others**, over the Devin CLI's own ACP server: on New, in a chat, and as a subagent once an Admin allows it, because it changes files in its folder without asking.

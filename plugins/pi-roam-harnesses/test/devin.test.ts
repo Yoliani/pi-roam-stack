@@ -35,8 +35,8 @@ import {
 	script,
 	send,
 	sessionOn,
-	settingsAs,
 	spawning,
+	startsAt,
 	stepsOf,
 	t,
 	thisDevice,
@@ -121,7 +121,10 @@ it("starts in the mode that asks most, tells that it changes files unasked, and 
 	const session = await sessionOn([spawning([{ name: "dev", harness: "devin", task: "hi" }]), "Started.", "Noted."]);
 	await send(session, "Go.");
 	await eventually(async () => (await reports(session)).length === 1);
-	assert.match((await reports(session))[0]!, /Devin changes files without asking, so an agent can't start it/);
+	assert.match(
+		(await reports(session))[0]!,
+		/Devin changes files without asking also where it is to ask first, so an agent can't start it/,
+	);
 	assert.deepEqual(await log(), []);
 
 	const own = await makeSession(on());
@@ -145,7 +148,7 @@ it("starts in the mode that asks most, tells that it changes files unasked, and 
 	);
 	assert.deepEqual([mode, steers], ["Code", "no"]);
 
-	await settingsAs(owner, (held, ctx) => held.rules!.setAsks({ harness: "devin", asks: false }, ctx));
+	await startsAt("devin", "bypass");
 	const again = await sessionOn([spawning([{ name: "dev", harness: "devin", task: "hi" }]), "Started.", "Noted."]);
 	await send(again, "Go.");
 	await eventually(async () => (await reports(again)).length === 1);
@@ -334,9 +337,9 @@ it("tells only Devin that it may ask with fields", async () => {
 	const lines = (await readFile(file("log"), "utf8")).trim().split("\n");
 	const clients = lines.map((line) => JSON.parse(line)).filter(({ method }) => method === "initialize");
 	assert.deepEqual(
-		clients.map(({ args, client }) => [args[0] ?? "", client.elicitation]),
+		clients.map(({ args, client }) => [args[0], client.elicitation]),
 		[
-			["", undefined],
+			["codex", undefined],
 			["devin", { form: {} }],
 		],
 	);

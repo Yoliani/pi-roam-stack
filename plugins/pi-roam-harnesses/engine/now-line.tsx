@@ -6,19 +6,24 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
-import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, useHeldEach, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ComposerButtonProps, TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { HARNESSES } from "../harnesses.ts";
+import type { Level } from "../levels.ts";
 import { messages } from "../messages.ts";
-import { type Command, HarnessNow, type Limit, type Now } from "./now.ts";
+import { ownModelIn } from "./contract.ts";
+import { type Choice, type Command, HarnessNow, type Limit, type Now } from "./now.ts";
 import { harnessOf, useProvider } from "./on-page.ts";
 import styles from "./page.module.css";
+import { ChatLevel, isPartial } from "./permission.tsx";
 
 const NOW = ["now"] as const;
 const MODEL = ["model"] as const;
 const AGENT = ["conversations"] as const;
+const CHILDREN = ["conversations", "subagents", "main"] as const;
+const NOBODY: { session: SessionId; conversation: ConversationKey }[] = [];
 /** The limits shown: the fullest ones. */
 const LIMITS_SHOWN = 2;
 
@@ -45,20 +50,116 @@ function InSession({ session, conversation }: { readonly session: SessionId; rea
 	const isBusy =
 		agent.kind === "ready" &&
 		agent.held.data.conversations.rows.find((row) => row.conversation === conversation)?.run.kind === "busy";
-	return now === undefined ? null : <Line isBusy={isBusy} now={now} />;
+	const choice = useHeld(ConversationChoice, { session, conversation }, MODEL);
+	const model = choice.kind === "ready" ? choice.held.data.model?.model : undefined;
+	const isItself = model !== undefined && ownModelIn(model) === "";
+	return (
+		<>
+			<Children conversation={conversation} session={session} />
+			{now === undefined ? null : <Line isBusy={isBusy} isItself={isItself} now={now} />}
+		</>
+	);
 }
 
-export function Line({ now, isBusy }: { readonly now: Now; readonly isBusy: boolean }) {
+/** The harnesses a chat started: how many work, who waits for a person, and where Pi leads, what they may do. */
+function Children({ session, conversation }: { readonly session: SessionId; readonly conversation: ConversationKey }) {
 	const { t } = useMessages(messages);
+	const provider = useProvider(session);
+	const agent = useSessionAgent(session, CHILDREN);
+	const data = agent.kind === "ready" ? agent.held.data : undefined;
+	const rows = data?.subagents.rows;
+	const ours = useMemo(
+		() => (rows ?? []).filter(({ model }) => harnessOf(model, provider) !== undefined),
+		[rows, provider],
+	);
+	const at = useMemo(() => ours.map(({ conversation: one }) => ({ session, conversation: one })), [ours, session]);
+	const isMain = data?.main === conversation;
+	const told = useHeldEach(HarnessNow, isMain ? at : NOBODY, NOW);
+	if (data === undefined || !isMain || ours.length === 0 || provider == null) return null;
+	const busy = ours.filter(({ run }) => run.kind === "busy");
+	const waiting = ours.filter((_one, nth) => {
+		const hold = told[nth];
+		return hold?.kind === "ready" && hold.held.data.now.waits !== "";
+	});
+	const main = data.conversations.rows.find((one) => one.conversation === conversation)?.model;
+	return (
+		<div className={styles.now} data-harness-children={ours.length}>
+			{busy.length === 0 ? null : <span>{t("childrenAtWork", busy.length)}</span>}
+			{waiting.length === 0 ? null : (
+				<output data-full="" data-harness-waits={waiting.length}>
+					{t("waitForYou", waiting.length)}: {waiting.map(({ name }) => name).join(", ")}
+				</output>
+			)}
+			{harnessOf(main, provider) === undefined ? (
+				<ChatLevel
+					conversation={conversation}
+					harness={undefined}
+					label={t("childrenPermission")}
+					provider={provider}
+					session={session}
+					started={ours.flatMap(({ model }) => harnessOf(model, provider) ?? [])}
+				/>
+			) : null}
+		</div>
+	);
+}
+
+export function Line({
+	now,
+	isBusy,
+	isItself,
+}: {
+	readonly now: Now;
+	readonly isBusy: boolean;
+	/** Its own default was chosen: it says which that is. */
+	readonly isItself: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const wordsOf = ({ model, effort, speed }: Choice) =>
+		[model, effort, speed === "" ? "" : t("speedIs", speed, speed)].filter((one) => one !== "").join(" · ");
+	/** Only what isn't as chosen. */
+	const elseOf = (is: Choice, asked: Choice, why: string) => {
+		const speeds = [is, asked].map(({ speed }) => t("speedIs", speed, speed)) as [string, string];
+		if (is.model === asked.model && (asked.effort === "" || is.effort === asked.effort))
+			return t("runsAtSpeed", ...speeds, why);
+		const parts = (one: Choice, speed: string) =>
+			[one.model, one.effort, is.speed === asked.speed ? "" : speed].filter((part) => part !== "").join(" · ");
+		return t("runsElse", parts(is, speeds[0]), parts(asked, speeds[1]), why);
+	};
 	if (now.harness === "") return null;
 	const { title } = HARNESSES[now.harness];
 	const done = now.plan.filter(({ state }) => state === "done").length;
 	const isPlanned = now.plan.length > 0 && done < now.plan.length;
 	const isLeftOut = isBusy && now.steers === "no";
-	if (now.mode === "" && now.limits.length === 0 && !isPlanned && !isLeftOut) return null;
+	const { asked: may, is: does, why } = now.permission;
+	const partial = isPartial(now.harness);
+	const levelIn = (level: Level | "") => t("levelName", level, partial);
+	const refused =
+		may === "" || may === does
+			? ""
+			: why === ""
+				? t("levelElse", does === "" ? now.mode : levelIn(does), levelIn(may))
+				: t("levelRefused", title, levelIn(may), levelIn(does), why);
+	// The button says what it may do. Its own word for that is only told where the button can't.
+	const mode = may === "own" || may === "" ? now.mode : "";
+	const { asked, runs: is } = now;
+	const isElse = asked !== null;
+	const itself = isItself && is.model !== "" ? t("runsWith", wordsOf(is)) : "";
+	const runs = asked === null ? itself : elseOf(is, asked, now.why);
+	if (mode === "" && refused === "" && now.limits.length === 0 && !isPlanned && !isLeftOut && runs === "") return null;
 	return (
 		<div className={styles.now} data-harness-now={now.harness}>
-			{now.mode === "" ? null : <span data-harness-mode="">{t("modeIs", now.mode)}</span>}
+			{runs === "" ? null : (
+				<span data-full={isElse ? "" : undefined} data-harness-runs={isElse ? "else" : ""}>
+					{runs}
+				</span>
+			)}
+			{refused === "" ? null : (
+				<span data-full="" data-harness-refused="">
+					{refused}
+				</span>
+			)}
+			{mode === "" ? null : <span data-harness-mode="">{t("modeIs", mode)}</span>}
 			{now.limits.slice(0, LIMITS_SHOWN).map((limit) => (
 				<Used key={limit.name} limit={limit} />
 			))}

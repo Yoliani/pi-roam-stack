@@ -1,9 +1,10 @@
 // What a harness tells of itself in ACP, read into what `now.ts` keeps.
 
-import { THINKING_LEVELS, type ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { asList, asRecord, asText, type Json } from "../acp/acp.ts";
+import type { HarnessId } from "../harnesses.ts";
 import type { Field, Given } from "./contract.ts";
-import type { Command, Known, Limit, PlanStep } from "./now.ts";
+import { groupsOf, levelsOf, type OwnModel, type Speed, traitsOf } from "./models.ts";
+import { type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
 
 const NAME_MAX = 200;
 const COMMANDS_MAX = 300;
@@ -15,11 +16,13 @@ const short = (text: string, max = NAME_MAX) => (text.length <= max ? text : `${
 export type Select = {
 	readonly id: string;
 	readonly current: string;
-	readonly choices: readonly { readonly value: string; readonly name: string }[];
+	readonly choices: readonly { readonly value: string; readonly name: string; readonly about: string }[];
+	/** What it says of the setting. */
+	readonly about: string;
 };
 
 /** Its setting of `category`, or called so. */
-export function selectIn(options: unknown, category: "model" | "mode" | "thought_level"): Select | undefined {
+export function selectIn(options: unknown, category: "model" | "mode" | "thought_level" | "speed"): Select | undefined {
 	const all = asList(options);
 	const found = all.find((one) => one.category === category) ?? all.find(({ id }) => id === category);
 	if (found === undefined || !Array.isArray(found.options)) return undefined;
@@ -27,34 +30,63 @@ export function selectIn(options: unknown, category: "model" | "mode" | "thought
 	return {
 		id: asText(found.id),
 		current: asText(found.currentValue),
-		choices: choices.map(({ value, name }) => ({ value: asText(value), name: asText(name) || asText(value) })),
+		choices: choices.map(({ value, name, description }) => ({
+			value: asText(value),
+			name: asText(name) || asText(value),
+			about: asText(description),
+		})),
+		about: asText(found.description),
 	};
 }
 
 /** Its own words for "whatever I take by myself": the choice without a model of its own already says that. */
-const BY_ITSELF = "default";
+export const BY_ITSELF = "default";
 
-export function knownIn(options: unknown): Known {
+/** What the harness tells of its models: of the one it has now also its efforts and speeds. */
+export function knownIn(harness: HarnessId, options: unknown): Known {
 	const models = selectIn(options, "model");
-	const efforts = effortsIn(options);
+	const listed = (models?.choices ?? []).filter(
+		({ value }) => value !== "" && value !== BY_ITSELF && value.length <= 150,
+	);
 	return {
-		models: (models?.choices ?? [])
-			.filter(({ value }) => value !== "" && value !== BY_ITSELF && value.length <= 150)
-			.map(({ value, name }) => ({
-				id: value,
-				name: short(name),
+		...UNKNOWN,
+		models: groupsOf(harness, listed).map((group): OwnModel => {
+			const isNow = [group.id, ...group.variants.map(({ id }) => id)].includes(models?.current ?? "");
+			const told = traitsOf(group);
+			const efforts = selectIn(options, "thought_level") === undefined ? undefined : effortsIn(options);
+			const own = efforts ?? told.efforts ?? [];
+			return {
+				id: group.id,
+				name: short(group.name),
 				window: 0,
 				seen: 0,
-				...(value === models?.current && { efforts }),
-			})),
-		window: 0,
+				...told,
+				...(isNow && { efforts: own, speeds: speedsIn(options, own) ?? told.speeds ?? [], isUsed: true }),
+			};
+		}),
 	};
 }
 
 /** The efforts of the model it has now, by Pi's names. */
-export function effortsIn(options: unknown): ThinkingLevel[] {
-	const levels = selectIn(options, "thought_level")?.choices.map(({ value }) => value) ?? [];
-	return THINKING_LEVELS.filter((level) => level !== "off" && levels.includes(level));
+export const effortsIn = (options: unknown) =>
+	levelsOf(selectIn(options, "thought_level")?.choices.map(({ value }) => value) ?? []);
+
+/** Its normal speed, in its setting: the first one, as ACP asks for the slowest first. */
+export const normalSpeed = (speed: Select): string =>
+	(speed.choices.find(({ value }) => value === "off") ?? speed.choices[0])?.value ?? "";
+
+/** A speed as choices name it: a setting that is only on or off is `fast`. */
+export const speedNamed = (value: string): string => (value === "on" ? "fast" : value.toLowerCase());
+
+/** The speeds of the model it has now beside its normal one; `undefined`: it has no such setting. */
+function speedsIn(options: unknown, efforts: Speed["efforts"]): Speed[] | undefined {
+	const speed = selectIn(options, "speed");
+	return speed?.choices
+		.filter(({ value }) => value !== normalSpeed(speed) && /^[a-z]{2,20}$/i.test(value))
+		.map(({ value, name, about }) => {
+			const id = speedNamed(value);
+			return { id, name: name === "On" ? "Fast" : short(name), about: short(about), times: 0, efforts };
+		});
 }
 
 /** Whether the model it has now takes pictures, where it says that of each model (Devin). */

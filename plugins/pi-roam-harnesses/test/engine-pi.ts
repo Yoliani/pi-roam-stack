@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cp, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -40,12 +41,15 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { HarnessProvider, STEP_TOOL } from "../engine/contract.ts";
-import { keyIn } from "../engine/server.ts";
-import { commandVariable, HARNESS_IDS } from "../harnesses.ts";
+import { HarnessProvider, HarnessProviderV3, STEP_TOOL } from "../engine/contract.ts";
+import { keyIn } from "../engine/rows.ts";
+import { commandVariable, HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
+import type { Level } from "../levels.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FAKE = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
+
+const LIST = fileURLToPath(new URL("fake-list.mjs", import.meta.url));
 
 /** Pi Roam's own plugins, copied out: a build refuses the contracts of a Pi Roam in the plugin's own folder. */
 export let builtIn: string;
@@ -70,7 +74,7 @@ export let root: WorkspaceId;
 
 beforeEach(async () => {
 	folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "harness-engine-"))));
-	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = id === "devin" ? `${FAKE} devin` : FAKE;
+	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = `${FAKE} ${id}`;
 	process.env.FAKE_ACP_LOG = join(folder, "log");
 	t = await testServer({ builtIn, plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
@@ -86,12 +90,28 @@ beforeEach(async () => {
 	// The harnesses are offered once this Pi has another model.
 	await testModelProvider(t, { workspace: root, by: owner, name: "Pi's own" }, context);
 	for (const place of [root, home]) await eventually(async () => (await offered(place)).some(isEngines));
+	// What most tests are about: harnesses that ask. By itself a new chat asks nothing (`permissions.test.ts`).
+	if (existsSync(join(plugin, "levels.ts"))) for (const id of HARNESS_IDS) await startsAt(id, "ask");
 });
 afterEach(async () => {
 	await t?.close(context);
-	for (const name of ["FAKE_ACP_LOG", ...HARNESS_IDS.map(commandVariable)]) delete process.env[name];
+	const lists = ["FAKE_LISTS", ...HARNESS_IDS.map(listVariable)];
+	for (const name of ["FAKE_ACP_LOG", ...lists, ...HARNESS_IDS.map(commandVariable)]) delete process.env[name];
 	await rm(folder, { recursive: true, force: true });
 });
+
+/** From now on each harness lists models, by the stand-in; files in `folder` say how (`fake-list.mjs`). */
+export function listing(): void {
+	process.env.FAKE_LISTS = folder;
+	for (const id of HARNESS_IDS) process.env[listVariable(id)] = `'${process.execPath}' '${LIST}' ${id}`;
+}
+
+/** Reads the lists again, as Refresh models does. */
+export const refresh = () =>
+	as(owner, async (ctx) => {
+		const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
+		await withTicks(held, "manage")!.refreshModels({}, ctx);
+	});
 
 export const file = (name: string) => join(folder, name);
 export const script = (steps: unknown[]) => `script:${JSON.stringify(steps)}`;
@@ -119,6 +139,7 @@ export async function log(): Promise<
 		method: string;
 		mode: string;
 		rules: boolean;
+		flag?: boolean;
 		text?: string;
 		set?: string;
 		pictures?: string[];
@@ -226,15 +247,41 @@ export const questionOf = (request: RequestId) =>
 export const answer = (request: RequestId, option: string) =>
 	as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { option } }, ctx));
 
+/** From now on new chats with `harness` start at `level`. */
+export const startsAt = (harness: HarnessId, level: Level) =>
+	settingsAs(owner, (held, ctx) => held.levels!.setLevel({ harness, level }, ctx));
+
 /** The provider's settings as `who` holds them. */
 export const settingsAs = <T>(
 	who: PagePerson,
-	fn: (held: { rules?: RulesOf | undefined }, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	fn: (
+		held: { rules?: RulesOf | undefined; levels?: LevelsOf | undefined; leading?: LeadingOf | undefined },
+		ctx: Ctx<PiRoamPrincipal>,
+	) => Promise<T>,
 ) =>
 	as(who, async (ctx) => {
-		const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
-		return fn({ rules: withTicks(held, "rules") as RulesOf | undefined }, ctx);
+		// The tests of an update start with a 0.8.0.
+		const isNow = existsSync(join(plugin, "engine/lead.ts"));
+		const contract = (isNow ? HarnessProvider : HarnessProviderV3).contract as typeof HarnessProvider.contract;
+		const held = await ctx.get(contract, { workspace: root, thing: engines as never });
+		const [rules, levels, leading] = [
+			withTicks(held, "rules"),
+			withTicks(held, "levels"),
+			isNow ? withTicks(held, "leading") : undefined,
+		];
+		return fn(
+			{
+				rules: rules as RulesOf | undefined,
+				levels: levels as LevelsOf | undefined,
+				leading: leading as LeadingOf | undefined,
+			},
+			ctx,
+		);
 	});
+type LeadingOf = { setLeads(args: { leads: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown> };
+type LevelsOf = {
+	setLevel(args: { harness: HarnessId; level: Level }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
+};
 type RulesOf = {
 	setAsks(args: { harness: string; asks: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
 	setAtOnce(args: { atOnce: number }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
@@ -266,6 +313,19 @@ export async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>, conv
 	const main = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
 	return ctx.get(AgentConversation, { session, conversation: conversation ?? main });
 }
+
+/** The chat goes on with another model, chosen by its owner. */
+export const goOnWith = (session: SessionId, model: string) =>
+	as(owner, async (ctx) => {
+		const held = await agentOf(session, ctx);
+		const conversation = (await until(held.main, (key) => key !== null, within("the main conversation", ctx)))!;
+		const choice = { provider: engines, model: ids.model(model), thinking: "off" as const };
+		await withTicks(held, "configure")!.setModel({ conversation, model: choice }, ctx);
+	});
+
+/** Stops the chat's own turn. */
+export const stopMain = (session: SessionId) =>
+	as(owner, async (ctx) => withTicks(await mainOf(session, ctx), "stop")!.abort(ctx));
 
 export function subagent(session: SessionId, name: string): Promise<ConversationKey> {
 	return as(owner, async (ctx) => {
