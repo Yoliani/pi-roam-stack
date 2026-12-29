@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { it } from "node:test";
-import { type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { Request, type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import type { Entry } from "../contract.ts";
 import { HarnessOwn, HarnessOwnSteps, type OwnAgent } from "../engine/own.ts";
@@ -11,6 +11,7 @@ import { AGENTS_MAX, ENTRIES_MAX, OwnAgents } from "../engine/own-kept.ts";
 import type { HarnessId } from "../harnesses.ts";
 import {
 	agentOf,
+	alive,
 	answer,
 	answers,
 	as,
@@ -18,10 +19,12 @@ import {
 	engines,
 	eventually,
 	file,
+	levelTo,
 	log,
 	makeSession,
 	owner,
 	questionOf,
+	quiet,
 	reports,
 	restart,
 	said,
@@ -243,6 +246,101 @@ it("stops one alone, all of them with the chat, and says what a restart cut", as
 	const [left] = await ownOf(cut, (now) => now.length === 1 && now[0]!.state !== "running");
 	assert.deepEqual([left!.state, left!.canStop], ["stopped", false]);
 	await assert.rejects(halt(cut, left!.id));
+});
+
+/** A subagent that works on after the turn, once that is over. */
+const behind = async (session: SessionId, told: object) => {
+	await send(session, script([{ own: { name: "behind", task: "x", behind: true, ...told } }, { say: "Turn over." }]));
+	await said(session, "Turn over.");
+	const [one] = await ownOf(session, (now) => now.length === 1);
+	assert.equal(one!.state, "running");
+	return one!;
+};
+const pidOf = async () => (await log()).at(-1)!.pid;
+
+it("ends the harness when one goes to a looser mode after the turn and can't be stopped alone, and says so", async () => {
+	await startsAt("claude-code", "ask");
+	const session = await on("claude-code");
+	const one = await behind(session, {
+		cannotStop: true,
+		steps: [{ hold: file("go") }, { mode: "bypassPermissions" }, { hold: file("never") }],
+	});
+	const pid = await pidOf();
+	await writeFile(file("go"), "");
+	const [ended] = await ownOf(session, (now) => now[0]?.state === "stopped");
+	await eventually(async () => !alive(pid));
+	assert.match(ended!.error, /Claude Code was closed: .*behind.*bypassPermissions.*can't be stopped alone/);
+	assert.ok(!words(await did(session, one.id)).some((line) => /was stopped/.test(line)));
+	// The chat goes on in the same session of the harness.
+	await send(session, "hello");
+	await said(session, "heard: hello");
+});
+
+it("ends the harness when one doesn't stop in time, whoever told it to", async () => {
+	for (const by of ["mode", "person"] as const) {
+		await startsAt("claude-code", "ask");
+		const session = await on("claude-code");
+		const go = file(`go-${by}`);
+		const steps = [{ hold: go }, ...(by === "mode" ? [{ mode: "bypassPermissions" }] : []), { hold: file("never") }];
+		const one = await behind(session, { deaf: true, steps });
+		const pid = await pidOf();
+		await writeFile(go, "");
+		if (by === "person") await halt(session, one.id);
+		await eventually(async () => ((await log()) as { of?: string }[]).some(({ of }) => of === "child-1"));
+		// It has some seconds to stop.
+		assert.equal((await ownOf(session, () => true))[0]!.state, "running");
+		assert.ok(alive(pid));
+		const [ended] = await ownOf(session, (now) => now[0]?.state === "stopped");
+		await eventually(async () => !alive(pid));
+		assert.match(ended!.error, /Claude Code was closed: .*behind.*didn't stop/, by);
+	}
+});
+
+it("ends those that work on after a turn once a person lets the chat do less, not once it may do more", async () => {
+	for (const [from, to, isEnded] of [
+		["bypass", "ask", true],
+		["bypass", "own", true],
+		["edits", "own", true],
+		["ask", "bypass", false],
+	] as const) {
+		await startsAt("claude-code", from);
+		const session = await on("claude-code");
+		const go = file(`go-${from}-${to}`);
+		await behind(session, { steps: [{ hold: go }, { say: "went on" }] });
+		const pid = await pidOf();
+		await levelTo(session, to);
+		if (isEnded) {
+			const [ended] = await ownOf(session, (now) => now[0]?.state === "stopped");
+			assert.match(ended!.error, /Claude Code was closed: .*may do less/);
+			await eventually(async () => !alive(pid));
+			continue;
+		}
+		await quiet();
+		assert.ok(alive(pid));
+		await writeFile(go, "");
+		await ownOf(session, (now) => now[0]?.state === "done");
+	}
+});
+
+it("shows one that asks with fields as waiting, and says who asks", async () => {
+	await startsAt("devin", "bypass");
+	const session = await on("devin");
+	const fields = { type: "object", properties: { size: { type: "string", title: "Size" } }, required: [] };
+	await send(
+		session,
+		script([{ own: { name: "asker", task: "x", steps: [{ fields, message: "Which size?" }] } }, { say: "Over." }]),
+	);
+	const question = await asked();
+	assert.equal((await questionOf(question)).title, "asker: Which size?");
+	const [one] = await ownOf(session, (now) => now[0]?.state === "waits");
+	await as(owner, async (ctx) =>
+		(await ctx.get(Request, { request: question })).answer!(
+			{ answer: { isAnswered: true, given: [{ id: "size", values: ["M"] }] } },
+			ctx,
+		),
+	);
+	await said(session, "Over.");
+	assert.ok(words(await did(session, one!.id)).includes("agent: got accept"));
 });
 
 it("lets one work on after the turn, in the list of the chat, and in that of a subagent of Pi's", async () => {

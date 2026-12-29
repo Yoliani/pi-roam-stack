@@ -17,7 +17,7 @@ import type { Field, Given as Filled } from "./contract.ts";
 import { answerLead, type LeadAnswer, type LeadCall, leadServer, refused as notDone } from "./lead.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
 import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
-import { OWN_KIND } from "./own.ts";
+import { isAtWork, OWN_KIND } from "./own.ts";
 import { modeIn, namesCaller, OwnAgents } from "./own-kept.ts";
 import { type OwnNews, OwnReader, TELL_OWN } from "./own-reading.ts";
 import {
@@ -189,6 +189,15 @@ export class HarnessTurns {
 	/** Stores what is new of them now; done once it is kept. */
 	keepOwn: () => Promise<void> = async () => {};
 	readonly #reader: OwnReader;
+	/** The mode each of them says it works in, by the harness's id for it. */
+	readonly #ownModes = new Map<string, string>();
+	/** Those that were told to stop: when they began the work that is to end, and what ends the harness if they go on. */
+	readonly #ownStops = new Map<string, { readonly since: number; readonly late: NodeJS.Timeout }>();
+	/** Resolves with why nothing may work on, once a person lets the chat do less; heard while some work after a turn. */
+	lessAllowed: (signal: AbortSignal) => Promise<string> = () => new Promise(() => {});
+	#resting: AbortController | undefined;
+	/** Hears whether some of its own work while no turn is under way: nothing else says then that it is at work. */
+	worksOn: (isWorking: boolean) => void = () => {};
 	/** The machine it works on; `""`: not known. */
 	machine = "";
 	/** The harnesses' provider, as the choice it was started by names it; `""`: not known. */
@@ -316,8 +325,10 @@ export class HarnessTurns {
 				...(HARNESSES[this.harness].asksFields && { fields: (request: Json) => this.#askFields(request) }),
 				exited: () => {
 					if (this.#process !== process) return;
-					this.#process = undefined;
+					// Nothing is left to end, but what waited for it goes too.
 					this.own.ended(`${HARNESSES[this.harness].title} ended.`, Date.now());
+					this.#process = undefined;
+					this.#watchRest();
 				},
 				...(this.leads && { mcp: (request: Json, id: unknown) => this.#asksLead(request, id) }),
 				told: (method, params) => {
@@ -540,6 +551,7 @@ export class HarnessTurns {
 		this.#steps.clear();
 		this.#leadSteps.clear();
 		this.#running = true;
+		this.#watchRest();
 		this.count++;
 		this.#cancelled = false;
 		this.#over = over;
@@ -576,6 +588,7 @@ export class HarnessTurns {
 			);
 		this.#news(this.#reader.over());
 		this.#rest(IDLE_TIMES);
+		this.#watchRest();
 	}
 
 	/** Lets the process go once nothing is asked of it for a while, or its own subagents took too long. */
@@ -602,23 +615,69 @@ export class HarnessTurns {
 		clearTimeout(late);
 	}
 
-	/** Ends the process; its session can be opened again. */
-	close(): void {
+	/** Ends the process; its session can be opened again. `why`: what those of its own that still worked are told ended them. */
+	close(why = ""): void {
 		clearTimeout(this.#idle);
+		this.#stopWatching();
+		for (const { late } of this.#ownStops.values()) clearTimeout(late);
+		this.#ownStops.clear();
+		this.#ownModes.clear();
 		const process = this.#process;
 		this.#process = undefined;
 		this.#session = "";
 		this.#dropLead();
-		this.own.ended("", Date.now());
-		process?.close();
+		const words = why === "" ? "" : `${HARNESSES[this.harness].title} was closed: ${why}`;
+		this.own.ended(words, Date.now());
+		process?.close(words || undefined);
 	}
 
-	/** Stops its own subagent `id` alone; false: it can't. */
+	/** Stops its own subagent `id` alone, and ends the harness if that one works on all the same; false: it can't. */
 	stopOwn(id: string): boolean {
 		const session = this.own.sessionOf(id);
-		if (session === undefined || this.#process === undefined || this.own.of(session)?.canStop !== true) return false;
+		const row = session === undefined ? undefined : this.own.of(session);
+		if (session === undefined || row?.canStop !== true || this.#process === undefined) return false;
+		const { since, name } = row;
+		const before = this.#ownStops.get(session);
+		if (before?.since === since) return true;
+		clearTimeout(before?.late);
 		this.#process.notify("session/cancel", { sessionId: session });
+		const late = setTimeout(() => {
+			this.#ownStops.delete(session);
+			if (this.#isStill(session, since))
+				this.close(`its subagent "${name}" was told to stop and didn't stop in time.`);
+		}, STOP_MS);
+		this.#ownStops.set(session, { since, late });
 		return true;
+	}
+
+	/** Whether that one of its own is at the work it began at `since`. */
+	#isStill(session: string, since: number): boolean {
+		const row = this.own.of(session);
+		return row !== undefined && isAtWork(row) && row.since === since;
+	}
+
+	/** Between turns, while some of its own work: a person who lets the chat do less means them too. */
+	#watchRest(): void {
+		const isNeeded = !this.#running && this.#process !== undefined && this.own.working.length > 0;
+		if (isNeeded === (this.#resting !== undefined)) return;
+		this.#stopWatching();
+		if (!isNeeded) return;
+		const resting = new AbortController();
+		this.#resting = resting;
+		this.worksOn(true);
+		this.lessAllowed(resting.signal)
+			// Not known any more is as good as less.
+			.catch(() => "it isn't known any more how much this chat may do.")
+			.then((why) => {
+				if (!resting.signal.aborted) this.close(why);
+			});
+	}
+
+	#stopWatching(): void {
+		if (this.#resting === undefined) return;
+		this.#resting.abort();
+		this.#resting = undefined;
+		this.worksOn(false);
 	}
 
 	/** An update of its session, or of one of its own subagents'. */
@@ -639,8 +698,11 @@ export class HarnessTurns {
 			const made = this.own.take(one, Date.now());
 			// The chat shows who it started, as Pi's agent's: one under another stands in the list alone.
 			if (made !== undefined && made.parent === "" && this.#running) this.#started(made.id, made.name);
-			if (one.update !== undefined) this.#keepOwnLevel(one.child, modeIn(one.update));
+			const mode = one.update === undefined ? "" : modeIn(one.update);
+			if (mode !== "") this.#ownModes.set(one.child, mode);
+			this.#keepOwnLevel(one.child);
 		}
+		this.#watchRest();
 	}
 
 	#started(id: string, name: string): void {
@@ -653,15 +715,33 @@ export class HarnessTurns {
 		step.file = `${this.chat}/${id}`;
 	}
 
-	/** A subagent of its own never does more unasked than it was started for itself: one that would is stopped. */
-	#keepOwnLevel(session: string, mode: string): void {
-		if (this.#held === "own" || mode === "") return;
+	/** A subagent of its own never does more unasked than it was started for itself: one that would has to end. */
+	#keepOwnLevel(session: string): void {
+		const mode = this.#ownModes.get(session);
+		const row = this.own.of(session);
+		if (this.#held === "own" || mode === undefined || row === undefined || !isAtWork(row)) return;
 		const level = levelOfMode(this.harness, mode);
 		if (level === undefined || rankOf(level) <= rankOf(this.#held)) return;
-		const row = this.own.of(session);
-		if (row === undefined) return;
-		this.own.note(session, `It would do more without asking (${mode}) than this chat may, so it was stopped.`);
-		if (!this.stopOwn(row.id)) void this.cancel();
+		const { id, name, since, canStop } = row;
+		// Said and done once, however often it tells its mode.
+		if (this.#ownStops.get(session)?.since === since || (this.#running && this.#cancelled)) return;
+		const what = `It went to a mode that does more without asking (${mode}) than this chat may.`;
+		if (canStop) {
+			this.own.note(session, `${what} It was told to stop.`);
+			this.stopOwn(id);
+			return;
+		}
+		const why = `its subagent "${name}" went to a mode that does more without asking (${mode}) than this chat may, and can't be stopped alone.`;
+		if (!this.#running) {
+			this.own.note(session, what);
+			this.close(why);
+			return;
+		}
+		this.own.note(session, `${what} It can't be stopped alone, so the turn was told to stop.`);
+		// It may be one that works on after the turn.
+		void this.cancel().then(() => {
+			if (this.#isStill(session, since)) this.close(why);
+		});
 	}
 
 	/** One request to the server it leads others with. */
@@ -927,6 +1007,8 @@ export class HarnessTurns {
 		const fields =
 			request.mode === undefined || request.mode === "form" ? fieldsIn(request.requestedSchema) : undefined;
 		if (fields === undefined) return Promise.resolve({ action: "decline" });
+		const by = this.#reader.asks(request, this.#session);
+		if (by !== undefined) this.own.waits(by, true);
 		const step = this.#stepped({
 			toolCallId: `fields-${this.#steps.size}-${Date.now()}`,
 			title: `${this.#askerOf(request)}${asText(request.message) || "It has a question."}`,
@@ -938,6 +1020,7 @@ export class HarnessTurns {
 				step.asked = true;
 				step.status = answer.action === "cancel" ? "cancelled" : "completed";
 				step.output = output;
+				if (by !== undefined) this.own.waits(by, false);
 				resolve(answer);
 				this.changed();
 				this.#wake();

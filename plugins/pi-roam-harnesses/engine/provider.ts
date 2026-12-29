@@ -14,7 +14,9 @@ import {
 	type PiRoamPrincipal,
 	type RegistryValue,
 	reportError,
+	until,
 	withAbortSignal,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
@@ -33,6 +35,7 @@ import {
 	type Message,
 	type SimpleStreamOptions,
 	type TranscriptContext,
+	WorkerBusy,
 	WorkerRuntime,
 	withChordHost,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -48,7 +51,7 @@ import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { explained, type Json } from "../acp/acp.ts";
 import { type Launch, withLoginPath } from "../acp/launch.ts";
 import { HARNESS_IDS, HARNESSES, type HarnessId, offeredLevel } from "../harnesses.ts";
-import type { Level } from "../levels.ts";
+import { type Level, rankOf } from "../levels.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { Answer } from "./answer.ts";
 import { aboutChildren, type Child, type Leader, lead, pisModel, startedIn } from "./children.ts";
@@ -69,7 +72,7 @@ import { type LeadCall, refused as notDone } from "./lead.ts";
 import { type Choice, HarnessModels, type Known, learned, type Now, UNKNOWN } from "./now.ts";
 import { NowDoc, serveNow } from "./now-doc.ts";
 import { keepOwn, loadOwn, serveOwn } from "./own-doc.ts";
-import { TurnPermission } from "./permissions.ts";
+import { LevelNow, TurnPermission } from "./permissions.ts";
 import { CUT, endsInMessage, FOR_AN_AGENT, isByPerson, personOf, saidIn, type Told, toldOf } from "./prompt.ts";
 import { Slots } from "./slots.ts";
 import { stepTool } from "./step.ts";
@@ -143,12 +146,24 @@ export function serveEngineWorker(
 	let engineNow: Engine | undefined;
 	serveOwn(host, (conversation, agent) => engineNow?.turnOf(conversation)?.stopOwn(agent) === true);
 	contribute(host, harnessesPlugin.id("engine"), (self) => {
+		// Pi stops a session's worker that nobody looks at and that has nothing to do: a harness whose own subagents work
+		// on after its turn has.
+		const busy = self.writable(0);
+		self.contribute(WorkerBusy, busy);
 		const runtime = self.registry(WorkerRuntime);
 		const engine = new Engine(
 			self.registry(SessionHarness),
 			self.registry(MachineProcesses),
 			runtime,
 			self.registry(SessionSettings),
+			(count) => {
+				try {
+					busy.set(count);
+				} catch (error) {
+					// Its end comes a moment before `end` says so: nobody counts any more.
+					if (!isChordError(error) || error.code !== "released") throw error;
+				}
+			},
 		);
 		engineNow = engine;
 		self.open(
@@ -225,13 +240,18 @@ class Engine {
 	readonly #learned = new Map<HarnessId, Known>();
 	/** This code goes (a reload, the worker's end) while what it does goes on. */
 	#isEnding = false;
+	/** The harnesses whose own subagents work on after a turn, and who hears how many they are. */
+	readonly #worksOn = new Set<HarnessTurns>();
+	readonly #busy: (count: number) => void;
 
 	constructor(
 		harness: RegistryValue<OpenHarness | undefined>,
 		starter: RegistryValue<MachineProcessStarter>,
 		runtime: RegistryValue<WorkerRuntime>,
 		settings: RegistryValue<SessionSettings | undefined | null>,
+		busy: (count: number) => void,
 	) {
+		this.#busy = busy;
 		this.#settings = settings;
 		this.#harness = harness;
 		this.#starter = starter;
@@ -491,6 +511,32 @@ class Engine {
 		} finally {
 			signal?.removeEventListener("abort", abort);
 		}
+	}
+
+	/** Resolves once `conversation` may do less than `level`, or something that can't be compared, with that in words. */
+	async #lessThan(
+		level: Level,
+		harness: HarnessId,
+		conversation: ConversationId,
+		signal: AbortSignal,
+	): Promise<string> {
+		const { session, host } = this.#runtime.value;
+		await chord(
+			async (ctx) => {
+				const held = await ctx.get(LevelNow, { session, conversation: conversationKey(conversation) });
+				await until(
+					withTicks(held, "read")!.level,
+					(now) => {
+						const next = now === null ? level : offeredLevel(harness, now);
+						// What a harness's own settings allow isn't known here, so it may be less.
+						return next !== level && (next === "own" || rankOf(next) < rankOf(level));
+					},
+					ctx,
+				);
+			},
+			withAbortSignal(signal, withChordHost(host, BACKGROUND_CONTEXT)),
+		);
+		return "a person chose that this chat may do less.";
 	}
 
 	/** How much this turn may do unasked, as the server keeps it (`permissions-server.ts`). */
@@ -915,6 +961,13 @@ class Engine {
 		const { durable } = this.#harness.value!;
 		await loadOwn(turns.own, durable, conversation);
 		turns.chat = conversationKey(conversation);
+		turns.worksOn = (isWorking) => {
+			if (isWorking) this.#worksOn.add(turns);
+			else this.#worksOn.delete(turns);
+			// With the plugin's end its count goes too.
+			if (!this.#isEnding) this.#busy(this.#worksOn.size);
+		};
+		turns.lessAllowed = (signal) => this.#lessThan(level, harness, conversation, signal);
 		turns.keepOwn = keepOwn(turns.own, durable, conversation);
 		turns.machine = location.machine;
 		const settings = this.#settings.value;

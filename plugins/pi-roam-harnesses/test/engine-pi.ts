@@ -42,6 +42,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { HarnessProvider, HarnessProviderV3, STEP_TOOL } from "../engine/contract.ts";
+import { ChatPermission } from "../engine/permissions.ts";
 import { keyIn } from "../engine/rows.ts";
 import { commandVariable, HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
 import type { Level } from "../levels.ts";
@@ -321,6 +322,14 @@ export const goOnWith = (session: SessionId, model: string) =>
 		const conversation = (await until(held.main, (key) => key !== null, within("the main conversation", ctx)))!;
 		const choice = { provider: engines, model: ids.model(model), thinking: "off" as const };
 		await withTicks(held, "configure")!.setModel({ conversation, model: choice }, ctx);
+	});
+
+/** What the chat itself may do from now on, chosen by its owner. */
+export const levelTo = (session: SessionId, level: Level) =>
+	as(owner, async (ctx) => {
+		const conversation = (await until((await agentOf(session, ctx)).main, (key) => key !== null, ctx))!;
+		const held = await ctx.get(ChatPermission, { session, conversation, provider: engines as never });
+		await withTicks(held, "configure")!.set({ level }, ctx);
 	});
 
 /** Stops the chat's own turn. */

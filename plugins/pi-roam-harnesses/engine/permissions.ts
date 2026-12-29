@@ -44,6 +44,16 @@ export const NewPermission = harnessesPlugin.remote("new-permission", {
 	ticks: { pick: { gives: ["set"] } },
 });
 
+/** For the session's own worker: a chat's level as it is now, told as it changes; `null`: nobody chose or found one yet. */
+export const LevelNow = harnessesPlugin.remote("level-now", {
+	version: 1,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { level: LevelOrNone },
+	ticks: { read: { gives: ["level"] } },
+});
+
 /** For the sessions' own workers: how much a turn may do. */
 export const TurnPermission = harnessesPlugin.remote("turn-permission", {
 	version: 1,

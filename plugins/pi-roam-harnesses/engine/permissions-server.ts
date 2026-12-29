@@ -31,7 +31,7 @@ import { messages } from "../messages.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { HarnessProvider, levelFor } from "./contract.ts";
 import { piOf } from "./lists-server.ts";
-import { ChatPermission, NewPermission, TurnPermission } from "./permissions.ts";
+import { ChatPermission, LevelNow, NewPermission, TurnPermission } from "./permissions.ts";
 import { type Kept, Rows } from "./rows.ts";
 
 const Name = str<HarnessId>({ max: HARNESS_ID_MAX });
@@ -101,6 +101,20 @@ const NO_CHAT: Admission<never> = deny("harnesses: no access to this session");
 const isOurs = (given: Readonly<Record<string, { readonly kind: string }>>, provider: string): boolean =>
 	given[provider]?.kind === HarnessProvider.name;
 
+/** The chat `conversation` was started from, among `chats` of its session. */
+function parentIn(chats: readonly Chat[], conversation: ConversationKey): Chat | undefined {
+	const parent = chats.find((one) => one.conversation === conversation)?.parent;
+	return parent ? chats.find((one) => one.conversation === parent) : undefined;
+}
+
+/** What `conversation` has now, never more than its parent; `null`: nothing is kept of it yet. */
+function levelIn(chats: readonly Chat[], conversation: ConversationKey): Level | null {
+	const own = chats.find((one) => one.conversation === conversation);
+	if (own === undefined) return null;
+	const most = parentIn(chats, conversation)?.level;
+	return atMost(own.isChosen || most === undefined || most === "own" ? own.level : most, most);
+}
+
 export function servePermissions(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Permissions, (_params, self) => {
 		const chats = self.table(Chats);
@@ -159,19 +173,9 @@ export function servePermissions(host: FacetHost<PiRoamPrincipal>): void {
 			const permissions = self.get(Permissions, {});
 			const rows = self.liveQuery(permissions.chats.ofSession, { session }, { first: CHATS_MAX });
 			const { kept } = self.get(Rows, { thing: provider });
-			const parentIn = (chats: readonly Chat[]) => {
-				const parent = chats.find((one) => one.conversation === conversation)?.parent;
-				return parent ? chats.find((one) => one.conversation === parent) : undefined;
-			};
-			const levelIn = (chats: readonly Chat[]): Level | null => {
-				const own = chats.find((one) => one.conversation === conversation);
-				if (own === undefined) return null;
-				const most = parentIn(chats)?.level;
-				return atMost(own.isChosen || most === undefined || most === "own" ? own.level : most, most);
-			};
 			return {
-				level: () => self.derive([rows], ([{ rows: chats }]) => levelIn(chats)),
-				most: () => self.derive([rows], ([{ rows: chats }]) => parentIn(chats)?.level ?? null),
+				level: () => self.derive([rows], ([{ rows: chats }]) => levelIn(chats, conversation)),
+				most: () => self.derive([rows], ([{ rows: chats }]) => parentIn(chats, conversation)?.level ?? null),
 				found: () =>
 					self.derive([kept], ([now]) =>
 						HARNESS_IDS.map((harness) => ({
@@ -181,7 +185,7 @@ export function servePermissions(host: FacetHost<PiRoamPrincipal>): void {
 					),
 				set: async ({ level }, ctx) => {
 					const chats = (await permissions.chats.ofSession.page({ session }, CHATS_MAX, ctx)).items;
-					const most = parentIn(chats)?.level;
+					const most = parentIn(chats, conversation)?.level;
 					if (atMost(level, most) !== level)
 						throw invalid("args", "harnesses: more than its parent chat may do", {
 							message: messages.message("moreThanParent"),
@@ -231,6 +235,22 @@ export function servePermissions(host: FacetHost<PiRoamPrincipal>): void {
 						: deny("harnesses: not present here"),
 				);
 			},
+		},
+	);
+
+	host.serve(
+		LevelNow,
+		({ session, conversation }, _principal, _admitted, self) => {
+			const rows = self.liveQuery(self.get(Permissions, {}).chats.ofSession, { session }, { first: CHATS_MAX });
+			return { level: () => self.derive([rows], ([{ rows: chats }]) => levelIn(chats, conversation)) };
+		},
+		{
+			admit: ({ session }, principal) =>
+				constant(
+					principal.kind === "worker" && principal.session === session
+						? allow({ granted: ["read"] })
+						: deny("harnesses: for the session's own worker"),
+				),
 		},
 	);
 

@@ -123,11 +123,11 @@ export class AcpProcess {
 		if (!this.#ended) this.#send({ method, params });
 	}
 
-	/** Ends the process: asked first, killed if it stays. */
-	close(): void {
+	/** Ends the process: asked first, killed if it stays. `why`: what a turn under way fails with. */
+	close(why = `${this.#harness.title} was closed.`): void {
 		if (this.#ended) return;
 		this.#ended = true;
-		this.#rejectAll(`${this.#harness.title} was closed.`);
+		this.#rejectAll(why);
 		this.#pipe?.close();
 	}
 

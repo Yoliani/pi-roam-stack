@@ -10,7 +10,8 @@
 //     adapters do for their harness; `silent`: it shows no step; `over`: other parts of the request; `ends`: it gives the call up
 //     after so many ms; { leads: [...] }: several at once; { ask: …, lead }: after a person said yes. { mcp: { method, params } }: any request
 //   { own: { name, task?, about?, model?, mode?, under?, cannotStop?, fails?, steps } }: a subagent of its own, told as that
-//     harness tells them, with steps of { say, think, tool, ask, hold, own, lead }; { owns: [...] }: several at once;
+//     harness tells them, with steps of { say, think, tool, ask, fields, hold, own, lead, mode: its own from then on };
+//     `deaf`: it doesn't stop when it is told; { owns: [...] }: several at once;
 //     { own: { …, behind: true } }: it works on while the harness does
 //   { tell }: a `session/update` as it is: its commands, its plan, what it used
 // It has two models of its own with their efforts. FAKE_ACP_STEERS: it takes messages in the middle of a turn, and says
@@ -376,9 +377,39 @@ async function own(told, under) {
 				},
 			],
 		});
-	const isStopped = () => stopped.has(child.id);
+	const isStopped = () => stopped.has(child.id) && !child.deaf;
 	for (const step of child.steps ?? []) {
 		if (isStopped()) break;
+		if (step.mode !== undefined)
+			as.did(child, {
+				sessionUpdate: "config_option_update",
+				configOptions: [
+					{
+						id: "mode",
+						category: "mode",
+						type: "select",
+						currentValue: step.mode,
+						options: [{ value: step.mode, name: step.mode }],
+					},
+				],
+			});
+		if (step.fields !== undefined) {
+			const id = `f${++questions}`;
+			const { sessionId = "s1", toolCall } = as.asks(child, {});
+			send({
+				id,
+				method: "elicitation/create",
+				params: {
+					sessionId,
+					mode: "form",
+					message: step.message,
+					requestedSchema: step.fields,
+					_meta: toolCall._meta,
+				},
+			});
+			const got = await new Promise((resolve) => forms.set(id, resolve));
+			as.did(child, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `got ${got.action}` } });
+		}
 		if (step.say !== undefined) {
 			child.last = step.say;
 			as.did(child, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: step.say } });

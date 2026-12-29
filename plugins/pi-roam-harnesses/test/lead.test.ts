@@ -7,15 +7,12 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
 import { ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { ChatPermission } from "../engine/permissions.ts";
 import type { Level } from "../levels.ts";
 import {
-	agentOf,
 	answer,
 	answers,
-	as,
 	asked,
 	code,
 	engines,
@@ -24,6 +21,7 @@ import {
 	folder,
 	goOnWith,
 	home,
+	levelTo,
 	listing,
 	log,
 	makeSession,
@@ -227,7 +225,7 @@ it("starts Pi's own agent in every permission, writes to it, reads and stops it,
 		assert.match((await reports(session))[0]!, /^counter answered: It has 3 rows\./, level);
 		await saysSoon(session, "3 rows");
 		// As the chat is, so is the harness; its agent of Pi's works all the same, also once the chat may do less.
-		if (level !== "plan") await levelOf(session, "plan");
+		if (level !== "plan") await levelTo(session, "plan");
 		await send(session, script([call("message", { name: "counter", text: "Again." }), { say: "Asked again." }]));
 		await eventually(async () => (await reports(session)).length === 2);
 		await saysSoon(session, "4 rows");
@@ -422,7 +420,7 @@ it("writes to none outside its folder once its chat isn't on Bypass any more", a
 		await send(session, script([start("far", "x", { folder: other }), start("near", "x"), { say: "Both." }]));
 		await saysSoon(session, "Both.");
 		await eventually(async () => (await reports(session)).length === 2);
-		await levelOf(session, "edits");
+		await levelTo(session, "edits");
 		const write = (name: string) => call("message", { name, text: "more" });
 		await send(session, script([write("far"), write("near"), { say: "Wrote." }]));
 		await saysSoon(session, "Wrote.");
@@ -498,14 +496,6 @@ it("has no such tools while they are switched off, nor where its connection take
 	const text = await readFile(file("log"), "utf8");
 	assert.doesNotMatch(text, /http:\/\/127/);
 });
-
-/** What the chat itself may do from now on, chosen by its owner. */
-const levelOf = (session: SessionId, level: Level) =>
-	as(owner, async (ctx) => {
-		const conversation = (await until((await agentOf(session, ctx)).main, (key) => key !== null, ctx))!;
-		const held = await ctx.get(ChatPermission, { session, conversation, provider: engines as never });
-		await withTicks(held, "configure")!.set({ level }, ctx);
-	});
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, encoding: "utf8" }).trim();
 /** A repository in the chat's folder, and a home of its own for the worktrees. */
@@ -587,21 +577,32 @@ it("makes no worktree in a chat that may only plan, nor outside a repository", a
 	assert.match((await led())[2]!.words, /isn't a git repository/);
 });
 
-it("starts one once when Pi restarts while its call waits, and says what became of it", async () => {
+it("never starts one twice when Pi restarts while its call waits, and says truly whether it is there", async () => {
 	await all("bypass");
-	const session = await on("codex");
-	await send(session, script([start("slow", script([{ say: "slow done" }])), { hold: file("never") }]));
-	const calls = async () => JSON.stringify((await viewOf(session)).entries).includes("pi__subagents__tools__spawn");
-	while (!(await calls())) await new Promise((resolve) => setTimeout(resolve, 5));
-	assert.equal((await led()).length, 0);
-	await restart();
-	await saysSoon(session, "resumed");
-	await eventually(async () => (await reports(session)).length === 1);
-	await quiet();
-	assert.equal((await reports(session)).length, 1);
-	const resumed = (await prompts()).filter(({ text }) => /cut off/.test(text ?? "") && /your turn/.test(text ?? ""));
-	assert.ok(
-		resumed.some(({ text }) => /slow \((working|idle)\)/.test(text!)),
-		JSON.stringify(resumed),
-	);
+	// The call may be cut before Pi made the agent, while it does, or after: each is a different moment of the same call.
+	for (const [n, ms] of [0, 18, 30, 60].entries()) {
+		const session = await on("codex");
+		const before = (await prompts()).length;
+		await send(session, script([start(`slow${n}`, script([{ say: "slow done" }])), { hold: file("never") }]));
+		const calls = async () => JSON.stringify((await viewOf(session)).entries).includes("pi__subagents__tools__spawn");
+		while (!(await calls())) await new Promise((resolve) => setTimeout(resolve, 2));
+		await new Promise((resolve) => setTimeout(resolve, ms));
+		await restart();
+		await saysSoon(session, "resumed");
+		const resumed = (await prompts())
+			.slice(before)
+			.map(({ text }) => text ?? "")
+			.find((text) => /cut off/.test(text) && /agents/.test(text))!;
+		const isThere = new RegExp(`slow${n} \\((working|idle)\\)`).test(resumed);
+		if (isThere) await eventually(async () => (await reports(session)).length > 0);
+		else
+			assert.match(resumed, /You have no agents at work or waiting\. One you were about to start wasn't started\./);
+		await quiet();
+		assert.equal((await reports(session)).length, isThere ? 1 : 0, `after ${ms} ms`);
+		// Its task, not its report to the one that started it.
+		const given = (await prompts())
+			.slice(before)
+			.filter(({ text }) => text?.startsWith("Another agent gives you the task"));
+		assert.ok(given.length <= (isThere ? 1 : 0), `after ${ms} ms`);
+	}
 });

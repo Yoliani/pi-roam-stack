@@ -126,7 +126,7 @@ These are the harnesses' own modes; no question is ever answered for you. Where 
 
 - **It says what the harness itself may do.** A Pi agent that Claude Code or Codex starts works with Pi's tools and doesn't ask first, whatever is chosen here: [read more](#pis-own-agents).
 - **Only people change it**, those who may configure the chat. No agent, subagent or harness can: not with a tool, a command such as `/bypass`, or an answer. A harness that changes its mode by itself to one that does more is put back.
-- **A change counts from your next message.** One you send while it works ends that turn at its step, and it goes on with the new permission.
+- **A change counts from your next message.** Only [subagents of its own](#its-own-subagents) that still work after a turn are ended at once when the chat may do less. One you send while it works ends that turn at its step, and it goes on with the new permission.
 - **On New** it is kept for you and that harness: your next new chats start with it, until you choose again. A chat has what stood there when it was made. **In a chat** it stays with the chat, also when you go on with another harness.
 - **A harness as a subagent never gets more than the chat it was started from.** Where Pi leads, the line below the message box has the button for the harnesses that chat starts; until you use it, each starts as new chats do.
 - **What the harness says it has is read back.** If it refuses Bypass, as Claude Code does when it runs as root or its settings forbid it, it asks first, and the line below the message box says so. One that can't ask either isn't started. Antigravity's bypass is a flag, so it can't be read back.
@@ -158,7 +158,8 @@ A harness may split its work by itself, such as Claude Code with its Explore age
 - **A press opens one** in a tab: its task, thinking, steps, changes and answers, live while it works and there after a reload. The card in the chat opens it too.
 - **You read it and don't write to it:** the harness leads it, so write to the harness. **Stop** is there where the harness can stop one alone. Stop in the chat stops the harness and those of its subagents it can stop one by one; the others end as the harness ends them.
 - **A question of one** stands in the chat and in the Inbox, with its name before it. Only people answer.
-- **It never does more unasked than the chat may.** One that says it works in a mode that does more is stopped, and its tab says so. Only Claude Code tells that; with the others the harness's own rules hold.
+- **It never does more unasked than the chat may.** One that says it works in a mode that does more is told to stop, and its tab says so. Only Claude Code tells that; with the others the harness's own rules hold.
+- **One that can't be stopped alone, or works on ten seconds after it was told to stop,** ends with its harness: that is closed, and the tab says why. The chat goes on with your next message.
 - None of them can start others through Pi. While one of Claude Code's or Codex's works, a call that doesn't say whose it is is refused too.
 - **At work at once** doesn't count them: they are part of their harness's one place.
 - The newest 200 of a chat are kept, and of each the newest 400 lines, with long texts cut. What one did is only sent to a page that has it open.
@@ -175,7 +176,7 @@ A harness may split its work by itself, such as Claude Code with its Explore age
 
 Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with a stand-in only** that tells them in each of these ways.
 
-**After a turn** Claude Code's and Codex's may work on in the background. You see that here, for a quarter of an hour at most; then the harness is closed and they are marked as stopped. If one asks something then, nobody can be asked and it gets a no, which its tab says. What the harness itself says about them after its turn isn't shown.
+**After a turn** Claude Code's and Codex's may work on in the background. You see that here, for a quarter of an hour at most; then the harness is closed and they are marked as stopped. **If you let the chat do less meanwhile, they are ended at once:** they began with what it might do before. If one asks something then, nobody can be asked and it gets a no, which its tab says. What the harness itself says about them after its turn isn't shown.
 
 ## A harness that leads
 
