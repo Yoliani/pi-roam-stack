@@ -142,7 +142,7 @@ A harness asks before it changes files or runs commands. By its own rules a comm
 <img src="docs/question.png" width="820" alt="A harness's question in the Inbox: the command it wants to run, with Allow and Deny">
 
 - **Only people answer.** Each answer counts once: "Always allow" isn't offered, as it would change the harness's own rules for good. What can't be shown whole can only be refused.
-- **A press on an answer counts once the answers have stood still for 0.4 seconds.** A chat moves for a moment after it opens, and a press aimed at Deny must not land on Allow. A press before that does nothing: press again.
+- **A press on an answer, or in a form of Devin's, counts once it has stood still for 0.4 seconds.** A chat moves for a moment after it opens, and a press aimed at Deny must not land on Allow. A press before that does nothing: press again.
 - **When a subagent waits for you**, the chat it was started from says "1 waits for you", and its agent is told once.
 - **Antigravity and Devin ask before commands only, and change files in their folder at once.** So no agent can start them in a chat that asks first.
 - OpenCode has no mode that asks. It gets rules for that one start, over its configuration, whose files stay as they are.
@@ -205,7 +205,7 @@ In a chat on any harness, ask it for help from others: "let Codex run the tests 
 - **One level:** those it started can't start others.
 - **Stop ends the chat's own turn, not its agents,** as with Pi's agent. Stop each in its own chat, or ask for it.
 - **At work at once** counts for them too, and by itself has no limit: each uses your plan with its company.
-- **After a restart of Pi** they go on, and the harness is told which are there before it goes on itself.
+- **After a restart of Pi** they go on, and the harness is told which are there before it goes on itself, and of each whether it works or is done with its report on the way.
 - **To switch it off:** in the settings of the place Global, Agent harnesses, **Harnesses may start other agents**, which covers Pi's own too. It counts from a chat's next message, or from the next step of a turn at work. Where a place gives its agents no code mode, harnesses don't lead either.
 
 ### Pi's own agents

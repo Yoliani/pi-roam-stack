@@ -35,6 +35,8 @@ export type Child = {
 	/** Where it works; `null`: where the chat does; `""`: on another machine. */
 	readonly folder: string | null;
 	readonly isWorking: boolean;
+	/** It is done, and what it reports waits to be read by the one that started it. */
+	readonly hasReport: boolean;
 	/** What it asks a person; `""`: nothing. */
 	readonly waits: string;
 };
@@ -152,10 +154,12 @@ export async function lead({ tool, args }: LeadCall, leader: Leader): Promise<Do
 	}
 }
 
-const shown = ({ name, model, folder, isWorking, waits }: Child) => ({
+const REPORTS = "done, its report is on its way to you";
+
+const shown = ({ name, model, folder, isWorking, hasReport, waits }: Child) => ({
 	name,
 	model,
-	state: waits !== "" ? "waits for a person" : isWorking ? "working" : "idle",
+	state: waits !== "" ? "waits for a person" : isWorking ? "working" : hasReport ? REPORTS : "idle",
 	...(folder !== null && folder !== "" && { folder }),
 	...(waits !== "" && { asks: waits.slice(0, 300) }),
 });
@@ -306,4 +310,6 @@ export const aboutChildren = (children: readonly Child[]): string =>
 		? "You have no agents at work or waiting. One you were about to start wasn't started."
 		: `These agents of yours are there, so don't start them again: ${children
 				.map((one) => `${one.name} (${shown(one).state}${!one.folder ? "" : `, in ${one.folder}`})`)
-				.join(", ")}. Each one's report comes to you as a message.`;
+				.join(
+					", ",
+				)}. Each one's report comes to you as a message; an idle one has reported before, or its report is still to come.`;

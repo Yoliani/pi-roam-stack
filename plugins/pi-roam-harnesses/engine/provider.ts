@@ -18,7 +18,7 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, conversationId, conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	CODEMODE_TOOL_NAME,
@@ -710,6 +710,12 @@ class Engine {
 		const here = settings.conversations.get(conversationKey(main))?.location ?? settings.location;
 		return this.#harness.value!.durable.commit(async (tx) => {
 			const { started } = await tx.doc(LedDoc, main);
+			// One may be done before the harness that started it is back after a restart: what it reports waits here then.
+			const reports = new Set<string>();
+			for (const item of (await tx.doc(InboxDoc, main)).items) {
+				const author = item.mode === "write" ? undefined : inputAuthor(item.entry);
+				if (author?.kind === "subagent") reports.add(author.conversation);
+			}
 			const children: Child[] = [];
 			for (const { key, name, isPis, model, location } of all) {
 				if (isPis && !started.includes(key)) continue;
@@ -727,6 +733,7 @@ class Engine {
 								? location.folder
 								: "",
 					isWorking: run !== undefined,
+					hasReport: reports.has(key),
 					waits: this.#turns.get(conversationId(key))?.waits ?? "",
 				});
 			}

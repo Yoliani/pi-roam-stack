@@ -434,23 +434,38 @@ it("writes to none outside its folder once its chat isn't on Bypass any more", a
 	}
 });
 
-it("goes on after a restart in the middle of a call, knows who is there and starts nobody twice", async () => {
-	await all("bypass");
-	const session = await on("codex");
-	await send(session, script([start("slow", script([{ hold: file("never") }])), { hold: file("never") }]));
-	await prompted(2);
-	await restart();
-	await saysSoon(session, "resumed");
-	await eventually(async () => (await prompts()).length >= 4);
-	const resumed = (await prompts()).find(
-		({ text }) => /cut off/.test(text ?? "") && /agents of yours/.test(text ?? ""),
-	);
-	assert.match(resumed!.text!, /slow \(working\)/);
-	await eventually(async () => (await reports(session)).length === 1);
-	await quiet();
-	assert.equal((await reports(session)).length, 1);
-	assert.equal((await log()).filter(({ method }) => method === "session/new").length, 2);
-});
+// Who is back first after a restart is chance: so each order is held here.
+for (const [last, state] of [
+	["claude-code", "working"],
+	["codex", "done, its report is on its way to you"],
+] as const)
+	it(`goes on after a restart in the middle of a call, knows that its agent is ${state.split(",")[0]}, and starts nobody twice`, async () => {
+		await all("bypass");
+		const session = await on("codex");
+		await send(session, script([start("slow", script([{ hold: file("never") }])), { hold: file("never") }]));
+		await prompted(2);
+		process.env.FAKE_ACP_HOLDS = `${last}=${file("go-back")}`;
+		try {
+			await restart();
+			const resumed = async () => (await prompts()).find(({ text }) => /agents of yours/.test(text ?? ""))?.text;
+			if (last === "claude-code") await eventually(async () => (await resumed()) !== undefined);
+			else
+				await eventually(async () => {
+					const inbox = (await viewOf(session)).docs["pi.inbox"] as { items?: unknown[] } | undefined;
+					return (inbox?.items?.length ?? 0) > 0;
+				});
+			await writeFile(file("go-back"), "");
+			await saysSoon(session, "resumed");
+			await eventually(async () => (await resumed()) !== undefined);
+			assert.ok((await resumed())!.includes(`slow (${state})`), await resumed());
+			await eventually(async () => (await reports(session)).length === 1);
+			await quiet();
+			assert.equal((await reports(session)).length, 1);
+			assert.equal((await log()).filter(({ method }) => method === "session/new").length, 2);
+		} finally {
+			delete process.env.FAKE_ACP_HOLDS;
+		}
+	});
 
 it("is stopped alone: its agents go on and report", async () => {
 	await all("bypass");
@@ -593,7 +608,7 @@ it("never starts one twice when Pi restarts while its call waits, and says truly
 			.slice(before)
 			.map(({ text }) => text ?? "")
 			.find((text) => /cut off/.test(text) && /agents/.test(text))!;
-		const isThere = new RegExp(`slow${n} \\((working|idle)\\)`).test(resumed);
+		const isThere = new RegExp(`slow${n} \\((working|idle|done, its report is on its way to you)\\)`).test(resumed);
 		if (isThere) await eventually(async () => (await reports(session)).length > 0);
 		else
 			assert.match(resumed, /You have no agents at work or waiting\. One you were about to start wasn't started\./);

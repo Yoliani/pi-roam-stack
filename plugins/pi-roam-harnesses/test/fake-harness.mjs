@@ -837,8 +837,18 @@ function heard(line) {
 			say("said before");
 			if (isDevin) tellDevin();
 			return send({ id, result: { configOptions: configOptions() } });
-		case "session/resume":
-			return send({ id, result: { configOptions: configOptions() } });
+		case "session/resume": {
+			// `FAKE_ACP_HOLDS`: "<harness>=<file>", which one is back only once that file is there.
+			const [who, held] = (env.FAKE_ACP_HOLDS ?? "").split("=");
+			const back = () => send({ id, result: { configOptions: configOptions() } });
+			if (who !== process.argv[2]) return back();
+			const timer = setInterval(() => {
+				if (!existsSync(held)) return;
+				clearInterval(timer);
+				back();
+			}, 20);
+			return;
+		}
 		case "session/set_config_option":
 			if (params.configId === "mode" && (env.FAKE_ACP_STAYS ?? "").split(",").includes(params.value))
 				return send({ id, error: { code: -32602, message: "Bypass is turned off by its settings" } });
