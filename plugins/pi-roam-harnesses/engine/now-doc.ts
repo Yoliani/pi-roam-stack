@@ -19,18 +19,20 @@ type Kept = {
 };
 export const NowDoc = defineDoc<Kept>({
 	kind: harnessesPlugin.id("now"),
-	version: 2,
-	// Version 1 knew no speeds, and not what the harness works with.
+	version: 3,
+	// Version 1 knew no speeds, and not what the harness works with; version 2 not how much it may.
 	migrate: (old) => {
 		const { now, spent, own } = old as unknown as {
 			readonly now: OldNow;
 			readonly spent: Kept["spent"];
-			readonly own: { readonly [harness: string]: { readonly model: string; readonly effort: string } };
+			readonly own: { readonly [harness: string]: { model: string; effort: string; speed?: string } };
 		};
 		return {
 			now: { ...NOTHING, ...now },
 			spent,
-			own: Object.fromEntries(Object.entries(own).map(([harness, one]) => [harness, { ...one, speed: "" }])),
+			own: Object.fromEntries(
+				Object.entries(own).map(([harness, one]) => [harness, { ...one, speed: one.speed ?? "" }]),
+			),
 		};
 	},
 	scope: "conversation",

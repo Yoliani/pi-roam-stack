@@ -87,6 +87,50 @@
 	gap: 0 var(--semantic-dimension-space-gap-x-small);
 }
 
+/* How much a harness may do (`permission.tsx`): Bypass stands out by its sign, its colour and its word. */
+.level,
+.levelText {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+.levelText {
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
+.levelNow {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.levelNow > span {
+	align-self: baseline;
+}
+
+.levelNow svg {
+	align-self: center;
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+[data-harness-level="bypass"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.levelAbout {
+	display: block;
+	max-inline-size: 27rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: normal;
+}
+
+.levelError {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* The speed beside Pi's pickers (`speed.tsx`), in their look. */
 .speed {
 	flex: none;

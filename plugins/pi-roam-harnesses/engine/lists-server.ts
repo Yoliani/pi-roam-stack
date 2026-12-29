@@ -103,7 +103,7 @@ export function serveLists(host: FacetHost<PiRoamPrincipal>): void {
 				say(key, "asking");
 				try {
 					const isHere = machine === machines.device();
-					const models = await listModels(
+					const { models, holds } = await listModels(
 						harness,
 						machines.launchAt(workspace, machine),
 						isHere ? homedir() : "~",
@@ -111,7 +111,16 @@ export function serveLists(host: FacetHost<PiRoamPrincipal>): void {
 					// The plugin's own call: whoever asked may be gone by now.
 					await runtime.value.host.root(
 						async (own) =>
-							(await rowsAt(own)).learn({ harness, known: { ...UNKNOWN, models }, machine, isList: true }, own),
+							(await rowsAt(own)).learn(
+								{
+									harness,
+									known: { ...UNKNOWN, models: [...models] },
+									machine,
+									isList: true,
+									...(holds && { holds }),
+								},
+								own,
+							),
 						BACKGROUND_CONTEXT,
 					);
 					failedAt.delete(key);
@@ -186,14 +195,26 @@ export async function piOf(ctx: Ctx<PiRoamPrincipal>): Promise<{
 function listsIn(known: AllKnown, asking: Readonly<Record<string, "asking" | "failed">>): MachineList[] {
 	const kept = Object.entries(known).flatMap(([harness, { machines }]) =>
 		// Cast: only the harnesses' ids are kept there.
-		machines.map((one) => ({ ...one, harness: harness as HarnessId })),
+		machines.map(({ machine, at, models, mayHoldMore = false }) => ({
+			machine,
+			at,
+			models,
+			mayHoldMore,
+			harness: harness as HarnessId,
+		})),
 	);
 	const there = new Set(kept.map(({ machine, harness }) => keyOf(machine, harness)));
 	const first = Object.keys(asking)
 		.filter((key) => !there.has(key))
 		.map((key) => {
 			const at = key.lastIndexOf(" ");
-			return { machine: key.slice(0, at), harness: key.slice(at + 1) as HarnessId, at: 0, models: [] };
+			return {
+				machine: key.slice(0, at),
+				harness: key.slice(at + 1) as HarnessId,
+				at: 0,
+				models: [],
+				mayHoldMore: false,
+			};
 		});
 	return [...kept, ...first].map((one) => ({ ...one, is: asking[keyOf(one.machine, one.harness)] ?? "known" }));
 }

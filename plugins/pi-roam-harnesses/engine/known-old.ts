@@ -3,7 +3,7 @@
 import { arr, int, map, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { HARNESS_IDS } from "../harnesses.ts";
-import { groupsOf, type OwnModel, traitsOf } from "./models.ts";
+import { groupsOf, OwnModel, traitsOf } from "./models.ts";
 import { type Known, UNKNOWN } from "./now.ts";
 
 const KnownV1 = obj({
@@ -49,3 +49,28 @@ export function fromV1({ known }: Static<typeof KeptV1>): { known: Record<string
 		),
 	};
 }
+
+/** What the 0.8.0 on trial kept: a list as it was printed, also where the account has less of it. */
+export const KeptV2 = obj({
+	known: map(
+		obj({
+			models: arr(OwnModel),
+			window: int({ min: 0 }),
+			machines: arr(obj({ machine: str(), at: int({ min: 0 }), models: arr(str()) })),
+			old: arr(obj({ id: str(), name: str() })),
+		}),
+	),
+});
+
+/** Devin's list is read anew: it held models the plan lacks. */
+export const fromV2 = ({ known }: Static<typeof KeptV2>): { known: Record<string, Known> } => ({
+	known: Object.fromEntries(
+		Object.entries(known).map(([harness, one]) => [
+			harness,
+			{
+				...one,
+				machines: one.machines.map((there) => ({ ...there, at: harness === "devin" ? 0 : there.at, lacks: [] })),
+			},
+		]),
+	),
+});

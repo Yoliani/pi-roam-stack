@@ -42,7 +42,7 @@ it("runs as on another machine: by the login shell's PATH, told the full folder 
 		...(await launchHere(withLoginPath(argv), folder, output)),
 		folder,
 	});
-	const turn = new HarnessTurns("codex", true, "~", elsewhere);
+	const turn = new HarnessTurns("codex", "ask", "~", elsewhere);
 	assert.deepEqual(await turn.open(""), { session: "s1", fresh: true });
 	turn.start("hi", () => {});
 	assert.equal(await words(turn), "heard: hi");
@@ -56,7 +56,7 @@ it("runs as on another machine: by the login shell's PATH, told the full folder 
 		.map((line) => JSON.parse(line).cwd);
 	assert.deepEqual([...new Set(cwds)], [folder]);
 	process.env[commandVariable("codex")] = "no-such-harness acp";
-	await assert.rejects(new HarnessTurns("codex", true, "~", elsewhere).open(""), /isn't installed on this machine/);
+	await assert.rejects(new HarnessTurns("codex", "ask", "~", elsewhere).open(""), /isn't installed on this machine/);
 });
 
 it("gives places in turn, keeps one's own, and lets a waiting one leave", async () => {

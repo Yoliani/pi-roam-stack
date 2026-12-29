@@ -7,6 +7,7 @@ import {
 	obj,
 	type RegistryValue,
 	type RequestId,
+	reportError,
 	SessionRequestWrites,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -47,6 +48,8 @@ const failed = (text: string, details?: JsonObject) => ({
 export function stepTool(
 	runtime: RegistryValue<WorkerRuntime>,
 	turnOf: (conversation: ConversationId) => HarnessTurns | undefined,
+	/** Hears that a step waits for a person. */
+	waits: (conversation: ConversationId, request: string, title: string) => Promise<void>,
 ) {
 	const withdraw = async (request: RequestId, context: Context): Promise<void> => {
 		const { session } = runtime.value;
@@ -107,13 +110,18 @@ export function stepTool(
 										context,
 									);
 						const settled = await api.readSignal(RequestSettled, request, context);
-						if (settled?.kind !== "value")
+						if (settled?.kind !== "value") {
+							// It waits all the same when its parent can't be told.
+							await waits(api.conversationId, request, step.title).catch((error: unknown) =>
+								reportError("harnesses: telling that a subagent waits", error, context),
+							);
 							return {
 								kind: "sleep" as const,
 								checkpoint: { request },
 								signals: [RequestSettled.key(request)],
 								until: api.now() + LOOK_MS,
 							};
+						}
 						const { status, result } = settled.value;
 						if (form !== undefined) {
 							const said = result as { isAnswered?: boolean; given?: Given[] } | undefined;

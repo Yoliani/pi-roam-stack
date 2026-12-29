@@ -12,6 +12,8 @@
 // Or FAKE_ACP_SCRIPTS names a file with the steps by a part of the prompt, for pictures that show plain words.
 // FAKE_ACP_SPEEDS: `big` has a speed too, as Codex's adapter tells it; `refuses` never leaves the normal one and says why, as
 // Claude's does; `quietly` only once it works. FAKE_ACP_DEVIN: Devin has a model with its effort and speed in its ids too.
+// Started with a harness's id it has that one's modes. FAKE_ACP_REFUSES: modes it doesn't offer; FAKE_ACP_STAYS: those it offers
+// and refuses with why.
 // FAKE_ACP_SLOW names a file it waits for before it opens a session.
 // A prompt that says it was cut off is answered "resumed". Each request is a line of the file FAKE_ACP_LOG names.
 // Started with the word `devin` it answers as Devin CLI 3000.18.13 did to `initialize`, `session/new` and one short prompt on
@@ -60,6 +62,17 @@ const speedOption = () => ({
 		{ value: "fast", name: "Fast", description: "1.5x speed, increased usage" },
 	],
 });
+/** The modes of each harness, by the word it is started with. */
+const MODES = {
+	"claude-code": ["default", "acceptEdits", "plan", "auto", "bypassPermissions"],
+	codex: ["read-only", "workspace-write", "agent", "agent-full-access"],
+	opencode: ["build", "plan"],
+	antigravity: ["default", "accept-edits", "plan", "auto"],
+};
+const modes = () =>
+	(
+		MODES[process.argv[2]] ?? ["default", "read-only", "build", "auto", "bypassPermissions", "agent-full-access"]
+	).filter((one) => !(env.FAKE_ACP_REFUSES ?? "").split(",").includes(one));
 const DEVIN_MODELS = [
 	...(env.FAKE_ACP_DEVIN
 		? [
@@ -133,7 +146,7 @@ const configOptions = () =>
 						category: "mode",
 						type: "select",
 						currentValue: mode,
-						options: ["default", "read-only", "build", "auto"].map((value) => ({ value, name: value })),
+						options: [...new Set([...modes(), mode])].map((value) => ({ value, name: value })),
 					},
 					select("model", "model", ["default", ...(env.FAKE_ACP_MODELS ?? "big,small").split(",")]),
 					...(env.FAKE_ACP_SPEEDS && /^big/.test(chosen.model) ? [speedOption()] : []),
@@ -249,6 +262,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		method,
 		mode,
 		rules: env.OPENCODE_CONFIG_CONTENT !== undefined,
+		...(process.argv.includes("--dangerously-skip-permissions") && { flag: true }),
 		...(said === undefined ? {} : { text: said }),
 		...(params?.prompt?.some(({ type }) => type === "image") && {
 			pictures: params.prompt.filter(({ type }) => type === "image").map(({ mimeType }) => mimeType),
@@ -310,6 +324,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		case "session/resume":
 			return send({ id, result: { configOptions: configOptions() } });
 		case "session/set_config_option":
+			if (params.configId === "mode" && (env.FAKE_ACP_STAYS ?? "").split(",").includes(params.value))
+				return send({ id, error: { code: -32602, message: "Bypass is turned off by its settings" } });
 			if (params.configId === "mode") mode = params.value;
 			else if (params.configId === "fast-mode") {
 				if (env.FAKE_ACP_SPEEDS !== "refuses") chosen.speed = params.value;

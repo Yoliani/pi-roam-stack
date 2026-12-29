@@ -18,10 +18,13 @@ export function listCommand(harness: HarnessId): string | undefined {
 	return process.env[commandVariable(harness)]?.trim() ? undefined : HARNESSES[harness].list;
 }
 
+/** `holds`: `sure`, the list says which models the account has; `more`, it may hold others; none: nothing speaks for that. */
+export type List = { readonly models: readonly OwnModel[]; readonly holds?: "sure" | "more" };
+
 /** What `harness` lists through `launch`; rejects when it lists nothing. */
-export async function listModels(harness: HarnessId, launch: Launch, folder: string): Promise<OwnModel[]> {
+export async function listModels(harness: HarnessId, launch: Launch, folder: string): Promise<List> {
 	const command = listCommand(harness);
-	if (command === undefined) return [];
+	if (command === undefined) return { models: [] };
 	const printed: string[] = [];
 	let size = 0;
 	const out = new TextDecoder();
@@ -42,9 +45,10 @@ export async function listModels(harness: HarnessId, launch: Launch, folder: str
 	const how = await pipe.exited.finally(() => clearTimeout(late));
 	if (isLate || how !== "exit 0")
 		throw new Error(`${HARNESSES[harness].title} listed no models (${isLate ? "too late" : how})`);
-	const models = READ[harness](printed.join(""));
-	if (models.length === 0) throw new Error(`${HARNESSES[harness].title} listed no models`);
-	return models;
+	const text = printed.join("");
+	const list = { models: READ[harness](text), ...(harness === "devin" && devinHolds(text)) };
+	if (list.models.length === 0) throw new Error(`${HARNESSES[harness].title} listed no models`);
+	return list;
 }
 
 const model = (id: string, name: string, more: Partial<OwnModel> = {}): OwnModel => ({
@@ -134,15 +138,30 @@ export const READ: Readonly<Record<HarnessId, (printed: string) => OwnModel[]>> 
 				return value === undefined || name === undefined ? [] : [{ value, name }];
 			}),
 		),
-	devin: (printed) =>
-		grouped(
+	devin: (printed) => {
+		const { holds } = devinHolds(printed);
+		return grouped(
 			"devin",
-			asList(asRecord(JSON.parse(printed)).families).flatMap(({ variants }) =>
-				asList(variants).map(({ model_uid, label, cost_summary }) => ({
+			devinVariants(printed)
+				.filter((one) => holds === "more" || isInPlan(one))
+				.map(({ model_uid, label, cost_summary }) => ({
 					value: asText(model_uid),
 					name: asText(label) || asText(model_uid),
 					price: Number(/\$([\d.]+) \/ 1M Output/.exec(asText(cost_summary))?.[1] ?? 0),
 				})),
-			),
-		),
+		);
+	},
 };
+
+const devinVariants = (printed: string): Json[] =>
+	asList(asRecord(JSON.parse(printed)).families).flatMap(({ variants }) => asList(variants));
+
+/**
+ * Devin lists every model it knows. On a free plan (3000.18.13) the two its session offered, and no other of 1,801, had
+ * the size of their context and a cost tier. Not documented: where no model has them, the list may hold more than the plan.
+ */
+const isInPlan = ({ cost_tier, max_context_tokens }: Json): boolean =>
+	cost_tier !== undefined || max_context_tokens !== undefined;
+const devinHolds = (printed: string): { readonly holds: "sure" | "more" } => ({
+	holds: devinVariants(printed).some(isInPlan) ? "sure" : "more",
+});

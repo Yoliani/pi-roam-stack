@@ -2,7 +2,7 @@
 // A stand-in for the command that lists a harness's models (`fake-list.mjs <harness>`), in the shape the real ones printed on
 // 2026-12-28 (Claude Code 2.1.358, Codex 0.180.0, OpenCode 2.5.1, Antigravity 1.6.4, Devin 3000.18.13), with made-up models,
 // prices and account. FAKE_LISTS names a folder: each call adds a line to its `asked`; a file `fails` or `slow` there makes
-// it fail, or wait until that file is gone; `more` adds a model.
+// it fail, or wait until that file is gone; `more` adds a model; with `plan`, Devin says which two of its models the plan has.
 import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -56,6 +56,11 @@ const devin = (family_label, slug, variants) => ({
 	variants: variants.map(([model_uid, label, price]) => ({
 		model_uid,
 		label,
+		...(existsSync(at("plan")) &&
+			["swe-2-flash-medium", "swe-1-6-slow"].includes(model_uid) && {
+				max_context_tokens: 200_000,
+				cost_tier: "Low cost",
+			}),
 		cost_summary: `$1 / 1M Input · $0.1 / 1M Cached input · $${price} / 1M Output`,
 		is_new: false,
 		is_beta: false,

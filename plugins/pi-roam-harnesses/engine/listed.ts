@@ -1,7 +1,7 @@
 // What a page is told of the harnesses' own models beside Pi's rows: which each machine has, how old that is, the effort a
 // model starts with, and what a speed costs.
 
-import { arr, int, num, obj, oneOf, Server, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, num, obj, oneOf, Server, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { HARNESS_ID_MAX, type HarnessId } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
@@ -17,6 +17,8 @@ export const MachineList = obj({
 	/** `asking`: it is read now; `failed`: it couldn't be, and `models` are from before. */
 	is: oneOf("known", "asking", "failed"),
 	models: arr(str()),
+	/** It may hold models the account lacks. */
+	mayHoldMore: bool(),
 });
 export type MachineList = Static<typeof MachineList>;
 
@@ -31,7 +33,7 @@ export type ModelDetail = Static<typeof ModelDetail>;
 
 /** For whoever is present in `workspace` and reads its harnesses. */
 export const HarnessLists = harnessesPlugin.remote("lists", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, provider: HarnessProviderId },
 	hostAddress: () => Server(),
 	admission: obj({}),

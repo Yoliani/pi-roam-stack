@@ -29,12 +29,13 @@ import {
 } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ModelDefinitions, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
-import { CONVERSATION_IDS, HARNESS_IDS } from "../harnesses.ts";
+import { CONVERSATION_IDS } from "../harnesses.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import {
 	definitionOf,
 	ENGINE_TYPE,
-	EngineSettings,
+	type EngineSettings,
+	EngineSettingsV2,
 	effortsOf,
 	FIRST_SETTINGS,
 	HarnessFields,
@@ -46,25 +47,33 @@ import {
 	modelsOf,
 	PROVIDER_NAME,
 	SETTINGS_ENV,
+	settingsForV2,
+	settingsFromV2,
+	withLevel,
 } from "./contract.ts";
-import { fromV1, type KeptV1 } from "./known-v1.ts";
+import { fromV1, fromV2, type KeptV1, type KeptV2 as KeptV2OfModels } from "./known-old.ts";
 import { Lists, piOf } from "./lists-server.ts";
 import { HarnessModels, Known, learned, UNKNOWN } from "./now.ts";
-import { keyIn, Rows } from "./rows.ts";
+import { Kept, keyIn, Rows } from "./rows.ts";
 
-const Kept = obj({ settings: EngineSettings, isOffered: bool() });
+/** Until the 0.8.0 that has levels. */
+const KeptV2 = obj({ settings: EngineSettingsV2, isOffered: bool() });
 const Settings = harnessesPlugin.thingValue(HarnessProvider, "provider-settings", {
-	// Version 1 knew four harnesses by name; what it kept reads the same.
-	version: 2,
-	migrate: (old) => old as Static<typeof Kept>,
+	// Version 1 knew four harnesses by name and version 2 any; version 3 has a level for each.
+	version: 3,
+	migrate: (old) => {
+		const { settings, isOffered } = old as Static<typeof KeptV2>;
+		return { settings: settingsFromV2(settings), isOffered, since: 0, before: settings.unasked };
+	},
 	schema: Kept,
-	empty: { settings: FIRST_SETTINGS, isOffered: false },
+	empty: { settings: FIRST_SETTINGS, isOffered: false, since: 0, before: [] },
 });
 
 /** What the harnesses told of their own models, by harness. */
 const Learned = harnessesPlugin.thingValue(HarnessProvider, "provider-known", {
-	version: 2,
-	migrate: (old) => fromV1(old as Static<typeof KeptV1>),
+	version: 3,
+	migrate: (old, from) =>
+		from === 1 ? fromV1(old as Static<typeof KeptV1>) : fromV2(old as Static<typeof KeptV2OfModels>),
 	schema: obj({ known: map(Known) }),
 	empty: { known: {} },
 });
@@ -95,10 +104,10 @@ export function serveEngine(
 					isOffered ? modelsOf(settings, known as KnownOf) : [],
 				),
 			),
-			learn: async ({ harness, known, machine, isList }, ctx) => {
+			learn: async ({ harness, known, machine, isList, holds }, ctx) => {
 				const before = told.value.value.known[harness] ?? UNKNOWN;
 				// Most starts tell nothing new: then nothing is written, nor sent to any page.
-				const how = { machine, isList, at: Date.now() };
+				const how = { machine, isList, at: Date.now(), holds };
 				if (JSON.stringify(learned(before, known, how)) === JSON.stringify(before)) return null;
 				await told.update(
 					(now) => ({
@@ -114,7 +123,12 @@ export function serveEngine(
 				const efforts = effortsOf(model, told.value.value.known as KnownOf);
 				return efforts === undefined ? null : [...efforts];
 			},
+			kept: kept.value,
 			isOffered: self.derive([kept.value], ([{ isOffered }]) => isOffered),
+			start: async (ctx) => {
+				await kept.update((now) => (now.since === 0 ? { ...now, since: Date.now() } : now), ctx);
+				return null;
+			},
 			offer: async (ctx) => {
 				await kept.update((now) => ({ ...now, isOffered: true }), ctx);
 				return null;
@@ -141,9 +155,19 @@ export function serveEngine(
 		accepts: {
 			1: {
 				state: {
-					settings: (now) => ({ ...now, unasked: CONVERSATION_IDS.filter((id) => now.unasked.includes(id)) }),
+					settings: (now) => {
+						const { unasked, atOnce } = settingsForV2(now);
+						return { atOnce, unasked: CONVERSATION_IDS.filter((id) => unasked.includes(id)) };
+					},
 				},
-				methods: { setAsks: { args: (args) => args, result: (result) => result } },
+				methods: {
+					setAsks: { args: (args) => args, result: (result) => result },
+					setAtOnce: { args: (args) => args, result: (result) => result },
+				},
+			},
+			2: {
+				state: { settings: settingsForV2 },
+				methods: { setAtOnce: { args: (args) => args, result: (result) => result } },
 			},
 		},
 		values: [Settings, Cache, Learned],
@@ -155,14 +179,8 @@ export function serveEngine(
 				kept.update((now) => ({ ...now, settings: to(now.settings) }), ctx);
 			return {
 				settings: () => self.derive([kept.value], ([{ settings }]) => settings),
-				setAsks: ({ harness, asks }, ctx) =>
-					change(
-						(now) => ({
-							...now,
-							unasked: HARNESS_IDS.filter((id) => (id === harness ? !asks : now.unasked.includes(id))),
-						}),
-						ctx,
-					),
+				setAsks: ({ harness, asks }, ctx) => change((now) => withLevel(now, harness, asks ? "ask" : "own"), ctx),
+				setLevel: ({ harness, level }, ctx) => change((now) => withLevel(now, harness, level), ctx),
 				setAtOnce: ({ atOnce }, ctx) => change((now) => ({ ...now, atOnce }), ctx),
 				info: constant({
 					providerType: ENGINE_TYPE,
@@ -216,6 +234,7 @@ export function serveEngine(
 			const made = { workspace: pi, name: PROVIDER_NAME, input: {}, by, key: keyIn(pi) };
 			const { thing } = await makeThing(things, HarnessProvider, made, ctx);
 			const offers = await ctx.get(Rows, { thing });
+			await offers.start(ctx);
 			// Lists older than half a day are read anew once, when Pi starts: then agents and settings have them too.
 			const list = async () => void (await (await ctx.get(Lists, {})).askHere({ workspace: pi, again: false }, ctx));
 			if (offers.isOffered.value) return list();

@@ -1,5 +1,5 @@
 // How many harnesses work at once in a session: a turn takes a place, and one without waits for it, first come first
-// served.
+// served. No limit is `Infinity`.
 
 export class Slots {
 	readonly #held = new Set<unknown>();

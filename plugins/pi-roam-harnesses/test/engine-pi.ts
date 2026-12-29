@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cp, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -42,7 +43,8 @@ import {
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { HarnessProvider, STEP_TOOL } from "../engine/contract.ts";
 import { keyIn } from "../engine/rows.ts";
-import { commandVariable, HARNESS_IDS, listVariable } from "../harnesses.ts";
+import { commandVariable, HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
+import type { Level } from "../levels.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FAKE = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
@@ -72,7 +74,7 @@ export let root: WorkspaceId;
 
 beforeEach(async () => {
 	folder = ids.folder(await realpath(await mkdtemp(join(tmpdir(), "harness-engine-"))));
-	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = id === "devin" ? `${FAKE} devin` : FAKE;
+	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = `${FAKE} ${id}`;
 	process.env.FAKE_ACP_LOG = join(folder, "log");
 	t = await testServer({ builtIn, plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
@@ -88,6 +90,8 @@ beforeEach(async () => {
 	// The harnesses are offered once this Pi has another model.
 	await testModelProvider(t, { workspace: root, by: owner, name: "Pi's own" }, context);
 	for (const place of [root, home]) await eventually(async () => (await offered(place)).some(isEngines));
+	// What most tests are about: harnesses that ask. By itself a new chat asks nothing (`permissions.test.ts`).
+	if (existsSync(join(plugin, "levels.ts"))) for (const id of HARNESS_IDS) await startsAt(id, "ask");
 });
 afterEach(async () => {
 	await t?.close(context);
@@ -135,6 +139,7 @@ export async function log(): Promise<
 		method: string;
 		mode: string;
 		rules: boolean;
+		flag?: boolean;
 		text?: string;
 		set?: string;
 		pictures?: string[];
@@ -242,15 +247,23 @@ export const questionOf = (request: RequestId) =>
 export const answer = (request: RequestId, option: string) =>
 	as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { option } }, ctx));
 
+/** From now on new chats with `harness` start at `level`. */
+export const startsAt = (harness: HarnessId, level: Level) =>
+	settingsAs(owner, (held, ctx) => held.levels!.setLevel({ harness, level }, ctx));
+
 /** The provider's settings as `who` holds them. */
 export const settingsAs = <T>(
 	who: PagePerson,
-	fn: (held: { rules?: RulesOf | undefined }, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	fn: (held: { rules?: RulesOf | undefined; levels?: LevelsOf | undefined }, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) =>
 	as(who, async (ctx) => {
 		const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
-		return fn({ rules: withTicks(held, "rules") as RulesOf | undefined }, ctx);
+		const [rules, levels] = [withTicks(held, "rules"), withTicks(held, "levels")];
+		return fn({ rules: rules as RulesOf | undefined, levels: levels as LevelsOf | undefined }, ctx);
 	});
+type LevelsOf = {
+	setLevel(args: { harness: HarnessId; level: Level }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
+};
 type RulesOf = {
 	setAsks(args: { harness: string; asks: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
 	setAtOnce(args: { atOnce: number }, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;

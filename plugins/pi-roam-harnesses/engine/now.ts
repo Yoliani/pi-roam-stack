@@ -8,11 +8,13 @@ import {
 	arr,
 	bool,
 	int,
+	lit,
 	method,
 	nul,
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	Session,
 	SessionId,
@@ -22,6 +24,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { HARNESS_ID_MAX, type HarnessId } from "../harnesses.ts";
+import { Level } from "../levels.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { OwnModel } from "./models.ts";
 
@@ -57,10 +60,19 @@ export const Now = obj({
 	asked: union([nul(), Choice]),
 	/** What it says of its speed, where that isn't the one chosen. */
 	why: str(),
+	/** How much it was to do unasked, and what it does by its own mode; `is` `""`: a mode of its own that is none of them. */
+	permission: obj({
+		asked: union([lit(""), Level]),
+		is: union([lit(""), Level]),
+		/** Why it isn't as asked, in its words. */
+		why: str(),
+	}),
+	/** What it asks a person now; `""`: nothing. */
+	waits: str(),
 });
 export type Now = Static<typeof Now>;
-/** Told before 0.8.0: without what it works with. */
-export type OldNow = Omit<Now, "runs" | "asked" | "why">;
+/** Told by an older version: without what it works with, or how much it may. */
+export type OldNow = Partial<Now>;
 export const NOTHING: Now = {
 	harness: "",
 	commands: [],
@@ -71,11 +83,13 @@ export const NOTHING: Now = {
 	runs: NO_CHOICE,
 	asked: null,
 	why: "",
+	permission: { asked: "", is: "", why: "" },
+	waits: "",
 };
 
 /** What the harness of a conversation told of itself, for who reads the chat. */
 export const HarnessNow = harnessesPlugin.remote("now", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -84,7 +98,15 @@ export const HarnessNow = harnessesPlugin.remote("now", {
 });
 
 /** What a machine's harness has: the ids of its models, and when its list was last read (0: only told at work). */
-const OnMachine = obj({ machine: str(), at: int({ min: 0 }), models: arr(str()) });
+const OnMachine = obj({
+	machine: str(),
+	at: int({ min: 0 }),
+	models: arr(str()),
+	/** Those its list had and the harness at work didn't offer: the account lacks them. */
+	lacks: arr(str()),
+	/** Its list may hold more than the account has, and it wasn't at work since. */
+	mayHoldMore: opt(bool()),
+});
 
 /** What this Pi knows of a harness's own models. */
 export const Known = obj({
@@ -100,12 +122,19 @@ export const UNKNOWN: Known = { models: [], window: 0, machines: [], old: [] };
 
 /** `machine`: where it was told, `""`: not known; `isList`: by its list, not at work. */
 export const Learn = method(
-	obj({ harness: str<HarnessId>({ max: HARNESS_ID_MAX }), known: Known, machine: str(), isList: bool() }),
+	obj({
+		harness: str<HarnessId>({ max: HARNESS_ID_MAX }),
+		known: Known,
+		machine: str(),
+		isList: bool(),
+		/** Of a list: `sure`, it says which the account has; `more`, it may hold others. */
+		holds: opt(oneOf("sure", "more")),
+	}),
 );
 
 /** For the sessions' workers alone: what a harness told as it started. */
 export const HarnessModels = harnessesPlugin.remote("models", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -122,34 +151,55 @@ const LISTED_MS = 30 * 86_400_000;
 const DAY_MS = 86_400_000;
 
 /** How a model is told: by `list` or at work, on `machine`, at `at`. */
-export type Told = { readonly machine: string; readonly isList: boolean; readonly at: number };
+export type Told = {
+	readonly machine: string;
+	readonly isList: boolean;
+	readonly at: number;
+	readonly holds?: "sure" | "more" | undefined;
+};
 
 /**
  * `before` with what was told `since`. Machines have different models, and Pi refuses a chat's model once it isn't listed:
- * so one that wasn't told of again stays for a while. What a harness told of a model at work counts more than its list.
+ * so one that was at work stays for a while. What a harness told at work counts more than its list: a model it doesn't offer
+ * there isn't listed, until it does or its list says that the account has it.
  */
-export function learned(before: Known, since: Known, { machine, isList, at }: Told): Known {
+export function learned(before: Known, since: Known, { machine, isList, at, holds }: Told): Known {
 	const seen = Math.floor(at / DAY_MS) * DAY_MS;
+	const there = before.machines.find((one) => one.machine === machine);
+	const hidden = new Set(isList && holds !== "sure" ? there?.lacks : []);
+	const told = since.models.filter(({ id }) => !hidden.has(id));
+	const ids = new Set(told.map(({ id }) => id));
 	const known = new Map(before.models.map((one) => [one.id, one]));
-	const told = new Set(since.models.map(({ id }) => id));
+	const isTold = machine !== "" && ids.size > 0;
+	const machines = !isTold
+		? before.machines
+		: [
+				...before.machines.filter((one) => one !== there),
+				{
+					machine,
+					at: isList ? at : (there?.at ?? 0),
+					models: [...ids],
+					lacks: isList
+						? [...hidden]
+						: [...new Set([...(there?.models ?? []), ...(there?.lacks ?? [])])].filter((id) => !ids.has(id)),
+					...(isList && holds === "more" && !there?.lacks.length && { mayHoldMore: true }),
+				},
+			].sort((a, b) => a.machine.localeCompare(b.machine));
+	const isAnywhere = new Set(machines.flatMap(({ models }) => models));
 	const all = [
-		...since.models.map((one) => merged(known.get(one.id), { ...one, seen }, isList)),
-		...before.models.filter((one) => !told.has(one.id) && seen - one.seen < LISTED_MS),
+		...told.map((one) => merged(known.get(one.id), { ...one, seen }, isList)),
+		...before.models.filter(
+			(one) =>
+				!ids.has(one.id) &&
+				seen - one.seen < LISTED_MS &&
+				(machines.length === 0 || one.isUsed || isAnywhere.has(one.id)),
+		),
 	];
 	let room = MODELS_MAX - all.filter(({ isUsed }) => isUsed).length;
-	const models = all.filter(({ isUsed }) => isUsed || room-- > 0);
-	const there = before.machines.find((one) => one.machine === machine);
-	const ids = since.models.map(({ id }) => id);
 	return {
-		models,
+		models: all.filter(({ isUsed }) => isUsed || room-- > 0),
 		window: since.window || before.window,
-		machines:
-			machine === "" || ids.length === 0
-				? before.machines
-				: [
-						...before.machines.filter((one) => one !== there),
-						{ machine, at: isList ? at : (there?.at ?? 0), models: ids },
-					].sort((a, b) => a.machine.localeCompare(b.machine)),
+		machines,
 		old: before.old,
 	};
 }

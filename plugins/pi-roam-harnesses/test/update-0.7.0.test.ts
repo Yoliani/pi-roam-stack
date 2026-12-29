@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
+import { HarnessProvider } from "../engine/contract.ts";
 import { HarnessNow } from "../engine/now.ts";
 import {
 	agentOf,
@@ -88,5 +89,17 @@ it("keeps the models 0.7.0 learned, its chats and its choices, and joins those t
 	}
 	// Each on its model: the id that has its effort is what runs, whatever effort stands beside it.
 	assert.deepEqual((await sets()).slice(before), ["model=big", "effort=high", "model=gpt-9-high"]);
+	// They go on asking, as they did; a new chat starts as new ones do now, with no limit at once.
+	const modes = async () => (await log()).flatMap(({ method, mode }) => (method === "session/prompt" ? [mode] : []));
+	assert.deepEqual((await modes()).slice(-2), ["read-only", "accept-edits"]);
+	const fresh = await makeSession(on("codex", "off"));
+	await send(fresh, "new");
+	await said(fresh, "heard: new");
+	assert.equal((await modes()).at(-1), "agent-full-access");
+	const settings = await as(owner, async (ctx) => {
+		const at = { workspace: root, thing: engines as never };
+		return withTicks(await ctx.get(HarnessProvider.contract, at), "look")!.settings.value;
+	});
+	assert.deepEqual(settings, { levels: [], atOnce: 0 });
 	assert.deepEqual(t.errors, []);
 });

@@ -31,6 +31,7 @@ import {
 import { HarnessProvider } from "../engine/contract.ts";
 import { keyIn } from "../engine/rows.ts";
 import { commandVariable, HARNESS_IDS, type HarnessId, listVariable } from "../harnesses.ts";
+import type { Level } from "../levels.ts";
 
 export const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -52,8 +53,7 @@ export async function openPi(
 	const work = join(own, "web-shop");
 	await mkdir(work);
 	const fake = fileURLToPath(new URL("fake-harness.mjs", import.meta.url));
-	for (const id of HARNESS_IDS)
-		process.env[commandVariable(id)] = commands[id] ?? (id === "devin" ? `${fake} devin` : fake);
+	for (const id of HARNESS_IDS) process.env[commandVariable(id)] = commands[id] ?? `${fake} ${id}`;
 	const list = fileURLToPath(new URL("fake-list.mjs", import.meta.url));
 	if (hasLists) {
 		process.env.FAKE_LISTS = own;
@@ -138,11 +138,11 @@ export async function openPi(
 			}),
 		open: (workspace: WorkspaceId | SessionId) => page.open(`/at/w/${workspace}?app=${CodingApp}`),
 		openThing: (workspace: WorkspaceId, thing: string) => page.open(`/at/w/${workspace}/t/${thing}`),
-		setAsks: (harness: "opencode", asks: boolean) =>
+		startsAt: (harness: HarnessId, level: Level) =>
 			server.host.root(
 				async (ctx) => {
 					const held = await ctx.get(HarnessProvider.contract, { workspace: root, thing: engines as never });
-					await withTicks(held, "rules")!.setAsks({ harness, asks }, ctx);
+					await withTicks(held, "levels")!.setLevel({ harness, level }, ctx);
 				},
 				context,
 				{ principal: page.as },

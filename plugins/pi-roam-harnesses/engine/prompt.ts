@@ -31,6 +31,14 @@ export function isByPerson({ content }: User): boolean {
 	return first?.type === "text" && SENDER.exec(first.text)?.[1] === "person";
 }
 
+/** The id of the person who wrote `message`; `""`: no person did. */
+export function personOf(message: User): string {
+	const [first] = typeof message.content === "string" ? [] : message.content;
+	return isByPerson(message) && first?.type === "text"
+		? (/^<sender [^>]*\b(?:person|id)="([^"]*)"/.exec(first.text)?.[1] ?? "")
+		: "";
+}
+
 /** Who wrote `message`, for one no person wrote: an agent, a plugin, by the name Pi gives. */
 function writerOf({ content }: User): string {
 	const [first] = typeof content === "string" ? [] : content;

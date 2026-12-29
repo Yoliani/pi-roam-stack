@@ -42,9 +42,10 @@ it("offers no harness until this Pi had another model, and then goes on offering
 		await new Promise((resolve) => setTimeout(resolve, 2_500));
 		assert.deepEqual(await names(), []);
 		await testModelProvider(t, { workspace: pi, by: await owner(t, context) }, context);
-		while (!(await names()).includes("Codex, its own agent")) await new Promise((resolve) => setTimeout(resolve, 50));
+		while (!(await names()).includes("Codex, its own agent (asks nothing)"))
+			await new Promise((resolve) => setTimeout(resolve, 50));
 		// Their models come by themselves, before anybody opened a page.
-		while (!(await names()).includes("Codex, its own agent: Big-6 · Fast"))
+		while (!(await names()).includes("Codex, its own agent (asks nothing): Big-6 · Fast"))
 			await new Promise((resolve) => setTimeout(resolve, 50));
 	} finally {
 		for (const id of HARNESS_IDS) {

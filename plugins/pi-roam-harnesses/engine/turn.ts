@@ -10,10 +10,11 @@ import type { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { AcpError, AcpProcess, asList, asRecord, asText, initialize, type Json } from "../acp/acp.ts";
 import type { Launch } from "../acp/launch.ts";
 import { changesOf, contentOf, rawOutputOf, terminalOf } from "../acp/told.ts";
-import { HARNESSES, type HarnessId } from "../harnesses.ts";
+import { HARNESSES, type HarnessId, levelOfMode } from "../harnesses.ts";
+import { type Level, rankOf } from "../levels.ts";
 import type { Field, Given as Filled } from "./contract.ts";
 import { groupsOf, levelOf, nearest, variantFor } from "./models.ts";
-import { type Choice, type Command, type Known, type Limit, type PlanStep, UNKNOWN } from "./now.ts";
+import { type Choice, type Command, type Known, type Limit, type Now, type PlanStep, UNKNOWN } from "./now.ts";
 import {
 	BY_ITSELF,
 	commandsIn,
@@ -113,13 +114,19 @@ const cut = (text: string, max: number) => (text.length <= max ? text : `${text.
 
 export class HarnessTurns {
 	readonly harness: HarnessId;
-	/** Whether it was started so that it asks before it acts. */
-	readonly asks: boolean;
+	/** How much it was started to do without asking. */
+	readonly level: Level;
+	/** The level its mode was set for: `ask` where it refused the one asked for. */
+	#held: Level;
+	/** Why that isn't the level asked for, in the harness's words. */
+	#refusal = "";
 	readonly #folder: string;
 	readonly #launch: Launch;
 	#process: AcpProcess | undefined;
 	#session = "";
 	#running = false;
+	/** How many turns it had. */
+	count = 0;
 	#cancelled = false;
 	#events: TurnEvent[] = [];
 	/** The newest step of each of the harness's calls, by the call's id; every step, by its key. */
@@ -142,6 +149,8 @@ export class HarnessTurns {
 	plan: readonly PlanStep[] = [];
 	usage: Usage | undefined;
 	changed: () => void = () => {};
+	/** Tells its news now; done once they are kept. */
+	tell: () => Promise<void> = async () => {};
 	/** Whether it answers with the model it has by itself. */
 	isByItself = true;
 	/** The machine it works on; `""`: not known. */
@@ -150,9 +159,10 @@ export class HarnessTurns {
 	#picked: (Choice & { readonly id: string }) | undefined;
 	#idle: NodeJS.Timeout | undefined;
 
-	constructor(harness: HarnessId, asks: boolean, folder: string, launch: Launch) {
+	constructor(harness: HarnessId, level: Level, folder: string, launch: Launch) {
 		this.harness = harness;
-		this.asks = asks;
+		this.level = level;
+		this.#held = level;
 		this.#folder = folder;
 		this.#launch = launch;
 	}
@@ -234,6 +244,11 @@ export class HarnessTurns {
 		return this.#options === undefined ? UNKNOWN : knownIn(this.harness, this.#options);
 	}
 
+	/** What it asks a person now, by its step's title; `""`: nothing. */
+	get waits(): string {
+		return [...this.#newest.values()].find(({ question }) => question !== undefined)?.title ?? "";
+	}
+
 	/** What a person refused in the turn, by its steps' titles. */
 	get refused(): readonly string[] {
 		return [...this.#steps.values()].flatMap(({ refused, title }) => (refused ? [title] : []));
@@ -287,8 +302,9 @@ export class HarnessTurns {
 			opened ??= await process.request("session/new", where);
 			const id = fresh ? asText(opened.sessionId) : session;
 			this.#options = opened.configOptions;
-			if (this.asks) await this.#askFirst(process, id, opened.configOptions);
+			if (this.level !== "own") await this.#enter(process, id);
 			this.#session = id;
+			this.changed();
 			return { session: id, fresh };
 		} catch (error) {
 			process.close();
@@ -297,18 +313,59 @@ export class HarnessTurns {
 		}
 	}
 
-	/** Puts the harness in its mode that asks; one that doesn't offer it isn't started. */
-	async #askFirst(process: AcpProcess, sessionId: string, options: unknown): Promise<void> {
-		const { title, asking } = HARNESSES[this.harness];
-		const mode = selectIn(options, "mode");
-		if (mode === undefined || !mode.choices.some(({ value }) => value === asking.mode))
+	/**
+	 * Puts the harness in its mode for the level asked for. One it doesn't offer or refuses leaves it asking first, which
+	 * is told; one that can't even do that, or works in a mode that does more, isn't started.
+	 */
+	async #enter(process: AcpProcess, sessionId: string): Promise<void> {
+		const { title, starts, stricter } = HARNESSES[this.harness];
+		const start = this.level === "own" ? undefined : starts[this.level];
+		if (start === undefined) throw new Error(`${title} has no mode for that permission. Choose another one.`);
+		this.#held = this.level;
+		this.#refusal = "";
+		// It has no mode for this: how it was started makes it.
+		if (start.mode === undefined) return;
+		// A person put it in one that does less, in this session: it stays.
+		if (stricter?.includes(selectIn(this.#options, "mode")?.current ?? "")) return;
+		const why = await this.#tryMode(process, sessionId, start.mode);
+		if (why === undefined) return;
+		// What was started to ask nothing can't be made to ask by its mode.
+		const { ask } = starts;
+		if (this.level === "ask" || start.args !== undefined || ask.env !== undefined || ask.mode === undefined)
 			throw new Error(
 				`${title} doesn't offer its mode that asks before it acts, so it wasn't started. Its version may be too new or too old for this plugin.`,
 			);
-		// A person put it in one that does less, in this session: it stays.
-		if (asking.stricter?.includes(mode.current)) return;
-		// Set also when it says it is in it: a resumed session may tell the mode it starts with.
-		await this.#set(process, sessionId, mode.id, asking.mode);
+		this.#held = "ask";
+		this.#refusal = why;
+		if ((await this.#tryMode(process, sessionId, ask.mode)) !== undefined)
+			throw new Error(
+				`${title} refused the permission chosen (${why}), and doesn't offer its mode that asks before it acts. So it wasn't started.`,
+			);
+	}
+
+	/** Sets `mode`; answers why it isn't in it: not offered, refused, or in another one all the same. */
+	async #tryMode(process: AcpProcess, sessionId: string, mode: string): Promise<string | undefined> {
+		const setting = selectIn(this.#options, "mode");
+		if (setting === undefined || !setting.choices.some(({ value }) => value === mode)) return "it isn't offered here";
+		try {
+			// Set also when it says it is in it: a resumed session may tell the mode it starts with.
+			await this.#set(process, sessionId, setting.id, mode);
+		} catch (error) {
+			if (!(error instanceof AcpError)) throw error;
+			return error.message;
+		}
+		const now = selectIn(this.#options, "mode")?.current;
+		return now === mode ? undefined : `it stayed in its mode ${now}`;
+	}
+
+	/** How much it was to do unasked and what it does by the mode it says it has, and why where that differs. */
+	get permission(): Now["permission"] {
+		const start = this.#held === "own" ? undefined : HARNESSES[this.harness].starts[this.#held];
+		const mode = selectIn(this.#options, "mode")?.current;
+		// A mode that is none of these reads by its name; a start without one of its own can't be read back.
+		const is =
+			start?.mode === undefined || start.mode === mode ? this.#held : (levelOfMode(this.harness, mode ?? "") ?? "");
+		return { asked: this.level, is, why: this.#refusal };
 	}
 
 	async #set(process: AcpProcess, sessionId: string, configId: string, value: string): Promise<void> {
@@ -342,7 +399,9 @@ export class HarnessTurns {
 		const variant = isListed && !isGroup ? undefined : variantFor(this.harness, models, model, level, speed);
 		const id = variant?.id ?? model;
 		if (!models.some(({ value }) => value === id))
-			throw new Error(`${title} doesn't offer the model ${model} here. Choose another one of its models.`);
+			throw new Error(
+				`${title} doesn't offer the model ${model} here, or your plan there lacks it. ${offers(groupsOf(this.harness, models))}`,
+			);
 		await this.#choose("model", id);
 		// Each model has its own efforts and speeds, so they are read after it is set.
 		const efforts = effortsIn(this.#options);
@@ -425,6 +484,7 @@ export class HarnessTurns {
 		this.#newest.clear();
 		this.#steps.clear();
 		this.#running = true;
+		this.count++;
 		this.#cancelled = false;
 		this.#over = over;
 		this.#ended = this.#turn(typeof said === "string" ? [{ type: "text", text: said }] : said);
@@ -568,7 +628,7 @@ export class HarnessTurns {
 	#toldOfItself(update: Json): void {
 		switch (update.sessionUpdate) {
 			case "available_commands_update":
-				this.commands = commandsIn(update, refusedBy(this.harness, this.asks));
+				this.commands = commandsIn(update, refusedBy(this.harness, this.level));
 				break;
 			case "config_option_update":
 				this.#options = update.configOptions;
@@ -602,22 +662,26 @@ export class HarnessTurns {
 				this.#stepped(update);
 				break;
 			case "current_mode_update":
-				this.#keepAsking(asText(update.currentModeId));
+				this.#keepLevel(asText(update.currentModeId));
 				break;
 			case "config_option_update":
-				this.#keepAsking(selectIn(update.configOptions, "mode")?.current ?? "");
+				this.#keepLevel(selectIn(update.configOptions, "mode")?.current ?? "");
 				break;
 		}
 	}
 
-	/** Whatever changes the mode in a turn, a harness that is to ask goes on asking. */
-	#keepAsking(mode: string): void {
-		const { asking } = HARNESSES[this.harness];
-		if (!this.asks || mode === "" || mode === asking.mode || asking.stricter?.includes(mode)) return;
+	/** Whatever changes the mode in a turn, a harness never does more unasked than it was started for. */
+	#keepLevel(mode: string): void {
+		const { starts, stricter } = HARNESSES[this.harness];
+		if (this.#held === "own" || mode === "") return;
+		const start = starts[this.#held];
+		if (start?.mode === undefined || mode === start.mode || stricter?.includes(mode)) return;
+		const level = levelOfMode(this.harness, mode);
+		if (level !== undefined && rankOf(level) < rankOf(this.#held)) return;
 		const process = this.#process;
 		if (process === undefined) return;
 		const id = selectIn(this.#options, "mode")?.id ?? "mode";
-		this.#set(process, this.#session, id, asking.mode).catch(() => this.cancel());
+		this.#set(process, this.#session, id, start.mode).catch(() => this.cancel());
 	}
 
 	#stepped(update: Json): Step {
@@ -679,6 +743,7 @@ export class HarnessTurns {
 				step.status = answer.action === "cancel" ? "cancelled" : "completed";
 				step.output = output;
 				resolve(answer);
+				this.changed();
 				this.#wake();
 			};
 			step.question = {
@@ -697,6 +762,7 @@ export class HarnessTurns {
 					},
 				},
 			};
+			this.changed();
 			this.#wake();
 		});
 	}
@@ -732,18 +798,31 @@ export class HarnessTurns {
 					step.asked = true;
 					step.refused = option !== undefined && options.some(({ id, allows }) => id === option && !allows);
 					resolve(option);
+					this.changed();
 				},
 			};
+			this.changed();
 			this.#wake();
 		});
 	}
 }
 
-/** The commands of `harness` that aren't given from here; those that lift its mode only while it is to ask. */
-export const refusedBy = (harness: HarnessId, asks: boolean): readonly string[] => {
+/** The commands of `harness` that aren't given from here; those that change its mode only where its own settings say how. */
+export const refusedBy = (harness: HarnessId, level: Level): readonly string[] => {
 	const { account = [], mode = [] } = HARNESSES[harness].refused ?? {};
-	return asks ? [...account, ...mode] : account;
+	return level === "own" ? account : [...account, ...mode];
 };
+
+/** The most models an error names. */
+const NAMED_MAX = 8;
+
+/** The models a harness does offer, in words. */
+function offers(groups: readonly { readonly id: string; readonly name: string }[]): string {
+	const names = groups.filter(({ id }) => id !== BY_ITSELF).map(({ name }) => name);
+	if (names.length === 0) return "It named no other models.";
+	const more = names.length > NAMED_MAX ? `, and ${names.length - NAMED_MAX} more` : "";
+	return `It offers: ${names.slice(0, NAMED_MAX).join(", ")}${more}.`;
+}
 
 /** What a step was asked to do, as a person reads it: a command and where it runs, anything else as JSON. */
 export function detailOf(input: unknown): string {

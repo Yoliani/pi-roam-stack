@@ -1,6 +1,8 @@
 // The harnesses: coding agents that speak the Agent Client Protocol over stdio, each started as the unmodified program
 // the person installed and signed in to. Adding one is adding an entry here. Data only: every facet imports it.
 
+import type { Level } from "./levels.ts";
+
 /** The harnesses' ids, in the order people see them. */
 export const HARNESS_IDS = ["claude-code", "codex", "opencode", "antigravity", "devin"] as const;
 export type HarnessId = (typeof HARNESS_IDS)[number];
@@ -14,6 +16,21 @@ export const CONVERSATION_IDS = [
 	"opencode",
 	"antigravity",
 ] as const satisfies readonly HarnessId[];
+
+/** How a harness is started for one level. */
+export type Start = {
+	/** Its mode; none: the one it starts in. */
+	readonly mode?: string;
+	/** Variables of that one start. */
+	readonly env?: Readonly<Record<string, string>>;
+	/** More words of its command line. */
+	readonly args?: readonly string[];
+	/**
+	 * What it does without asking even so. Antigravity's `default` changed files in its folder at once (seen with 1.6.4),
+	 * and Devin's Code mode takes such changes as allowed (3000.18.13). So no agent starts it where it is to ask first.
+	 */
+	readonly unasked?: "files";
+};
 
 export type Harness = {
 	readonly id: HarnessId;
@@ -40,29 +57,16 @@ export type Harness = {
 	readonly billing: string;
 	/** The model a new conversation starts with when its maker names none; the harness's own default when absent. */
 	readonly model?: string;
-	/**
-	 * How it is started so that it asks before it acts: its mode, and variables of that one start; `stricter`: the modes
-	 * that do less, which a person may put it in by its own commands.
-	 */
-	readonly asking: {
-		readonly mode: string;
-		readonly stricter?: readonly string[];
-		readonly env?: Readonly<Record<string, string>>;
-	};
+	/** What it offers of `LEVELS`, by its own modes: none is made up by answering its questions. */
+	readonly starts: Readonly<Partial<Record<Level, Start>> & { ask: Start; bypass: Start }>;
+	/** Its modes that do less than any of these, which a person may put it in by its own commands. */
+	readonly stricter?: readonly string[];
 	/** Answers it calls "once" that would do more, by their words: never offered. */
 	readonly notOnce?: RegExp;
 	/** Its own commands that aren't given from here: they sign in or out, act in its cloud, or lift its mode. */
 	readonly refused?: { readonly account: readonly string[]; readonly mode: readonly string[] };
 	/** Whether it asks questions with fields to fill in (ACP's elicitation). */
 	readonly asksFields?: true;
-	/**
-	 * What it does without asking even so. No agent starts such a one: only people choose it, and its name says it.
-	 * Antigravity asks before commands, and changed files in its folder at once (seen with 1.6.4). Devin has no other mode
-	 * to work in over ACP (3000.18.13): its Code mode takes changes in the folder as allowed.
-	 */
-	readonly unasked?: "files";
-	/** By its own settings it asks nothing at all. */
-	readonly asksNothing?: true;
 };
 
 /**
@@ -116,7 +120,14 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		check: { program: "claude", needs: "npx", signedIn: "claude auth status" },
 		list: CLAUDE_LIST,
 		billing: "your Claude plan",
-		asking: { mode: "default" },
+		// The adapter's modes (`session-mode.js`). As root, or where its settings forbid it, it offers no bypass.
+		starts: {
+			plan: { mode: "plan" },
+			ask: { mode: "default" },
+			edits: { mode: "acceptEdits" },
+			auto: { mode: "auto" },
+			bypass: { mode: "bypassPermissions" },
+		},
 	},
 	codex: {
 		id: "codex",
@@ -128,7 +139,13 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		check: { program: "codex", needs: "npx", signedIn: "codex login status" },
 		list: "codex debug models",
 		billing: "your ChatGPT plan or OpenAI key",
-		asking: { mode: "read-only" },
+		// The adapter's modes (`AgentMode`): the last has no sandbox and never asks.
+		starts: {
+			ask: { mode: "read-only" },
+			edits: { mode: "workspace-write" },
+			auto: { mode: "agent" },
+			bypass: { mode: "agent-full-access" },
+		},
 	},
 	opencode: {
 		id: "opencode",
@@ -140,8 +157,11 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		list: OPENCODE_LIST,
 		billing: "the providers you signed in to in OpenCode",
 		model: "opencode-go/deepseek-v4.1-flash",
-		asking: { mode: "build", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_ASKS) } },
-		asksNothing: true,
+		// Its modes are agents, not permissions. By itself it asks nothing; rules in its own configuration still count.
+		starts: {
+			ask: { mode: "build", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_ASKS) } },
+			bypass: {},
+		},
 	},
 	antigravity: {
 		id: "antigravity",
@@ -153,8 +173,14 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		list: "agy models",
 		effortInId: true,
 		billing: "your Google plan",
-		asking: { mode: "default" },
-		unasked: "files",
+		// Its ACP modes, and a flag of `agy acp` ("Auto-approve all tool permission requests"): it has no mode for that.
+		starts: {
+			plan: { mode: "plan" },
+			ask: { mode: "default", unasked: "files" },
+			edits: { mode: "accept-edits" },
+			auto: { mode: "auto" },
+			bypass: { mode: "default", args: ["--dangerously-skip-permissions"] },
+		},
 	},
 	devin: {
 		id: "devin",
@@ -173,14 +199,20 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 		list: "devin models list --format json --process-model in-process",
 		effortInId: true,
 		billing: "your Devin plan",
-		asking: { mode: "accept-edits", stricter: ["ask", "plan"] },
+		// The modes it told over ACP: Plan, Code, Smart and Bypass Permissions.
+		starts: {
+			plan: { mode: "plan" },
+			ask: { mode: "accept-edits", unasked: "files" },
+			auto: { mode: "smart" },
+			bypass: { mode: "bypass" },
+		},
+		stricter: ["ask", "plan"],
 		notOnce: /bypass|switch to|accept edits|edit command|describe change|\b(session|project|always)\b/i,
 		refused: {
 			account: ["login", "logout", "share", "handoff", "cloud", "cloud-setup", "upload-secrets"],
 			mode: ["bypass", "bypass-permissions", "yolo", "dangerous", "smart", "mode"],
 		},
 		asksFields: true,
-		unasked: "files",
 	},
 };
 
@@ -188,3 +220,13 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
 export const commandVariable = (id: HarnessId): string => `PI_HARNESS_${id.toUpperCase().replaceAll("-", "_")}_COMMAND`;
 /** The variable with the shell command that lists its models then, printed as the harness itself does. */
 export const listVariable = (id: HarnessId): string => commandVariable(id).replace(/COMMAND$/, "LIST_COMMAND");
+
+/** The level of `harness` that `mode` is; `undefined`: none, or one that more than the mode makes. */
+export const levelOfMode = (harness: HarnessId, mode: string): Level | undefined =>
+	(Object.entries(HARNESSES[harness].starts) as [Level, Start][]).find(
+		([, start]) => start.mode === mode && start.args === undefined,
+	)?.[0];
+
+/** `level` as `harness` has it: asking first where it lacks one between that and bypass. It may lack a plan too. */
+export const offeredLevel = (harness: HarnessId, level: Level): Level =>
+	level === "own" || level === "plan" || HARNESSES[harness].starts[level] !== undefined ? level : "ask";

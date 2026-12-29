@@ -2,8 +2,8 @@
 // model is one of them is an ordinary one of Pi's, and the harness runs its turns with its own loop, tools and rules
 // (`provider.ts`). Data only: every facet imports it.
 //
-// How a harness starts (asking before it acts, or by its own settings) is for people with Admin alone: no tick for agents
-// gives it, and the worker is only told it with each request.
+// What new chats start with (`EngineSettings.levels`) is for people with Admin alone, and what one chat has for people who
+// configure it (`permissions.ts`): no tick for agents gives either.
 
 import {
 	admin,
@@ -24,6 +24,7 @@ import {
 import { THINKING_LEVELS, type ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { type ModelId, type ModelInfo, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { CONVERSATION_IDS, HARNESS_ID_MAX, HARNESS_IDS, HARNESSES, type HarnessId } from "../harnesses.ts";
+import { FIRST_LEVEL, Level } from "../levels.ts";
 import { messages } from "../messages.ts";
 import { harnessesPlugin } from "../plugin.ts";
 import { type Known, UNKNOWN } from "./now.ts";
@@ -31,19 +32,45 @@ import { type Known, UNKNOWN } from "./now.ts";
 /** Any name: the harnesses are no part of the schema, so another one changes no version. */
 const HarnessName = str<HarnessId>({ max: HARNESS_ID_MAX });
 
-/** How many harnesses work at once in a session: what the settings offer, and at first. */
-export const AT_ONCE = [1, 2, 3, 4, 6, 8] as const;
-const AT_ONCE_FIRST = 3;
+/** How many harnesses work at once in a session: what the settings offer; 0: no limit. */
+export const AT_ONCE = [0, 1, 2, 3, 4, 6, 8] as const;
 
 export const EngineSettings = obj({
-	/** The harnesses started by their own settings; every other one asks before it acts. */
-	unasked: arr(HarnessName),
-	/** How many work at once in one session; the others wait. */
-	atOnce: int({ min: 1, max: 20 }),
+	/** What new chats and new subagents start with, by harness, where an Admin chose; every other one: `FIRST_LEVEL`. */
+	levels: arr(obj({ harness: HarnessName, level: Level })),
+	/** How many work at once in one session, the others wait; 0: no limit. */
+	atOnce: int({ min: 0, max: 20 }),
 });
 export type EngineSettings = Static<typeof EngineSettings>;
 
-export const FIRST_SETTINGS: EngineSettings = { unasked: [], atOnce: AT_ONCE_FIRST };
+export const FIRST_SETTINGS: EngineSettings = { levels: [], atOnce: 0 };
+
+export const levelFor = ({ levels }: EngineSettings, harness: HarnessId): Level =>
+	levels.find((one) => one.harness === harness)?.level ?? FIRST_LEVEL;
+
+/** `settings` with `level` for the new chats of `harness`. */
+export const withLevel = (settings: EngineSettings, harness: HarnessId, level: Level): EngineSettings => ({
+	...settings,
+	levels: [...settings.levels.filter((one) => one.harness !== harness), { harness, level }],
+});
+
+/** Until the 0.8.0 that has levels: `unasked`, the harnesses started by their own settings; every other one asked first. */
+export const EngineSettingsV2 = obj({ unasked: arr(HarnessName), atOnce: int({ min: 1, max: 20 }) });
+export type EngineSettingsV2 = Static<typeof EngineSettingsV2>;
+/** How many worked at once then, until somebody changed it. */
+const AT_ONCE_THEN = 3;
+
+/** What somebody had set stays; what was so by itself is as it is now by itself. */
+export const settingsFromV2 = ({ unasked, atOnce }: EngineSettingsV2): EngineSettings => ({
+	levels: unasked.map((harness) => ({ harness, level: "own" })),
+	atOnce: atOnce === AT_ONCE_THEN ? 0 : atOnce,
+});
+
+/** For a holder of then, such as a page still open over the update. */
+export const settingsForV2 = ({ levels, atOnce }: EngineSettings): EngineSettingsV2 => ({
+	unasked: levels.flatMap(({ harness, level }) => (level === "own" ? [harness] : [])),
+	atOnce: atOnce === 0 ? 20 : atOnce,
+});
 
 /** As version 1 named them: its four. */
 const FirstName = oneOf(...CONVERSATION_IDS);
@@ -70,8 +97,19 @@ const HarnessProviderV1 = harnessesPlugin.thing("provider", {
 });
 
 /** Version 2: any harness's name. */
-export const HarnessProvider = HarnessProviderV1.evolve((e) =>
-	e.state("settings", EngineSettings).method("setAsks", obj({ harness: HarnessName, asks: bool() }), nul()),
+export const HarnessProviderV2 = HarnessProviderV1.evolve((e) =>
+	e.state("settings", EngineSettingsV2).method("setAsks", obj({ harness: HarnessName, asks: bool() }), nul()),
+);
+
+/** Version 3: how much each may do in a new chat, and no limit at once. */
+export const HarnessProvider = HarnessProviderV2.evolve(
+	(e) =>
+		e
+			.state("settings", EngineSettings)
+			.method("setAtOnce", obj({ atOnce: int({ min: 0, max: 20 }) }), nul())
+			.addMethod("setLevel", obj({ harness: HarnessName, level: Level }), nul())
+			.addTick("levels", { label: messages.message("tickLevels"), gives: ["look", "setLevel"] }),
+	{ for: { levels: "people" }, atLeast: { levels: admin } },
 );
 
 export type HarnessProviderId = IdOf<typeof HarnessProvider>;
@@ -122,11 +160,16 @@ const CONTEXT_WINDOW = 1_000_000;
 export type KnownOf = Partial<Readonly<Record<HarnessId, Known>>>;
 
 /** The harnesses as Pi's pickers list them, each with its own models. What one does without asking is in its name. */
-export const modelsOf = ({ unasked }: EngineSettings, known: KnownOf = {}): ModelInfo[] =>
+export const modelsOf = (settings: EngineSettings, known: KnownOf = {}): ModelInfo[] =>
 	HARNESS_IDS.flatMap((id) => {
-		const { title, unasked: does, asksNothing } = HARNESSES[id];
-		const isOwn = unasked.includes(id);
-		const warning = isOwn && asksNothing ? " (asks nothing)" : does === "files" ? " (changes files unasked)" : "";
+		const { title, starts } = HARNESSES[id];
+		const level = levelFor(settings, id);
+		const isBypass = level === "bypass" || (level === "own" && starts.bypass.mode === undefined);
+		const warning = isBypass
+			? " (asks nothing)"
+			: level !== "own" && starts[level]?.unasked === "files"
+				? " (changes files unasked)"
+				: "";
 		const { models, window, old } = known[id] ?? UNKNOWN;
 		const itself: ModelInfo = {
 			model: id as string as ModelId,

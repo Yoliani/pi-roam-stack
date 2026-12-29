@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { it } from "node:test";
 import { modelsOf } from "../engine/contract.ts";
-import { fromV1 } from "../engine/known-v1.ts";
+import { fromV1 } from "../engine/known-old.ts";
 import { READ } from "../engine/lists.ts";
 import { groupsOf, type OwnModel, variantFor } from "../engine/models.ts";
 import { learned, UNKNOWN } from "../engine/now.ts";
@@ -53,6 +53,54 @@ it("reads each harness's list: models, efforts by Pi's names, and speeds with wh
 		"swe-1-6-slow | SWE-1.6 Slow |  |  | ",
 		"fusion-gpt-9-sidekick-small-1-medium | Fusion (GPT-9 + Small 1 Medium) | low high |  | ",
 	]);
+});
+
+it("offers of Devin's list what the plan has, where the list tells it", () => {
+	const variant = (model_uid: string, label: string, more = {}) => ({ model_uid, label, cost_summary: "", ...more });
+	const printedWith = (more: object) =>
+		JSON.stringify({
+			families: [
+				{ variants: [variant("swe-2-low", "SWE-2 Low"), variant("swe-2-high", "SWE-2 High")] },
+				{ variants: [variant("swe-1", "SWE-1", more)] },
+			],
+		});
+	assert.deepEqual(
+		READ.devin(printedWith({ cost_tier: "Low cost" })).map(({ id }) => id),
+		["swe-1"],
+	);
+	assert.deepEqual(
+		READ.devin(printedWith({ max_context_tokens: 5 })).map(({ id }) => id),
+		["swe-1"],
+	);
+	assert.deepEqual(
+		READ.devin(printedWith({})).map(({ id }) => id),
+		["swe-2", "swe-1"],
+		"no word of it: all",
+	);
+});
+
+it("lists only what a session offered, once one told it, until the list or a session says otherwise", () => {
+	const model = (id: string) => ({ id, name: id, window: 0, seen: 0 });
+	const step = (before: typeof UNKNOWN, ids: string[], more: Partial<Parameters<typeof learned>[2]>) =>
+		learned(
+			before,
+			{ ...UNKNOWN, models: ids.map(model) },
+			{ machine: "one", isList: true, at: 40 * 86_400_000, ...more },
+		);
+	const ids = ({ models }: typeof UNKNOWN) => models.map(({ id }) => id);
+	const listed = step(UNKNOWN, ["a", "b", "c"], { holds: "more" });
+	assert.equal(listed.machines[0]?.mayHoldMore, true);
+	const told = step(listed, ["b"], { isList: false });
+	assert.deepEqual(
+		[ids(told), told.machines[0]?.lacks, told.machines[0]?.mayHoldMore],
+		[["b"], ["a", "c"], undefined],
+	);
+	// The same list again brings none of them back; a new model comes.
+	assert.deepEqual(ids(step(told, ["a", "b", "c", "d"], { holds: "more" })), ["b", "d"]);
+	assert.deepEqual(ids(step(told, ["a", "b"], { holds: "sure" })), ["b", "a"].sort());
+	assert.deepEqual(ids(step(told, ["a", "b"], { isList: false })), ["a", "b"]);
+	// Another machine's own stay.
+	assert.deepEqual(ids(step(step(UNKNOWN, ["a"], { machine: "two" }), ["b"], { isList: false })), ["b", "a"]);
 });
 
 it("keeps nothing of an account that a list comes with", () => {
@@ -122,7 +170,7 @@ it("lets what a harness told at work count more than its list, and keeps each ma
 	const list = (machine: string, models: OwnModel[]) => (before: typeof UNKNOWN) =>
 		learned(before, { ...UNKNOWN, models }, { machine, isList: true, at });
 	const listed = list("one", read("codex"))(UNKNOWN);
-	assert.deepEqual(listed.machines, [{ machine: "one", at, models: ["big", "small"] }]);
+	assert.deepEqual(listed.machines, [{ machine: "one", at, models: ["big", "small"], lacks: [] }]);
 	const big = {
 		id: "big",
 		name: "6 Big",
@@ -173,7 +221,7 @@ it("reads what 0.7.0 kept: one model of its efforts, and every choice of then st
 		window: 5,
 		models: [one("big", "BIG", { efforts: ["low", "high"], window: 9, isUsed: true }), one("small", "SMALL")],
 	});
-	const rows = modelsOf({ unasked: [], atOnce: 3 }, known).filter(({ model }) => model.startsWith("devin/"));
+	const rows = modelsOf({ levels: [], atOnce: 0 }, known).filter(({ model }) => model.startsWith("devin/"));
 	assert.deepEqual(
 		rows.map(({ model, thinkingLevels }) => [String(model), thinkingLevels.join(" ")]),
 		[

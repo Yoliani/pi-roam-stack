@@ -13,6 +13,7 @@ import {
 	as,
 	code,
 	engines,
+	errorsOf,
 	eventually,
 	file,
 	home,
@@ -28,7 +29,7 @@ import {
 	said,
 	send,
 	sessionOn,
-	settingsAs,
+	startsAt,
 	subagent,
 	thisDevice,
 	thoughtsOf,
@@ -235,7 +236,7 @@ it("gives each subagent its own model, effort and speed", async () => {
 	process.env.FAKE_ACP_SPEEDS = "yes";
 	process.env.FAKE_ACP_DEVIN = "yes";
 	await refresh();
-	await settingsAs(owner, (held, ctx) => held.rules!.setAsks({ harness: "devin", asks: false }, ctx));
+	await startsAt("devin", "bypass");
 	const session = await sessionOn([
 		code(`const rows = await tools.pi__providers__model_provider__models({ query: "Codex Big Fast" });
 			const { provider } = rows[0];
@@ -258,4 +259,27 @@ it("gives each subagent its own model, effort and speed", async () => {
 		const now = await runs(session, ({ runs: one }) => one.model === runsAs.model, name);
 		assert.deepEqual([now.runs, now.asked], [runsAs, null], name);
 	}
+});
+
+it("offers of Devin what the plan has: by its list, else once a session told it, and names it when a pick is refused", async () => {
+	listing();
+	await refresh();
+	const devins = async () =>
+		(await rows()).map(({ model }) => String(model)).filter((one) => one.startsWith("devin/"));
+	assert.ok((await devins()).includes("devin/gpt-9"));
+	assert.equal((await lists()).lists.find(({ harness }) => harness === "devin")?.mayHoldMore, true);
+	// The stand-in's session has two, as the real one's on a free plan.
+	const session = await makeSession(on("devin/gpt-9", "high"));
+	await send(session, "hello");
+	await eventually(async () => errorsOf(await viewOf(session)).length > 0);
+	assert.match(
+		errorsOf(await viewOf(session))[0]!,
+		/Devin doesn't offer the model gpt-9 here, or your plan there lacks it\. It offers: SWE-2 Flash Medium, SWE-1\.6 Slow\./,
+	);
+	const two = ["devin/swe-1-6-slow", "devin/swe-2-flash-medium"];
+	await eventually(async () => (await devins()).length === 2);
+	assert.deepEqual(await devins(), two);
+	await refresh();
+	assert.deepEqual(await devins(), two, "its list brings none back");
+	assert.equal((await lists()).lists.find(({ harness }) => harness === "devin")?.mayHoldMore, false);
 });

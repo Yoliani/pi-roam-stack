@@ -59,15 +59,6 @@ it("asks under the step and takes the answer there", async () => {
 	await shows("Published.");
 });
 
-it("lets an Admin change how a harness starts, and says that OpenCode then asks nothing", async () => {
-	await pi.openThing(pi.root, pi.engines);
-	await shows("OpenCode asks before it changes files or runs commands;");
-	await pi.browser.click("[data-harness-start=opencode] button, button[data-harness-start=opencode]");
-	await shows("By its own settings");
-	await press("By its own settings");
-	await shows("OpenCode then asks nothing");
-});
-
 const choice = (id: string) => `[data-harness-choice="${id}"]`;
 const pressed = () =>
 	pi.browser.evaluate<string>(
@@ -87,7 +78,7 @@ it("lets New start on a harness, which gets the first message in an ordinary ses
 	await pi.browser.click(choice("opencode"));
 	await shows("OpenCode isn't installed on");
 	await pi.browser.click(choice("codex"));
-	await shows("asks before it changes files or runs commands");
+	await shows("Codex works with its own tools and rules.");
 	assert.equal(await pressed(), "codex");
 	const before = await sessionsIn(pi);
 	await pi.browser.type("[data-coding-start-composer] [data-message]", "Count the shelves");

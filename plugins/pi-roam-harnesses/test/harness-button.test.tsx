@@ -62,7 +62,7 @@ it("says what going on with a harness does before it does it, and does nothing u
 	const said = words("[data-harness-switch=codex]");
 	assert.match(said, /told the messages and answers of this chat, not what tools gave/);
 	assert.match(said, /your ChatGPT plan/);
-	assert.match(said, /asks before it changes files or runs commands/);
+	assert.match(said, /It may work without asking/);
 	assert.deepEqual(asked, []);
 	await page.user.click(await page.screen.findByRole("button", { name: "Go on with Codex" }));
 	await waitFor(() => assert.deepEqual(asked, ["codex"]));

@@ -43,6 +43,7 @@ import {
 	withoutSpeeds,
 } from "./on-page.ts";
 import styles from "./page.module.css";
+import { NewLevel } from "./permission.tsx";
 import { SpeedPicker } from "./speed.tsx";
 
 const SLOT = "data-harness-start-slot";
@@ -191,8 +192,11 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 				return own === "" || (!old.has(model) && has?.has(own) !== false);
 			});
 		}, [rows, value, known, lists, usual, harness]);
-		if (rows === undefined || shown === undefined || !hasOwnModels(rows)) return null;
-		const detailOf = (own: string) => known?.details.find((one) => one.harness === harness && one.model === own);
+		// In a chat it stands before the models (`harness-button.tsx`), as only that part knows the chat.
+		const level = isNew ? <NewLevel harness={harness} provider={provider} workspace={addProvidersAt} /> : null;
+		if (rows === undefined || shown === undefined || !hasOwnModels(rows)) return level;
+		const details = known?.details;
+		const detailOf = (own: string) => details?.find((one) => one.harness === harness && one.model === own);
 		const speeds = speedsOf(rows, value).map((one) => ({
 			about: "",
 			times: 0,
@@ -201,6 +205,7 @@ function pickerOver(BuiltIn: ComponentType<ModelPickerProps>) {
 		}));
 		return (
 			<>
+				{level}
 				<BuiltIn
 					{...props}
 					addProvidersAt={undefined}
@@ -365,7 +370,7 @@ function Says({
 	readonly again: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { title, login, unasked } = HARNESSES[harness];
+	const { title, login } = HARNESSES[harness];
 	const is = readinessOn(machines, usual, harness);
 	const name = machines?.find(({ machine }) => machine === usual)?.name ?? "";
 	const elsewhere = (machines ?? [])
@@ -381,11 +386,16 @@ function Says({
 					? t("notInstalled", title, name, t("install", harness))
 					: is === "signedOut"
 						? t("notSignedIn", title, name, login)
-						: t(unasked === "files" ? "startsUnasked" : "startsAsking", title)}
+						: t("startsHow", title)}
 			</Text>
 			{harness === "claude-code" && (
 				<Text className={styles.note} render={<p />}>
 					{t("remoteControl")}
+				</Text>
+			)}
+			{list?.mayHoldMore === true && (
+				<Text className={styles.note} data-harness-may-hold-more="" render={<p />}>
+					{t("listMayHoldMore")}
 				</Text>
 			)}
 			{elsewhere.length > 0 && (
