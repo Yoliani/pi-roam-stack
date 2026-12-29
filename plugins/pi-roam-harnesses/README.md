@@ -58,7 +58,7 @@ Pick the harness, then its model, then its effort, then how fast it answers, eac
 
 - **No prompt is sent and no session is opened for a list.** What else a command prints, such as Claude Code's account, isn't kept.
 - **When:** once when Pi starts, for the machine it runs on, and when somebody looks at a harness on New or in a chat, on the machines used there. A list serves half a day. **Look again** on New and **Refresh models** in the settings read them at once. New says how old a list is.
-- **A list that fails** keeps the last good one, New says so, and the harness starts all the same.
+- **A list that fails** keeps the last good one, New says so, and the harness starts all the same. One that takes longer than 30 seconds, as on a busy machine, is asked once more with twice the time. After that it is asked by itself again in ten minutes; **Look again** does so at once.
 - **What a harness tells while it works counts more than its list.** A model its list has and its session doesn't offer isn't listed for that machine any more. One that was at work stays for a month, as your machines may have different ones. A pick that is refused names the models there are.
 - **What runs is read back.** If the harness works with another model, effort or speed than you chose, the line below the message box says so, with its reason where it gives one, and so does the start of the answer, for an agent that started it.
 - **Fast is off at first,** and again when you choose another model. It often uses more of your plan: what the harness says of that stands under it.
@@ -175,7 +175,7 @@ A harness may split its work by itself, such as Claude Code with its Explore age
 | One under another | yes | yes | yes | yes | no |
 | Stop one alone | yes | while it works | no | no | no |
 
-Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with the real ones** on 2026-12-29, one subagent each on Bypass: Codex's and Devin's showed with their steps and as done, OpenCode's too. Claude Code's showed as stopped though it was done, and Antigravity's not at all; both are mended, which was tried with a stand-in only, as was everything else here: several at once, one under another, questions, stopping.
+Where this comes from: the code of the adapters for Claude Code (0.119.2) and Codex (2.18.0); OpenCode's own program (2.5.1); for Devin (3000.18.13) and Antigravity (1.6.4) their programs and how T3 Code reads them. **Tried with the real ones** on 2026-12-29, one subagent each on Bypass: those of Claude Code, Codex, OpenCode and Devin showed with their steps and as done, and Antigravity's with its name, kind and task. OpenCode's worked on after OpenCode's own turn: its answer came a second after the subagent was done, stood in the same answer, and the chat ended some twenty seconds later. Claude Code waited within its own turn that time, though it had worked on after it in an earlier run. **Tried with a stand-in only:** Claude Code's late answer and how it says that it is over, several at once, one under another, questions, stopping, and a restart meanwhile.
 
 **When they work on after the harness ended its turn,** as Claude Code and OpenCode were seen to do by themselves for a plain request, the chat stays at work until they are done and the harness has said what came of it. That stands in the same answer.
 

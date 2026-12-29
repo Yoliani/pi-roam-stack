@@ -18,9 +18,9 @@
 - **After a restart of Pi, a harness that leads is told when an agent of its own is done and its report is on the way.** Before, it heard "idle", as of one that has nothing to do.
 - **A press on Allow or Deny, or in a form with questions, counts only once it has stood still for a moment.** A chat moves shortly after it opens, more so on a phone, and a press aimed at one answer could have landed on the other.
 - What is stored got new parts and none changed, so your chats and settings stay as they are.
-- **Tried with the real ones** on 2026-12-29, all on Bypass. Leading: OpenCode, Antigravity and Devin each started Codex and then Claude Code, heard both and told what they said. Subagents of their own, one each: Codex's, Devin's and OpenCode's showed as they should.
-- That showed two faults, mended since and tried with a stand-in only: Claude Code's subagent stood as stopped though it was done, and Antigravity's wasn't shown at all. Antigravity tells only that it starts one, so that one has a name, a task and a state, and no steps.
-- Claude Code's and OpenCode's late answers were tried with a stand-in only.
+- **A harness that is slow to list its models is asked once more,** with twice the time. Before, one slow start on a busy machine hid its models for ten minutes.
+- **Tried with the real ones** on 2026-12-29, all on Bypass. Leading: OpenCode, Antigravity and Devin each started Codex and then Claude Code, heard both and told what they said. Subagents of their own, one each: all five showed, and each harness's answer came. Antigravity tells only that it starts one, so that one has a name, a task and a state, and no steps.
+- OpenCode's answer came after its own turn, as described above. Claude Code's came within its turn that time, so its late answer was tried with a stand-in only, as were questions, stopping and restarts.
 - Antigravity keeps the key of its connection in its own file of the conversation, which only your account can read. The key ends with the process: see the README.
 
 ## [0.9.1] - 2026-12-28

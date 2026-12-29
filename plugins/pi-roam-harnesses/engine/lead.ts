@@ -124,8 +124,8 @@ const TOOLS = {
 	},
 	children: {
 		description:
-			"The agents you started and whether each works (an idle one has reported, or its report is still to come); with `name`, that one's last answer. Never wait with it: each " +
-			"reports to you by itself.",
+			"The agents you started and whether each works (an idle one has reported, or its report is still to come); with " +
+			"`name`, that one's last answer. Never wait with it: each reports to you by itself.",
 		fields: { name: NAME },
 		needs: [],
 		reads: true,

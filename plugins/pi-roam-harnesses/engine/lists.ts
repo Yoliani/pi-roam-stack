@@ -7,8 +7,9 @@ import { withLoginPath } from "../acp/launch.ts";
 import { commandVariable, HARNESSES, type HarnessId, listVariable } from "../harnesses.ts";
 import { groupsOf, type Listed, levelOf, levelsOf, type OwnModel, type Speed, traitsOf } from "./models.ts";
 
-/** How long a harness may take, and how much it may print. */
+/** How long a harness may take, how long the second time after it was too slow, and how much it may print. */
 const LIST_MS = 30_000;
+const AGAIN_MS = 60_000;
 const PRINTED_MAX = 16_000_000;
 
 /** The shell command that lists `harness`'s models; `undefined`: a command of the person's own replaces it, without a list. */
@@ -21,10 +22,31 @@ export function listCommand(harness: HarnessId): string | undefined {
 /** `holds`: `sure`, the list says which models the account has; `more`, it may hold others; none: nothing speaks for that. */
 export type List = { readonly models: readonly OwnModel[]; readonly holds?: "sure" | "more" };
 
-/** What `harness` lists through `launch`; rejects when it lists nothing. */
+/** It took too long. */
+class TooLate extends Error {}
+
+/**
+ * What `harness` lists through `launch`; rejects when it lists nothing. One that was too slow is asked once more, with more
+ * time: a busy machine may be the reason, and a list that failed isn't asked for again for a while.
+ */
 export async function listModels(harness: HarnessId, launch: Launch, folder: string): Promise<List> {
 	const command = listCommand(harness);
 	if (command === undefined) return { models: [] };
+	try {
+		return await listed(harness, command, launch, folder, LIST_MS);
+	} catch (error) {
+		if (!(error instanceof TooLate)) throw error;
+		return listed(harness, command, launch, folder, AGAIN_MS);
+	}
+}
+
+async function listed(
+	harness: HarnessId,
+	command: string,
+	launch: Launch,
+	folder: string,
+	within: number,
+): Promise<List> {
 	const printed: string[] = [];
 	let size = 0;
 	const out = new TextDecoder();
@@ -41,10 +63,10 @@ export async function listModels(harness: HarnessId, launch: Launch, folder: str
 	const late = setTimeout(() => {
 		isLate = true;
 		pipe.close();
-	}, LIST_MS);
+	}, within);
 	const how = await pipe.exited.finally(() => clearTimeout(late));
-	if (isLate || how !== "exit 0")
-		throw new Error(`${HARNESSES[harness].title} listed no models (${isLate ? "too late" : how})`);
+	if (isLate) throw new TooLate(`${HARNESSES[harness].title} listed no models (too late)`);
+	if (how !== "exit 0") throw new Error(`${HARNESSES[harness].title} listed no models (${how})`);
 	const text = printed.join("");
 	const list = { models: READ[harness](text), ...(harness === "devin" && devinHolds(text)) };
 	if (list.models.length === 0) throw new Error(`${HARNESSES[harness].title} listed no models`);
