@@ -9,9 +9,11 @@ import {
 	type PluginFacet,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { PageView, useHostedRoute, usePageView } from "@earendil-works/pi-roam/v1/web";
+import { Components, componentOf, PageView, plugin, useHostedRoute, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { closeModalRoute, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
+import type { LocationCommandProps } from "@earendil-works/pi-roam/v1/web/sessions";
 import { waitFor, within } from "@testing-library/dom";
 import { MachineActions } from "../machine-actions.ts";
 import { messages } from "../messages.ts";
@@ -392,6 +394,63 @@ it("starts a chat on another machine from New, by its location", async () => {
 	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes(`/${vps}/root`)));
 	assert.deepEqual(makes(page), []);
 	await page.loaded();
+});
+
+it("tells another plugin's component where New will work, and a pick there goes the same way", async () => {
+	const told: LocationCommandProps[] = [];
+	const StartLocation = plugin("edgardo.machines").component<LocationCommandProps>("start-location");
+	const other: PluginFacet<PiRoamPrincipal> = {
+		name: "test.start-location",
+		facet: defineFacet((_, self) => {
+			const Told = (props: LocationCommandProps) => {
+				told.push(props);
+				return <i data-told="" />;
+			};
+			self.contribute(Components, [componentOf(StartLocation, Told)]);
+		}),
+	};
+	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look, other] });
+	const { mac, vps } = await world(page);
+	page.render(<Page />);
+	await waitFor(() => assert.ok(inSection("chats").includes("r-chat")));
+	await page.user.click(await page.screen.findByRole("button", { name: "New" }));
+	const now = () => {
+		const last = told.at(-1);
+		assert.ok(last?.kind === "start");
+		return last;
+	};
+	await waitFor(() => assert.equal(now().value, null));
+	assert.equal(now().workspace, page.pi);
+	assert.equal(document.querySelectorAll("[data-coding-start-composer] [data-told]").length, 1);
+	await page.loaded();
+	// This device: New's own choice, which it then tells.
+	const here = { kind: "folder", location: { machine: mac, folder: ids.folder(await folder("here")) } } as const;
+	now().onChange(here);
+	await waitFor(() => assert.deepEqual(now().value, here));
+	// Another machine: that machine's Pi, in the folder, and New here stays as it was.
+	now().onChange({ kind: "folder", location: { machine: vps, folder: ids.folder("/srv/docs") } });
+	await waitFor(() => assert.ok(decodeURIComponent(location.search).includes(`/${vps}/`)));
+	assert.ok(decodeURIComponent(location.search).includes("/srv/docs"), location.search);
+	assert.deepEqual(makes(page), []);
+	await page.loaded();
+	assert.deepEqual(page.errors, []);
+});
+
+it("shows and logs nothing where no plugin gives that component", async () => {
+	const page = await open();
+	await world(page);
+	page.render(<Page />);
+	await waitFor(() => assert.ok(inSection("chats").includes("r-chat")));
+	await page.user.click(await page.screen.findByRole("button", { name: "New" }));
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-start-places]") !== null));
+	await page.loaded();
+	// The sentence has the app's own parts alone.
+	const places = document.querySelector("[data-coding-start-places]")!;
+	assert.deepEqual(
+		[...places.children].filter((child) => child.textContent === "" && child.childElementCount === 0),
+		[],
+	);
+	assert.deepEqual(page.errors, []);
 });
 
 it("has no plus at Projects, Chats or a project, and keeps the machines in the menus", async () => {

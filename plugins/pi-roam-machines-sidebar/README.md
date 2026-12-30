@@ -54,9 +54,9 @@ that ends its turn, and for Pi both are answers like any other. So a session at 
   the time a session returns there. One set back by more than an hour brings the session back at once.
 - **Not for sessions of another machine's Pi.** This Pi learns only that they work or failed, not that they ask something,
   and reads even that only now and then. Snooze them in that Pi.
-- **With [Tidy](../pi-roam-tidy/README.md)**, its automatic rule doesn't know of snoozes. A session snoozed for longer than
-  the rule's days may be archived meanwhile, and then doesn't come back at its time. **Keep: never archive** in its menu
-  prevents that.
+- **With [Tidy](../pi-roam-tidy/README.md)** from 0.1.3, its automatic rule leaves a snoozed session, and one that is back
+  until you open it. An older Tidy doesn't know of snoozes and may archive one meanwhile; **Keep: never archive** in its
+  menu prevents that.
 
 The idea is from [Superego](https://github.com/githubnext/superego) by GitHub Next (MIT). No code was taken from it.
 
@@ -140,6 +140,11 @@ whether the lists here have the archived sessions, so that a plugin with a list 
 A plugin adds items to a machine, in its "+" and in **Machines…**, through the page registry `edgardo.machines.machine-actions` (version 1;
 `machine-actions.ts`): each has an `id`, a `title`, an `order`, maybe an `icon`, and a `run` that gets the machine and the
 sessions of this Pi shown under it. This repository's Tidy uses it.
+
+On the app's start screen this plugin takes Pi's `LocationCommand`, the one component told where a new session will work. It
+hands the same on to the component `edgardo.machines.start-location` (`new-elsewhere.tsx`), which takes
+`LocationCommandProps`. Another plugin gives it with `componentOf`; `onChange` with a place on another machine opens that
+machine's Pi. This repository's Sandboxes uses it.
 
 ## With Quiet look
 
