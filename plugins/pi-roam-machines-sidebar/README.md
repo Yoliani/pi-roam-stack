@@ -9,6 +9,7 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **A project can stand inside another**: one made there in Pi, or one that you alone show there. See
   [Projects inside projects](#projects-inside-projects).
 - **Chats** are the sessions in no project, from every machine, the newest first.
+- **Projects and Chats fold**, each by a press on its heading. See [Folding Projects and Chats](#folding-projects-and-chats).
 - Every session says under its name which machine it runs on, this device too, by the machine's name in Pi's list ("This device", unless you renamed it). Grouped by machine there is no label: the group says it. An archived session of this Pi has none either, as Pi doesn't say where it worked; once restored it has.
 - A project's documents stand above its sessions, as in Pi's own tree; the layers button at the sidebar's foot hides them. All else in a project is in its Settings, in its menu.
 - **"12 older"** ends each list: the sessions settled for longer, then the archived ones, of every machine. A press on an archived one restores and opens it. One of another machine's Pi is restored there, over the connection its panel uses, so that Pi must be signed in to Radius; else it says so. Of another Pi the newest 200 archived are listed, of this one the newest 1,000. Archived projects are in a line of their own at the end of Projects.
@@ -18,6 +19,22 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **An offline machine** keeps its sessions listed, marked so, as they were last read. This Pi's server keeps their names, times and folders for that, and forgets them once the machine is removed: at the next read of any machine, or its next start.
 - **With [Tidy](../pi-roam-tidy/README.md)** from 0.1.2, its row "24 done" goes: the archived are in the lists here. Its rule and history are at the end of each and in the menus.
 - In your Preferences, under Sidebar: **Group by machine** gives each machine a group of its own, and **All places** brings back the usual tree of places, with their documents and other things and Archive.
+
+## Folding Projects and Chats
+
+- **Open at first**, then as you left them, kept per person on each device.
+- **Folded, a heading says how many it has**: projects, those inside others too, or chats, without the snoozed and the
+  archived. A "+" after the number says that this page hasn't read all of them.
+- **A dot beside its name** says what goes on inside, what matters most first: a session waits for you, failed, is back from
+  its snooze, works or has a new answer. Pinned sessions, and a captain's chat and crew, aren't in these lists, so they
+  don't count.
+- **What is on screen stays in sight**: a chat, or a project. A session in a project stands below the project's name, without
+  the project's other sessions, and also if that project itself is folded. A document's page doesn't keep its project in
+  sight.
+- The number and the dot come from what the sidebar has read anyway. The hidden rows aren't drawn and read nothing.
+  Sessions still beyond **More** aren't in either.
+- **Snoozed** has its own fold below, and so has each group under **Group by machine**, where these headings don't stand.
+  **All places** and the search are as before.
 
 ## Snoozing
 
@@ -158,6 +175,7 @@ nothing reads it without Quiet look. For an older Quiet look a rule in `machines
 40 of the icons are Pi's own, from its public API. The other 67 are of the same family, Google's Material Symbols Outlined
 (Apache License 2.0, `licenses/material-symbols.txt`), as Elanor packages them: `icon-paths.ts`, made by
 `node scripts/icon-paths.ts`, which lists their names. A name in `icon-words.ts` and a line in `icons.tsx` add one more.
-`LOOKS=1 npm run shots -- [folder]` takes the pictures and prints each colour's contrast.
+`LOOKS=1 npm run shots -- [folder]` takes the pictures and prints each colour's contrast; `FOLDS=1` takes those of folded
+headings.
 
 `npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (the page test needs Node 26).

@@ -4,6 +4,7 @@
 import { checkValue, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
+import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { web } from "./open.ts";
 
 export const RemotePlace = web.modalRoute("remote");
@@ -37,3 +38,9 @@ export const remoteRoute: RouteShape<RemoteRoute> = {
 		...(folder === undefined ? [] : [folder]),
 	],
 };
+
+/** What the panel of another machine's Pi shows now. */
+export function useCurrent(): string | undefined {
+	const shown = useModalRouteView();
+	return shown.kind === "modal-route" && shown.modalRoute.id === RemotePlace ? shown.piece[3] : undefined;
+}

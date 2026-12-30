@@ -1,7 +1,8 @@
 // Pictures of the sidebar on a throwaway Pi with two more machines of the test's own: `npm run shots -- [folder]`.
 // Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
-// Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, SNOOZE=1 those of snoozed sessions, MANY=1 measures about 300 sessions on four machines instead.
+// Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, SNOOZE=1 those of snoozed sessions,
+// FOLDS=1 those of Projects and Chats folded, MANY=1 measures about 300 sessions on four machines instead.
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,11 +24,19 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeThing, makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { DESKTOP, ids, openPage, owner, PHONE, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import {
+	agentAsks,
+	DESKTOP,
+	ids,
+	openPage,
+	owner,
+	PHONE,
+	TEST_MODEL_PROVIDER,
+} from "@earendil-works/pi-roam/v1/testing";
 import { TINTS } from "../looks.ts";
 import type { RemoteAnswer } from "../remote.ts";
 import { choicesAt, Snoozed, SnoozeTerms, type Terms } from "../snooze.ts";
-import { OtherMachine } from "./other-machine/contract.ts";
+import { OtherMachine, Question } from "./other-machine/contract.ts";
 
 // No picture says who or where its maker is.
 process.env.TZ = "Europe/Madrid";
@@ -260,7 +269,7 @@ try {
 		await measure("grouped by machine, as before");
 		process.exit(0);
 	}
-	const vps = await machine("harbour", {
+	const harbour = await machine("harbour", {
 		sessions: [
 			far("v1", "Deploy the new checkout", 0.1, "vp", "working"),
 			far("v2", "Nightly backups fail", 5, "vp"),
@@ -300,7 +309,7 @@ try {
 	await session(docs, "Rewrite the setup guide", 9);
 	await session(root, "What is new in the last release", 0.3);
 	await session(root, "Why is the build slow", 2, "failed");
-	await session(root, "Disk space", 4, "", vps);
+	await session(root, "Disk space", 4, "", harbour);
 	for (const [index, name] of ["Names for the app", "Compare two hosts", "A letter", "Trip in June"].entries())
 		await session(root, name, 40 + index * 20);
 
@@ -426,6 +435,102 @@ try {
 		await page.open(home);
 		await ready();
 		await shot("by-machine");
+		await close();
+		process.exit(0);
+	}
+	if (process.env.FOLDS) {
+		const inShop = await session(shop, "Which bank for refunds", 0.4);
+		const chat = await session(root, "Names for the boat", 0.2);
+		const captain = (name: string) =>
+			server.host.root(async (ctx) => {
+				const made = { kind: "edgardo.captains.captain", workspace: root, name, input: {}, by };
+				return (await (await ctx.get(Things, {})).makeWorkspace(made as never, ctx)).workspace;
+			}, context);
+		const captains = [await captain("Harbour watch"), await captain("Night shift"), await captain("Lighthouse")];
+		await prefer("edgardo.captains.groups", [
+			{ id: "g1", name: "Coast", captains: [captains[0]] },
+			{ id: "g2", name: "Inland", captains: [captains[1]] },
+		]);
+		/** Folds or unfolds as asked. */
+		const set = async (name: string, isOpen: boolean) => {
+			const button = `document.querySelector('[data-section-fold="${name}"]')`;
+			await browser.evaluate(`${button}.getAttribute("aria-expanded") === "${!isOpen}" && ${button}.click()`);
+			await there(`${button}.getAttribute("aria-expanded") === "${isOpen}"`);
+		};
+		const sizes = [
+			["", { ...DESKTOP, width: 1280, height: 1000 }],
+			["-phone", { ...PHONE, width: 402, height: 874 }],
+		] as const;
+		/** Opens `address` anew, as a reload does, with the sidebar in sight. */
+		const visit = async (address: string, size: string) => {
+			await page.open(address);
+			if (size === "-phone") {
+				await shows("[data-coding-rail-open]");
+				await wait(600);
+				await browser.click("[data-coding-rail-open]");
+			}
+			await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
+			await shows("[data-captain-group-fold]");
+			await browser.evaluate(
+				`(() => { const each = document.querySelector('[data-captain-label="g2"] [data-captain-group-fold]'); if (each.getAttribute("aria-expanded") === "true") each.click(); })()`,
+			);
+			await browser.evaluate(
+				`document.querySelector('[data-sidebar-section="projects"]').scrollIntoView({ block: "${size === "" ? "nearest" : "start"}" })`,
+			);
+		};
+		const heads = async (what: string) =>
+			console.log(
+				what,
+				await browser.evaluate(
+					`JSON.stringify([...document.querySelectorAll("[data-section-fold]")].map((each) => [each.innerText.replaceAll("\\n", " "), each.getAttribute("aria-expanded"), each.querySelector("[data-inside]")?.dataset.inside, Math.round(each.getBoundingClientRect().height)]))`,
+				),
+			);
+		for (const [size, view] of sizes) {
+			await browser.size(view);
+			for (const [name, projectsOpen, chatsOpen] of [
+				["both-open", true, true],
+				["projects-folded", false, true],
+				["chats-folded", true, false],
+			] as const) {
+				await visit(home, size);
+				await set("projects", projectsOpen);
+				await set("chats", chatsOpen);
+				await both(`${name}${size}`);
+			}
+		}
+		await agentAsks(server.host, inShop, Question, { input: { question: "Which bank?" }, why: "To go on" }, context);
+		for (const [size, view] of sizes) {
+			await browser.size(view);
+			await visit(home, size);
+			await set("projects", false);
+			await set("chats", false);
+			await visit(home, size);
+			await shows('[data-section-fold="projects"] [data-inside="asks"]');
+			await heads(`both folded, after a reload${size}:`);
+			await both(`both-folded-waiting${size}`);
+			await visit(`/at/w/${chat}?app=${CodingApp}`, size);
+			await shows(`[data-sidebar-section="chats"] [data-machine-session="${chat}"]`);
+			await both(`open-chat-in-folded${size}`);
+			await visit(`/at/w/${inShop}?app=${CodingApp}`, size);
+			await shows(`[data-sidebar-section="projects"] [data-machine-session="${inShop}"]`);
+			await both(`open-project-session-in-folded${size}`);
+			if (size !== "") continue;
+			await visit(`${home}&modal=edgardo.machines.remote/session/${root}/${harbour}/v3`, size);
+			await shows('[data-sidebar-section="chats"] [data-remote-session="v3"]');
+			await shot("remote-in-folded");
+		}
+		await browser.size(sizes[0][1]);
+		await visit(home, "");
+		console.log(
+			"sections:",
+			await browser.evaluate(
+				`[...document.querySelectorAll("[data-coding-section]")].map((each) => each.dataset.codingSection).join(" ")`,
+			),
+		);
+		await browser.click('[data-section-menu="projects"]');
+		await shows("[role=menuitem]");
+		await shot("menu-while-folded");
+		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
 		await close();
 		process.exit(0);
 	}

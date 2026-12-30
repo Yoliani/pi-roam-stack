@@ -165,9 +165,12 @@ export function Project({
 	current,
 	href,
 	adds = true,
+	folds = true,
 	level = 0,
 	children,
 }: {
+	/** `false`: it stands open, whatever its fold says. */
+	readonly folds?: boolean;
 	/** How far in it stands. */
 	readonly level?: number;
 	/** Whether a "+" at its row's end opens its start screen. */
@@ -181,26 +184,33 @@ export function Project({
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = usePageSlot(Open, slot);
+	const [isOpen, setOpen] = usePageSlot(Open, slot);
+	const open = isOpen || !folds;
 	const status = (["failed", "working"] as const).find((each) => inside.some((session) => session.status === each));
 	return (
 		<div data-remote-project={project.id}>
-			<div className={`${styles.remoteRow} ${styles.remoteFolder}`} style={depth(level)}>
-				<IconButton
-					aria-expanded={open}
-					aria-label={open ? t("collapse", project.name) : t("expand", project.name)}
-					className={styles.remoteFold}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => setOpen(!open)}
-				>
+			<div className={folds ? `${styles.remoteRow} ${styles.remoteFolder}` : styles.remoteRow} style={depth(level)}>
+				{folds ? (
+					<IconButton
+						aria-expanded={open}
+						aria-label={open ? t("collapse", project.name) : t("expand", project.name)}
+						className={styles.remoteFold}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => setOpen(!open)}
+					>
+						<span className={styles.remoteFolderIcon}>
+							<ProjectIcon project={project.id} />
+						</span>
+						<span className={styles.chevron}>
+							<KeyboardArrowDownIcon />
+						</span>
+					</IconButton>
+				) : (
 					<span className={styles.remoteFolderIcon}>
 						<ProjectIcon project={project.id} />
 					</span>
-					<span className={styles.chevron}>
-						<KeyboardArrowDownIcon />
-					</span>
-				</IconButton>
+				)}
 				<OpenLink current={current} href={href} name={project.name}>
 					{open || status === undefined ? null : (
 						<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />

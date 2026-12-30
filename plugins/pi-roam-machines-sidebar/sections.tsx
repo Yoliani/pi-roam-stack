@@ -18,9 +18,9 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
-import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
+import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, useId, useLayoutEffect, useMemo, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useState } from "react";
 import { outside } from "./grouping.ts";
 import { type Of, useJoined } from "./joined.ts";
 import styles from "./machines.module.css";
@@ -32,8 +32,9 @@ import { useThisDevice } from "./new-elsewhere.tsx";
 import { type Archive, type Away, Older } from "./older.tsx";
 import type { RemoteSession } from "./remote.ts";
 import { Reads, useRemoteLists } from "./remote-list.ts";
-import { RemotePlace, remoteRoute } from "./remote-route.ts";
+import { RemotePlace, remoteRoute, useCurrent } from "./remote-route.ts";
 import { Project as RemoteFolder, RemoteRow } from "./remote-section.tsx";
+import { Section } from "./section-head.tsx";
 import { SectionMenu } from "./section-menu.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
 import { Nothing, SnoozedGroup } from "./snooze-group.tsx";
@@ -58,6 +59,7 @@ type Entry = {
 
 const SLOT = "projects";
 const NO_ROWS: readonly never[] = [];
+const NO_ARCHIVE: Archive = { rows: NO_ROWS, more: undefined };
 /** The key of what is archived in no project. */
 const CHATS = "";
 /** The most archived rows of this Pi read for the lists: Pi's own Archive has the rest. */
@@ -85,6 +87,17 @@ export function Sections({ root, model, onShows }: Props) {
 	const captains = useSelection(AllCaptains, screen);
 	const here = useThisDevice(root);
 	const own = useMachineModel(model, SLOT);
+	// A project that shows only for what is on screen in it has no fold: there is nothing else to show.
+	const unfolding = useMemo(
+		(): RailModel => ({
+			...own,
+			look: (row) => {
+				const look = own.look(row);
+				return look.lead === "fold" ? { ...look, lead: "icon" } : look;
+			},
+		}),
+		[own],
+	);
 	const restFold = useState(false);
 	const archived = useArchived(root, { screen: CodingApp });
 	const archivedRows = archived.kind === "ready" ? archived.rows : NO_ROWS;
@@ -186,23 +199,48 @@ export function Sections({ root, model, onShows }: Props) {
 	const byId = new Map<string, SessionRow>(projectRows.map((row) => [row.row, row]));
 	const groups = new Map(joined.map((group) => [group[0]!.id, group]));
 	const tree = within(nested, [...groups.keys()]);
-	const draw = (key: string, level: number): ReactNode => {
+	/** `only`: what is on screen, where nothing else shows; `null` without any of it. */
+	const draw = (key: string, level: number, only?: ReadonlySet<string>): ReactNode => {
 		const group = groups.get(key)!;
+		const all = inside.get(key) ?? NO_ROWS;
+		const entries = only === undefined ? all : all.filter((entry) => only.has(entry.key));
+		const subs = (tree.get(key) ?? []).map((each) => draw(each, level + 1, only)).filter((each) => each !== null);
+		if (only !== undefined && entries.length + subs.length === 0 && !group.some(({ id }) => only.has(id)))
+			return null;
 		return (
 			<ProjectRow
 				archive={archiveOf(away.get(key))}
-				entries={inside.get(key) ?? NO_ROWS}
+				entries={entries}
+				folds={only === undefined}
 				group={group}
 				key={key}
 				level={level}
-				model={own}
+				model={only === undefined ? own : unfolding}
 				root={root}
 				row={byId.get(group.find(({ machine }) => machine === null)?.id ?? "")}
-				subs={(tree.get(key) ?? []).map((each) => draw(each, level + 1))}
+				subs={subs}
 				within={allIn(tree, key).flatMap((each) => inside.get(each) ?? [])}
 			/>
 		);
 	};
+	const drawElsewhere = (only?: ReadonlySet<string>) =>
+		[...elsewhere].map(([place, there]) => {
+			const sessions = only === undefined ? there : there.filter(({ row }) => only.has(row));
+			return sessions.length === 0 ? null : (
+				<Place
+					folds={only === undefined}
+					key={place}
+					model={only === undefined ? own : unfolding}
+					place={place}
+					row={undefined}
+					sessions={sessions}
+					slot={`${SLOT}:${place}`}
+				/>
+			);
+		});
+	const top = tree.get("") ?? [];
+	const inProjects = [...inside.values()].flat();
+	const andMore = (count: number, list: { readonly moreAfter: boolean }) => `${count}${list.moreAfter ? "+" : ""}`;
 	return (
 		<nav aria-label={t("projectsAndChats")} className={styles.sections} data-machines-ready="">
 			{others.map(({ machine }) => (
@@ -212,20 +250,22 @@ export function Sections({ root, model, onShows }: Props) {
 				action={
 					<SectionMenu choices={[machinesChoice]} section="projects" sessions={NO_ROWS} title={t("projects")} />
 				}
+				count={andMore(joined.length + elsewhere.size, projects)}
+				inSight={(shown) => (
+					<>
+						{top.map((key) => draw(key, 0, shown))}
+						{drawElsewhere(shown)}
+					</>
+				)}
+				model={own}
 				name="projects"
+				places={projectRows}
+				sessions={[...ownOf(inProjects), ...[...elsewhere.values()].flat()]}
+				statuses={statusesOf(inProjects)}
 				title={t("projects")}
 			>
-				{(tree.get("") ?? []).map((key) => draw(key, 0))}
-				{[...elsewhere].map(([place, there]) => (
-					<Place
-						key={place}
-						model={own}
-						place={place}
-						row={undefined}
-						sessions={there}
-						slot={`${SLOT}:${place}`}
-					/>
-				))}
+				{top.map((key) => draw(key, 0))}
+				{drawElsewhere()}
 				{joined.length + elsewhere.size === 0 ? <div className={styles.note}>{t("noProjects")}</div> : null}
 				<Older
 					archive={archiveOf(rest)}
@@ -242,11 +282,25 @@ export function Sections({ root, model, onShows }: Props) {
 					<SectionMenu
 						choices={[machinesChoice]}
 						section="chats"
-						sessions={chats.flatMap((each) => (each.kind === "own" ? [sessionOf(each.row.row)] : []))}
+						sessions={ownOf(chats).map(({ row }) => sessionOf(row))}
 						title={t("chats")}
 					/>
 				}
+				count={andMore(chats.length, sessions)}
+				inSight={(shown) => (
+					<Entries
+						archive={NO_ARCHIVE}
+						entries={chats.filter(({ key }) => shown.has(key))}
+						level={0}
+						model={own}
+						root={root}
+					/>
+				)}
+				model={own}
 				name="chats"
+				places={NO_ROWS}
+				sessions={ownOf(chats)}
+				statuses={statusesOf(chats)}
 				title={t("chats")}
 			>
 				<Entries archive={archiveOf(away.get(CHATS))} entries={chats} level={0} model={own} root={root} />
@@ -263,30 +317,11 @@ export function Sections({ root, model, onShows }: Props) {
 	);
 }
 
-function Section({
-	title,
-	name,
-	action,
-	children,
-}: {
-	readonly title: string;
-	readonly name: string;
-	readonly action: ReactNode;
-	readonly children: ReactNode;
-}) {
-	const id = useId();
-	return (
-		<section aria-labelledby={id} data-sidebar-section={name}>
-			<div className={styles.sectionHead}>
-				<h2 className={styles.sectionTitle} id={id}>
-					{title}
-				</h2>
-				{action}
-			</div>
-			{children}
-		</section>
-	);
-}
+/** This Pi's sessions among `entries`. */
+const ownOf = (entries: readonly Entry[]) => entries.flatMap((entry) => (entry.kind === "own" ? [entry.row] : []));
+/** What goes on in the others. */
+const statusesOf = (entries: readonly Entry[]) =>
+	entries.flatMap((entry) => (entry.kind === "remote" ? [entry.session.status] : []));
 
 /** One project, from every machine: this Pi's own row where it has it, else a folder of the other Pi's. */
 function ProjectRow({
@@ -297,10 +332,13 @@ function ProjectRow({
 	root,
 	archive,
 	level,
+	folds,
 	subs,
 	within,
 }: {
 	readonly level: number;
+	/** `false`: it stands open, with nothing but the `entries` and `subs` on screen. */
+	readonly folds: boolean;
 	/** The projects inside it: above its own sessions, by name, as folders stand above files. */
 	readonly subs: readonly ReactNode[];
 	/** Its sessions and all in those. */
@@ -315,7 +353,9 @@ function ProjectRow({
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
 	const current = useCurrent();
-	const list = (
+	const list = !folds ? (
+		<Entries archive={NO_ARCHIVE} entries={entries} level={level + 1} model={model} root={root} />
+	) : (
 		<>
 			<Entries archive={archive} entries={entries} level={level + 1} model={model} root={root} />
 			{entries.length + archive.rows.length + subs.length === 0 ? (
@@ -325,21 +365,20 @@ function ProjectRow({
 			) : null}
 		</>
 	);
-	const ownRows = within.flatMap((entry) => (entry.kind === "own" ? [entry.row] : []));
-	const statuses = within.flatMap((entry) => (entry.kind === "remote" ? [entry.session.status] : []));
 	if (row !== undefined)
 		return (
 			<Place
+				folds={folds}
 				model={model}
 				place={row.row}
 				row={row}
 				level={level}
-				sessions={ownRows}
+				sessions={ownOf(within)}
 				slot={`${SLOT}:${row.row}`}
-				statuses={statuses}
+				statuses={statusesOf(within)}
 				subs={subs}
 			>
-				<Documents level={level + 1} model={model} place={row.row} />
+				{folds ? <Documents level={level + 1} model={model} place={row.row} /> : null}
 				{list}
 			</Place>
 		);
@@ -350,6 +389,7 @@ function ProjectRow({
 	return (
 		<RemoteFolder
 			adds={false}
+			folds={folds}
 			current={current === first!.id}
 			href={link}
 			level={level}
@@ -382,12 +422,6 @@ function Shown({ place, model, level }: InPlace) {
 			))}
 		</div>
 	);
-}
-
-/** What the panel of another machine's Pi shows now. */
-function useCurrent(): string | undefined {
-	const shown = useModalRouteView();
-	return shown.kind === "modal-route" && shown.modalRoute.id === RemotePlace ? shown.piece[3] : undefined;
 }
 
 /** Sessions of every machine, the newest first, a long list short until asked. */

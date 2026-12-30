@@ -475,10 +475,13 @@ export function Place({
 	onNew,
 	statuses,
 	level = 0,
+	folds = true,
 	within = sessions,
 	subs = NO_SUBS,
 	children,
 }: {
+	/** `false`: it stands open, whatever its fold says. */
+	readonly folds?: boolean;
 	/** How far in it stands. */
 	readonly level?: number;
 	/** The projects inside it, above its own sessions. */
@@ -519,7 +522,7 @@ export function Place({
 		};
 	}, [row, info, place, names, touchedAt]);
 	// A place the reader only passes through has no fold: its sessions always show.
-	const shown = open || line === undefined || line.presence.kind === "inert";
+	const shown = open || !folds || line === undefined || line.presence.kind === "inert";
 	return (
 		<div
 			className={row === undefined ? undefined : onNew === undefined ? styles.project : styles.withAction}
@@ -578,7 +581,7 @@ function Sessions({ rows, model }: { readonly rows: readonly SessionRow[]; reado
 }
 
 /** What goes on in a folded place: a session waiting for the person, else one failed, back, working or newly answered. */
-function Inside({
+export function Inside({
 	rows,
 	statuses = [],
 }: {
@@ -593,7 +596,7 @@ function Inside({
 		? "asks"
 		: (["failed", "back", "working", "unread"] as const).find((each) => marks.has(each));
 	if (status === undefined) return null;
-	return <span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />;
+	return <span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" title={t(status)} />;
 }
 
 export function Session({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {

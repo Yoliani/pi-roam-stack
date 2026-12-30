@@ -7,27 +7,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* Projects and Chats: a quiet label each, its "+" at its end as the Captains' is. */
+/* Projects and Chats, one below the other. */
 .sections {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-}
-
-.sectionHead {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--rail-row-start) var(--rail-row-end);
-}
-
-.sectionTitle {
-	flex: 1;
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
 /* Which machine a session runs on, where that isn't this one. */
@@ -425,6 +409,8 @@
 
 .remoteFolderIcon {
 	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 }
@@ -476,16 +462,6 @@
 	/* As large as the coding app's own rows are there. */
 	.remoteOpen {
 		font: var(--semantic-typography-ui-primary);
-	}
-
-	.sectionHead {
-		min-block-size: 2.75rem;
-		padding-inline-end: 0;
-	}
-
-	.sectionHead > .action {
-		min-inline-size: 2.75rem;
-		min-block-size: 2.75rem;
 	}
 }
 
@@ -691,5 +667,106 @@
 
 	.archivedName > :first-child {
 		font: var(--semantic-typography-ui-primary);
+	}
+}
+
+/* Projects and Chats: a quiet label each that folds its list, as a group of captains does, its menu at its end. */
+.sectionHead {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-end: var(--rail-row-end);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.sectionTitle {
+	display: flex;
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.sectionFold {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start) 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	text-align: start;
+}
+
+.sectionFold > svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.sectionFold[aria-expanded="false"] > svg {
+	rotate: -90deg;
+}
+
+/* What goes on in a folded one, beside its name: there the menu's dots never cover it. */
+.sectionFold > .inside {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sectionCount {
+	flex: none;
+	margin-inline-start: auto;
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+	.sectionHead:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.sectionHead .sectionFold:hover {
+		background: none;
+	}
+}
+
+@media (width < 48rem) {
+	.sectionHead {
+		padding-inline-end: 0;
+	}
+
+	.sectionFold {
+		min-block-size: 2.75rem;
+	}
+
+	.sectionHead > .action {
+		min-inline-size: 2.75rem;
+		min-block-size: 2.75rem;
+	}
+}
+
+/* Folded, with a pointer that hovers, the menu shows over the count, which so stands in the times' column. */
+@media (hover: hover) and (width >= 48rem) {
+	.sectionHead[data-folded] > .action {
+		position: absolute;
+		inset-inline-end: var(--rail-row-end);
+	}
+
+	.sectionHead[data-folded]:not(:hover) > .action:not(:focus-visible, [data-popup-open]) {
+		opacity: 0;
+	}
+
+	.sectionHead[data-folded]:is(:hover, :has(> .action:is(:focus-visible, [data-popup-open]))) .sectionCount {
+		opacity: 0;
 	}
 }
