@@ -6,8 +6,8 @@ import type { Context, ThingId } from "@earendil-works/pi-roam/v1";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import type { Conversation } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { guestSaid } from "../agent-text.ts";
-import { GuestPost } from "../contract.ts";
+import { guestSaid, letterText } from "../agent-text.ts";
+import { GuestLetter, GuestPost } from "../contract.ts";
 import { guestsPlugin } from "../plugin.ts";
 
 type Post = {
@@ -37,4 +37,17 @@ export async function post(
 		if (await tx.submissionByRequest(conversation.id, request)) return;
 		await conversation.admit(tx, { type: "write", requestId: request, entry: { ...draft.entry, model } });
 	}, context);
+}
+
+/** A guest's message to the captain whose chat this is. It waits for a run under way to end and starts one of its own. */
+export async function postLetter(
+	{ guest, name, text, letter }: Omit<Post, "request" | "turn"> & { readonly letter: string },
+	open: OpenHarness,
+	context: Context,
+): Promise<void> {
+	const author = { kind: "plugin", plugin: guestsPlugin.name, name } as const;
+	const entry = { kind: GuestLetter.kind, data: { guest, text } };
+	const requestId = `${guestsPlugin.name}:letter:${letter}`;
+	const said = letterText(name, letter, text);
+	await open.submit(undefined, { text: said, author, entry, requestId, whenBusy: "followUp" }, context);
 }

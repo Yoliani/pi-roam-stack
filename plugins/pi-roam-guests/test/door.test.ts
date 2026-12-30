@@ -22,7 +22,8 @@ beforeEach(async () => {
 		return { text: "done" };
 	};
 	close = await openDoor(port, {
-		enter: (key) => (key === KEY ? { guest: "grace", visit: { tools: toolsFor(MAY_NOTHING), run } } : undefined),
+		enter: (key) =>
+			key === KEY ? { guest: "grace", visit: { tools: toolsFor(MAY_NOTHING, false), run } } : undefined,
 		failed: (error) => assert.fail(String(error)),
 	});
 });

@@ -20,6 +20,7 @@ import {
 	type Static,
 	str,
 	ThingId,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
@@ -81,7 +82,25 @@ export type Step = Static<typeof Step>;
 export const Test = obj({ address: Step, wake: Step, key: Step });
 export type Test = Static<typeof Test>;
 
-export const GuestKind = guestsPlugin.thing("guest", {
+const CONFIGURE = [
+	"call",
+	"may",
+	"hooked",
+	"keyed",
+	"address",
+	"port",
+	"door",
+	"test",
+	"introduce",
+	"setMay",
+	"setHook",
+	"setAddress",
+	"setPort",
+	"newKey",
+	"runTest",
+] as const;
+
+const GuestKindV1 = guestsPlugin.thing("guest", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	state: {
@@ -121,32 +140,49 @@ export const GuestKind = guestsPlugin.thing("guest", {
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "people",
-			gives: [
-				"call",
-				"may",
-				"hooked",
-				"keyed",
-				"address",
-				"port",
-				"door",
-				"test",
-				"introduce",
-				"setMay",
-				"setHook",
-				"setAddress",
-				"setPort",
-				"newKey",
-				"runTest",
-			],
+			gives: CONFIGURE,
 		},
 	},
 	input: obj({ handle: GuestName }),
 });
 
+/** A captain as somebody setting up a guest sees it. */
+const Choice = obj({
+	captain: WorkspaceId,
+	/** Empty for one another person picked: whoever sees it may only take it back. */
+	name: str(),
+	about: str(),
+	picked: bool(),
+});
+export type Choice = Static<typeof Choice>;
+
+/** Version 2: a guest writes to captains a person picked for it. */
+export const GuestKind = GuestKindV1.evolve((e) =>
+	e
+		.addState("writes", bool())
+		/** The captains picked, while that lasts. */
+		.addState("picks", arr(WorkspaceId))
+		/** Off also takes back every pick. */
+		.addMethod("setWrites", obj({ on: bool() }), nul())
+		/** Those the caller may pick, and those picked. `null`: no Captains here that says whose words direct one. */
+		.addMethod("captains", obj({}), nullable(arr(Choice)))
+		.addMethod("pick", obj({ captain: WorkspaceId, on: bool() }), nul())
+		.changeTick("configure", {
+			label: messages.message("tickConfigure"),
+			gives: [...CONFIGURE, "writes", "picks", "setWrites", "captains", "pick"],
+		}),
+);
+
 export const GuestMention = defineMentionType(guestsPlugin.id("guest"), obj({ guest: ThingId }));
 
 /** What a guest said in a chat, as its entry keeps it. */
 export const GuestPost = guestsPlugin.entry<{ guest: ThingId; text: string }>("post");
+
+/** A guest's message in a captain's chat, which gets a turn for it. */
+export const GuestLetter = guestsPlugin.entry<{ guest: ThingId; text: string }>("letter");
+
+/** What a captain answered a guest, as it went out. No agent reads it: the captain wrote it. */
+export const LetterAnswer = guestsPlugin.entry<{ guest: ThingId; name: string; text: string }>("letter-answer");
 
 /** Something said in a chat; `entry` is its place there. */
 export const Line = obj({
@@ -163,12 +199,18 @@ export type Tag = Static<typeof Tag>;
 
 /** The server, for a chat's own worker. */
 export const Hub = guestsPlugin.remote("hub", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
-	state: {},
+	/** Whether this is the chat of a captain some guest may write to. */
+	state: { written: bool() },
 	methods: {
+		/** Sends the captain's one answer to message `letter` out; `why` it didn't go. `personAt`: when a person last wrote. */
+		answer: method(
+			obj({ letter: str(), text: str(), personAt: int() }),
+			obj({ guest: ThingId, name: str(), why: str() }),
+		),
 		/** The guests an agent here may call, and up to where the chat was told already (`null`: nobody is here). */
 		here: method(
 			obj({}),
@@ -181,7 +223,7 @@ export const Hub = guestsPlugin.remote("hub", {
 
 /** The server's way into a chat. */
 export const ChatWorker = guestsPlugin.remote("chat-worker", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -191,6 +233,8 @@ export const ChatWorker = guestsPlugin.remote("chat-worker", {
 		page: method(obj({ before: opt(int()) }), arr(Line)),
 		/** `turn`: the chat's agent called the guest, so it gets a turn for the answer. Else it reads it with its next. */
 		post: method(obj({ guest: ThingId, name: str(), text: str(), request: str(), turn: bool() }), nul()),
+		/** Puts a guest's message `letter` to this captain in, and wakes it: once per `letter`. */
+		letter: method(obj({ guest: ThingId, name: str(), text: str(), letter: str() }), nul()),
 	},
 });
 
@@ -215,7 +259,7 @@ export const SeatState = oneOf("calling", "working", "answered", "failed");
 
 /** The guests called into a chat, for the people who may write in it. */
 export const Seats = guestsPlugin.remote("seats", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -232,6 +276,13 @@ export const Seats = guestsPlugin.remote("seats", {
 				along: bool(),
 			}),
 		),
+		/** Those that may write to the captain whose chat this is. */
+		writers: arr(obj({ guest: ThingId, name: str(), face: str() })),
 	},
-	methods: { leave: method(obj({ guest: ThingId }), nul()), again: method(obj({ guest: ThingId }), nul()) },
+	methods: {
+		leave: method(obj({ guest: ThingId }), nul()),
+		again: method(obj({ guest: ThingId }), nul()),
+		/** Ends that. Everybody who may write here can. */
+		stop: method(obj({ guest: ThingId }), nul()),
+	},
 });

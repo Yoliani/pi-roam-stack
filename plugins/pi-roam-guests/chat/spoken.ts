@@ -6,7 +6,7 @@ import { drawnInput, inputAuthor, inputMentions, saidParts } from "@earendil-wor
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { AssistantEntry, type Conversation, type EntryId, type EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 import { AGENT } from "../agent-text.ts";
-import { GuestMention, GuestPost, type Line } from "../contract.ts";
+import { GuestLetter, GuestMention, GuestPost, type Line } from "../contract.ts";
 
 export type Spoken = Line & {
 	/** The person who said it, and the guests they picked with `@`. */
@@ -46,7 +46,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	if (answer !== "") return { ...at, who: AGENT, text: answer, by: "pi" };
 	const author = inputAuthor(entry);
 	if (author === undefined || author.kind === "subagent" || author.kind === "conversation") return undefined;
-	if (GuestPost.is(entry)) {
+	if (GuestPost.is(entry) || GuestLetter.is(entry)) {
 		// Cast: only this plugin writes its entries.
 		const post = drawnInput(entry)?.data as { readonly text: string } | undefined;
 		return post === undefined ? undefined : { ...at, who: author.name, text: post.text, by: "guest" };
@@ -92,6 +92,37 @@ export async function entriesAfter(
 		cursor = page.next;
 	} while (cursor !== undefined);
 	return found;
+}
+
+/** Whether an answer of the chat's agent is one to a guest's message to it, alone or among others. */
+export async function answersLetter(conversation: Conversation, answer: number, context: Context): Promise<boolean> {
+	let cursor: Parameters<Conversation["entries"]>[2];
+	do {
+		const query = { maxEntryId: (answer - 1) as EntryId, order: "descending" } as const;
+		const page = await conversation.entries(query, PAGE, cursor, context);
+		for (const entry of page.items) {
+			if (GuestLetter.is(entry)) return true;
+			if (finalAnswer(entry) !== "") return false;
+		}
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return false;
+}
+
+/** When a person last wrote in this chat, in ms; 0 for not since `since`. */
+export async function personWroteAt(conversation: Conversation, since: number, context: Context): Promise<number> {
+	let cursor: Parameters<Conversation["entries"]>[2];
+	do {
+		const page = await conversation.entries({ order: "descending" }, PAGE, cursor, context);
+		for (const entry of page.items) {
+			const at = saidAt(entry);
+			if (spokenBy(entry)?.by === "person") return at > since ? at : 0;
+			// One that doesn't say when it was says nothing of how far back this is.
+			if (at > 0 && at <= since) return 0;
+		}
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return 0;
 }
 
 /** The last `most` things said before an entry (`undefined`: until now). */

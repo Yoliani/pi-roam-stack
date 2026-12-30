@@ -34,6 +34,7 @@ const guest = (id: ThingId, name: string, may: Partial<May> = {}) => ({
 	hook: "token",
 	hash: "",
 	address: "",
+	writes: false,
 	wakes: [],
 	access: null,
 });

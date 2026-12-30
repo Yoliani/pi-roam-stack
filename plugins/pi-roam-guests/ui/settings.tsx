@@ -21,6 +21,7 @@ import {
 import { useRef, useState } from "react";
 import { type GuestKind, type May, NAME } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { Captains } from "./captains.tsx";
 import { Connect } from "./connect.tsx";
 import { Face, shrink } from "./face.tsx";
 import styles from "./guests.module.css";
@@ -36,6 +37,8 @@ export const SETTINGS_READ = [
 	"port",
 	"door",
 	"test",
+	"writes",
+	"picks",
 ] as const;
 export type GuestSettingsProps = ThingSettingsProps<typeof GuestKind, typeof SETTINGS_READ>;
 
@@ -100,6 +103,7 @@ export function GuestSettings({ held, readOnly }: GuestSettingsProps) {
 				))}
 			</RowList>
 			<RowNote>{t("mayRole")}</RowNote>
+			<Captains configure={configure} data={data} held={held} />
 			<ErrorLine text={action.error} />
 		</Stack>
 	);

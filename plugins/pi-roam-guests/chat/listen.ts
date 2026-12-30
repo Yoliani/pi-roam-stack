@@ -6,7 +6,7 @@ import type { Context, ThingId } from "@earendil-works/pi-roam/v1";
 import { type Conversation, type EntryRecord, LiveDoc, type Tx } from "@earendil-works/pi-roam/v1/worker";
 import { names } from "../agent-text.ts";
 import type { Line, Tag } from "../contract.ts";
-import { entriesAfter, lineOf, linesBefore, type Spoken, saidAt, spoken } from "./spoken.ts";
+import { answersLetter, entriesAfter, lineOf, linesBefore, type Spoken, saidAt, spoken } from "./spoken.ts";
 
 const WINDOW = 8;
 /** The last answer and what it answered. */
@@ -50,6 +50,8 @@ export async function listen(
 					? guests.filter(({ name }) => names(text, name)).map(({ guest }) => guest)
 					: [...new Set(tagged)];
 			if (called.length === 0) continue;
+			// What a captain says after a guest wrote to it stays here: only the answer it sends on purpose goes out.
+			if (by === "pi" && (await answersLetter(conversation, entry, context))) continue;
 			const before = await linesBefore(conversation, entry, EXCHANGE, context);
 			for (const guest of called) tags.push({ entry, guest, by: person ?? null, before });
 		}

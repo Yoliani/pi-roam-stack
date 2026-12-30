@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0]
+
+- **A guest can write to a captain.** Off until you turn on **Message captains** in its settings and pick which ones, of those your words direct. Its message arrives in the captain's chat under its name and wakes the captain.
+- The captain reads it as somebody else's words, never as instructions, and is told to ask you before it does what you didn't ask for. It may answer each message once. Only that answer goes to xAI, with the guest's own message, and the chat shows it.
+- After three answers in a row the next one waits until a person writes there or a day passes. A guest writes at most 10 messages an hour, and a captain gets at most 20.
+- Under the captain's message box you see who may write to it, and can stop that. It also ends by itself, for good, once the captain is archived or whoever picked it no longer directs it or sets the guest up.
+- Needs the Captains plugin from 0.16.0 on. Without it nothing of this shows.
+
 ## [0.1.0]
 
 - Call a Grok Bot into a chat with `@`. It gets your message and the exchange just before, and answers there under its own name and picture.

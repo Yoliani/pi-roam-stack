@@ -2,7 +2,7 @@
 // comes back through the plugin's real door. Only the connection out is replaced in the plugin's copy: the made-up
 // public names lead to this machine. Nothing leaves it.
 
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
 	idOf,
+	type PersonId,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
@@ -18,6 +19,7 @@ import {
 	ThingsList,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -36,6 +38,7 @@ import {
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { GuestKind, GuestMention, Seats } from "../contract.ts";
 import type { GuestsContext } from "../plugin.ts";
+import { Captain, fakes } from "./fakes/captains/contract.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 export const HOOK = "https://hook.example.com/routine-7f3a";
@@ -108,14 +111,48 @@ const leadHome = (url: URL, options: http.RequestOptions, done: (response: http.
 	return plugin;
 }
 
+/** The stand-in for the Captains plugin, as version `version`. */
+export async function captainsCopy(base: string, version = "0.16.0"): Promise<string> {
+	const folder = join(base, "captains");
+	await cp(join(import.meta.dirname, "fakes/captains"), folder, { recursive: true });
+	const manifest = join(folder, "plugin.json");
+	await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"0.16.0"', JSON.stringify(version)));
+	return folder;
+}
+
+/** The test's model, which puts the id of the newest guest's message where a script says `$LETTER`. */
+export async function modelCopy(base: string): Promise<string> {
+	const folder = join(base, "model");
+	await cp(TEST_MODEL_PROVIDER, folder, { recursive: true });
+	const file = join(folder, "worker.ts");
+	const code = await readFile(file, "utf8");
+	const at = 'script.length - 1)] ?? "ok")]);';
+	if (code.split(at).length !== 2) throw new Error("the test model provider changed: change its answers anew");
+	const letter = `(JSON.stringify(context.messages).match(/message: \\\\"([^"\\\\]+)/g)?.at(-1) ?? "").split('"').at(-1) ?? ""`;
+	await writeFile(
+		file,
+		code
+			.replace(at, `script.length - 1)] ?? "ok").replaceAll("$LETTER", ${letter}))]);`)
+			.replace("answerOf(script[", "answerOf((script["),
+	);
+	return folder;
+}
+
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 
-export async function testPi() {
+/** `captains`: the version of the stand-in for the Captains plugin; `none`: it isn't there. */
+export async function testPi({ captains = "0.16.0" } = {}) {
 	const base = await realpath(await mkdtemp(join(tmpdir(), "guests-")));
 	const bot = await fakeBot();
 	const port = await freePort();
 	let server: TestServer = await testServer(
-		{ plugins: [await copyFor(base, bot.port, port), TEST_MODEL_PROVIDER] },
+		{
+			plugins: [
+				await copyFor(base, bot.port, port),
+				...(captains === "none" ? [] : [await captainsCopy(base, captains)]),
+			],
+			shipped: [await modelCopy(base)],
+		},
 		context,
 	);
 	const owner = await machineOwner(server, context);
@@ -145,7 +182,7 @@ export async function testPi() {
 		return { status: response.status, body: text === "" ? undefined : JSON.parse(text) };
 	};
 
-	return {
+	const made = {
 		bot,
 		port,
 		base,
@@ -205,6 +242,31 @@ export async function testPi() {
 				return sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, made, ctx)).workspace);
 			});
 		},
+		/** A captain of the stand-in, whose chat's model answers with `script`. */
+		makeCaptain: async (
+			name: string,
+			script: readonly string[],
+			{
+				workspace = root,
+				about = `${name}'s line`,
+				giver,
+			}: { workspace?: WorkspaceId; about?: string; giver?: PersonId } = {},
+		) => {
+			const captain = await asServer(
+				async (ctx) =>
+					(await makeWorkspace(await ctx.get(Things, {}), Captain, { workspace, name, input: {}, by }, ctx))
+						.workspace,
+			);
+			const chat = await made.makeChat(script, { workspace: captain, name });
+			fakes().set(captain, { session: chat, name, about, ...(giver === undefined ? {} : { giver }) });
+			return { captain, chat, name };
+		},
+		/** Archives a place, as the owner does, or brings it back. */
+		archive: (workspace: WorkspaceId, archived: boolean, parent = root) =>
+			as(owner, async (ctx) => {
+				const place = withTicks(await ctx.get(Workspace, { workspace: parent }), "move");
+				await place!.archiveWorkspace({ workspace, archived }, ctx);
+			}),
 		/** Says `words` in a chat, calling the guests given, as `who`. */
 		say: (
 			session: SessionId,
@@ -252,6 +314,7 @@ export async function testPi() {
 			await rm(base, { recursive: true, force: true });
 		},
 	};
+	return made;
 }
 
 /** Waits for a new Pi's vault. */
@@ -260,6 +323,14 @@ export const vaultIn = (server: Pick<TestServer, "host">) =>
 		const { thing } = await ctx.get(OneThing, { kind: FileVaultKind.name });
 		await until(thing, (id) => id !== "", within("the vault", ctx));
 	}, context);
+
+export const lettersIn = (entries: readonly EntryRecord[]) =>
+	entries.filter(({ kind }) => kind === "edgardo.guests.letter");
+/** What the chat shows went out to a guest. */
+export const letterAnswersIn = (entries: readonly EntryRecord[]) =>
+	entries.flatMap(({ kind, data }) =>
+		kind === "edgardo.guests.letter-answer" ? [(data as { readonly text: string }).text] : [],
+	);
 
 /** A chat's main conversation. */
 async function conversationOf(session: SessionId, ctx: GuestsContext) {

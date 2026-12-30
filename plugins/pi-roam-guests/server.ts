@@ -18,9 +18,11 @@ import {
 import { People, PersonsRemoved, ServerRuntime, SessionAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Callable, type Faced, GuestKind, Hub, MAY_NOTHING, NAME, Seats, WIDE } from "./contract.ts";
+import { isWrittenTo } from "./letters.ts";
 import { messages } from "./messages.ts";
 import { type GuestsContext, guestsPlugin } from "./plugin.ts";
 import { keyOf, mayCall, mayShare } from "./server/access.ts";
+import { captainsHere, choicesOf, directedBy } from "./server/captains.ts";
 import { Desk, serveDesk } from "./server/desk.ts";
 import { type Guest, guestOf, seatOf } from "./state.ts";
 
@@ -62,7 +64,9 @@ export default defineFacet((host, self) => {
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(Desk, {})).remove({ guest: thing }, ctx);
 		},
-		implement: ({ self, thing: guest }) => {
+		// Pages open while this version is applied know nothing of captains.
+		accepts: { 1: {} },
+		implement: ({ self, thing: guest, caller }) => {
 			const desk = self.get(Desk, {});
 			const runtime = self.registry(ServerRuntime);
 			const show = <T extends JsonValue>(pick: (guest: Guest) => T, none: T) =>
@@ -110,6 +114,44 @@ export default defineFacet((host, self) => {
 				setPort: ({ port }, ctx) => desk.setPort({ port }, ctx),
 				newKey: (_args, ctx) => desk.newKey({ guest }, ctx),
 				runTest: (_args, ctx) => desk.runTest({ guest }, ctx),
+				writes: () => show(({ writes }) => writes, false),
+				picks: () =>
+					self.derive([desk.known], ([{ picks }]) =>
+						picks.filter((each) => each.guest === guest).map(({ captain }) => captain),
+					),
+				setWrites: ({ on }, ctx) => desk.setWrites({ guest, on }, ctx),
+				captains: async (_args, ctx) => {
+					if (caller.kind !== "person") return null;
+					const { principal } = ctx;
+					const { host } = runtime.value;
+					const mine = await host.root(
+						(root) => host.root((own) => choicesOf(caller.person, runtime.value, root, own), root, { principal }),
+						ctx,
+					);
+					if (mine === undefined) return null;
+					const picked = desk.known.value.picks.filter((each) => each.guest === guest);
+					const isPicked = (captain: string) => picked.some((each) => each.captain === captain);
+					return [
+						...mine.map(({ captain, name, about }) => ({ captain, name, about, picked: isPicked(captain) })),
+						...picked
+							.filter(({ captain }) => !mine.some((each) => each.captain === captain))
+							.map(({ captain }) => ({ captain, name: "", about: "", picked: true })),
+					];
+				},
+				pick: async ({ captain, on }, ctx) => {
+					if (!on) return desk.unpick({ guest, captain }, ctx);
+					const { host } = runtime.value;
+					const found =
+						caller.kind === "person"
+							? await host.root((root) => directedBy(caller.person, [captain], runtime.value, root), ctx)
+							: undefined;
+					const chosen = found?.find((each) => each.captain === captain);
+					if (caller.kind !== "person" || chosen === undefined)
+						throw forbidden("guests: only somebody whose words direct this captain can pick it", {
+							message: messages.message("mayNotPick"),
+						});
+					return desk.pick({ guest, captain, chat: chosen.session, by: caller.person }, ctx);
+				},
 			};
 		},
 	});
@@ -120,6 +162,11 @@ export default defineFacet((host, self) => {
 			const desk = object.get(Desk, {});
 			const runtime = object.registry(ServerRuntime);
 			return {
+				written: object.derive(
+					[desk.known],
+					([known]) => captainsHere(runtime.value) && isWrittenTo(known, session),
+				),
+				answer: (said, ctx) => desk.answerLetter({ chat: session, ...said }, ctx),
 				here: async () => {
 					const { guests, seats } = desk.known.value;
 					const here = seats.filter(({ chat, on }) => on && chat === session);
@@ -202,6 +249,7 @@ export default defineFacet((host, self) => {
 		Seats,
 		({ session }, _principal, _admitted, object) => {
 			const desk = object.get(Desk, {});
+			const runtime = object.registry(ServerRuntime);
 			return {
 				seats: object.derive([desk.known], ([known]) =>
 					known.guests.flatMap(({ guest, name, face, may }) => {
@@ -210,6 +258,19 @@ export default defineFacet((host, self) => {
 						return [{ guest, name, face, state: seat.state, why: seat.why, at: seat.at, along: may.along }];
 					}),
 				),
+				writers: object.derive([desk.known], ([{ guests, picks }]) => {
+					if (!captainsHere(runtime.value)) return [];
+					return guests.flatMap(({ guest, name, face, writes }) =>
+						writes && picks.some((each) => each.guest === guest && each.chat === session)
+							? [{ guest, name, face }]
+							: [],
+					);
+				}),
+				stop: async ({ guest }, ctx) => {
+					for (const { captain, chat, ...pick } of desk.known.value.picks)
+						if (pick.guest === guest && chat === session) await desk.unpick({ guest, captain }, ctx);
+					return null;
+				},
 				leave: ({ guest }, ctx) => desk.leave({ guest, chat: session }, ctx),
 				again: ({ guest }, ctx) => desk.again({ guest, chat: session }, ctx),
 			};

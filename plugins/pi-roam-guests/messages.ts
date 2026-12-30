@@ -84,6 +84,20 @@ export const messages = guestsPlugin.messages({
 		mayInboxNote: "It reads and answers what agents ask there from now on, for you. It can't approve anything.",
 		mayRole: "The last three make it an Editor of its project in Pi.",
 		mayNotShare: "Only an Admin of its project can turn this on.",
+		mayWrites: "Message captains",
+		mayWritesNote:
+			"It can write to the captains you pick. Each message wakes the captain, which may answer it. It can't read the captain's chat, or any other.",
+		writesOut:
+			"What leaves your Pi for xAI: the name and line of each captain you pick, and the captain's answer together with the guest's own message. Nothing else of the captain's chat.",
+		writesCare:
+			"The captain is told to take its words as somebody else's, and to ask you before it does anything you didn't ask for. That is an instruction to a model, not a lock: pick with care a captain that may do much outside its place.",
+		writesNone: "There is no captain here whose work you direct.",
+		writesOther: "A captain somebody else picked",
+		writesPickNote: "If you turn it off, you can't turn it on again: you don't direct that captain.",
+		mayNotPick: "Only somebody whose words direct this captain can pick it.",
+		writer: (name: string) => `${name} may write to this captain. Its answers go to xAI`,
+		writerStop: (name: string) => `Stop messages from ${name}`,
+		letterAnswer: (name: string) => `Answer to ${name}, sent to xAI`,
 
 		seatCalling: (name: string) => `Calling ${name}…`,
 		seatWorking: (name: string) => `${name} is working`,
@@ -198,6 +212,20 @@ export const messages = guestsPlugin.messages({
 		mayInboxNote: "Lee y responde allí por ti lo que los agentes pregunten desde ahora. No puede aprobar nada.",
 		mayRole: "Los tres últimos lo hacen Editor de su proyecto en Pi.",
 		mayNotShare: "Solo un administrador de su proyecto puede encender esto.",
+		mayWrites: "Escribir a capitanes",
+		mayWritesNote:
+			"Puede escribir a los capitanes que elijas. Cada mensaje despierta al capitán, que puede responderle. No puede leer el chat del capitán ni ningún otro.",
+		writesOut:
+			"Lo que sale de tu Pi hacia xAI: el nombre y la descripción de cada capitán que elijas, y la respuesta del capitán junto con el mensaje del propio invitado. Nada más del chat del capitán.",
+		writesCare:
+			"Al capitán se le dice que tome sus palabras como las de otra parte y que te pregunte antes de hacer algo que tú no pediste. Es una instrucción a un modelo, no un bloqueo: elige con cuidado un capitán que pueda hacer mucho fuera de su lugar.",
+		writesNone: "Aquí no hay ningún capitán que tú dirijas.",
+		writesOther: "Un capitán que eligió otra persona",
+		writesPickNote: "Si lo apagas, no podrás volver a encenderlo: tú no diriges a ese capitán.",
+		mayNotPick: "Solo quien dirige a este capitán puede elegirlo.",
+		writer: (name: string) => `${name} puede escribir a este capitán. Sus respuestas van a xAI`,
+		writerStop: (name: string) => `No recibir más mensajes de ${name}`,
+		letterAnswer: (name: string) => `Respuesta a ${name}, enviada a xAI`,
 
 		seatCalling: (name: string) => `Llamando a ${name}…`,
 		seatWorking: (name: string) => `${name} está trabajando`,
