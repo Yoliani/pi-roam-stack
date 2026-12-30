@@ -1,8 +1,0 @@
-{
-	"mcpServers": {
-		"gmail": {
-			"type": "streamable-http",
-			"url": "https://gmailmcp.googleapis.com/mcp/v1"
-		}
-	}
-}
