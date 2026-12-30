@@ -9,7 +9,7 @@
 import { contribute, type FacetHost, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { LocationChoice } from "@earendil-works/pi-roam/v1/sessions";
-import { Components, componentOf, navigate, useThings } from "@earendil-works/pi-roam/v1/web";
+import { Components, componentOf, navigate, plugin, useThings } from "@earendil-works/pi-roam/v1/web";
 import { CommandGroup } from "@earendil-works/pi-roam/v1/web/commands";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import {
@@ -28,6 +28,12 @@ import { NO_PROJECT, RemotePlace, remoteRoute } from "./remote-route.ts";
 
 /** Hears the other machine a new project's folder was picked on (none: no such form around). */
 export const OtherMachine = createContext<((machine: MachineId) => void) | undefined>(undefined);
+
+/**
+ * Told where a new session will work and how to change it, for another plugin's controls on the start screen: this
+ * plugin's `LocationCommand` takes the only place Pi has for that. It shows nothing unless another plugin implements it.
+ */
+const StartLocation = plugin("edgardo.machines").component<LocationCommandProps>("start-location");
 
 type Folder = Extract<LocationChoice, { readonly kind: "folder" }>["location"]["folder"];
 type Entries = ReturnType<typeof componentOf>[];
@@ -72,7 +78,12 @@ function commandOver(BuiltIn: ComponentType<LocationCommandProps>) {
 	function Start(props: Extract<LocationCommandProps, { readonly kind: "start" }>) {
 		const onChange = useHereOnly(props.workspace, props.onChange);
 		useStartIn(props.workspace, props.onChange);
-		return <BuiltIn {...props} onChange={onChange} />;
+		return (
+			<>
+				<BuiltIn {...props} onChange={onChange} />
+				<StartLocation {...props} onChange={onChange} />
+			</>
+		);
 	}
 }
 

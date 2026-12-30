@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.1]
+
+- Works together with the Sandboxes plugin, whichever of the two you install first: its menu on New lists your other
+  machines, and choosing one opens that machine's Pi, as it does everywhere else here. You notice nothing without that plugin.
+
 ## [0.7.0]
 
 - **Snooze a session.** **Snooze…** in a session's menu, or **Snooze session…** in the command menu, takes it out of your
