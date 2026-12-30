@@ -24,7 +24,6 @@ They need Pi Roam 1.10.0 or newer.
 | [Checklist](plugins/pi-roam-checklist/README.md) | The steps an agent works through, always in reach above the message box; you add, change and tick off steps too | [@utsengar](https://github.com/utsengar) |
 | [Vision](plugins/pi-roam-vision/README.md) | Agents whose model can't see pictures ask one that can, about a screenshot or an attached picture | [@thelaggingway](https://github.com/thelaggingway) |
 | [Generative UI](plugins/pi-roam-genui/README.md) | Agents answer with tables, forms, choices and a panel you can use, drawn in the chat | [@T3-Venture-Labs-Limited](https://github.com/T3-Venture-Labs-Limited), [@omdsh-dev](https://github.com/omdsh-dev) |
-| [Pi Roam Live Voice](plugins/pi-roam-live-voice/README.md) | Talk to Pi or dictate with OpenAI, Grok or Gemini; a forgotten call hangs up by itself | [@IgorWarzocha](https://github.com/IgorWarzocha) |
 | [Tidy](plugins/pi-roam-tidy/README.md) | Archive finished sessions from a list, by a rule or when an agent proposes it, and get them back | |
 | [Machines sidebar](plugins/pi-roam-machines-sidebar/README.md) | The sidebar as projects and chats from every machine, the same project on several machines as one | [@githubnext](https://github.com/githubnext) |
 | [Guests](plugins/pi-roam-guests/README.md) | Call agents that live elsewhere, such as your Grok Bots, into a chat with `@`; they answer there under their own name | [@IgorWarzocha](https://github.com/IgorWarzocha) |
@@ -54,8 +53,7 @@ All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stac
 
 - [Claude Code](plugins/pi-roam-claude-code/LICENSE) is a port of [earendil-works/pi-claude-code](https://github.com/earendil-works/pi-claude-code).
 - [Connections](plugins/pi-roam-connections/LICENSE) is a copy of Matthias Platzer's [pi-roam-connections](https://github.com/matthias/pi-roam-connections), with parts and logos by others ([notices](plugins/pi-roam-connections/THIRD-PARTY-NOTICES)).
-- [Pi Roam Live Voice](plugins/pi-roam-live-voice/LICENSE) is a port of Igor Warzocha's plugin in [howaboua-agent-stuff](https://github.com/IgorWarzocha/howaboua-agent-stuff).
-- [Guests](plugins/pi-roam-guests/LICENSE) has parts adapted from Igor Warzocha's plugin of that name in the same repository.
+- [Guests](plugins/pi-roam-guests/LICENSE) has parts adapted from Igor Warzocha's plugin of that name in [howaboua-agent-stuff](https://github.com/IgorWarzocha/howaboua-agent-stuff).
 - [Visuals](plugins/pi-roam-visuals/LICENSE) is based on Ramiro Carnicer Souble's plugin of that name.
 - [Pull requests](plugins/pi-roam-pull-requests/LICENSE) has parts adapted from Martin Gratzer's [pull-request plugin](https://github.com/mgratzer/pi-roam-plugins).
 - [Automations](plugins/pi-roam-automations/LICENSE) and [Shell](plugins/pi-roam-shell/LICENSE) have parts that follow Mario Zechner's [pi-roam-automation](https://github.com/badlogic/pi-roam-automation).
