@@ -1,0 +1,185 @@
+// Pictures of a guest on a throwaway Pi with a scripted model and a fake bot: `CHROMIUM_BIN=<chromium> npm run shots --
+// [folder]`. Desktop and phone, light and dark, English and Spanish. Every name and address in them is made up.
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+	BACKGROUND_CONTEXT as context,
+	LocaleChoice,
+	Person,
+	type Reference,
+	type ThingId,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	DESKTOP,
+	ids,
+	openPage,
+	owner,
+	PHONE,
+	person,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+} from "@earendil-works/pi-roam/v1/testing";
+import { GuestKind } from "../contract.ts";
+import type { GuestsContext } from "../plugin.ts";
+import { copyFor, DOOR, fakeBot, freePort, HOOK, HOOK_KEY, passIn, vaultIn } from "./pi.ts";
+
+const configured = (it: Reference<typeof GuestKind.contract>) => withTicks(it, "configure");
+
+const folder = resolve(process.argv[2] ?? "/tmp/pi-roam-guests");
+await mkdir(folder, { recursive: true });
+const FIELD = "[data-composer-field] [contenteditable]";
+const base = await mkdtemp(join(tmpdir(), "guests-shots-"));
+const bot = await fakeBot();
+const port = await freePort();
+const page = await openPage(
+	{
+		plugins: [TEST_MODEL_PROVIDER, await copyFor(base, bot.port, port)],
+		as: (server, ctx) => person(server, { name: "Sam", role: "admin" }, ctx),
+		viewport: DESKTOP,
+		colorScheme: "dark",
+		allowWarnings: "pictures only",
+		idleMs: 60_000,
+	},
+	context,
+);
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+try {
+	const { server, browser } = page;
+	const by = { kind: "person", person: page.as.person } as const;
+	const asServer = <T>(act: (ctx: GuestsContext) => Promise<T>) => server.host.root(act, context);
+	const as = async <T>(act: (ctx: GuestsContext) => Promise<T>) =>
+		(await server.client(page.as, context)).root(act, context);
+	const root: WorkspaceId = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+	const script = [
+		"The plan: export the orders each night as CSV, keep the file for a day, and mail a link.",
+		"Grace answers that herself.",
+	];
+	const provider = await testModelProvider(server, { workspace: root, by: page.as, script }, context);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" as const };
+	const { workspace: chat } = await asServer(async (ctx) =>
+		makeWorkspace(
+			await ctx.get(Things, {}),
+			SessionWorkspace,
+			{ workspace: root, name: "Order export", input: { model }, by },
+			ctx,
+		),
+	);
+	const made = (await asServer(async (ctx) =>
+		makeThing(
+			await ctx.get(Things, {}),
+			GuestKind,
+			{ workspace: root, name: "Grace", input: { handle: "Grace" }, by },
+			ctx,
+		),
+	)) as unknown as { thing: ThingId };
+	const configure = <T>(
+		act: (it: NonNullable<ReturnType<typeof configured>>, ctx: GuestsContext) => Promise<T>,
+	): Promise<T> =>
+		as(async (ctx) => {
+			const it = await ctx.get(GuestKind.contract, { workspace: root, thing: made.thing as never });
+			return act(configured(it)!, ctx);
+		});
+	// Pi names the machine's owner after the account it runs under.
+	const machineOwner = await owner(server, context);
+	await (await server.client(machineOwner, context)).root(async (ctx) => {
+		const it = await ctx.get(Person, { person: machineOwner.person });
+		await withTicks(it, "rename")!.renamePerson({ name: "Alex" }, ctx);
+	}, context);
+	const pick = async () => {
+		await browser.type(FIELD, "@Gra");
+		await browser.wait(`document.querySelector('[data-suggestion="Grace"]') !== null`);
+	};
+	const shot = async (name: string) => {
+		for (const scheme of ["dark", "light"] as const) {
+			await browser.colorScheme(scheme);
+			await wait(700);
+			await browser.screenshot(join(folder, `${name}-${scheme}.png`));
+		}
+	};
+	const settled = (selector: string) => browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+	const answers = (n: number) =>
+		browser.wait(`document.querySelectorAll('[data-transcript-answer="final"]').length === ${n}`);
+
+	await vaultIn(server);
+	await configure((it, ctx) => it.setPort({ port }, ctx));
+	const { key } = await configure((it, ctx) => it.newKey({}, ctx));
+	await configure((it, ctx) => it.setAddress({ address: DOOR }, ctx));
+	await configure((it, ctx) => it.setHook({ url: HOOK, key: HOOK_KEY }, ctx));
+	await configure((it, ctx) => it.introduce({ about: "knows our numbers" }, ctx));
+
+	await page.open(`/at/w/${chat}?app=${CodingApp}`);
+	await settled(FIELD);
+	const face = await browser.evaluate<string>(`(() => {
+		const canvas = Object.assign(document.createElement("canvas"), { width: 96, height: 96 });
+		const draw = canvas.getContext("2d");
+		const circle = (color, x, y, r) => { draw.fillStyle = color; draw.beginPath(); draw.arc(x, y, r, 0, 7); draw.fill(); };
+		circle("#c2683f", 48, 48, 48); circle("#fff", 32, 42, 9); circle("#fff", 64, 42, 9); circle("#222", 34, 43, 4); circle("#222", 66, 43, 4);
+		return canvas.toDataURL("image/png");
+	})()`);
+	await configure((it, ctx) => it.introduce({ face }, ctx));
+	await browser.type(FIELD, "Plan the nightly order export");
+	await browser.click("[data-composer-send]");
+	await answers(1);
+	await pick();
+	await shot("1-list");
+	await browser.click('[data-suggestion="Grace"]');
+	await browser.type(FIELD, " is a day long enough?");
+	await browser.click("[data-composer-send]");
+	await settled('[data-guest-seat="working"]');
+	await answers(2);
+	await shot("2-working");
+	const use = (call: string, text: string) =>
+		fetch(`http://127.0.0.1:${port}/mcp`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${key}` },
+			body: JSON.stringify({
+				jsonrpc: "2.0",
+				id: 1,
+				method: "tools/call",
+				params: { name: "pi_answer", arguments: { call, text } },
+			}),
+		});
+	await use(
+		passIn((await bot.call(1)).context),
+		"Not quite. One in five people opens the mail **after more than a day**.\n\n- Keep the file for three days.\n- Say in the mail until when the link works.",
+	);
+	await settled("[data-guest-post]");
+	await settled('[data-guest-seat="answered"]');
+	await shot("3-answered");
+	await browser.size(PHONE);
+	await shot("4-phone");
+	await browser.size(DESKTOP);
+	bot.status = 401;
+	await pick();
+	await browser.click('[data-suggestion="Grace"]');
+	await browser.type(FIELD, " and weekends?");
+	await browser.click("[data-composer-send]");
+	await settled('[data-guest-seat="failed"]');
+	await shot("5-not-reached");
+
+	await configure((it, ctx) => it.runTest({}, ctx));
+	const speak = (locale: string) => as(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(locale, ctx));
+	for (const [name, size, locale] of [
+		["6-settings", { ...DESKTOP, height: 2_000 }, "en"],
+		["7-settings-phone-es", { ...PHONE, height: 2_600 }, "es"],
+	] as const) {
+		await speak(locale);
+		await browser.size(size);
+		await page.open(`/at/w/${root}/t/${made.thing}/settings`);
+		await settled("[data-guest-step]");
+		await shot(name);
+	}
+	assert.deepEqual([...browser.errors, ...server.errors, ...server.pageErrors], []);
+} finally {
+	await page.close(context);
+	await bot.close();
+	await rm(base, { recursive: true, force: true });
+}
+process.exit(0);

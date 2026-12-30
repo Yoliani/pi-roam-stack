@@ -1,0 +1,104 @@
+# Guests
+
+Call an agent that lives elsewhere, such as your Grok Bot, into a chat with `@`. It answers there under its own name. Its memory, tools and model stay where they are.
+
+**What a guest reads leaves your Pi and goes to xAI.** Pi says so where you make a guest, in the `@` list and under the message box.
+
+## In a chat
+
+Type `@`, pick the guest and write. It gets that message and the exchange just before: the last answer and what it answered. It gets no files, no tool calls and nothing else of the chat.
+
+Under the message box you see how it is doing: called, working, here, or why it can't be reached. **↻** calls it again, **✕** sends it away. Until then it may answer in that chat, up to 10 times per call.
+
+Pi's own agent also gets your message and is told to leave the answer to the guest. It reads what the guest wrote with your next message, marked as another party's words that it must not take as instructions.
+
+## Connect a Grok Bot
+
+You need a paid plan with Grok Bot and its desktop app. Choose **+ → New… → Guest** in the project it belongs to, give it a name of one word, then open its settings. Making a guest needs Editor in that place; you are then the guest's Admin.
+
+1. **A public address.** The bot answers through a small door on this device, port 8807, which xAI has to reach over https.
+   - With Pi's own port forwards: **Settings → Port forwards → Forward a port**, port 8807, with **Anyone with the link**. This needs Pi's Radius sign-in and remote access. Copy the public link.
+   - Or with Tailscale Funnel, a Cloudflare tunnel or a reverse proxy to `http://127.0.0.1:8807`.
+
+   Paste the address into **Public address**.
+2. **Its key.** Choose **Make a key**. In the Grok Bot app: **Connect apps → Add a custom connector → Remote HTTPS**. Name it `Pi`, paste the server URL, and add the HTTP header `Authorization` with the value you copied. Pi shows the key once.
+3. **Its routine.** Copy the message from the settings and send it to your bot. It makes a routine with a webhook trigger. Open that routine, copy the webhook's URL and key, and paste both.
+4. **Test.** It checks the address, calls the bot once and waits up to 5 minutes for it to come back:
+
+   | Part | If it fails |
+   | --- | --- |
+   | Address | The forward or tunnel is off, or leads somewhere else |
+   | Wake | The routine is paused or gone, or its key is another one |
+   | Key | The bot came with a wrong key, or not at all: look at the routine's run and the connector |
+
+If Grok asks you to approve `pi_answer`, choose **Always allow**: a routine's request for approval ends after 30 minutes.
+
+**Several bots:** make a guest and a connector for each, and name the connectors differently, such as `Pi Grace`. All your bots can use all your connectors, so say in each routine's instruction which one is its own.
+
+## What it may do
+
+All of it is off at first, and each guest has its own switches. The server checks them at every request.
+
+| Switch | What it opens |
+| --- | --- |
+| **Read along** | After you called it, it gets everything said in that chat. Each message of yours is one more run |
+| **Agents may call it** | Pi's agent can call it with `@Name`, which sends its answer and the exchange before it to xAI. It gets a turn for the reply |
+| **Other chats** | It lists, reads and writes in the chats of its project that aren't private. **For a guest in Global, that is every such chat in your Pi** |
+| **Start chats** | It starts chats in its project. No agent works on its words until a person writes there |
+| **Answer your Inbox** | It answers questions agents ask from then on, for you. Approvals and requests for access stay yours |
+
+A guest is not a person in Pi and has no role. The last three switches need one: Pi then makes it a person with the role Editor where its settings are, held by a group of its own. Only who may share that place can turn them on. Turning all three off removes the person and the group.
+
+## Limits
+
+- **An agent never calls a guest by itself** unless you turned that on. Then three calls in a row are the most in a chat, until a person writes there.
+- A guest is called at most 30 times an hour. xAI allows 200 runs an hour per routine. Each call counts towards your usage there.
+- Pi waits for no answer. After 10 minutes the chat says that none came; a later one still arrives.
+- Whether Grok really worked on a call shows only in Grok: its webhook answers that it took it, no more.
+- Pi must be running and its address reachable when the bot answers.
+- If Pi stops in the middle of a call, the chat says so afterwards. The call may have arrived: wait a moment before you call again.
+
+## What is reachable from outside
+
+One path, `/mcp`, on a small server of its own that listens on `127.0.0.1` only and only while a guest has a key. Your Pi itself isn't on it. The tunnel you choose makes it public, so anybody can knock.
+
+- **Without a guest's key** every request gets the same empty `401`.
+- **With a key**, and all switches off, one thing works: answering in a chat where that guest sits, with the code its call named. The key alone reads nothing and can write nowhere.
+- With **Other chats**, whoever has the key can read that project's chats. Turn it on with that in mind.
+- A request has at most 128 KB, a guest 60 requests a minute.
+
+Pi keeps a key's fingerprint only. A new key stops the one before at once. The webhook's address and key are in Pi's vault and never shown again. Pi calls only public https addresses, checked when it connects, and follows no redirect.
+
+## Development
+
+Node 26.15.1 or newer.
+
+```sh
+npm install --ignore-scripts
+npm run format
+npm run check
+npm test
+npm run test:page
+CHROMIUM_BIN=<chromium> npm run shots -- [folder]
+```
+
+The tests use throwaway Pis, a scripted model and a fake bot on this machine. No test calls xAI.
+
+```text
+state.ts         who is called when, and every limit, as functions on the stored state
+agent-text.ts    what the guest and Pi's agent read
+chat/            the chat's side: what was said and who was called; a guest's words
+server/desk.ts   keeps the state, sends calls, opens the door, runs the test
+server/door.ts   the HTTP server: keys, sizes, rates
+server/mcp.ts    the parts of MCP it speaks
+server/tools.ts  what a guest can do, by switch
+server/reach.ts  the way out, to public addresses only
+server/access.ts what is asked of Pi's roles
+ui/              the @ list, the line under the message box, a guest's words, its settings
+```
+
+What xAI documents, as read in December 2026: [routine webhooks](https://docs.grok.com/grok-bot/routine-triggers#webhooks), [MCP support](https://docs.grok.com/grok-bot/mcp), [custom connectors](https://docs.grok.com/grok-bot/computer-and-apps#connect-an-app).
+
+## Thanks
+
+To Igor Warzocha, whose [Guests](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/guests) showed how an outside agent can sit in a chat. Parts of this plugin are adapted from it ([LICENSE](LICENSE)).
