@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.16.0]
+
+- Other plugins on the server can ask which captains a person's words direct now (`edgardo.captains.steering`). It is the rule that decides who may tag a captain.
+
 ## [0.15.0]
 
 - **Groups for your captains.** Press **New group…** in a captain's row menu and give the group a name. Move others there from their menus, or drag them with the mouse. Captains in no group stand below, under **Ungrouped**; without a group, or with every captain in one, that label isn't there.

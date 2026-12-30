@@ -12,6 +12,7 @@ import { serveHeldReports } from "./held.ts";
 import { SessionOffer } from "./offer.ts";
 import { CaptainGroups, CaptainOrder, CrewCardOffered } from "./preferences.ts";
 import { AllCaptains } from "./selections.ts";
+import { serveSteering } from "./steering.ts";
 import { CaptainStore, serveStore } from "./store.ts";
 import { serveTags } from "./tagging.ts";
 
@@ -28,6 +29,7 @@ export default defineFacet((host, self) => {
 	serveFollowed(host);
 	serveAccess(host);
 	serveTags(host);
+	serveSteering(host);
 	self.contribute(Preferences, [CrewCardOffered, CaptainOrder, CaptainGroups]);
 	serveRequestTypes(self, [SessionOffer]);
 });

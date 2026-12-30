@@ -281,6 +281,12 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 `edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `proof`, `reply`, `decide`, `decisions`, `learn`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
 
+## For other plugins
+
+A plugin's server code can ask which of some captains a person's words direct now: `among({ person, captains })` of the local contract `edgardo.captains.steering`, version 1. It is the rule of [who may tag it](#tag-a-captain-in-another-chat), and answers each such captain's place, chat, name and line, in the order asked, for at most 100 captains at once. One that is archived, gone or without its chat is left out. No page and no agent can call it. The answer holds for that moment: ask again before each act that relies on it.
+
+Declare it in your plugin by its name and version, with the same members as in `steering.ts`: one that differs in anything is refused. Without this plugin, or before 0.16.0, it isn't there.
+
 ## Develop
 
 `npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26). `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` takes pictures of a throwaway Pi.
@@ -292,7 +298,7 @@ proof.ts         a session's checks from its transcript, by rule; shell-line.ts 
 rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
 learn.ts         a rule from a correction: the captain's tool, and what keeps its rules from other words; rules.ts the same on the server; rule-text.ts the page as text
 decisions.ts     the Decisions page: how a line gets in and is found
-tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's
+tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's; steering.ts the same rule for other plugins
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
