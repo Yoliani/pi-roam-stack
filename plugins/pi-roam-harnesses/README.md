@@ -283,7 +283,7 @@ For OpenCode, Antigravity and Devin, Pi opens a small server for each process of
 - A subagent can't be held to a list of tools, nor answer in a `schema`: a harness is refused with either, before it starts.
 - `/compact` does nothing: a harness makes room in its context itself.
 - After you edit or branch a chat, the harness starts afresh and is told the text.
-- It gives no single answers beside a chat, so Council and Live Voice don't offer it.
+- It gives no single answers beside a chat, so Council doesn't offer it.
 - **What its agents report while it works** reaches Claude Code and Codex in their turn. OpenCode, Antigravity and Devin get it when their own turn is over, so a report never cuts what they are about to start. What you write reaches them at the next step, as before.
 - What a harness says after its turn isn't shown, but for what it says [once its own subagents are done](#its-own-subagents).
 
