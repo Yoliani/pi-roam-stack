@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0]
+
+- **Projects and Chats fold.** A press on the heading hides everything under it, another shows it again, each on its own.
+  Both are open at first, and each of your devices remembers how you left them.
+- A folded heading says how many it has, and a dot beside its name says when something in it waits for you, failed, is back
+  from a snooze, works or has a new answer. Its menu stays.
+- The chat on screen stays in sight below its folded heading, one in a project with the project's name above it.
+
 ## [0.7.1]
 
 - Works together with the Sandboxes plugin, whichever of the two you install first: its menu on New lists your other
