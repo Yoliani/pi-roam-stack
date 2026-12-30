@@ -3,88 +3,32 @@
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { componentOf, homePath, PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
-import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { homePath } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Captain } from "../contract.ts";
 import { CaptainOrder } from "../preferences.ts";
 import { makeCaptain } from "./captain-world.node.ts";
-
-const PHONE = { width: 402, height: 874, phone: true };
-const BUILT_INS = "things environments sessions transcript mentions layout coding commands providers preferences".split(
-	" ",
-);
-
-/** The title bar is the chrome's, which isn't here: its items stand in the page, the sidebar's button on a phone too. */
-const BAR = [componentOf(TitleBarItem, ({ children }) => <>{children}</>)];
-
-const App = () => <PageView current page={usePageView()} />;
-
-const items = () => [...document.querySelectorAll<HTMLElement>("[data-captains] [data-captain]")];
-const names = () => items().map((item) => item.querySelector("[data-coding-row-name]")?.textContent ?? "");
-const listed = (...wanted: string[]) => waitFor(() => assert.deepEqual(names(), wanted));
-const itemOf = (name: string) => items()[names().indexOf(name)]!;
-const linkOf = (name: string) => itemOf(name).querySelector<HTMLElement>("[data-coding-row]")!;
-
-/** The coding app with captains Anchor, Beacon and Compass, none of them open. */
-async function opened() {
-	const page = await componentPage({
-		as: "owner",
-		address: homePath([], CodingApp),
-		builtIns: BUILT_INS,
-		components: BAR,
-	});
-	const made: Record<string, WorkspaceId> = {};
-	for (const name of ["Compass", "Anchor", "Beacon"]) {
-		const { captain } = await makeCaptain(page.team);
-		await page.things.renameWorkspace({ workspace: captain, name });
-		made[name] = captain;
-	}
-	page.render(<App />);
-	await listed("Anchor", "Beacon", "Compass");
-	await page.loaded();
-	return { page, made };
-}
-
-const mine = (page: ComponentPage) => page.host.get(MyPreferences, { key: CaptainOrder.name }, context);
-const kept = async (page: ComponentPage, made: Record<string, WorkspaceId>) => {
-	const { value } = await until((await mine(page)).current, () => true, context);
-	return (value as WorkspaceId[]).map((id) => Object.keys(made).find((name) => made[name] === id));
-};
-
-/** Holds captain `name` with the mouse over a point `share` down captain `over`. */
-async function drag(page: ComponentPage, name: string, over: string, share: number) {
-	const { mouse } = page.user;
-	await mouse.move(linkOf(name));
-	await mouse.down();
-	const from = linkOf(name).getBoundingClientRect();
-	await mouse.move({ x: from.left + 20, y: from.top + 25 });
-	const box = itemOf(over).getBoundingClientRect();
-	const to = { x: box.left + 60, y: box.top + box.height * share };
-	// The browser says "enter" at the first move over an element, and "over" only from the second one on.
-	for (let move = 0; move < 4; move++) await mouse.move(to);
-}
-
-/** The titles of the row's menu for its place in the list, once it is open. */
-async function menuOf(page: ComponentPage, name: string) {
-	await page.user.hover(linkOf(name));
-	await page.user.click(itemOf(name).querySelector("[data-coding-more]")!);
-	const all = () => [...document.querySelectorAll<HTMLElement>("[data-coding-action]")];
-	await waitFor(() => assert.ok(all().some((each) => each.dataset.codingAction === "edgardo.captains.settings")));
-	return all()
-		.map((each) => each.textContent ?? "")
-		.filter((title) => /^(Move (up|down)|Sort captains by name)$/.test(title));
-}
-const menuClosed = () => waitFor(() => assert.ok(document.querySelector("[data-coding-action]") === null));
-async function pick(page: ComponentPage, title: string) {
-	await page.user.click(page.screen.getByText(title));
-	await menuClosed();
-}
+import {
+	App,
+	BUILT_INS,
+	drag,
+	itemOf,
+	kept,
+	linkOf,
+	listed,
+	menuClosed,
+	menuOf,
+	mine,
+	names,
+	opened,
+	PHONE,
+	pick,
+} from "./in-sidebar.tsx";
 
 it("moves a captain by a drag, with a line where it lands, and keeps it for the next time", async () => {
 	const { page, made } = await opened();
@@ -148,15 +92,17 @@ it("moves an open crew with its captain, whose fold still works", async () => {
 
 it("moves a captain from its row's menu, only where it can go, and sorts by name again", async () => {
 	const { page, made } = await opened();
-	assert.deepEqual(await menuOf(page, "Anchor"), ["Move down"]);
+	assert.deepEqual(await menuOf(page, "Anchor"), ["Move down", "New group…"]);
 	await pick(page, "Move down");
 	await listed("Beacon", "Anchor", "Compass");
-	assert.deepEqual(await menuOf(page, "Anchor"), ["Move up", "Move down", "Sort captains by name"]);
+	assert.deepEqual(await menuOf(page, "Anchor"), ["Move up", "Move down", "New group…", "Sort captains by name"]);
 	await pick(page, "Move down");
 	await listed("Beacon", "Compass", "Anchor");
-	assert.deepEqual(await menuOf(page, "Anchor"), ["Move up", "Sort captains by name"]);
+	assert.deepEqual(await menuOf(page, "Anchor"), ["Move up", "New group…", "Sort captains by name"]);
 	await pick(page, "Move up");
 	await listed("Beacon", "Anchor", "Compass");
+	// The menu before gives the focus back a moment after it is gone, and would take it from the next one.
+	await waitFor(() => assert.ok(itemOf("Anchor").contains(document.activeElement)));
 	// With the keyboard alone; the focus stays with the captain.
 	linkOf("Compass").focus();
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
@@ -172,7 +118,7 @@ it("moves a captain from its row's menu, only where it can go, and sorts by name
 	await pick(page, "Sort captains by name");
 	await listed("Anchor", "Beacon", "Compass");
 	await waitFor(async () => assert.deepEqual(await kept(page, made), []));
-	assert.deepEqual(await menuOf(page, "Beacon"), ["Move up", "Move down"]);
+	assert.deepEqual(await menuOf(page, "Beacon"), ["Move up", "Move down", "New group…"]);
 	await page.user.keyboard("{Escape}");
 	await menuClosed();
 });

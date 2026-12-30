@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0]
+
+- **Groups for your captains.** Press **New group…** in a captain's row menu and give the group a name. Move others there from their menus, or drag them with the mouse. Captains in no group stand below, under **Ungrouped**; without a group, or with every captain in one, that label isn't there.
+- Press a group's name to fold it away. Folded, it shows how many captains it has and whether one of them, or its crew, waits for you or works. The captain on screen stays in sight.
+- The dots beside the name rename the group, move it or remove it. Removing it never touches its captains.
+- The groups are yours alone and the same on all your devices; which are folded is each device's own. Your order of the captains stays as it is, and **Move up** and **Move down** now stay inside a group.
+
 ## [0.14.0]
 
 - **Proof of work.** Under a crew session's report the captain now reads which checks really ran (tests, type checks, linters, page tests and a project's own check), how each last ended, and whether files changed after it. It is read from the session's transcript, not from what the session says, and by fixed rules: no model is asked and nothing is spent.
