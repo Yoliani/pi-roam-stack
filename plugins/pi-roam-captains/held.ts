@@ -88,7 +88,8 @@ export function serveHeldReports(host: FacetHost<PiRoamPrincipal>): void {
 				return Promise.all(
 					rows.map(async (row) => {
 						const { from, session, run, text } = row;
-						if (from === "goal") return row;
+						// A post is no report: nothing is claimed to be checked in it.
+						if (from === "goal" || from === "board") return row;
 						const checks = await reportedProof(runtime.value.host, session, run, root, async (proof) => {
 							if (from === "crew" && crew !== undefined) await keepProof(store, crew, session, proof, root);
 						});

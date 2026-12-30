@@ -31,10 +31,12 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { admits, BOARD, DAY, overlapsOf } from "./board.ts";
 import {
 	type AccessRole,
 	AccessWish,
 	type Changed,
+	ClaimedFile,
 	CrewId,
 	DEFAULT_LIMIT,
 	Files,
@@ -42,9 +44,13 @@ import {
 	GoalStatus,
 	GoalStep,
 	GoalTerms,
+	Got,
+	Post,
+	PostKind,
 	Progress,
 	ProofLine,
 	REST_AFTER,
+	ReadTo,
 	type Role,
 	type StepKind,
 } from "./contract.ts";
@@ -72,6 +78,12 @@ export const CaptainRow = obj({
 	/** How long it is quiet before it starts fresh, in ms; 0: never. And whether it has its quiet turn for that now. */
 	restAfter: int(),
 	resting: bool(),
+	/** The posts its crew may make in a day, 0: no board; its newest post, and how often anything of the board changed. */
+	boardCap: int(),
+	boardSeq: int(),
+	boardTick: int(),
+	/** What was said up to there is no news: the board was off since. */
+	boardSince: int(),
 });
 
 /** A captain as stored (see `CaptainRow`). */
@@ -97,8 +109,8 @@ export const HeldRow = obj({
 	away: bool(),
 	urgent: bool(),
 	sending: bool(),
-	/** `project`: of a session it follows, told only while it does. */
-	from: str<"crew" | "goal" | "project">(),
+	/** `project`: of a session it follows, told only while it does. `goal`: the plugin's own. `board`: a post, no report. */
+	from: str<"crew" | "goal" | "project" | "board">(),
 });
 
 /** What waits for a captain (see `HeldRow`). */
@@ -219,9 +231,32 @@ const Report = obj({
 	from: opt(str<"crew" | "project">()),
 });
 
+/** What a crew session holds. */
+export const ClaimRow = obj({
+	session: SessionId,
+	/** Its post, or 0 for one made while the board was full. */
+	seq: int(),
+	files: arr(ClaimedFile),
+	at: EpochMs,
+});
+export type ClaimRow = Static<typeof ClaimRow>;
+
+/** What a crew session got of the board; `apart`: a harness works in it, which the board doesn't reach. */
+export const BoardReadRow = obj({
+	session: SessionId,
+	read: union([ReadTo, nul()]),
+	posts: int(),
+	characters: int(),
+	apart: bool(),
+});
+export type BoardReadRow = Static<typeof BoardReadRow>;
+
+/** What wakes the captain with a post: the words it reads, and whether its chat is away. */
+const Wake = union([obj({ text: str(), name: str(), away: bool() }), nul()]);
+
 /** The captains' rows and those of the sessions they started. It checks no caller: the crew thing's methods decide. */
 export const CaptainStore = captainsPlugin.local("store", {
-	version: 10,
+	version: 11,
 	params: {},
 	members: {
 		captains: queries(CaptainRow, { ofCrew: obj({ crew: CrewId }) }),
@@ -337,6 +372,48 @@ export const CaptainStore = captainsPlugin.local("store", {
 		keepProof: method(obj({ crew: CrewId, line: ProofLine })),
 		/** Forgets it: it can't be known now. */
 		dropProof: method(obj({ session: SessionId })),
+		/** Sets how many posts a crew may make in a day. On again, nobody gets what was said before. */
+		setBoard: method(obj({ crew: CrewId, cap: int() })),
+		/**
+		 * Stores a post of a crew session, once per call, with its claim, and what it wakes the captain with. `crew`'s
+		 * sessions are `members`: a claim of any other ended. Refused past a limit, by which one; then a claim, or its end,
+		 * still counts. `full` is what the captain reads once the last one is made.
+		 */
+		post: method(
+			obj({
+				crew: CrewId,
+				members: arr(SessionId),
+				post: obj({
+					session: SessionId,
+					name: str(),
+					kind: PostKind,
+					text: str(),
+					files: arr(ClaimedFile),
+					to: arr(SessionId),
+					at: EpochMs,
+				}),
+				call: str(),
+				wake: Wake,
+				full: Wake,
+			}),
+			obj({
+				refused: str<"" | "off" | "crew" | "session">(),
+				overlaps: arr(obj({ session: SessionId, files: arr(str()) })),
+			}),
+		),
+		/** The newest posts of a crew before `before`, the newest first. */
+		posts: method(obj({ crew: CrewId, before: opt(int()), limit: int() }), arr(Post)),
+		/** How many posts count against the limit now. */
+		postsUsed: method(obj({ crew: CrewId, now: EpochMs }), int()),
+		/** Posts of a crew after `after`, the oldest first. */
+		postsSince: method(obj({ crew: CrewId, after: int() }), arr(Post)),
+		claims: method(obj({ crew: CrewId, members: arr(SessionId) }), arr(ClaimRow)),
+		boardReads: method(obj({ crew: CrewId }), arr(BoardReadRow)),
+		gotBoard: method(obj({ crew: CrewId, session: SessionId, got: Got, apart: opt(bool()) })),
+		/** Gives the captain questions to `session` that didn't reach it, once each. */
+		handOver: method(obj({ crew: CrewId, posts: arr(obj({ seq: int(), wake: Wake })), at: EpochMs })),
+		/** The questions only to others that no captain was woken with. */
+		askedOnly: method(obj({ crew: CrewId, session: SessionId, now: EpochMs }), arr(Post)),
 	},
 });
 
@@ -371,8 +448,17 @@ const CaptainsV4 = evolveTable(CaptainsV3, (t) =>
 const CaptainsV5 = evolveTable(CaptainsV4, (t) => t.add("decisions", str<DocumentId | "">({ default: "" })));
 
 /** Version 6: its fresh start once it is quiet, which those made before don't have. */
-const Captains = evolveTable(CaptainsV5, (t) =>
+const CaptainsV6 = evolveTable(CaptainsV5, (t) =>
 	t.add("restAfter", int({ default: 0 })).add("resting", bool({ default: false })),
+);
+
+/** Version 7: its crew's board, which those made before don't have. */
+const Captains = evolveTable(CaptainsV6, (t) =>
+	t
+		.add("boardCap", int({ default: 0 }))
+		.add("boardSeq", int({ default: 0 }))
+		.add("boardTick", int({ default: 0 }))
+		.add("boardSince", int({ default: 0 })),
 );
 
 export const Started = captainsPlugin.table("started", {
@@ -463,7 +549,7 @@ const Held = evolveTable(HeldV1, (t) =>
 		.add("away", bool({ default: true }))
 		.add("urgent", bool({ default: false }))
 		.add("sending", bool({ default: false }))
-		.add("from", str<"crew" | "goal" | "project">({ default: "crew" })),
+		.add("from", str<HeldRow["from"]>({ default: "crew" })),
 );
 
 const AmountOrNull = union([num(), nul()]);
@@ -542,6 +628,60 @@ const Proofs = captainsPlugin.table("proofs", {
 	indexes: { by_crew: ["crew", "at"] },
 });
 
+/** What crews said on their boards. */
+const Posts = captainsPlugin.table("posts", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		seq: int(),
+		/** `""`: the board's own line. */
+		session: str<SessionId | "">(),
+		name: str(),
+		kind: str<PostKind>(),
+		text: str(),
+		files: json(arr(str()), { version: 1 }),
+		to: json(arr(SessionId), { version: 1 }),
+		at: int<EpochMs>(),
+		/** The tool call it came from. */
+		call: str(),
+		/** A warning past a limit. */
+		extra: bool(),
+		/** Whether the captain was woken with it. */
+		woke: bool(),
+	},
+	key: ["crew", "seq"],
+});
+
+const Claims = captainsPlugin.table("claims", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		session: SessionId,
+		seq: int(),
+		files: json(arr(ClaimedFile), { version: 1 }),
+		at: int<EpochMs>(),
+	},
+	key: ["crew", "session"],
+});
+
+const BoardReads = captainsPlugin.table("board-reads", {
+	version: 1,
+	columns: {
+		crew: str<CrewId>(),
+		session: SessionId,
+		read: json(union([ReadTo, nul()]), { version: 1 }),
+		posts: int(),
+		characters: int(),
+		apart: bool(),
+	},
+	key: ["crew", "session"],
+});
+
+const postsOf = (crew: CrewId) =>
+	query(Posts)
+		.where((row) => eq(row.crew, crew))
+		.orderBy((row) => row.seq, "desc");
+
 const goalsOf = (crew: CrewId) =>
 	query(Goals)
 		.where((row) => eq(row.crew, crew))
@@ -579,6 +719,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const wishes = self.table(Wishes);
 		const tagged = self.table(Tagged);
 		const proofs = self.table(Proofs);
+		const posts = self.table(Posts);
+		const claims = self.table(Claims);
+		const boardReads = self.table(BoardReads);
 		type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
 		const all = async <T>(rows: AsyncIterable<T>): Promise<T[]> => {
 			const found: T[] = [];
@@ -600,6 +743,52 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				tx.delete(reported, { session, run: old.run });
 			tx.put(reported, { session, run, seq: (runs.at(-1)?.seq ?? 0) + 1 });
 			return true;
+		};
+		const ledBy = async (tx: Tx, crew: CrewId): Promise<CaptainRow | undefined> =>
+			(
+				await all(
+					tx.rows(
+						captains,
+						query(Captains).where((each) => eq(each.crew, crew)),
+					),
+				)
+			)[0];
+		/** Puts `added` behind `rows`, all that is kept for their captain; while its chat is away, the oldest go past `HELD_MAX`. */
+		const keep = (
+			tx: Tx,
+			rows: readonly HeldRow[],
+			added: readonly Omit<HeldRow, "seq" | "before" | "sending">[],
+		) => {
+			let seq = rows.at(-1)?.seq ?? 0;
+			const newest = added.map((row): HeldRow => ({ ...row, seq: ++seq, before: 0, sending: false }));
+			for (const row of newest) tx.put(held, row);
+			// Only while its chat is away do reports pile up; those on their way may have arrived already.
+			if (newest.at(-1)?.away !== true) return;
+			const waiting = [...rows.filter(({ sending }) => !sending), ...newest];
+			let characters = waiting.reduce((sum, { text }) => sum + text.length, 0);
+			let first = 0;
+			let before = waiting[0]!.before;
+			while (
+				first < waiting.length - 1 &&
+				(waiting.length - first > HELD_MAX.reports || characters > HELD_MAX.characters)
+			) {
+				const { captain, seq, text } = waiting[first++]!;
+				tx.delete(held, { captain, seq });
+				characters -= text.length;
+				before += 1 + waiting[first]!.before;
+			}
+			// The oldest left says how many are gone.
+			if (first > 0) tx.put(held, { ...waiting[first]!, before });
+		};
+		type StoredPost = RowOf<ColumnsOf<typeof Posts>>;
+		/** Posts of `crew` after `after`, the newest first, as far back as `BOARD.kept` goes. */
+		const postsAfter = async (tx: Tx, crew: CrewId, isAfter: (row: StoredPost) => boolean) => {
+			const found: StoredPost[] = [];
+			for await (const row of tx.rows(posts, postsOf(crew))) {
+				if (!isAfter(row)) break;
+				found.push(row);
+			}
+			return found;
 		};
 		type StoredGoal = RowOf<ColumnsOf<typeof Goals>>;
 		/** The goals of `crew`, the newest first. */
@@ -679,6 +868,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						decisions: "",
 						restAfter: REST_AFTER,
 						resting: false,
+						boardCap: BOARD.cap,
+						boardSeq: 0,
+						boardTick: 0,
+						boardSince: 0,
 					});
 					return null;
 				}, ctx),
@@ -741,6 +934,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					tx.deleteWhere(followed, (row) => eq(row.crew, crew));
 					tx.deleteWhere(proofs, (row) => eq(row.crew, crew));
+					tx.deleteWhere(posts, (row) => eq(row.crew, crew));
+					tx.deleteWhere(claims, (row) => eq(row.crew, crew));
+					tx.deleteWhere(boardReads, (row) => eq(row.crew, crew));
 					// One whose place is archived is still to be taken back once that is restored.
 					for (const { captain, place, cleared } of await all(
 						tx.rows(
@@ -774,6 +970,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(reported, (row) => eq(row.session, session));
 					tx.delete(spendings, { session });
 					tx.delete(proofs, { session });
+					tx.deleteWhere(claims, (row) => eq(row.session, session));
+					tx.deleteWhere(boardReads, (row) => eq(row.session, session));
 					return null;
 				}, ctx),
 			followedOf: ({ crew }, ctx) => self.tx((tx) => all(tx.rows(followed, followedOf(crew))), ctx),
@@ -924,26 +1122,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// Those the version before kept are not among the remembered runs.
 					if (rows.some(({ session, run }) => session === report.session && run === report.run)) return null;
 					if (!(await remember(tx, report.session, report.run))) return null;
-					const seq = (rows.at(-1)?.seq ?? 0) + 1;
-					const newest: HeldRow = { ...report, seq, before: 0, sending: false, from: report.from ?? "crew" };
-					tx.put(held, newest);
-					// Only while its chat is away do reports pile up; those on their way may have arrived already.
-					if (!report.away) return null;
-					const waiting = [...rows.filter(({ sending }) => !sending), newest];
-					let characters = waiting.reduce((sum, { text }) => sum + text.length, 0);
-					let first = 0;
-					let before = waiting[0]!.before;
-					while (
-						first < waiting.length - 1 &&
-						(waiting.length - first > HELD_MAX.reports || characters > HELD_MAX.characters)
-					) {
-						const { captain, seq, text } = waiting[first++]!;
-						tx.delete(held, { captain, seq });
-						characters -= text.length;
-						before += 1 + waiting[first]!.before;
-					}
-					// The oldest left says how many are gone.
-					if (first > 0) tx.put(held, { ...waiting[first]!, before });
+					keep(tx, rows, [{ ...report, from: report.from ?? "crew" }]);
 					return null;
 				}, ctx),
 			skip: ({ session, run }, ctx) =>
@@ -959,9 +1138,20 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const [first] = rows;
 					if (first === undefined) return null;
 					if (rows.some(({ sending, urgent }) => sending || urgent)) return 0;
-					const due = Math.min(first.heldAt + TOGETHER.most, rows.at(-1)!.heldAt + TOGETHER.quiet);
-					// Never longer than `quiet`, also when the clock was set back.
-					return Math.max(0, Math.min(due - now, TOGETHER.quiet));
+					/** Until those of one kind are to go: never longer than `quiet`, also when the clock was set back. */
+					const until = (own: readonly HeldRow[], { quiet, most }: { quiet: number; most: number }) =>
+						own.length === 0
+							? Number.POSITIVE_INFINITY
+							: Math.max(0, Math.min(Math.min(own[0]!.heldAt + most, own.at(-1)!.heldAt + quiet) - now, quiet));
+					const isPost = ({ from }: HeldRow) => from === "board";
+					// What goes first takes the others along.
+					return Math.min(
+						until(
+							rows.filter((row) => !isPost(row)),
+							TOGETHER,
+						),
+						until(rows.filter(isPost), BOARD.wake),
+					);
 				}, ctx),
 			take: ({ captain }, ctx) =>
 				self.tx(async (tx) => {
@@ -1138,6 +1328,165 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.delete(proofs, { session });
 					return null;
 				}, ctx),
+			setBoard: ({ crew, cap }, ctx) =>
+				self.tx(async (tx) => {
+					const led = await ledBy(tx, crew);
+					if (led === undefined) return null;
+					const isBack = led.boardCap === 0 && cap > 0;
+					// Old claims would warn of work long over; whoever is at work claims anew.
+					if (isBack) tx.deleteWhere(claims, (row) => eq(row.crew, crew));
+					const patch = {
+						...{ boardCap: cap, boardTick: led.boardTick + 1 },
+						...(isBack ? { boardSince: led.boardSeq } : {}),
+					};
+					tx.update(captains, { captain: led.captain }, patch);
+					return null;
+				}, ctx),
+			post: ({ crew, members, post, call, wake, full }, ctx) =>
+				self.tx(async (tx) => {
+					const { session, kind, at } = post;
+					const led = await ledBy(tx, crew);
+					if (led === undefined || led.boardCap === 0) return { refused: "off" as const, overlaps: [] };
+					const recent = await postsAfter(tx, crew, (row) => at - row.at < DAY);
+					const holds = await all(
+						tx.rows(
+							claims,
+							query(Claims).where((row) => eq(row.crew, crew)),
+						),
+					);
+					const rows = await all(tx.rows(held, heldOf(led.captain)));
+					const overlaps =
+						kind === "claim"
+							? holds
+									.filter((row) => row.session !== session && members.includes(row.session))
+									.map((row) => ({ session: row.session, files: overlapsOf(post.files, row.files) }))
+									.filter(({ files }) => files.length > 0)
+							: [];
+					if (recent.some((row) => row.session === session && row.call === call))
+						return { refused: "" as const, overlaps };
+					const may = admits(recent, { session, kind, cap: led.boardCap, now: at });
+					const refused = typeof may === "string" ? may : ("" as const);
+					let seq = led.boardSeq;
+					const news: Parameters<typeof keep>[2][number][] = [];
+					/** Stores one, and wakes the captain with it. */
+					const put = (row: Omit<StoredPost, "crew" | "seq" | "woke">, woken: Static<typeof Wake>) => {
+						tx.put(posts, { ...row, crew, seq: ++seq, woke: woken !== null });
+						if (seq > BOARD.kept) tx.delete(posts, { crew, seq: seq - BOARD.kept });
+						const { captain, session: chat } = led;
+						if (woken === null || chat === "") return;
+						const isOwn = row.session === "";
+						const by = row.session === "" ? chat : row.session;
+						// The board's own line is the plugin's, as a goal's news is.
+						const from = isOwn ? ("goal" as const) : ("board" as const);
+						const kept = {
+							captain,
+							session: by,
+							run: `post:${seq}`,
+							heldAt: at,
+							urgent: false,
+							from,
+						};
+						news.push({ ...kept, ...woken });
+					};
+					if (typeof may !== "string") {
+						const files = post.files.map(({ shown }) => shown);
+						put({ ...post, files, call, extra: may.extra }, wake);
+					}
+					// The card must not say who holds what wrongly, also when nobody is told.
+					for (const row of holds)
+						if (
+							!members.includes(row.session) ||
+							(row.session === session && (kind === "claim" || kind === "done"))
+						)
+							tx.delete(claims, { crew, session: row.session });
+					if (kind === "claim" && post.files.length > 0)
+						tx.put(claims, { crew, session, seq: refused === "" ? seq : 0, files: post.files, at });
+					if (typeof may !== "string" && may.full)
+						put(
+							{ session: "", name: "", kind: "full", text: "", files: [], to: [], at, call: "", extra: false },
+							full,
+						);
+					if (news.length > 0) keep(tx, rows, news);
+					tx.update(captains, { captain: led.captain }, { boardSeq: seq, boardTick: led.boardTick + 1 });
+					return { refused, overlaps };
+				}, ctx),
+			posts: ({ crew, before, limit }, ctx) =>
+				self.tx(async (tx) => {
+					const found: Post[] = [];
+					for await (const row of tx.rows(posts, postsOf(crew))) {
+						if (before !== undefined && row.seq >= before) continue;
+						if (found.length === limit) break;
+						found.push(postOf(row));
+					}
+					return found;
+				}, ctx),
+			postsUsed: ({ crew, now }, ctx) =>
+				self.tx(
+					async (tx) =>
+						(await postsAfter(tx, crew, (row) => now - row.at < DAY)).filter(
+							({ kind, extra }) => kind !== "full" && !extra,
+						).length,
+					ctx,
+				),
+			postsSince: ({ crew, after }, ctx) =>
+				self.tx(async (tx) => (await postsAfter(tx, crew, (row) => row.seq > after)).map(postOf).reverse(), ctx),
+			claims: ({ crew, members }, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(
+						tx.rows(
+							claims,
+							query(Claims).where((row) => eq(row.crew, crew)),
+						),
+					);
+					return rows
+						.filter(({ session }) => members.includes(session))
+						.map(({ crew: _crew, ...claim }) => claim)
+						.sort((a, b) => a.at - b.at);
+				}, ctx),
+			boardReads: ({ crew }, ctx) =>
+				self.tx(async (tx) => {
+					const rows = await all(
+						tx.rows(
+							boardReads,
+							query(BoardReads).where((row) => eq(row.crew, crew)),
+						),
+					);
+					return rows.map(({ crew: _crew, ...row }) => row);
+				}, ctx),
+			gotBoard: ({ crew, session, got, apart }, ctx) =>
+				self.tx(async (tx) => {
+					const known = await tx.get(boardReads, { crew, session });
+					const row = { crew, session, ...got, apart: apart ?? known?.apart ?? false };
+					if (known !== undefined && JSON.stringify(known) === JSON.stringify(row)) return null;
+					const led = await ledBy(tx, crew);
+					tx.put(boardReads, row);
+					if (led !== undefined) tx.update(captains, { captain: led.captain }, { boardTick: led.boardTick + 1 });
+					return null;
+				}, ctx),
+			askedOnly: ({ crew, session, now }, ctx) =>
+				self.tx(
+					async (tx) =>
+						(await postsAfter(tx, crew, (row) => now - row.at < DAY))
+							.filter(({ kind, woke, to }) => kind === "question" && !woke && to.includes(session))
+							.map(postOf),
+					ctx,
+				),
+			handOver: ({ crew, posts: asked, at }, ctx) =>
+				self.tx(async (tx) => {
+					const led = await ledBy(tx, crew);
+					if (led === undefined || led.session === "") return null;
+					const rows = await all(tx.rows(held, heldOf(led.captain)));
+					const news: Parameters<typeof keep>[2][number][] = [];
+					for (const { seq, wake } of asked) {
+						const row = await tx.get(posts, { crew, seq });
+						if (row === undefined || row.woke || row.session === "" || wake === null) continue;
+						tx.put(posts, { ...row, woke: true });
+						const kept = { captain: led.captain, session: row.session, run: `post:${seq}`, heldAt: at };
+						news.push({ ...kept, ...wake, urgent: false, from: "board" });
+					}
+					if (news.length > 0) keep(tx, rows, news);
+					return null;
+				}, ctx),
 		};
 	});
 }
@@ -1152,6 +1501,13 @@ const SETTLED: {
 	active: { paused: "paused", ended: "ended" },
 	paused: { active: "resumed", ended: "ended" },
 };
+
+/** Post `row` as the crew and the page see it; the board's own line is by nobody. */
+const postOf = ({ seq, session, name, kind, text, files, to, at }: RowOf<ColumnsOf<typeof Posts>>): Post => ({
+	...{ seq, name, kind, text, files, to, at },
+	// Cast: `""` names no session, and equals none.
+	session: session as SessionId,
+});
 
 /** Goal `row` as the captain and the page see it. */
 function goalOf(row: RowOf<ColumnsOf<typeof Goals>>): Goal {

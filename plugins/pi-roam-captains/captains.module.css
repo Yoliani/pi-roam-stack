@@ -1078,7 +1078,118 @@
 	color: var(--semantic-color-text-primary);
 }
 
+/* The crew's board: what stands under a session, the overlaps, and what was said. */
+.boardLine,
+.boardNote {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.boardLine {
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	padding-block: var(--semantic-dimension-space-gap-x-small);
+}
+
+.boardNote {
+	padding-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.boardFull {
+	margin: 0;
+	padding-block-end: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.overlaps,
+.posts {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.overlaps li,
+.posts li {
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	overflow-wrap: anywhere;
+}
+
+.posts li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+}
+
+.overlaps p,
+.posts p {
+	margin: 0;
+}
+
+.posts p,
+.posts code {
+	grid-column: 1 / -1;
+	white-space: pre-wrap;
+}
+
+.overlaps code,
+.posts code {
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-font-size-ui-tertiary, 0.75rem);
+}
+
+.overlaps a {
+	color: inherit;
+	text-underline-offset: 0.2em;
+}
+
+.postHead b {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.postHead b[data-tone="bad"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.boardMore {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.boardMore:empty {
+	display: none;
+}
+
+.boardNews {
+	padding-inline: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.boardNews svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.boardNews[aria-expanded="false"] svg {
+	rotate: -90deg;
+}
+
 @media (width < 48rem) {
+	.boardNews {
+		min-block-size: 2.75rem;
+	}
+
 	.member {
 		min-block-size: 3rem;
 	}

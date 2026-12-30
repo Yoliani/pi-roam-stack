@@ -409,6 +409,78 @@ export const SessionProof = captainsPlugin.remote("proof", {
 /** The tool call a request comes from: the same call seen again places nothing twice. */
 const Call = str({ min: 1, max: 100 });
 
+/**
+ * What a post is: a claim of files, something found, a warning, work others can take, a question, or that a part is done.
+ * `full` is the board's own line that its limit is reached.
+ */
+export const PostKind = oneOf("claim", "note", "warning", "patch", "question", "done", "full");
+export type PostKind = Static<typeof PostKind>;
+
+/** The most posts within 24 hours a person may let a crew make. */
+export const BOARD_MAX = 500;
+
+/** The posts a crew may make within 24 hours; 0: it has no board. */
+export const BoardCap = int({ min: 0, max: BOARD_MAX });
+
+/** The most of one post. */
+export const POST_MAX = { text: 1_000, files: 20, file: 500, to: 5 } as const;
+
+const POST = {
+	seq: int(),
+	session: SessionId,
+	name: str(),
+	kind: PostKind,
+	text: str(),
+	files: arr(str()),
+	to: arr(SessionId),
+	at: EpochMs,
+};
+
+/** A post on the crew's board; `name`: its session's then, `to`: nobody for all, `files`: as they are shown. */
+export const Post = obj(POST);
+export type Post = Static<typeof Post>;
+
+/** How far a session has read: all up to `upTo`, and those `ahead` of it. */
+export const ReadTo = obj({ upTo: int(), ahead: arr(int()) });
+export type ReadTo = Static<typeof ReadTo>;
+
+const GOT = { read: union([ReadTo, nul()]), posts: int({ min: 0 }), characters: int({ min: 0 }) };
+
+/** What a session got of the board in all, as its own worker counts it. */
+export const Got = obj(GOT);
+export type Got = Static<typeof Got>;
+
+/** A claimed file: as it is shown, and where it lies, by each key that tells its repository or its disk. */
+export const ClaimedFile = obj({
+	shown: str({ min: 1, max: 2_000 }),
+	at: arr(obj({ key: str({ max: 100 }), path: str({ max: 2_000 }) }), { max: 4 }),
+});
+export type ClaimedFile = Static<typeof ClaimedFile>;
+
+/** A post on its way to a session; `overlaps`: of what it claims, what meets the reader's own claim. */
+export const News = obj({ ...POST, mine: bool(), overlaps: arr(str()) });
+export type News = Static<typeof News>;
+
+/** What a session gets now; `left`: how many wait for the next time, `old`: how many it isn't told any more. */
+export const Delivery = obj({ news: arr(News), read: ReadTo, left: int(), old: int() });
+export type Delivery = Static<typeof Delivery>;
+
+/** The board as people and agents read it. */
+export const BoardNow = obj({
+	cap: BoardCap,
+	/** How many of them were made within 24 hours. */
+	used: int(),
+	/** The newest first; `next`: pass it as `before` for those before. */
+	posts: arr(Post),
+	next: union([int(), nul()]),
+	claims: arr(obj({ session: SessionId, name: str(), files: arr(str()), at: EpochMs, atWork: bool() })),
+	overlaps: arr(obj({ sessions: arr(obj({ session: SessionId, name: str() })), files: arr(str()) })),
+	/** The crew sessions it doesn't reach: a harness works there, or it is a verifier. */
+	apart: arr(obj({ session: SessionId, name: str(), why: oneOf("harness", "verifier") })),
+	delivered: obj({ posts: int(), characters: int() }),
+});
+export type BoardNow = Static<typeof BoardNow>;
+
 const START = { name: Name, brief: Message, location: opt(LocationChoiceInput), model: opt(ModelChoice) };
 
 /**
@@ -741,7 +813,7 @@ export const CrewKindV10 = CrewKindV9.evolve((e) =>
 );
 
 /** Version 11: what a session's transcript shows of its checks. */
-export const CrewKind = CrewKindV10.evolve((e) =>
+export const CrewKindV11 = CrewKindV10.evolve((e) =>
 	e
 		/** Changes whenever what is kept of them does. */
 		.addState("checked", int())
@@ -783,6 +855,82 @@ export const CrewKind = CrewKindV10.evolve((e) =>
 				"directed",
 				"proof",
 			],
+		}),
+);
+
+/** Version 12: the crew's message board, whose limit people at Editor set. */
+export const CrewKind = CrewKindV11.evolve((e) =>
+	e
+		/**
+		 * Its limit, its newest post, and what changes whenever any of it does. A verifier gets the limit alone, which says
+		 * that there is a board.
+		 */
+		.addState("boardNow", obj({ cap: BoardCap, seq: int(), tick: int() }))
+		/** For people, the captain's own agent and its crew's but verifiers. */
+		.addMethod("board", obj({ before: opt(int({ min: 1 })), limit: opt(int({ min: 1, max: 50 })) }), BoardNow)
+		/** Posts as the calling crew session, once per call; a verifier's warning is answered as if nobody read it. */
+		.addMethod(
+			"post",
+			obj({
+				kind: PostKind,
+				text: str({ max: POST_MAX.text }),
+				files: arr(ClaimedFile, { max: POST_MAX.files }),
+				to: arr(SessionId, { max: POST_MAX.to }),
+				call: Call,
+			}),
+			obj({
+				overlaps: arr(obj({ session: SessionId, name: str(), files: arr(str()) })),
+				resting: arr(obj({ session: SessionId, name: str() })),
+			}),
+		)
+		/** What the calling crew session gets next, after what it got so far. */
+		.addMethod("news", Got, union([Delivery, nul()]))
+		/** What the calling crew session got so far, and whether a harness works in it, which the board doesn't reach. */
+		.addMethod("got", obj({ ...GOT, apart: bool() }), nul())
+		.addMethod("setBoard", obj({ cap: BoardCap }), nul())
+		.changeTick("read", {
+			gives: [
+				"captain",
+				"about",
+				"files",
+				"limit",
+				"role",
+				"goals",
+				"steps",
+				"spent",
+				"guarded",
+				"decisions",
+				"restAfter",
+				"resting",
+				"checked",
+				"checks",
+				"boardNow",
+				"board",
+			],
+		})
+		.changeTick("work", {
+			gives: [
+				...WORK,
+				"transcript",
+				"standing",
+				"track",
+				"reply",
+				"tagsLeft",
+				"decide",
+				"lookUp",
+				"mayRest",
+				"rest",
+				"learn",
+				"directed",
+				"proof",
+				"post",
+				"news",
+				"got",
+			],
+		})
+		.changeTick("edit", {
+			label: messages.message("tickEdit"),
+			gives: [...EDIT, "access", "giveAccess", "endAccess", "setRest", "hasRule", "unlearn", "setBoard"],
 		}),
 );
 

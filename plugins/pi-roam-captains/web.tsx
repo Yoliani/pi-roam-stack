@@ -8,6 +8,7 @@ import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/w
 import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { entryRenderer, SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { BoardLine } from "./board-card.tsx";
 import { CaptainMake } from "./captain-make.tsx";
 import { CaptainScreen } from "./captain-screen.tsx";
 import { CaptainSettings, CaptainSettingsRoute, captainRoute } from "./captain-settings.tsx";
@@ -21,7 +22,7 @@ import { captainsPlugin } from "./plugin.ts";
 import { CrewCardOffered } from "./preferences.ts";
 import { CAPTAIN_ROWS, CaptainsSection } from "./rail.tsx";
 import { LearnedLine, QuietLine, TakenBackLine, tagsOnPage } from "./tag-view.tsx";
-import { LearnedRule, QuietTurn, RuleTakenBack } from "./turns.ts";
+import { BoardNews, LearnedRule, QuietTurn, RuleTakenBack } from "./turns.ts";
 
 export default defineFacet((host, self) => {
 	captainComposer(host);
@@ -38,6 +39,7 @@ export default defineFacet((host, self) => {
 	self.contribute(SessionParts, [crewCardPart]);
 	tagsOnPage(self);
 	entryRenderer(self, QuietTurn, QuietLine);
+	entryRenderer(self, BoardNews, ({ entry }) => <BoardLine {...entry.data} />);
 	entryRenderer(self, LearnedRule, ({ entry }) => <LearnedLine {...entry.data} />);
 	entryRenderer(self, RuleTakenBack, ({ entry }) => <TakenBackLine {...entry.data} />);
 	preferenceView(self, {

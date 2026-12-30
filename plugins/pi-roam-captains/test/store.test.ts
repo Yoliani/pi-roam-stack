@@ -96,7 +96,8 @@ const firstFacet = defineFacet((host) => {
 });
 
 /** What no version before 0.7.0 stored. */
-const NO_SPENT = { spent: 0, unpriced: false, decisions: "", restAfter: 0, resting: false };
+const NO_BOARD = { boardCap: 0, boardSeq: 0, boardTick: 0, boardSince: 0 };
+const NO_SPENT = { spent: 0, unpriced: false, decisions: "", restAfter: 0, resting: false, ...NO_BOARD };
 
 const FILES = {
 	rules: ids.thing("d1", DocumentKind),
@@ -443,6 +444,7 @@ it("opens the store 0.7.0 wrote with its captains, faces, crews, goals and repor
 					decisions: "",
 					restAfter: 0,
 					resting: false,
+					...NO_BOARD,
 				});
 				assert.deepEqual(
 					captains.map((row) => [row?.name, row?.face, row?.session, row?.crewLimit]),
@@ -633,6 +635,62 @@ it("opens the store 0.12.0 wrote without any checks, and keeps the newest of a s
 				if (before === 0) return;
 				await store.dropProof({ session: ids.session("s77") }, context);
 				assert.deepEqual(await kept(), []);
+			});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("opens the store 0.15.0 wrote with nothing lost and no board, until a person turns it on", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "captains-store-"));
+	const path = join(folder, "store.db");
+	try {
+		const db = new DatabaseSync(path);
+		db.exec(await readFile(new URL("./old/store-0.15.0.sql", import.meta.url), "utf8"));
+		db.close();
+		const captain = ids.workspace("w1");
+		const helper = ids.session("s9");
+		const post = (kind: "claim" | "note", at: number) => ({
+			...{ session: helper, name: "Helper", kind, text: "Hello", to: [], at: epochOf(at) },
+			files: [{ shown: "src", at: [{ key: "k", path: "src" }] }],
+		});
+		for (const cap of [0, 25])
+			await on(path, defineFacet(serveStore), async (host) => {
+				const store = await storeOf(host);
+				const { crew, ...row } = (await store.of({ captain }, context))!;
+				assert.deepEqual(
+					[row.name, row.crewLimit, row.spent, row.decisions, row.restAfter, row.boardCap],
+					["Web", 9, 1_250_000, "d4", 7_200_000, cap],
+				);
+				assert.deepEqual(
+					(await store.waiting({ captain }, context)).map(({ run, text, from }) => [run, text.slice(0, 9), from]),
+					[
+						["goal:t1:1:2", "[A person", "goal"],
+						["8", "Report 8", "crew"],
+					],
+				);
+				assert.equal((await store.proofs.ofCrew.page({ crew }, 9, context)).items[0]?.passed, 2);
+				const members = [helper];
+				const wake = { wake: null, full: null };
+				const say = (kind: "claim" | "note", at: number, call: string) =>
+					store.post({ crew, members, post: post(kind, at), call, ...wake }, context);
+				if (cap === 0) {
+					assert.equal((await say("note", 100, "a")).refused, "off");
+					await store.setBoard({ crew, cap: 25 }, context);
+					assert.equal((await say("claim", 100, "a")).refused, "");
+					assert.equal((await say("claim", 100, "a")).refused, "", "tried again");
+					return;
+				}
+				assert.deepEqual(
+					(await store.posts({ crew, limit: 9 }, context)).map(({ seq, files }) => [seq, files]),
+					[[1, ["src"]]],
+				);
+				const claims = () => store.claims({ crew, members }, context);
+				assert.equal((await claims()).length, 1);
+				await store.setBoard({ crew, cap: 0 }, context);
+				await store.setBoard({ crew, cap: 50 }, context);
+				assert.deepEqual(await claims(), [], "on again, nobody holds what they held before");
+				assert.equal((await store.of({ captain }, context))?.boardSince, 1, "and what was said is no news");
 			});
 	} finally {
 		await rm(folder, { recursive: true, force: true });

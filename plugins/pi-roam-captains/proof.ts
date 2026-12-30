@@ -454,7 +454,7 @@ const FIELD = /(?<![\w-])([\w-]+)(["'] ?: ?["'])[^"']+/g;
 const LOGIN = /(?<!\S)(-u ?|--(?:proxy-)?user(?:=| ))(?:'[^']*:[^']*'|"[^"]*:[^"]*"|[^\s'":]*:[^\s'"]*)/g;
 const AUTHORISED = /\b(Bearer|Basic) +(?!\$)[^\s'"]+/gi;
 /** Beginnings that services give their keys. */
-const KEY_START =
+export const KEY_START =
 	/(?<![A-Za-z0-9])(?:(?:sk-|gh[opsur]_|github_pat_|xox[a-z]-|A[KS]IA|glpat-|AIza|hf_|[spr]k_(?:live|test)_)[\w-]{4,}|npm_[A-Za-z0-9]{6,}(?!\w)|eyJ[\w-]+\.[\w.-]+)/g;
 
 const isKeyName = (name: string) =>

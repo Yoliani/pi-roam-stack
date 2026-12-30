@@ -2,6 +2,12 @@
 
 ## [0.16.0]
 
+- **A message board for the crew.** Its sessions claim files, warn each other, hand over patches and ask, without going through the captain. What one posts reaches the others by itself after their next tool call, marked as a peer's note and no instruction. A post wakes no session.
+- **Overlaps on the crew's card:** where two sessions claimed the same files, also in different worktrees or clones of a repository. Under each session stands what it claims, and at the end what was posted and how much of it was delivered.
+- **The captain wakes only for what needs it:** warnings, and patches and questions that no session at work was asked. Several come as one.
+- **Verifiers don't see the board,** so that their check stays their own, but can still warn.
+- **A limit, as talk costs:** 100 posts within 24 hours. Change it or turn the board off in **Captain settings…**, **Message board**. New captains have a board. Those you have don't until you turn it on, and nothing changes for them.
+- Sessions on Claude Code, Codex and other harnesses can't take part; the card says so.
 - Other plugins on the server can ask which captains a person's words direct now (`edgardo.captains.steering`). It is the rule that decides who may tag a captain.
 
 ## [0.15.0]
