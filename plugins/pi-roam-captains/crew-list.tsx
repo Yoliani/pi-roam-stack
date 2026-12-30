@@ -98,6 +98,17 @@ export function More({ more }: { readonly more: (ctx: Context) => Promise<null> 
 	);
 }
 
+/** A crew session as the sidebar's row view takes it, below the row of its captain. */
+export const crewRow = (row: SessionRow, captain: RailRow): RailRow => ({
+	kind: "workspace",
+	workspace: row.workspace,
+	workspaceKind: row.kind,
+	name: row.name,
+	path: [...captain.path, row.workspace],
+	presence: row.presence,
+	access: undefined,
+});
+
 function CrewItem({
 	row,
 	captain,
@@ -107,18 +118,7 @@ function CrewItem({
 	readonly captain: RailRow;
 	readonly model: RailModel;
 }) {
-	const line = useMemo(
-		(): RailRow => ({
-			kind: "workspace",
-			workspace: row.workspace,
-			workspaceKind: row.kind,
-			name: row.name,
-			path: [...captain.path, row.workspace],
-			presence: row.presence,
-			access: undefined,
-		}),
-		[row, captain],
-	);
+	const line = useMemo(() => crewRow(row, captain), [row, captain]);
 	return (
 		<SideNavigation.Item data-captain-crew={row.workspace}>
 			<RailRowView model={model} row={line} />
