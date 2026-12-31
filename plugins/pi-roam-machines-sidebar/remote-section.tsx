@@ -14,7 +14,7 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
-import { SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { Capped } from "./capped.tsx";
 import { useKnown } from "./known.ts";
@@ -28,7 +28,7 @@ import { ProjectMenu } from "./project-menu.tsx";
 import type { RemoteProject, RemoteSession } from "./remote.ts";
 import { useRemoteList } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
-import { Status } from "./session-row.tsx";
+import { StateSign } from "./state-sign.tsx";
 
 /** The other Pi's sessions and projects under one machine; `slot` keeps its projects' folds. */
 export function RemoteMachineSessions({
@@ -60,12 +60,10 @@ export function RemoteMachineSessions({
 		href(RemotePlace, remoteRoute.format({ kind, root, machine, id }));
 	const session = (each: RemoteSession, level: number) => (
 		<div className={styles.remoteRow} data-remote-session={each.id} style={depth(level)}>
+			<Lead status={each.status} />
 			<OpenLink current={current === each.id} href={link("session", each.id)} name={each.name}>
-				{each.status !== undefined ? (
-					<SessionMark status={each.status} />
-				) : each.touchedAt === undefined ? null : (
-					<TimeAgo at={Number(each.touchedAt) as EpochMs} />
-				)}
+				<MachineLabel machine={machine} />
+				{each.touchedAt === undefined ? null : <TimeAgo at={Number(each.touchedAt) as EpochMs} />}
 			</OpenLink>
 		</div>
 	);
@@ -116,7 +114,12 @@ export function RemoteMachineSessions({
 	);
 }
 
-/** A session of another machine's Pi among this one's: its name and time, and under it what goes on and where. */
+/** Where its state sign stands; kept without one, so that every name starts in one column. */
+function Lead({ status }: { readonly status: RemoteSession["status"] }) {
+	return <span className={styles.remoteLead}>{status === undefined ? null : <StateSign status={status} />}</span>;
+}
+
+/** A session of another machine's Pi among this one's: its state sign, name, where it runs, and its time. */
 export function RemoteRow({
 	session,
 	machine,
@@ -133,13 +136,11 @@ export function RemoteRow({
 	return (
 		<div className={styles.remoteSession} data-remote-session={session.id} data-current={current ? "" : undefined}>
 			<div className={styles.remoteRow} style={depth(level)}>
+				<Lead status={session.status} />
 				<OpenLink current={current} href={href} name={session.name}>
+					<MachineLabel machine={machine} />
 					{session.touchedAt === undefined ? null : <TimeAgo at={Number(session.touchedAt) as EpochMs} />}
 				</OpenLink>
-			</div>
-			<div className={styles.detail}>
-				{session.status === undefined ? null : <Status of={session.status} />}
-				<MachineLabel machine={machine} />
 			</div>
 		</div>
 	);
@@ -211,11 +212,10 @@ export function Project({
 						<ProjectIcon project={project.id} />
 					</span>
 				)}
-				<OpenLink current={current} href={href} name={project.name}>
-					{open || status === undefined ? null : (
-						<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />
-					)}
-				</OpenLink>
+				<OpenLink current={current} href={href} name={project.name} />
+				{open || status === undefined ? null : (
+					<span aria-label={t(status)} className={styles.dot} data-inside={status} role="img" title={t(status)} />
+				)}
 				<ProjectMenu project={project} />
 				{adds ? (
 					<IconButton
@@ -229,7 +229,11 @@ export function Project({
 					</IconButton>
 				) : null}
 			</div>
-			{open ? children : null}
+			{open ? (
+				<div className={styles.nest} data-level={level + 1} style={depth(level + 1)}>
+					{children}
+				</div>
+			) : null}
 		</div>
 	);
 }

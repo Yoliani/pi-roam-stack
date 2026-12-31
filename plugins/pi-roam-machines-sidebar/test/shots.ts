@@ -2,7 +2,7 @@
 // Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
 // Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, SNOOZE=1 those of snoozed sessions,
-// FOLDS=1 those of Projects and Chats folded, MANY=1 measures about 300 sessions on four machines instead.
+// FOLDS=1 those of Projects and Chats folded, ROWS=1 those of every state a row has, MANY=1 measures about 300 sessions on four machines instead.
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -75,7 +75,8 @@ const page = await openPage(
 			}, ctx);
 			return { ...me, name: "Ana" };
 		},
-		viewport: { ...DESKTOP, width: 1280 },
+		// Design C draws at 1440 px; a phone at 390.
+		viewport: { ...DESKTOP, width: Number(process.env.WIDTH ?? 1440) },
 		colorScheme: "dark",
 		allowWarnings: "pictures only",
 		idleMs: 60_000,
@@ -417,7 +418,7 @@ try {
 		await shot("new");
 		await browser.type("[role=dialog] input", "atlas");
 		await shot("new-atlas");
-		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await browser.size({ ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 });
 		await page.open(home);
 		await browser.click("[data-coding-rail-open]");
 		await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
@@ -534,6 +535,96 @@ try {
 		await close();
 		process.exit(0);
 	}
+	if (process.env.ROWS) {
+		/** What a session's worker would say of it. */
+		const says = (of: string, state: "working" | "failed", reason?: string) =>
+			server.host.root(async (ctx) => {
+				const row = of as WorkspaceId;
+				const why = reason === undefined ? {} : { reason };
+				const run = state === "working" ? "busy" : "failed";
+				const summary = { run, busy: state === "working" ? 1 : 0, answeredAt: epochOf(0), main: ROOT_MAIN, ...why };
+				const touchedAt = epochOf(Date.now() - HOUR);
+				const facts = { row, touchedAt, attention: state, summary };
+				await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, facts as never, ctx);
+			}, context);
+		const seeds = await project("seed-shop");
+		const pages = await project("pages", undefined, seeds);
+		const photos = await project("photos", undefined, pages);
+		const notes = await project("field-notes");
+		const tint = (of: WorkspaceId, icon: string, color: string) => ({ project: of, icon, color });
+		await session(photos, "Spring catalogue", 0);
+		await says(await session(seeds, "Packing slip", 0.05), "working");
+		await session(seeds, "Stock count", 3);
+		await agentAsks(
+			server.host,
+			await session(seeds, "Refund mails", 0.1),
+			Question,
+			{
+				input: { question: "Refund in full?" },
+				why: "To go on",
+			},
+			context,
+		);
+		await says(await session(root, "Why is the build slow", 2), "failed", "the_model_gave_no_answer");
+		await session(root, "Letter to the landlord", 26);
+		await session(notes, "Frost dates", 0.7);
+		// Read once, then out of reach: what it had stays listed.
+		const sessions = [far("m1", "Tax letter", 4), far("m2", "Which bike lock", 5)];
+		const mini = await server.host.root(async (ctx) => {
+			const input = { pi: JSON.stringify({ sessions, projects: [] }) };
+			const things = await ctx.get(Things, {});
+			return (await makeThing(things, OtherMachine, { workspace: root, name: "mini", input, by }, ctx)).thing;
+		}, context);
+		await page.open(home);
+		await shows('[data-remote-session="m1"]');
+		await server.host.root(
+			async (ctx) => {
+				const at = { workspace: root, thing: mini as never };
+				const held = withTicks(await ctx.get(OtherMachine.contract, at), "edit");
+				await held!.setPi(
+					{ pi: JSON.stringify({ sessions: [], projects: [], why: "Connection timed out." }) },
+					ctx,
+				);
+			},
+			context,
+			{ principal: page.as },
+		);
+		await prefer("edgardo.machines.looks", [tint(seeds, "eco", "green"), tint(notes, "ac_unit", "blue")]);
+		for (const [name, view] of [
+			["rows", { ...DESKTOP, width: Number(process.env.WIDTH ?? 1440), height: 1400 }],
+			["rows-phone", { ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 }],
+		] as const) {
+			await browser.size(view);
+			await page.open(home);
+			if (name === "rows-phone") {
+				await shows("[data-coding-rail-open]");
+				await wait(600);
+				await browser.click("[data-coding-rail-open]");
+			}
+			await there(`document.querySelector('[data-sidebar-section="chats"]')?.textContent.includes("mini offline")`);
+			await shows('[data-session-detail="failed"]');
+			await both(name);
+		}
+		await browser.size({ ...DESKTOP, width: Number(process.env.WIDTH ?? 1440), height: 900 });
+		await page.open(home);
+		await shows('[data-session-detail="working"]');
+		await shows('[data-remote-session="m1"]');
+		for (const [name, words] of [
+			["rows-hover-one-line", "Stock count"],
+			["rows-hover-two-lines", "Packing slip"],
+		] as const) {
+			const at = JSON.parse(
+				(await browser.evaluate(
+					`(() => { const row = [...document.querySelectorAll("[data-coding-row-name]")].find((e) => e.textContent === ${JSON.stringify(words)}); const box = row.getBoundingClientRect(); return JSON.stringify([box.x + 4, box.y + box.height / 2]); })()`,
+				)) as string,
+			) as [number, number];
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+			await shot(name);
+		}
+		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
+		await close();
+		process.exit(0);
+	}
 	if (process.env.SNOOZE) {
 		const set = (row: string, mark: string, value: unknown) =>
 			server.host.root(
@@ -586,7 +677,7 @@ try {
 		};
 		const items = () =>
 			browser.evaluate(`[...document.querySelectorAll("[role=menuitem]")].map((e) => e.innerText).join(" | ")`);
-		await browser.size({ ...DESKTOP, width: 1280, height: 1250 });
+		await browser.size({ ...DESKTOP, width: Number(process.env.WIDTH ?? 1440), height: 1250 });
 		await page.open(home);
 		await ready();
 		await both("sidebar-folded");
@@ -642,7 +733,7 @@ try {
 			`[...document.querySelectorAll("[role=option]")].some((e) => e.textContent.includes("Plan the move"))`,
 		);
 		await shot("search");
-		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await browser.size({ ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 });
 		await page.open(home);
 		await browser.click("[data-coding-rail-open]");
 		await there(`document.querySelector('[data-sidebar-section="projects"]')?.checkVisibility() === true`);
@@ -652,7 +743,7 @@ try {
 		await page.open(`${home}&modal=edgardo.machines.snooze/${plan}`);
 		await shows("[data-snooze-choice]");
 		await both("window-phone");
-		await browser.size({ ...DESKTOP, width: 1280, height: 1250 });
+		await browser.size({ ...DESKTOP, width: Number(process.env.WIDTH ?? 1440), height: 1250 });
 		await prefer("edgardo.machines.by-machine", true);
 		await prefer("edgardo.machines.all-places", true);
 		await page.open(home);
@@ -714,7 +805,7 @@ try {
 		}, context);
 		await shows('[data-coding-title-mark="failed"]');
 		await shot("title-collapsed");
-		await browser.size({ ...PHONE, width: 402, height: 874 });
+		await browser.size({ ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 });
 		await page.open(`/at/w/${cart}?app=${CodingApp}`);
 		await shows("[data-coding-rail-open]");
 		await shot("title-phone");
@@ -855,7 +946,7 @@ try {
 	await shows("[data-project-member]");
 	await shot("project");
 	await browser.colorScheme("dark");
-	await browser.size({ ...PHONE, width: 402, height: 874 });
+	await browser.size({ ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 });
 	await shot("project-phone");
 	await page.open(home);
 	await browser.click("[data-coding-rail-open]");

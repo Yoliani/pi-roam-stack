@@ -50,8 +50,8 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
+	inline-size: var(--c-tile, 19px);
+	block-size: var(--c-tile, 19px);
 	color: var(--project-tint, inherit);
 	font-family: var(--semantic-font-family-ui, inherit);
 	font-size: 0.6875rem;
@@ -72,9 +72,9 @@
 	letter-spacing: normal;
 }
 
-/* A tile for the two that need one: letters, which else read as part of the name, and an emoji with a colour, which has
- * colours of its own. Not behind every icon: a filled shape is what the statuses have. */
-.look:is([data-shape="letters"], [data-shape="emoji"][data-project-tint]) {
+/* A project's picture stands on a tile of its own colour: letters, which else read as part of the name, an emoji with a
+ * colour, and any icon the person gave a colour. A wash, so the icon keeps its contrast as the plain ones do. */
+.look:is([data-shape="letters"], [data-project-tint]) {
 	border-radius: 0.3125rem;
 	background: color-mix(in oklab, var(--project-tint, var(--semantic-color-text-secondary)) 16%, transparent);
 }

@@ -155,11 +155,12 @@ export async function setMark(person: PersonId, session: string, mark: string, v
 /** Says of `session` what its worker would: that it works, failed, or answered. */
 export async function facts(
 	session: SessionId,
-	now: { attention?: "none" | "working" | "failed"; answeredAt?: number; touchedAt?: number },
+	now: { attention?: "none" | "working" | "failed"; answeredAt?: number; touchedAt?: number; reason?: string },
 ): Promise<void> {
-	const { attention = "none", answeredAt = 0, touchedAt = Date.now() } = now;
+	const { attention = "none", answeredAt = 0, touchedAt = Date.now(), reason } = now;
 	const run = attention === "working" ? "busy" : attention === "failed" ? "failed" : "idle";
-	const summary = { run, busy: Number(run === "busy"), answeredAt: epochOf(answeredAt), main: ROOT_MAIN } as const;
+	const why = reason === undefined ? {} : { reason };
+	const summary = { run, busy: Number(run === "busy"), answeredAt: epochOf(answeredAt), main: ROOT_MAIN, ...why };
 	await caseServer().host.root(async (ctx) => {
 		const row = { row: session, touchedAt: epochOf(touchedAt), attention, summary };
 		await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, row as never, ctx);

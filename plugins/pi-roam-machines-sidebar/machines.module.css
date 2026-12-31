@@ -2,6 +2,7 @@
  * not a level: what runs on it starts in the head's own column. */
 
 .machines {
+	--rail-step: var(--c-indent, 20px);
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -9,24 +10,29 @@
 
 /* Projects and Chats, one below the other. */
 .sections {
+	--rail-step: var(--c-indent, 20px);
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: 0.375rem;
 }
 
 /* Which machine a session runs on, where that isn't this one. */
 .onMachine {
 	display: inline-flex;
+	flex: 0 1 auto;
+	overflow: hidden;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: 0.25rem;
 	min-inline-size: 0;
 	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
 }
 
 .onMachine > svg {
 	flex: none;
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
 	color: var(--semantic-color-icon-secondary);
 }
 
@@ -34,10 +40,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.onMachine[data-offline] {
-	opacity: 0.6;
 }
 
 .foldRow {
@@ -64,9 +66,9 @@
 	flex: 1;
 	align-items: center;
 	justify-content: flex-start;
-	gap: var(--semantic-dimension-space-control-gap-large);
+	gap: 0.375rem;
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: var(--rail-row-start) 0;
 	color: var(--semantic-color-text-secondary);
@@ -205,20 +207,35 @@
 	}
 }
 
+/* What matters most inside a folded thing: Pi's own sign, a small glyph before the count. */
 .inside {
-	inline-size: var(--semantic-dimension-size-xx-small);
-	block-size: var(--semantic-dimension-size-xx-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-icon-information);
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.inside > svg,
+.inside > span {
+	display: inline-flex;
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .inside[data-inside="asks"] {
-	background: var(--semantic-color-text-on-secondary-fill-warning);
+	color: var(--semantic-color-icon-warning);
 }
 
-/* A folded project's stands on its icon's corner, as a machine's own status does. */
-.withAction > .inside,
-.project > .inside {
+.inside > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* A place with no row of its own keeps its dot on its icon's corner, as a machine's own status does. */
+.corner {
 	position: absolute;
 	inset-block-start: calc(var(--semantic-dimension-size-medium) / 2 + 0.125rem);
 	inset-inline-start: calc(
@@ -228,20 +245,51 @@
 		var(--semantic-dimension-size-icon) -
 		0.375rem
 	);
-	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
 	pointer-events: none;
 }
 
-.inside[data-inside="failed"] {
+.corner > .inside {
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
+}
+
+.corner > .inside > * {
+	display: none;
+}
+
+.corner > .inside[data-inside="asks"] {
+	background: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.corner > .inside[data-inside="failed"] {
 	background: var(--semantic-color-icon-negative);
 }
 
-.inside[data-inside="working"] {
+.corner > .inside[data-inside="working"] {
+	background: var(--semantic-color-icon-positive);
+}
+
+/* Another Pi's folded project: its dot (remote-section.tsx). */
+.dot {
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+}
+
+.dot[data-inside="failed"] {
+	background: var(--semantic-color-icon-negative);
+}
+
+.dot[data-inside="working"] {
 	background: var(--semantic-color-icon-positive);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.inside[data-inside="working"] {
+	.dot[data-inside="working"] {
 		animation: working 2.4s ease-in-out infinite;
 	}
 }
@@ -262,18 +310,6 @@
 
 .fold > .name {
 	flex: 0 1 auto;
-}
-
-.end > .inside {
-	display: block;
-}
-
-.end {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	font-weight: normal;
-	font-variant-numeric: tabular-nums;
 }
 
 .note {
@@ -299,7 +335,7 @@
 
 .more {
 	justify-content: flex-start;
-	min-block-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
@@ -359,7 +395,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-control-gap-large);
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 1) * var(--rail-step, 0px)) var(--rail-row-end);
 	border-radius: var(--semantic-dimension-radius-small);
 }
@@ -527,81 +563,171 @@
 	}
 }
 
+/* A session's line keeps more room for its end than another row's. */
+.session > :has(> [data-coding-row]) {
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) fit-content(55%);
+}
+
+/* A row's end: a session's machine where it runs elsewhere, its pull request, its flag, and the app's own time. */
+.end {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+.end > :last-child {
+	flex: none;
+}
+
+/* Pi's row puts ⋯ in place of its end's words while pointed at. A session's end has its pull request and, snoozed, the
+ * way back, so it stays and makes room for ⋯ then. The repeated classes go past the specificity of Pi's rule. */
+@media (hover: hover) and (width >= 48rem) {
+	.session.session.session.session :has(> .end):has(> .end) {
+		opacity: 1;
+	}
+
+	.session
+		> :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open])
+		.end {
+		padding-inline-end: calc(var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-x-small));
+	}
+}
+
+/* A snoozed row's way back (snooze.module.css hides it at rest). */
+@media (hover: hover) and (width >= 48rem) {
+	.session:is(:hover, :focus-within) [data-bring-back] {
+		position: relative;
+		opacity: 1;
+	}
+}
+
+/* A row with a second line is one row: its fill takes both, and a press anywhere on it opens it. The line gives up
+ * being the box its link covers, so the link covers the two. */
+.session:has(> .detail) {
+	position: relative;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.session:has(> .detail) > :has(> [data-coding-row]) {
+	position: static;
+}
+
+.session.session.session:has(> .detail) > :has(> [data-coding-row]) {
+	background: transparent;
+}
+
+.session:has(> .detail):has([data-active]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (hover: hover) {
+	.session:has(> .detail):not(:has([data-active])):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* The flag of a session that waits for you, before the time. Above the row's link, which covers the line, so that its
+ * tooltip is in reach; so are those of a return time and of what a working session does. */
+.flag {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	color: var(--semantic-color-icon-warning);
+}
+
+.flag > svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+/* A snoozed session's return time, at its row end, where a time stands. */
+.returns {
+	position: relative;
+	z-index: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	font-weight: normal;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The second quiet line, only while working or after a failure: the rest of the row's two-line height. */
 .detail {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
-	padding-block-end: var(--semantic-dimension-space-gap-small);
+	block-size: calc(var(--c-row-two, 46px) - var(--c-row, 30px));
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	line-height: 1rem;
 }
 
 .detail:empty {
 	display: none;
 }
 
+/* A project's row end: what matters most inside while folded, how many sessions it holds, and its fold sign. */
+.placeEnd {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	font-weight: normal;
+}
+
+.placeCount {
+	line-height: 1rem;
+}
+
+.foldSign {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.foldSign > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.foldSign[data-folded] {
+	rotate: -90deg;
+}
+
 .doing {
+	position: relative;
+	z-index: 1;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-/* The status in a word, its fill by what it asks of the person. */
-.label {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-background-fill-secondary-information);
-	color: var(--semantic-color-text-on-secondary-fill-information);
-}
-
-.label > svg {
-	inline-size: 0.75rem;
-	block-size: 0.75rem;
-}
-
-.label[data-session-status="asks"] {
-	background: var(--semantic-color-background-fill-secondary-warning);
-	color: var(--semantic-color-text-on-secondary-fill-warning);
-}
-
-.label[data-session-status="failed"] {
-	background: var(--semantic-color-background-fill-secondary-negative);
-	color: var(--semantic-color-text-on-secondary-fill-negative);
-}
-
-.label[data-session-status="unread"] {
-	background: var(--semantic-color-background-fill-secondary-positive);
-	color: var(--semantic-color-text-positive);
-}
-
-/* The label says the status: the row's own mark would say it twice. */
+/* A session that folds (All places) keeps the app's own mark at its end: the flag says what it would. */
 .session:has([data-session-status]) [data-coding-status] {
 	display: none;
-}
-
-.time {
-	flex: none;
-	font-variant-numeric: tabular-nums;
-}
-
-/* The pull request at the line's end, above the row's own link. */
-.detail > a {
-	position: relative;
-	z-index: 1;
-	margin-inline-start: auto;
-}
-
-/* Alone on its line it stands under the name. */
-.detail > a:first-child {
-	margin-inline-start: 0;
 }
 
 /* The older ones: one quiet line that folds them, the archived among them with their mark. */
@@ -609,7 +735,7 @@
 .archived {
 	justify-content: flex-start;
 	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
@@ -623,8 +749,9 @@
 
 .olderFold > svg {
 	flex: none;
-	inline-size: var(--semantic-dimension-size-x-small);
-	block-size: var(--semantic-dimension-size-x-small);
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	margin-inline-start: auto;
 	transition: rotate var(--semantic-transition-movement-disclosure);
 }
 
@@ -634,6 +761,31 @@
 
 .archived {
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* On a phone the rows this plugin draws itself are as high as the app's. */
+@media (width < 48rem) {
+	.sections :is(.remoteRow, .more, .olderFold, .archived, .note, .sectionFold),
+	.machines :is(.remoteRow, .more, .olderFold, .archived, .note) {
+		min-block-size: 44px;
+	}
+
+	/* Another Pi's session has no ⋯: its time still ends in the column of the others'. */
+	.remoteSession > .remoteRow {
+		padding-inline-end: calc(var(--rail-row-end) + 2.75rem);
+	}
+}
+
+/* The words that end a list, and a row's second line, stand where the names do, past the column of the state signs. */
+:is(.sections, .machines) :is(.note, .more, .olderFold),
+.session > .detail {
+	padding-inline-start: calc(
+		var(--rail-row-start) +
+		var(--rail-depth, 0) *
+		var(--rail-step, 0px) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-control-gap-large)
+	);
 }
 
 .archived > svg {
@@ -692,12 +844,12 @@
 	flex: 1;
 	align-items: center;
 	justify-content: flex-start;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: 0.375rem;
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: var(--rail-row-start) 0;
-	color: var(--semantic-color-text-secondary);
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: var(--semantic-font-weight-ui-selected);
 	text-align: start;
@@ -705,8 +857,8 @@
 
 .sectionFold > svg {
 	flex: none;
-	inline-size: 1rem;
-	block-size: 1rem;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
 	color: var(--semantic-color-icon-secondary);
 	transition: rotate var(--semantic-transition-movement-disclosure);
 }
@@ -715,12 +867,9 @@
 	rotate: -90deg;
 }
 
-/* What goes on in a folded one, beside its name: there the menu's dots never cover it. */
+/* What goes on in a folded one, at its end before the count: there the menu's dots never cover it. */
 .sectionFold > .inside {
-	flex: none;
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
 }
 
 .sectionCount {
@@ -728,6 +877,10 @@
 	margin-inline-start: auto;
 	font-weight: normal;
 	font-variant-numeric: tabular-nums;
+}
+
+.sectionFold > .inside + .sectionCount {
+	margin-inline-start: 0;
 }
 
 @media (hover: hover) {
@@ -769,4 +922,103 @@
 	.sectionHead[data-folded]:is(:hover, :has(> .action:is(:focus-visible, [data-popup-open]))) .sectionCount {
 		opacity: 0;
 	}
+}
+
+/* Design C's rows: one line in --c-row, 44 px on a phone; a project's and a session's alike. */
+.session > :has(> [data-coding-row]),
+.project > :first-child,
+.withAction > :first-child {
+	min-block-size: var(--c-row, 30px);
+}
+
+@media (width < 48rem) {
+	.session > :has(> [data-coding-row]),
+	.project > :first-child,
+	.withAction > :first-child {
+		min-block-size: 44px;
+	}
+
+	.fold {
+		min-block-size: 2.5rem;
+	}
+}
+
+/* A project's fold sign stands at its row's end, after its count: its tile stays at its start, hovered or not.
+ * The app's fold lead wraps its tile and its own chevron as two spans (rail-row-view.tsx). */
+.project > :first-child > [data-coding-fold] > span:first-child,
+.withAction > :first-child > [data-coding-fold] > span:first-child {
+	display: inline-flex;
+}
+
+.project > :first-child > [data-coding-fold] > span:first-child + span,
+.withAction > :first-child > [data-coding-fold] > span:first-child + span {
+	display: none;
+}
+
+/* A session on a machine that can't be reached now steps back, as its word says. */
+.session:has([data-on-machine][data-offline]) > :has(> [data-coding-row]),
+.remoteSession:has([data-on-machine][data-offline]) > .remoteRow,
+.remoteRow:has([data-on-machine][data-offline]) {
+	opacity: 0.72;
+}
+
+/* What is inside a project stands under a thin line, one --c-indent per level, three levels at most. */
+.nest {
+	position: relative;
+}
+
+.nest[data-level]::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(
+		var(--rail-row-start) +
+		(var(--rail-depth, 1) - 1) *
+		var(--rail-step, var(--c-indent, 20px)) +
+		var(--c-tile, 19px) /
+		2
+	);
+	inline-size: 1px;
+	background: var(--semantic-color-border-secondary);
+	pointer-events: none;
+}
+
+/* Snoozed's heading reads as Projects and Chats do. */
+.foldRow[data-kind="head"] > .fold {
+	color: var(--semantic-color-text-primary);
+}
+
+.foldRow[data-kind="head"] > .fold > .icon {
+	display: inline-flex;
+	inline-size: 0.9375rem;
+	block-size: 0.9375rem;
+}
+
+.foldRow[data-kind="head"] > .fold > .icon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* The working sign, centred where the other marks stand. */
+.working {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Another Pi's session row: its state sign where a picture would stand, as this Pi's rows have it. */
+.remoteLead {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.remoteLead > svg,
+.remoteLead > span {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
 }

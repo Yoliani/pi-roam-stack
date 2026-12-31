@@ -1,9 +1,9 @@
-// What the sidebar shows of snoozes: the folded group of those that are away, each with when it comes back; the mark of
-// one that is back, until it is opened; and what a place says whose sessions are all snoozed.
+// What the sidebar shows of snoozes: the folded group of those that are away, each with when it comes back at its
+// row's end; the pill of one that is back, until it is opened; and what a place says whose sessions are all snoozed.
 
 import { Button } from "@earendil-works/elanor-react";
 import { bool, type SelectionRow, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import type { RailAction, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ReactNode, useState } from "react";
 import { SnoozeIcon } from "./icons.tsx";
@@ -37,7 +37,7 @@ export function SnoozedGroup({
 	if (rows.length === 0) return null;
 	return (
 		<section aria-label={t("snoozed")} data-snoozed-count={rows.length} data-sidebar-section="snoozed">
-			<FoldLine end={rows.length} icon={<SnoozeIcon />} onToggle={setOpen} open={open} title={t("snoozed")} />
+			<FoldLine end={rows.length} head icon={<SnoozeIcon />} onToggle={setOpen} open={open} title={t("snoozed")} />
 			{open ? (
 				<div style={depth(0)}>
 					{rows.map((row) => (
@@ -55,8 +55,8 @@ export function SnoozeKeeper({ root }: { readonly root: WorkspaceId }) {
 	return null;
 }
 
-/** The line under a snoozed session's name, in the group and in Pi's own tree: until when, where it is, and back. */
-export function SnoozedLine({
+/** At a snoozed session's row end: until when it is away, and a press to bring it back now. */
+export function SnoozedEnd({
 	row,
 	snooze,
 }: {
@@ -69,52 +69,51 @@ export function SnoozedLine({
 	const [pending, setPending] = useState(false);
 	const project = nest.nameOf.get(nest.keyOf.get(row.path.at(-2) ?? "") ?? "");
 	const { until } = snooze;
-	const words = until === 0 ? t("untilNeeded") : t("until", until, formOf(until, Date.now()));
-	const all = [words, ...(project === undefined ? [] : [project])].join(" · ");
+	const form = formOf(until, Date.now());
+	const when = until === 0 ? t("whenNeeded") : t("time", until, form);
+	const all = [
+		until === 0 ? t("untilNeeded") : t("until", until, form),
+		...(project === undefined ? [] : [project]),
+	].join(" · ");
 	return (
 		<>
-			<div className={machines.detail} data-snoozed-until={until}>
-				<span className={machines.doing} title={all}>
-					{all}
+			{error === undefined ? (
+				<span className={machines.returns} data-snoozed-until={until} title={all}>
+					{when}
 				</span>
-				<Button
-					aria-label={t("bringBackOf", row.name)}
-					className={styles.back}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={async () => {
-						setPending(true);
-						setError(await bringBack(sessionOf(row.workspace)));
-						setPending(false);
-					}}
-					pending={pending}
-				>
-					{t("bringBack")}
-				</Button>
-			</div>
-			<ErrorLine text={error} />
+			) : (
+				<span className={machines.returns} data-snoozed-error={until} role="alert" title={error}>
+					{error}
+				</span>
+			)}
+			<Button
+				aria-label={t("bringBackOf", row.name)}
+				className={styles.bringBack}
+				data-bring-back=""
+				density="compact"
+				hierarchy="tertiary"
+				onClick={async () => {
+					setPending(true);
+					setError(await bringBack(sessionOf(row.workspace)));
+					setPending(false);
+				}}
+				pending={pending}
+				title={t("bringBack")}
+			>
+				<SnoozeIcon />
+			</Button>
 		</>
 	);
 }
 
-/** On a session that is back: a word where its line has no other, else the icon alone. */
-export function BackMark({
-	snooze,
-	alone,
-}: {
-	readonly snooze: Extract<Snooze, { readonly kind: "back" }>;
-	readonly alone: boolean;
-}) {
+/** On a session that is back: a small pill at its row's end, saying why in its tooltip. */
+export function BackMark({ snooze }: { readonly snooze: Extract<Snooze, { readonly kind: "back" }> }) {
 	const { t } = useMessages(messages);
 	const why = t("backWhy", snooze.why);
-	return alone ? (
-		<span className={machines.label} data-snooze-back={snooze.why} title={why}>
+	return (
+		<span className={styles.backPill} data-snooze-back={snooze.why} title={why}>
 			<SnoozeIcon />
 			{t("isBack")}
-		</span>
-	) : (
-		<span aria-label={why} className={styles.mark} data-snooze-back={snooze.why} role="img" title={why}>
-			<SnoozeIcon />
 		</span>
 	);
 }
