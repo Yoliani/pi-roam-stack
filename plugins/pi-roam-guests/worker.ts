@@ -31,6 +31,7 @@ import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { aroundText, CALLED } from "./agent-text.ts";
 import { answerTool } from "./chat/letters.ts";
 import { type HubCalls, listen } from "./chat/listen.ts";
+import { lockHooks } from "./chat/lock.ts";
 import { post, postLetter } from "./chat/post.ts";
 import { linesBefore } from "./chat/spoken.ts";
 import { ChatWorker, GuestMention, Hub } from "./contract.ts";
@@ -54,6 +55,8 @@ export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: guestsPlugin.id("chats"),
+			// Here and not beside the tool below, which goes when a pick ends: a run that began locked stays so.
+			hooks: lockHooks(),
 			sections: [
 				// What the agent read first stays, so that a new guest never sends the whole prompt again.
 				section("guests", async ({ conversationId: id, shown }, context) => {

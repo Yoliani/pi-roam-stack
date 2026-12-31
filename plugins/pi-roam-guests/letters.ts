@@ -1,7 +1,7 @@
 // What a guest writes to a captain, and the one answer that goes back: every limit as a function on the stored state, as
 // in `state.ts`. Whether a pick still stands is asked elsewhere (`server/captains.ts`); here it is there or it isn't.
 
-import type { SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { PersonId, SessionId, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { cut } from "./agent-text.ts";
 import { type CaptainPick, countWake, guestOf, type State } from "./state.ts";
 
@@ -104,4 +104,37 @@ export function unanswer(state: State, pass: string, letter: string, { text, at 
 	const index = pick.answered.indexOf(now);
 	if (index >= 0) pick.answered.splice(index, 1);
 	pick.open.push({ letter, text, at });
+}
+
+/** Lifts the lock of guest `guest` for `by`, at those of its captains whose chats are `chats`: those `by` directs. */
+export function lift(
+	state: State,
+	guest: ThingId,
+	by: PersonId,
+	chats: readonly SessionId[],
+	newId: () => string,
+): void {
+	const found = guestOf(state, guest);
+	if (!found?.writes) return;
+	if (!found.lifters.includes(by)) found.lifters.push(by);
+	for (const pick of state.picks)
+		if (pick.guest === guest && pick.lift === null && chats.includes(pick.chat)) pick.lift = { id: newId(), by };
+}
+
+/** Puts the lock back, whoever lifted it. */
+export function lock(state: State, guest: ThingId): void {
+	const found = guestOf(state, guest);
+	if (found !== undefined) found.lifters = [];
+	for (const pick of state.picks) if (pick.guest === guest) pick.lift = null;
+}
+
+/** Ends one lifting, for good. With their last one, whoever lifted it is none who does. */
+export function endLift(state: State, id: string): void {
+	const pick = state.picks.find((each) => each.lift?.id === id);
+	const by = pick?.lift?.by;
+	if (pick === undefined || by === undefined) return;
+	pick.lift = null;
+	const guest = guestOf(state, pick.guest);
+	if (guest !== undefined && !state.picks.some((each) => each.guest === pick.guest && each.lift?.by === by))
+		guest.lifters = guest.lifters.filter((each) => each !== by);
 }

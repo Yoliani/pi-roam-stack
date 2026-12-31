@@ -89,8 +89,15 @@ export const messages = guestsPlugin.messages({
 			"It can write to the captains you pick. Each message wakes the captain, which may answer it. It can't read the captain's chat, or any other.",
 		writesOut:
 			"What leaves your Pi for xAI: the name and line of each captain you pick, and the captain's answer together with the guest's own message. Nothing else of the captain's chat.",
-		writesCare:
-			"The captain is told to take its words as somebody else's, and to ask you before it does anything you didn't ask for. That is an instruction to a model, not a lock: pick with care a captain that may do much outside its place.",
+		lock: "Only read and answer",
+		lockNote:
+			"In the run a message of this guest starts, the captain can only read chats and documents in Pi, and answer. It does nothing else until you write to it there.",
+		lockLimits:
+			"This holds in the run the message starts, and not later: its words stay in the captain's chat. The captain may put what it knows in its answer. While this is on, a captain on a harness, such as Claude Code or Codex, can't be written to, as a harness has tools of its own.",
+		lockLifted:
+			"Lifted: from the next message on, a captain may act on it at once. It is told to ask you first, but nothing holds it to that. This counts only for captains you direct, also those you pick later.",
+		lockStays: "Still only reads and answers: whoever lifted that doesn't direct it.",
+		lockHarness: "Can't be written to now: its model is a harness.",
 		writesNone: "There is no captain here whose work you direct.",
 		writesOther: "A captain somebody else picked",
 		writesPickNote: "If you turn it off, you can't turn it on again: you don't direct that captain.",
@@ -217,8 +224,15 @@ export const messages = guestsPlugin.messages({
 			"Puede escribir a los capitanes que elijas. Cada mensaje despierta al capitán, que puede responderle. No puede leer el chat del capitán ni ningún otro.",
 		writesOut:
 			"Lo que sale de tu Pi hacia xAI: el nombre y la descripción de cada capitán que elijas, y la respuesta del capitán junto con el mensaje del propio invitado. Nada más del chat del capitán.",
-		writesCare:
-			"Al capitán se le dice que tome sus palabras como las de otra parte y que te pregunte antes de hacer algo que tú no pediste. Es una instrucción a un modelo, no un bloqueo: elige con cuidado un capitán que pueda hacer mucho fuera de su lugar.",
+		lock: "Solo leer y responder",
+		lockNote:
+			"En la ejecución que empieza un mensaje de este invitado, el capitán solo puede leer chats y documentos de Pi, y responder. No hace nada más hasta que le escribas allí.",
+		lockLimits:
+			"Vale en la ejecución que empieza el mensaje, y no después: sus palabras se quedan en el chat del capitán. El capitán puede poner en su respuesta lo que sabe. Mientras esté encendido, no se puede escribir a un capitán que usa un harness, como Claude Code o Codex, porque un harness tiene herramientas propias.",
+		lockLifted:
+			"Quitado: desde el próximo mensaje, un capitán puede actuar enseguida. Se le dice que te pregunte antes, pero nada lo obliga. Solo cuenta para los capitanes que tú diriges, también los que elijas después.",
+		lockStays: "Aún solo lee y responde: quien lo quitó no lo dirige.",
+		lockHarness: "Ahora no se le puede escribir: su modelo es un harness.",
 		writesNone: "Aquí no hay ningún capitán que tú dirijas.",
 		writesOther: "Un capitán que eligió otra persona",
 		writesPickNote: "Si lo apagas, no podrás volver a encenderlo: tú no diriges a ese capitán.",

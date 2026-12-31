@@ -29,6 +29,8 @@ export const Steering = captains.local("steering", {
 
 /** What a test made: a captain's chat and line, and who gave it access outside its place, if somebody did. */
 export type Fake = { session: SessionId; name: string; about: string; giver?: PersonId };
+/** While on, whose words direct a captain can't be told. */
+export const silence = globalThis as { guestsTestSilence?: boolean };
 export const fakes = (): Map<Workspace, Fake> => {
 	const all = globalThis as { guestsTestCaptains?: Map<Workspace, Fake> };
 	all.guestsTestCaptains ??= new Map();

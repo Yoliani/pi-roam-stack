@@ -65,6 +65,9 @@ export async function makeCaptain(
 /** A guest's message in a captain's chat, as the door puts it there. */
 export async function toldBy(session: SessionId, guest: ThingId, name: string, text: string): Promise<void> {
 	await caseServer().host.root(async (ctx) => {
-		await (await ctx.get(ChatWorker, { session })).letter({ guest, name, text, letter: "test-1" }, ctx);
+		await (await ctx.get(ChatWorker, { session })).letter(
+			{ guest, name, text, letter: "test-1", captain: session as never, lift: "" },
+			ctx,
+		);
 	}, context);
 }

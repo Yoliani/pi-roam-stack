@@ -39,6 +39,7 @@ export const SETTINGS_READ = [
 	"test",
 	"writes",
 	"picks",
+	"lifted",
 ] as const;
 export type GuestSettingsProps = ThingSettingsProps<typeof GuestKind, typeof SETTINGS_READ>;
 

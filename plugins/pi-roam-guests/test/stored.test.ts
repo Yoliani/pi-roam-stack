@@ -157,7 +157,11 @@ it("opens what 0.1.0 stored, and stores it as its own from then on", async () =>
 	} as unknown as StateV1;
 	const folder = await mkdtemp(join(tmpdir(), "guests-stored-"));
 	const path = join(folder, "store.db");
-	const expected = { ...old, guests: old.guests.map((guest) => ({ ...guest, writes: false })), picks: [] };
+	const expected = {
+		...old,
+		guests: old.guests.map((guest) => ({ ...guest, writes: false, lifters: [] })),
+		picks: [],
+	};
 	try {
 		await on(path, oldFacet, async (host) => {
 			await (await host.get(OldDesk, {}, context)).put(old, context);

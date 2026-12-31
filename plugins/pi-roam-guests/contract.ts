@@ -153,6 +153,10 @@ const Choice = obj({
 	name: str(),
 	about: str(),
 	picked: bool(),
+	/** The lock is lifted here. */
+	lifted: bool(),
+	/** Its model is a harness: while the lock is on, no message gets there. */
+	harness: bool(),
 });
 export type Choice = Static<typeof Choice>;
 
@@ -162,14 +166,18 @@ export const GuestKind = GuestKindV1.evolve((e) =>
 		.addState("writes", bool())
 		/** The captains picked, while that lasts. */
 		.addState("picks", arr(WorkspaceId))
-		/** Off also takes back every pick. */
+		/** Whether somebody lifted the lock: from the next message on, at the captains their own words direct. */
+		.addState("lifted", bool())
+		/** On: for everybody, at once. Off: for the captains the caller directs, those picked and those they pick later. */
+		.addMethod("setLock", obj({ on: bool() }), nul())
+		/** Off also takes back every pick, and puts the lock on. */
 		.addMethod("setWrites", obj({ on: bool() }), nul())
 		/** Those the caller may pick, and those picked. `null`: no Captains here that says whose words direct one. */
 		.addMethod("captains", obj({}), nullable(arr(Choice)))
 		.addMethod("pick", obj({ captain: WorkspaceId, on: bool() }), nul())
 		.changeTick("configure", {
 			label: messages.message("tickConfigure"),
-			gives: [...CONFIGURE, "writes", "picks", "setWrites", "captains", "pick"],
+			gives: [...CONFIGURE, "writes", "picks", "lifted", "setLock", "setWrites", "captains", "pick"],
 		}),
 );
 
@@ -178,8 +186,13 @@ export const GuestMention = defineMentionType(guestsPlugin.id("guest"), obj({ gu
 /** What a guest said in a chat, as its entry keeps it. */
 export const GuestPost = guestsPlugin.entry<{ guest: ThingId; text: string }>("post");
 
-/** A guest's message in a captain's chat, which gets a turn for it. */
-export const GuestLetter = guestsPlugin.entry<{ guest: ThingId; text: string }>("letter");
+/**
+ * A guest's message in a captain's chat, which gets a turn for it. `lift`: the lifting of the lock it came under, empty
+ * for a locked one. It is kept here so that its run stays what it was, whatever becomes of the pick.
+ */
+export const GuestLetter = guestsPlugin.entry<{ guest: ThingId; text: string; captain: WorkspaceId; lift: string }>(
+	"letter",
+);
 
 /** What a captain answered a guest, as it went out. No agent reads it: the captain wrote it. */
 export const LetterAnswer = guestsPlugin.entry<{ guest: ThingId; name: string; text: string }>("letter-answer");
@@ -211,6 +224,11 @@ export const Hub = guestsPlugin.remote("hub", {
 			obj({ letter: str(), text: str(), personAt: int() }),
 			obj({ guest: ThingId, name: str(), why: str() }),
 		),
+		/**
+		 * Whether a run in this chat may do more than read and answer: one of `people`, who wrote in it, directs the
+		 * captain, or every guest's message in it came under a lifting that still stands.
+		 */
+		isOpen: method(obj({ captain: WorkspaceId, lifts: arr(str()), people: arr(PersonId) }), bool()),
 		/** The guests an agent here may call, and up to where the chat was told already (`null`: nobody is here). */
 		here: method(
 			obj({}),
@@ -234,7 +252,10 @@ export const ChatWorker = guestsPlugin.remote("chat-worker", {
 		/** `turn`: the chat's agent called the guest, so it gets a turn for the answer. Else it reads it with its next. */
 		post: method(obj({ guest: ThingId, name: str(), text: str(), request: str(), turn: bool() }), nul()),
 		/** Puts a guest's message `letter` to this captain in, and wakes it: once per `letter`. */
-		letter: method(obj({ guest: ThingId, name: str(), text: str(), letter: str() }), nul()),
+		letter: method(
+			obj({ guest: ThingId, name: str(), text: str(), letter: str(), captain: WorkspaceId, lift: str() }),
+			nul(),
+		),
 	},
 });
 

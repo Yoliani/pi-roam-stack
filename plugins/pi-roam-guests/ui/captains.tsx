@@ -22,22 +22,36 @@ export function Captains({
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { overlap } = useAction(held);
-	const { writes = false, picks = [] } = data;
-	const [choices, setChoices] = useState<readonly Choice[] | null>(null);
+	const { writes = false, picks = [], lifted = false } = data;
 	const picked = picks.join();
+	/** What the switches say; a list read before they changed doesn't fit them yet. */
+	const asOf = `${writes} ${lifted} ${picked}`;
+	const [read, setRead] = useState<{ readonly choices: readonly Choice[] | null; readonly asOf: string }>();
+	const choices = read?.choices ?? null;
 	// Again with every pick, and when one ended by itself; an answer that comes after a newer one is dropped.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `picked` and `writes` say when the list is another
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `asOf` says when the list is another
 	useEffect(() => {
 		let isLast = true;
 		void overlap(async (ctx) => {
 			const next = await configure.captains({}, ctx);
-			if (isLast) setChoices(next);
+			if (isLast) setRead({ choices: next, asOf });
 		});
 		return () => {
 			isLast = false;
 		};
-	}, [picked, writes]);
+	}, [asOf]);
 	if (choices === null) return null;
+	const isNow = read?.asOf === asOf;
+	/** What a captain is for, and what about it isn't as the switches above say. */
+	const about = ({ name, about, picked, lifted: isLifted, harness }: Choice) =>
+		[
+			name === "" ? t("writesPickNote") : about,
+			// One not picked yet starts lifted where the lock is.
+			...(isNow && harness && !isLifted && (picked || !lifted) ? [t("lockHarness")] : []),
+			...(isNow && lifted && picked && !isLifted ? [t("lockStays")] : []),
+		]
+			.filter((each) => each !== "")
+			.join(" · ");
 	return (
 		<div data-guest-captains>
 			<RowList>
@@ -48,18 +62,29 @@ export function Captains({
 					label={t("mayWrites")}
 					onChange={(on) => void action.run((ctx) => configure.setWrites({ on }, ctx))}
 				/>
+				{writes ? (
+					<SwitchRow
+						checked={!lifted}
+						description={t("lockNote")}
+						disabled={action.pending}
+						label={t("lock")}
+						onChange={(on) => void action.run((ctx) => configure.setLock({ on }, ctx))}
+					/>
+				) : null}
 			</RowList>
 			{writes && choices.length > 0 ? (
 				<div className={styles.captains}>
 					<RowList>
-						{choices.map(({ captain, name, about }) => (
+						{choices.map((choice) => (
 							<SwitchRow
-								checked={picks.includes(captain)}
-								description={name === "" ? t("writesPickNote") : about}
+								checked={picks.includes(choice.captain)}
+								description={about(choice)}
 								disabled={action.pending}
-								key={captain}
-								label={name || t("writesOther")}
-								onChange={(on) => void action.run((ctx) => configure.pick({ captain, on }, ctx))}
+								key={choice.captain}
+								label={choice.name || t("writesOther")}
+								onChange={(on) =>
+									void action.run((ctx) => configure.pick({ captain: choice.captain, on }, ctx))
+								}
 							/>
 						))}
 					</RowList>
@@ -67,7 +92,9 @@ export function Captains({
 			) : null}
 			{writes && choices.length === 0 ? <RowNote>{t("writesNone")}</RowNote> : null}
 			<RowNote data={{ "data-guest-writes-out": "" }}>{t("writesOut")}</RowNote>
-			<RowNote>{t("writesCare")}</RowNote>
+			<RowNote data={{ "data-guest-lock": lifted ? "lifted" : "on" }}>
+				{t(lifted ? "lockLifted" : "lockLimits")}
+			</RowNote>
 			<ErrorLine text={action.error} />
 		</div>
 	);

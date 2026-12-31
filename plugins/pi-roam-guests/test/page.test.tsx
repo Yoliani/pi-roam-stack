@@ -144,7 +144,8 @@ it("may write to captains once that is on, each picked by somebody it listens to
 	const isOn = async (name: RegExp) => (await find(name)).getAttribute("aria-checked");
 	await find(/Message captains/);
 	await page.screen.findByText(/^What leaves your Pi for xAI: the name and line of each captain you pick/);
-	await page.screen.findByText(/not a lock/);
+	await page.screen.findByText(/^This holds in the run the message starts, and not later/);
+	assert.ok(page.screen.queryByRole("switch", { name: /Only read and answer/ }) === null);
 	assert.ok(page.screen.queryByRole("switch", { name: /^Data/ }) === null);
 	await page.user.click(await find(/Message captains/));
 	assert.equal(await isOn(/Data/), "false");
@@ -154,10 +155,17 @@ it("may write to captains once that is on, each picked by somebody it listens to
 	const [call] = page.calls.log.filter(({ method }) => method === "pick").map(({ args }) => args[0]);
 	assert.deepEqual(call, { captain: data.captain, on: true });
 
+	assert.equal(await isOn(/Only read and answer/), "true", "locked at first");
+	await page.user.click(await find(/Only read and answer/));
+	await page.screen.findByText(/^Lifted: from the next message on/);
+	assert.equal(await isOn(/Only read and answer/), "false");
+	assert.ok(page.screen.queryByText(/Still only reads and answers/) === null, "it counts for a captain one directs");
+
 	await page.user.click(await find(/Message captains/));
 	await waitFor(() => assert.ok(page.screen.queryByRole("switch", { name: /Data/ }) === null));
 	await page.user.click(await find(/Message captains/));
 	assert.equal(await isOn(/Data/), "false", "off took it back");
+	assert.equal(await isOn(/Only read and answer/), "true", "and locked it");
 	await page.setLanguage("es");
 	await find(/Escribir a capitanes/);
 	await page.screen.findByText(/^Lo que sale de tu Pi hacia xAI/);

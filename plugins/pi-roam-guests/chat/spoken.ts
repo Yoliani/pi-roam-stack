@@ -30,7 +30,7 @@ const tagged = (mentions: readonly { readonly type: string; readonly subject: un
 	mentions.flatMap(({ type, subject }) => (type === GuestMention.name ? [(subject as { guest: ThingId }).guest] : []));
 
 /** The answer that ended a turn; its notes between tool calls are the agent's own business. */
-function finalAnswer(entry: EntryRecord): string {
+export function finalAnswer(entry: EntryRecord): string {
 	const message = AssistantEntry.is(entry) ? entry.model?.[0] : undefined;
 	if (message?.role !== "assistant" || (message.stopReason !== "stop" && message.stopReason !== "length")) return "";
 	return textOf(message.content);

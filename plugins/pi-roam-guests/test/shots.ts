@@ -30,7 +30,20 @@ import {
 import { GuestKind } from "../contract.ts";
 import type { GuestsContext } from "../plugin.ts";
 import { Captain, fakes } from "./fakes/captains/contract.ts";
-import { captainsCopy, copyFor, DOOR, fakeBot, freePort, HOOK, HOOK_KEY, modelCopy, passIn, vaultIn } from "./pi.ts";
+import { HarnessProvider } from "./fakes/harness.ts";
+import {
+	captainsCopy,
+	copyFor,
+	DOOR,
+	fakeBot,
+	freePort,
+	HOOK,
+	HOOK_KEY,
+	harnessCopy,
+	modelCopy,
+	passIn,
+	vaultIn,
+} from "./pi.ts";
 
 const configured = (it: Reference<typeof GuestKind.contract>) => withTicks(it, "configure");
 
@@ -40,10 +53,11 @@ const FIELD = "[data-composer-field] [contenteditable]";
 const base = await mkdtemp(join(tmpdir(), "guests-shots-"));
 const bot = await fakeBot();
 const port = await freePort();
+const modelFolder = await modelCopy(base);
 const page = await openPage(
 	{
-		plugins: [await copyFor(base, bot.port, port), await captainsCopy(base)],
-		shipped: [await modelCopy(base)],
+		plugins: [await copyFor(base, bot.port, port), await captainsCopy(base), await harnessCopy(base, modelFolder)],
+		shipped: [modelFolder],
 		as: (server, ctx) => person(server, { name: "Sam", role: "admin" }, ctx),
 		viewport: DESKTOP,
 		colorScheme: "dark",
@@ -177,18 +191,23 @@ try {
 			by: page.as,
 			name: "Helm",
 			script: [
+				callAnswer("bash", { command: "orders keep-files --days 7" }),
 				callAnswer("codemode", { code: answer }),
 				"Grace asked how the export does, and I told it. It also wants the files kept for **a week instead of three days**. You didn't ask for that, so I changed nothing. Shall I?",
 			],
 		},
 		context,
 	);
-	const captainOf = async (name: string, about: string) => {
+	const harness = await asServer(async (ctx) => {
+		const made = { workspace: root, name: "Agent harnesses", input: {}, by };
+		return (await makeThing(await ctx.get(Things, {}), HarnessProvider, made, ctx)).thing;
+	});
+	const captainOf = async (name: string, about: string, provider: unknown = helm) => {
 		const made = await asServer(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const place = { workspace: root, name, input: {}, by };
 			const { workspace: captain } = await makeWorkspace(things, Captain, place, ctx);
-			const input = { model: { ...model, provider: helm } };
+			const input = { model: { ...model, provider } } as never;
 			const session = { workspace: captain, name, input, by };
 			return { captain, chat: sessionOf((await makeWorkspace(things, SessionWorkspace, session, ctx)).workspace) };
 		});
@@ -196,7 +215,7 @@ try {
 		return made;
 	};
 	const orders = await captainOf("Orders", "Keeps the order export and its mails running");
-	await captainOf("Website", "Looks after the shop's pages");
+	await captainOf("Website", "Looks after the shop's pages", harness);
 	await configure((it, ctx) => it.setWrites({ on: true }, ctx));
 	await configure((it, ctx) => it.pick({ captain: orders.captain, on: true }, ctx));
 	const tool = async (name: string, args: object) => {
@@ -216,15 +235,28 @@ try {
 	await settled("[data-guest-letter-answer]");
 	await answers(1);
 	await shot("8-captain");
+	// Open: the command the captain tried first.
+	await browser.evaluate(
+		`[...document.querySelectorAll("button")].find((each) => /\\d steps?/.test(each.textContent)).click()`,
+	);
+	await settled("[data-transcript-step=bash]");
+	await browser.evaluate(`document.querySelector("[data-transcript-step=bash] button")?.click()`);
+	await wait(500);
+	await shot("10-refused");
+	await page.open(`/at/w/${orders.chat}?app=${CodingApp}`);
+	await settled("[data-guest-letter-answer]");
 	await browser.size(PHONE);
 	await shot("9-captain-phone");
 
 	await configure((it, ctx) => it.runTest({}, ctx));
 	const speak = (locale: string) => as(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(locale, ctx));
-	for (const [name, size, locale] of [
-		["6-settings", { ...DESKTOP, height: 2_500 }, "en"],
-		["7-settings-phone-es", { ...PHONE, height: 3_200 }, "es"],
+	for (const [name, size, locale, locked] of [
+		["6-settings", { ...DESKTOP, height: 2_500 }, "en", true],
+		["7-settings-phone-es", { ...PHONE, height: 3_300 }, "es", true],
+		["11-settings-lifted", { ...DESKTOP, height: 2_500 }, "en", false],
+		["12-settings-lifted-phone-es", { ...PHONE, height: 3_300 }, "es", false],
 	] as const) {
+		await configure((it, ctx) => it.setLock({ on: locked }, ctx));
 		await speak(locale);
 		await browser.size(size);
 		await page.open(`/at/w/${root}/t/${made.thing}/settings`);

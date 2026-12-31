@@ -22,7 +22,7 @@ import { isWrittenTo } from "./letters.ts";
 import { messages } from "./messages.ts";
 import { type GuestsContext, guestsPlugin } from "./plugin.ts";
 import { keyOf, mayCall, mayShare } from "./server/access.ts";
-import { captainsHere, choicesOf, directedBy } from "./server/captains.ts";
+import { captainsHere, choicesOf, directedBy, isHarness } from "./server/captains.ts";
 import { Desk, serveDesk } from "./server/desk.ts";
 import { type Guest, guestOf, seatOf } from "./state.ts";
 
@@ -119,6 +119,11 @@ export default defineFacet((host, self) => {
 					self.derive([desk.known], ([{ picks }]) =>
 						picks.filter((each) => each.guest === guest).map(({ captain }) => captain),
 					),
+				lifted: () => show(({ lifters }) => lifters.length > 0, false),
+				setLock: ({ on }, ctx) => {
+					if (caller.kind !== "person") throw forbidden("guests: only people change the lock");
+					return desk.setLock({ guest, on, by: caller.person }, ctx);
+				},
 				setWrites: ({ on }, ctx) => desk.setWrites({ guest, on }, ctx),
 				captains: async (_args, ctx) => {
 					if (caller.kind !== "person") return null;
@@ -130,13 +135,25 @@ export default defineFacet((host, self) => {
 					);
 					if (mine === undefined) return null;
 					const picked = desk.known.value.picks.filter((each) => each.guest === guest);
-					const isPicked = (captain: string) => picked.some((each) => each.captain === captain);
-					return [
-						...mine.map(({ captain, name, about }) => ({ captain, name, about, picked: isPicked(captain) })),
-						...picked
-							.filter(({ captain }) => !mine.some((each) => each.captain === captain))
-							.map(({ captain }) => ({ captain, name: "", about: "", picked: true })),
-					];
+					const others = picked
+						.filter(({ captain }) => !mine.some((each) => each.captain === captain))
+						.map(({ captain, chat: session }) => ({ captain, session, name: "", about: "" }));
+					return host.root(
+						(root) =>
+							Promise.all(
+								[...mine, ...others].map(async ({ session, ...shown }) => {
+									const pick = picked.find((each) => each.captain === shown.captain);
+									const harness = (await isHarness(session, root)) === true;
+									return {
+										...shown,
+										picked: pick !== undefined,
+										lifted: (pick?.lift ?? null) !== null,
+										harness,
+									};
+								}),
+							),
+						ctx,
+					);
 				},
 				pick: async ({ captain, on }, ctx) => {
 					if (!on) return desk.unpick({ guest, captain }, ctx);
@@ -166,6 +183,7 @@ export default defineFacet((host, self) => {
 					[desk.known],
 					([known]) => captainsHere(runtime.value) && isWrittenTo(known, session),
 				),
+				isOpen: (asked, ctx) => desk.isOpen({ chat: session, ...asked }, ctx),
 				answer: (said, ctx) => desk.answerLetter({ chat: session, ...said }, ctx),
 				here: async () => {
 					const { guests, seats } = desk.known.value;

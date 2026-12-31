@@ -4,6 +4,7 @@
 
 import {
 	arr,
+	idOf,
 	method,
 	obj,
 	PersonId,
@@ -15,14 +16,17 @@ import {
 	SessionId,
 	str,
 	type ThingId,
+	ThingsList,
 	until,
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentKind, ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import { HARNESS_KINDS } from "../harness-models.ts";
 import type { GuestsContext } from "../plugin.ts";
 import type { CaptainPick } from "../state.ts";
-import { keyOf, livesIn } from "./access.ts";
+import { keyOf, livesIn, placeOf } from "./access.ts";
 
 const CAPTAINS = "edgardo.captains";
 /** Its first version that says it. */
@@ -107,10 +111,10 @@ export async function choicesOf(
 
 /**
  * Whether a pick still stands: the captain is there with the chat it was picked with, and whoever picked it directs it
- * and sets up the guest. `unknown`: it can't be told now; nothing is sent then, and nothing ends.
+ * and sets up the guest. The same is asked of whoever lifted the lock there. `unknown`: it can't be told now; nothing is sent then, and nothing ends.
  */
 export async function standing(
-	{ guest, captain, chat, by }: Readonly<CaptainPick>,
+	{ guest, captain, chat, by }: Pick<CaptainPick, "guest" | "captain" | "chat" | "by">,
 	runtime: ServerRuntime,
 	root: GuestsContext,
 ): Promise<Captain | "ended" | "unknown"> {
@@ -128,4 +132,29 @@ async function maySetUp(person: PersonId, guest: ThingId, workspace: WorkspaceId
 	const things = await root.get(Things, {});
 	const answer = await things.answerOf({ workspace, thing: guest, callerKey: keyOf(person) }, root);
 	return answer?.ticks.includes("configure") ?? false;
+}
+
+/**
+ * Whether the model of a captain's chat is a harness, which the lock can't hold; `undefined` when that can't be told
+ * now. A chat without a model has none.
+ */
+export async function isHarness(chat: SessionId, root: GuestsContext): Promise<boolean | undefined> {
+	try {
+		const { list } = await root.get(ThingsList, { workspace: placeOf(chat), kind: AgentKind.name, from: "" });
+		const [row] = (await until(list, () => true, root)).rows;
+		const thing = row === undefined ? undefined : idOf(AgentKind, row);
+		if (thing === undefined) return undefined;
+		const agent = await root.get(AgentKind.contract, { workspace: placeOf(chat), thing });
+		const conversation = await until(agent.main, () => true, root);
+		if (conversation === null) return undefined;
+		const { model } = await root.get(ConversationChoice, { session: chat, conversation });
+		const now = await until(model, () => true, root);
+		if (now === null) return false;
+		const kind = await (await root.get(Things, {})).kindOf({ thing: now.provider }, root);
+		return kind === null ? undefined : HARNESS_KINDS.has(kind);
+	} catch (error) {
+		root.abortSignal?.throwIfAborted();
+		reportError("guests: a captain's model could not be told", error, root);
+		return undefined;
+	}
 }

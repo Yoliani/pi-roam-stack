@@ -25,7 +25,19 @@ import { hashToken, matchesHash, newToken, ServerRuntime } from "@earendil-works
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { ANSWER, ANSWER_MAX, answerText, CAPTAINS, TELL, testText } from "../agent-text.ts";
 import { ChatWorker, Line, MAY_NOTHING, May, type Step, Tag, Test, type Why, WIDE } from "../contract.ts";
-import { answer as answerLetter, endPick, letterIn, pickFor, pickOf, send, unanswer, unsend } from "../letters.ts";
+import {
+	answer as answerLetter,
+	endLift,
+	endPick,
+	letterIn,
+	lift,
+	lock,
+	pickFor,
+	pickOf,
+	send,
+	unanswer,
+	unsend,
+} from "../letters.ts";
 import { messages } from "../messages.ts";
 import { type GuestsContext, type GuestsHost, guestsPlugin } from "../plugin.ts";
 import {
@@ -50,7 +62,7 @@ import {
 	unsaid,
 } from "../state.ts";
 import { admit, dismiss, dropGroup, isLive, livesIn, placeOf } from "./access.ts";
-import { captainsHere, standing } from "./captains.ts";
+import { captainsHere, directedBy, isHarness, standing } from "./captains.ts";
 import { openDoor } from "./door.ts";
 import type { Reply, Visit } from "./mcp.ts";
 import { type Hook, knock, publicUrl, ring } from "./reach.ts";
@@ -102,6 +114,10 @@ export const Desk = guestsPlugin.local("desk", {
 		/** Trusted: that `by`'s words direct this captain was asked before (`server.ts`). */
 		pick: method(obj({ guest: ThingId, captain: WorkspaceId, chat: SessionId, by: PersonId }), nul()),
 		unpick: method(obj({ guest: ThingId, captain: WorkspaceId }), nul()),
+		/** Trusted: `by` sets the guest up. Which captains their words direct is asked here. */
+		setLock: method(obj({ guest: ThingId, on: bool(), by: PersonId }), nul()),
+		/** Whether a run in `chat` in which guests wrote is locked no more (`chat/lock.ts`). */
+		isOpen: method(obj({ chat: SessionId, captain: WorkspaceId, lifts: arr(str()), people: arr(PersonId) }), bool()),
 		/** A captain's answer to a guest's message in `chat`; `why` it didn't go out, for the captain. */
 		answerLetter: method(
 			obj({ chat: SessionId, letter: str(), text: str(), personAt: int() }),
@@ -302,11 +318,40 @@ export function serveDesk(host: GuestsHost): void {
 			if (now === "ended") await end(pick, ctx);
 			return now;
 		}
+		/** The lifting of the lock at this captain, if it still stands; one that doesn't ends for good. Not known: none. */
+		async function liftOf(pick: Readonly<CaptainPick>, ctx: GuestsContext): Promise<string> {
+			if (pick.lift === null) return "";
+			const { id, by } = pick.lift;
+			const now = await asRoot((root) => standing({ ...pick, by }, runtime.value, root), ctx);
+			if (now === "ended") await change((draft) => endLift(draft, id), ctx);
+			return typeof now === "string" ? "" : id;
+		}
+		async function isOpen(
+			{
+				chat,
+				captain,
+				lifts,
+				people,
+			}: { chat: SessionId; captain: WorkspaceId; lifts: string[]; people: PersonId[] },
+			ctx: GuestsContext,
+		): Promise<boolean> {
+			for (const person of people) {
+				// A guest with a role in its project is a person there too: its words open nothing.
+				if (state.value.guests.some(({ access }) => access?.person === person)) continue;
+				const directed = await asRoot((root) => directedBy(person, [captain], runtime.value, root), ctx);
+				if (directed?.some((each) => each.captain === captain && each.session === chat)) return true;
+			}
+			for (const id of new Set(lifts)) {
+				const pick = state.value.picks.find((each) => each.chat === chat && each.lift?.id === id);
+				if (id === "" || pick === undefined || (await liftOf(pick, ctx)) !== id) return false;
+			}
+			return lifts.length > 0;
+		}
 		/** Ends what may no longer be, also while nobody writes: a captain that comes back later isn't picked any more. */
 		async function lookAfter(ctx: GuestsContext): Promise<void> {
 			for (;;) {
 				for (const pick of state.value.picks)
-					await stands(pick, ctx).catch((error: unknown) => {
+					await Promise.all([stands(pick, ctx), liftOf(pick, ctx)]).catch((error: unknown) => {
 						if (!ctx.abortSignal?.aborted) reportError("guests: a captain could not be looked at", error, ctx);
 					});
 				await sleep(LOOK_MS, ctx);
@@ -327,16 +372,25 @@ export function serveDesk(host: GuestsHost): void {
 			const now = await stands(pick, ctx);
 			if (now === "ended") return { error: NO_CAPTAIN };
 			if (now === "unknown") return { error: NOT_THERE };
-			const { chat } = pick;
+			const { chat, captain } = pick;
+			const lifted = await liftOf(pick, ctx);
+			if (lifted === "") {
+				const holdsNothing = await asRoot((root) => isHarness(chat, root), ctx);
+				if (holdsNothing === undefined) return { error: NOT_THERE };
+				if (holdsNothing)
+					return { error: "This captain takes no messages from you now. Your person can see why in Pi" };
+			}
 			const letter = uuidv7();
 			const at = Date.now();
 			const counted = await change((draft) => send(draft, { guest, pass, letter, text }, at), ctx);
 			if (counted === "gone") return { error: NO_CAPTAIN };
 			if (counted !== "sent") return { error: "Enough messages for this hour. Don't try again before the next one" };
+			// Put back on since it was looked at: this one is locked.
+			const under = pickFor(state.value, guest, pass)?.lift?.id === lifted ? lifted : "";
 			try {
 				await asRoot(async (root) => {
 					const there = await root.get(ChatWorker, { session: chat });
-					await there.letter({ guest, name: known(guest).name, text, letter }, root);
+					await there.letter({ guest, name: known(guest).name, text, letter, captain, lift: under }, root);
 				}, ctx);
 			} catch (error) {
 				await change((draft) => unsend(draft, letter, at), ctx);
@@ -492,7 +546,7 @@ export function serveDesk(host: GuestsHost): void {
 				change((draft) => {
 					if (nameTaken(draft, name, "")) throw refuse("name taken", messages.message("nameTaken", name));
 					const empty = { about: "", face: "", hook: "", hash: "", address: "", wakes: [], access: null };
-					draft.guests.push({ guest, name, may: MAY_NOTHING, writes: false, ...empty });
+					draft.guests.push({ guest, name, may: MAY_NOTHING, writes: false, lifters: [], ...empty });
 					return null;
 				}, ctx),
 			remove: async ({ guest }, ctx) => {
@@ -588,13 +642,18 @@ export function serveDesk(host: GuestsHost): void {
 				change((draft) => {
 					const found = guestOf(draft, guest);
 					if (found !== undefined) found.writes = on;
-					if (!on) draft.picks = draft.picks.filter((each) => each.guest !== guest);
+					if (!on) {
+						draft.picks = draft.picks.filter((each) => each.guest !== guest);
+						lock(draft, guest);
+					}
 					return null;
 				}, ctx),
 			pick: ({ guest, captain, chat, by }, ctx) =>
 				change((draft) => {
-					if (!guestOf(draft, guest)?.writes || pickOf(draft, guest, captain) !== undefined) return null;
-					draft.picks.push({ guest, captain, chat, by, pass: newToken(), sent: [], answered: [], open: [] });
+					const found = guestOf(draft, guest);
+					if (!found?.writes || pickOf(draft, guest, captain) !== undefined) return null;
+					const lift = found.lifters.includes(by) ? { id: uuidv7(), by } : null;
+					draft.picks.push({ guest, captain, chat, by, pass: newToken(), sent: [], answered: [], open: [], lift });
 					return null;
 				}, ctx),
 			unpick: ({ guest, captain }, ctx) =>
@@ -602,6 +661,20 @@ export function serveDesk(host: GuestsHost): void {
 					draft.picks = draft.picks.filter((each) => each.guest !== guest || each.captain !== captain);
 					return null;
 				}, ctx),
+			setLock: async ({ guest, on, by }, ctx) => {
+				const captains = on
+					? []
+					: state.value.picks.flatMap((each) => (each.guest === guest ? [each.captain] : []));
+				const directed = await asRoot((root) => directedBy(by, captains, runtime.value, root), ctx);
+				if (!on && directed === undefined) throw invalid("args", "guests: Captains can't be asked now");
+				return change((draft) => {
+					const chats = (directed ?? []).map(({ session }) => session);
+					if (on) lock(draft, guest);
+					else lift(draft, guest, by, chats, uuidv7);
+					return null;
+				}, ctx);
+			},
+			isOpen: (asked, ctx) => isOpen(asked, ctx),
 			answerLetter: async (said) => {
 				// In the server's own time: an answer that went out is counted, also if its chat closes meanwhile.
 				const ctx = live;

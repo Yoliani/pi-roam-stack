@@ -34,6 +34,8 @@ export const Guest = obj({
 	may: May,
 	/** It may write to the captains picked for it (`picks`). */
 	writes: bool(),
+	/** Who lifted the lock on what it writes: for the captains their own words direct, and no others. */
+	lifters: arr(PersonId),
 	/** The routine's address and key in the vault. Empty: none. */
 	hook: str(),
 	/** The fingerprint of its key for the door. Empty: it has none. */
@@ -88,6 +90,8 @@ const CaptainPick = obj({
 	/** When an answer went out in the last day. */
 	answered: arr(int()),
 	open: arr(Letter),
+	/** Whether the lock is lifted here, by whom, and by which lifting: each new one has another id. */
+	lift: nullable(obj({ id: str(), by: PersonId })),
 });
 export type CaptainPick = Static<typeof CaptainPick>;
 
@@ -97,11 +101,11 @@ export type State = Static<typeof State>;
 export const nobody = (): State => ({ guests: [], seats: [], port: 8807, picks: [] });
 
 /** The state as version 1 stored it: no guest could write to a captain. */
-type StateV1 = Omit<State, "guests" | "picks"> & { readonly guests: readonly Omit<Guest, "writes">[] };
+type StateV1 = Omit<State, "guests" | "picks"> & { readonly guests: readonly Omit<Guest, "writes" | "lifters">[] };
 export const fromV1 = (old: unknown): State => {
 	// Cast: version 1's own schema checked it as it was stored.
 	const { guests, ...rest } = old as StateV1;
-	return { ...rest, guests: guests.map((guest) => ({ ...guest, writes: false })), picks: [] };
+	return { ...rest, guests: guests.map((guest) => ({ ...guest, writes: false, lifters: [] })), picks: [] };
 };
 
 export const guestOf = (state: State, guest: ThingId) => state.guests.find((each) => each.guest === guest);

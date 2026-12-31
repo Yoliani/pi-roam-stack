@@ -1,7 +1,7 @@
 // Stands in for this repository's Captains plugin: by the same rule, on what a test made.
 import { callerKeyOf, defineFacet, invalid, until } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, SessionAccess, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
-import { Captain, fakes, Steering } from "./contract.ts";
+import { Captain, fakes, Steering, silence } from "./contract.ts";
 
 export default defineFacet((host) => {
 	workspaceServer(host, Captain, {});
@@ -10,6 +10,7 @@ export default defineFacet((host) => {
 		return {
 			among: ({ person, captains }, ctx) =>
 				runtime.value.host.root(async (root) => {
+					if (silence.guestsTestSilence) throw invalid("args", "captains: a test's silence");
 					if (captains.length > 100) throw invalid("args", "captains: at most 100 at once");
 					const things = await root.get(Things, {});
 					const found = [];

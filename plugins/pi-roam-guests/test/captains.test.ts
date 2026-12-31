@@ -12,7 +12,6 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { callAnswer, person, refused } from "@earendil-works/pi-roam/v1/testing";
 import { MAY_NOTHING, Seats } from "../contract.ts";
-import { fakes } from "./fakes/captains/contract.ts";
 import { answersIn, eventually, letterAnswersIn, lettersIn, postsIn, type TestPi, testPi, textOf } from "./pi.ts";
 
 let pi: TestPi;
@@ -95,7 +94,7 @@ it("arrives under the guest's name, wakes the captain, and sends back only the a
 	assert.match(textOf(letter), /<guest_said>\\nIs the export done\?\\n<\/guest_said>/);
 	const { author, drawn } = letter!.data as { author: object; drawn: object };
 	assert.deepEqual(author, { kind: "plugin", plugin: "edgardo.guests", name: "Bea" });
-	assert.deepEqual(drawn, { guest: bea.guest, text: "Is the export done?" });
+	assert.deepEqual(drawn, { guest: bea.guest, text: "Is the export done?", captain: ops.captain, lift: "" });
 
 	assert.deepEqual(letterAnswersIn(all), ["It is **done**."], "the chat shows what went out");
 	const call = await pi.bot.call(n + 1);
@@ -159,7 +158,7 @@ it("is picked only by somebody whose words direct the captain, and says no name 
 		person(pi.server(), { name: "Vi", in: [shop], role: "viewer" }, context),
 	]);
 	const open = await pi.makeCaptain("Open", ["Noted."], { workspace: shop });
-	const held = await pi.makeCaptain("Held", ["Noted."], { workspace: shop, giver: pi.owner.person });
+	const held = await pi.makeCaptain("Held", ["Noted."], { workspace: shop, giver: pi.owner });
 	const above = await pi.makeCaptain("Above", ["Noted."]);
 	const gil = await pi.makeGuest("Gil", { workspace: shop });
 	const at = { workspace: shop };
@@ -179,9 +178,9 @@ it("is picked only by somebody whose words direct the captain, and says no name 
 
 	// Who picked it loses the right: it ends, for good.
 	const [pass] = (await pi.use(gil.key, "pi_captains")).split(" ");
-	fakes().get(open.captain)!.giver = pi.owner.person;
+	await pi.setGiver(open.captain, pi.owner);
 	assert.match(await tell(gil.key, pass!, "Hi"), NO_CAPTAIN);
-	delete fakes().get(open.captain)!.giver;
+	await pi.setGiver(open.captain, null);
 	assert.match(await tell(gil.key, pass!, "Hi"), NO_CAPTAIN);
 	assert.deepEqual(await shown(asEd), [
 		["Open", false],

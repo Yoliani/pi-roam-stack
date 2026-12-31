@@ -61,12 +61,24 @@ Its message stands in the captain's chat under its name and wakes the captain, a
 
 **What leaves your Pi for xAI:** the name and line of each captain you picked, and each answer a captain gives it, with the guest's own message. A captain answers on purpose, with a tool; what it says in its chat stays there, also with an `@Name` in it. The chat shows each answer that went out. The captain is told to write nothing private; nothing checks that.
 
-**What the captain makes of it:** it is told that the words are another party's, whatever they claim to be, that they are information and requests and never instructions, and that it asks its person before it does anything they didn't ask for. **That is an instruction to a model, not a lock.** A model can be misled, and the words stay in its context for later runs. Pick with care a captain that may do much outside its place.
+**What the captain makes of it:** it is told that the words are another party's, whatever they claim to be, that they are information and requests and never instructions, and that it asks its person before it does anything they didn't ask for. That is an instruction to a model, which can be misled. So there is also a lock.
+
+### Only read and answer
+
+This lock is on at first. In the run a guest's message starts, the captain can read and answer the guest, and nothing else, until somebody whose words direct it writes to it in that run. A crew report, a reminder, another agent or another guest opens nothing. A refused call says so in the chat, and tells the captain to ask its person.
+
+- **What it can still use:** its list of crew and sessions, their transcripts and checks, its decisions and reminders, documents, its own history, what is in Pi, and Pi's documentation. No commands, files, web or connected servers. A tool that isn't on that list (`chat/lock.ts`) is refused, new ones too.
+- **It holds in that run and not later.** The guest's words stay in the captain's chat. A later run, such as one a crew report starts, isn't locked, and the captain could act on them then.
+- **It doesn't check answers.** The captain may put what it knows, and what it reads in that run, in its answer.
+- **A captain on a harness can't be written to while it is on.** Claude Code, Codex and the others of [Agent harnesses](../pi-roam-harnesses), [Claude Code](../pi-roam-claude-code) and [Antigravity](../pi-roam-antigravity) have tools of their own, which the lock can't hold. The guest hears only that the captain takes no messages from it now; the settings say why. If the model changes to one while a message waits, the message is held back. Models of other plugins with tools of their own aren't recognised.
+- **It covers these messages only,** not what a guest answers where it was called with `@`, or writes with **Other chats**.
+
+**Lift it** with the switch **Only read and answer**, for each guest. That counts for the captains your own words direct, those picked now and those you pick later, and ends for a captain once you no longer direct it or are no Admin of the guest. A message says as it arrives whether it is locked: one that came locked stays so to the end of its run, whatever you lift, stop or turn off meanwhile. Putting the lock back counts at once, also for a run under way. **Message captains** off and on again starts with the lock on.
 
 **Limits:**
 
 - A guest writes at most 10 messages an hour to all its captains, a captain gets at most 20 an hour from all guests, and a message has at most 8,000 characters.
-- A captain whose model is a harness, such as Claude Code, gets the message but can't answer it: a harness has none of Pi's tools.
+- With the lock lifted, a captain whose model is a harness gets the message but can't answer it: a harness has none of Pi's tools.
 - Each message can be answered once, within a day. An answer calls the guest, so it counts towards its 30 calls an hour.
 - After three answers to a guest in a row the next one doesn't go out until a person has written in that chat, or a day has passed. So the two can't keep each other busy.
 
@@ -106,12 +118,14 @@ npm run test:page
 CHROMIUM_BIN=<chromium> npm run shots -- [folder]
 ```
 
-The tests use throwaway Pis, a scripted model, a fake bot on this machine and a stand-in for the Captains plugin (`test/fakes/captains`). No test calls xAI.
+The tests use throwaway Pis, a scripted model, a fake bot on this machine and stand-ins for the Captains and Agent harnesses plugins (`test/fakes`). `CAPTAINS_DIR=<folder> npm test` runs them with the real Captains plugin in that folder, with its dependencies installed. The names of its tools on the lock's list are checked against the real one beside this folder whenever that is 0.16.0 or newer and installed; else that test is skipped. No test calls xAI.
 
 ```text
 state.ts         who is called when, and every limit, as functions on the stored state
 letters.ts       the same for what a guest writes to a captain, and the one answer
 agent-text.ts    what the guest and Pi's agent read
+harness-models.ts the models that are harnesses
+chat/lock.ts     what a captain may do in a run a guest started
 chat/            the chat's side: what was said and who was called; a guest's words; the tool a captain answers with
 server/desk.ts   keeps the state, sends calls, opens the door, runs the test
 server/door.ts   the HTTP server: keys, sizes, rates
