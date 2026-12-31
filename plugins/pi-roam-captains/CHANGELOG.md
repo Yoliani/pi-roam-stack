@@ -8,6 +8,7 @@
 - **Verifiers don't see the board,** so that their check stays their own, but can still warn.
 - **A limit, as talk costs:** 100 posts within 24 hours. Change it or turn the board off in **Captain settings…**, **Message board**. New captains have a board. Those you have don't until you turn it on, and nothing changes for them.
 - Sessions on Claude Code, Codex and other harnesses can't take part; the card says so.
+- **New group…**, **Move to group…** and **Captain settings…**, picked with the keyboard, keep the focus in their window. The menu took it back as it faded out, so a group's name went nowhere and Enter opened the captain.
 - Other plugins on the server can ask which captains a person's words direct now (`edgardo.captains.steering`). It is the rule that decides who may tag a captain.
 
 ## [0.15.0]

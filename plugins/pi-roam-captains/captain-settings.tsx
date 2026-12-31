@@ -47,6 +47,7 @@ import { BoardRow } from "./board-card.tsx";
 import styles from "./captains.module.css";
 import { ABOUT_MAX, Captain, CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
+import { menuGone } from "./menu-gone.ts";
 import { messages } from "./messages.ts";
 import { type CaptainNow, useCaptain } from "./on-page.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -72,7 +73,10 @@ export const CAPTAIN_SETTINGS: RailAction = {
 	order: 85,
 	icon: SmartToyIcon,
 	appliesTo: (row) => row.kind === "workspace" && row.presence.kind === "present",
-	run: async (row) => openModalRoute(CaptainSettingsRoute, [row.workspace]),
+	run: async (row) => {
+		// Not waited for: the menu stays open as long as this runs.
+		void menuGone().then(() => openModalRoute(CaptainSettingsRoute, [row.workspace]));
+	},
 };
 
 export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | undefined>) {

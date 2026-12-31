@@ -8,11 +8,13 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { useHostedRoute } from "@earendil-works/pi-roam/v1/web";
+import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import type { CaptainGroup } from "../groups.ts";
 import { CaptainGroups } from "../preferences.ts";
 import { askAll, makeCaptain } from "./captain-world.node.ts";
-import { App, drag, itemOf, kept, linkOf, menuClosed, menuOf, opened, PHONE, pick } from "./in-sidebar.tsx";
+import { App, BUILT_INS, drag, itemOf, kept, linkOf, menuClosed, menuOf, opened, PHONE, pick } from "./in-sidebar.tsx";
 
 type Made = Record<string, WorkspaceId>;
 
@@ -58,6 +60,12 @@ const field = () => document.querySelector<HTMLInputElement>("[data-captain-grou
 const save = () => document.querySelector<HTMLButtonElement>("[data-captain-group-save]")!;
 const windowOpen = () => waitFor(() => assert.ok(field() !== null && document.activeElement === field()));
 const windowClosed = () => waitFor(() => assert.ok(document.querySelector("[data-captain-group-sheet]") === null));
+
+/** The row's menu is off the page, not only closed, and a frame has passed since. */
+const menuFaded = async () => {
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-menu], [data-coding-context-menu]") === null));
+	await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+};
 
 /** Puts captain `name` in a new group `group` from its row's menu. */
 async function newGroup(page: ComponentPage, name: string, group: string) {
@@ -282,20 +290,25 @@ it("names, moves and removes a group from its label's menu", async () => {
 	await waitFor(async () => assert.deepEqual(await keptGroups(page, made), []));
 });
 
+/** Walks an open menu down to `title` with the keyboard and picks it. */
+async function chooseByKey(page: ComponentPage, title: string) {
+	await waitFor(() => assert.ok(page.screen.queryByText(title) !== null));
+	await page.loaded();
+	for (let tries = 0; tries < 20 && document.activeElement?.textContent !== title; tries++)
+		await page.user.keyboard("{ArrowDown}");
+	await page.user.keyboard("{Enter}");
+}
+
 it("does all of it with the keyboard, and gives the focus back", async () => {
 	const { page } = await opened();
-	/** Walks an open menu down to `title` and picks it. */
-	const choose = async (title: string) => {
-		await waitFor(() => assert.ok(page.screen.queryByText(title) !== null));
-		await page.loaded();
-		for (let tries = 0; tries < 20 && document.activeElement?.textContent !== title; tries++)
-			await page.user.keyboard("{ArrowDown}");
-		await page.user.keyboard("{Enter}");
-	};
+	const choose = (title: string) => chooseByKey(page, title);
 	linkOf("Compass").focus();
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
 	await choose("New group…");
 	await windowOpen();
+	// As a person types: later than the menu takes to fade out and give the focus back to the row.
+	await menuFaded();
+	assert.ok(document.activeElement === field(), "the menu takes no focus from the window");
 	await page.user.keyboard("Work{Enter}");
 	await windowClosed();
 	await shows("# Work", "Compass", "# Ungrouped", "Anchor", "Beacon");
@@ -328,6 +341,38 @@ it("does all of it with the keyboard, and gives the focus back", async () => {
 	await page.user.keyboard("Office{Enter}");
 	await windowClosed();
 	await shows("# Office", "Beacon", "Compass", "# Ungrouped", "Anchor");
+});
+
+/** The window an address names, which the chrome draws in the app. */
+function Windows() {
+	const shown = useModalRouteView();
+	return shown.kind === "modal-route" ? <Window shown={shown} /> : null;
+}
+function Window({ shown }: { readonly shown: Extract<ReturnType<typeof useModalRouteView>, { kind: "modal-route" }> }) {
+	const { component: View, route: shape } = shown.modalRoute;
+	return <View close={() => history.back()} route={useHostedRoute(shape, shown.piece, shown.onPiece)} />;
+}
+
+it("keeps the focus in a captain's settings opened from its row's menu with the keyboard", async () => {
+	const { page } = await opened({ builtIns: [...BUILT_INS, "markdown-documents"] });
+	page.render(
+		<>
+			<App />
+			<Windows />
+		</>,
+	);
+	await shows("Anchor", "Beacon", "Compass");
+	await page.loaded();
+	linkOf("Compass").focus();
+	await page.user.keyboard("{Shift>}{F10}{/Shift}");
+	await chooseByKey(page, "Captain settings…");
+	const isInside = () => document.activeElement?.closest("[data-sheet-frame]") != null;
+	await waitFor(() => assert.ok(isInside()));
+	await menuFaded();
+	assert.ok(isInside(), "the menu takes no focus from the window");
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null));
+	await waitFor(() => assert.ok(document.activeElement === linkOf("Compass")));
 });
 
 it("does all of it on a phone, with targets a finger hits", async () => {
