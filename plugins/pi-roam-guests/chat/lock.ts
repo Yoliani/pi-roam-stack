@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { ANSWER_GUEST, LOCK_UNKNOWN, LOCKED, WITHHELD } from "../agent-text.ts";
 import { GuestLetter, Hub } from "../contract.ts";
-import { HARNESS_APIS } from "../harness-models.ts";
+import { isHarnessApi } from "../harness-models.ts";
 import type { GuestsContext } from "../plugin.ts";
 import { finalAnswer } from "./spoken.ts";
 
@@ -136,7 +136,7 @@ export const lockHooks = () => [
 		beforeRequest: async ({ messages }, api, context) => {
 			const ref = (await api.agent(context)).model;
 			const model = ref === undefined ? undefined : api.models.getModel(ref.provider, ref.modelId);
-			if (model === undefined || !HARNESS_APIS.has(model.api)) return undefined;
+			if (model === undefined || !isHarnessApi(model.api)) return undefined;
 			// A hook that throws is passed over: not to be told, the message is held back.
 			const locked = await lockedBy(api, context).catch(() => LOCK_UNKNOWN);
 			return locked === undefined ? undefined : { messages: withoutLetters(messages) };

@@ -93,11 +93,11 @@ export const messages = guestsPlugin.messages({
 		lockNote:
 			"In the run a message of this guest starts, the captain can only read chats and documents in Pi, and answer. It does nothing else until you write to it there.",
 		lockLimits:
-			"This holds in the run the message starts, and not later: its words stay in the captain's chat. The captain may put what it knows in its answer. While this is on, a captain on a harness, such as Claude Code or Codex, can't be written to, as a harness has tools of its own.",
+			"This holds in the run the message starts, and not later: its words stay in the captain's chat. The captain may put what it knows in its answer. While this is on, a captain on a harness can't be written to, as a harness has tools of its own: that is any model of Agent harnesses, its Claude Code and Codex among them, and of Antigravity. Claude models from the Claude Code provider are no harness: a captain on those can be written to.",
 		lockLifted:
 			"Lifted: from the next message on, a captain may act on it at once. It is told to ask you first, but nothing holds it to that. This counts only for captains you direct, also those you pick later.",
 		lockStays: "Still only reads and answers: whoever lifted that doesn't direct it.",
-		lockHarness: "Can't be written to now: its model is a harness.",
+		lockHarness: "Can't be written to now: its model is a harness, with tools of its own.",
 		writesNone: "There is no captain here whose work you direct.",
 		writesOther: "A captain somebody else picked",
 		writesPickNote: "If you turn it off, you can't turn it on again: you don't direct that captain.",
@@ -228,11 +228,11 @@ export const messages = guestsPlugin.messages({
 		lockNote:
 			"En la ejecución que empieza un mensaje de este invitado, el capitán solo puede leer chats y documentos de Pi, y responder. No hace nada más hasta que le escribas allí.",
 		lockLimits:
-			"Vale en la ejecución que empieza el mensaje, y no después: sus palabras se quedan en el chat del capitán. El capitán puede poner en su respuesta lo que sabe. Mientras esté encendido, no se puede escribir a un capitán que usa un harness, como Claude Code o Codex, porque un harness tiene herramientas propias.",
+			"Vale en la ejecución que empieza el mensaje, y no después: sus palabras se quedan en el chat del capitán. El capitán puede poner en su respuesta lo que sabe. Mientras esté encendido, no se puede escribir a un capitán que usa un harness, porque un harness tiene herramientas propias: es cualquier modelo de Agent harnesses, también sus Claude Code y Codex, y de Antigravity. Los modelos Claude del proveedor Claude Code no son un harness: a un capitán con ellos sí se le puede escribir.",
 		lockLifted:
 			"Quitado: desde el próximo mensaje, un capitán puede actuar enseguida. Se le dice que te pregunte antes, pero nada lo obliga. Solo cuenta para los capitanes que tú diriges, también los que elijas después.",
 		lockStays: "Aún solo lee y responde: quien lo quitó no lo dirige.",
-		lockHarness: "Ahora no se le puede escribir: su modelo es un harness.",
+		lockHarness: "Ahora no se le puede escribir: su modelo es un harness, con herramientas propias.",
 		writesNone: "Aquí no hay ningún capitán que tú dirijas.",
 		writesOther: "Un capitán que eligió otra persona",
 		writesPickNote: "Si lo apagas, no podrás volver a encenderlo: tú no diriges a ese capitán.",

@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
-import { HARNESS_KINDS } from "../harness-models.ts";
+import { isHarnessKind } from "../harness-models.ts";
 import type { GuestsContext } from "../plugin.ts";
 import type { CaptainPick } from "../state.ts";
 import { keyOf, livesIn, placeOf } from "./access.ts";
@@ -151,7 +151,7 @@ export async function isHarness(chat: SessionId, root: GuestsContext): Promise<b
 		const now = await until(model, () => true, root);
 		if (now === null) return false;
 		const kind = await (await root.get(Things, {})).kindOf({ thing: now.provider }, root);
-		return kind === null ? undefined : HARNESS_KINDS.has(kind);
+		return kind === null ? undefined : isHarnessKind(kind);
 	} catch (error) {
 		root.abortSignal?.throwIfAborted();
 		reportError("guests: a captain's model could not be told", error, root);

@@ -70,7 +70,7 @@ This lock is on at first. In the run a guest's message starts, the captain can r
 - **What it can still use:** its list of crew and sessions, their transcripts and checks, its decisions and reminders, documents, its own history, what is in Pi, and Pi's documentation. No commands, files, web or connected servers. A tool that isn't on that list (`chat/lock.ts`) is refused, new ones too.
 - **It holds in that run and not later.** The guest's words stay in the captain's chat. A later run, such as one a crew report starts, isn't locked, and the captain could act on them then.
 - **It doesn't check answers.** The captain may put what it knows, and what it reads in that run, in its answer.
-- **A captain on a harness can't be written to while it is on.** Claude Code, Codex and the others of [Agent harnesses](../pi-roam-harnesses), [Claude Code](../pi-roam-claude-code) and [Antigravity](../pi-roam-antigravity) have tools of their own, which the lock can't hold. The guest hears only that the captain takes no messages from it now; the settings say why. If the model changes to one while a message waits, the message is held back. Models of other plugins with tools of their own aren't recognised.
+- **A captain on a harness can't be written to while it is on.** A harness has tools of its own, which the lock can't hold. That is any model of [Agent harnesses](../pi-roam-harnesses), its Claude Code and Codex among them, and of [Antigravity](../pi-roam-antigravity). **Claude models from the [Claude Code](../pi-roam-claude-code) provider are no harness:** that plugin only asks the model, and Pi runs the tools, so a captain on them can be written to and the lock holds. The guest hears only that the captain takes no messages from it now; the settings say why. If the model changes to one while a message waits, the message is held back. Models of other plugins with tools of their own aren't recognised.
 - **It covers these messages only,** not what a guest answers where it was called with `@`, or writes with **Other chats**.
 
 **Lift it** with the switch **Only read and answer**, for each guest. That counts for the captains your own words direct, those picked now and those you pick later, and ends for a captain once you no longer direct it or are no Admin of the guest. A message says as it arrives whether it is locked: one that came locked stays so to the end of its run, whatever you lift, stop or turn off meanwhile. Putting the lock back counts at once, also for a run under way. **Message captains** off and on again starts with the lock on.
@@ -78,7 +78,7 @@ This lock is on at first. In the run a guest's message starts, the captain can r
 **Limits:**
 
 - A guest writes at most 10 messages an hour to all its captains, a captain gets at most 20 an hour from all guests, and a message has at most 8,000 characters.
-- With the lock lifted, a captain whose model is a harness gets the message but can't answer it: a harness has none of Pi's tools.
+- With the lock lifted, a captain on one of Agent harnesses gets the message but can't answer it: those have none of Pi's tools for that.
 - Each message can be answered once, within a day. An answer calls the guest, so it counts towards its 30 calls an hour.
 - After three answers to a guest in a row the next one doesn't go out until a person has written in that chat, or a day has passed. So the two can't keep each other busy.
 
@@ -118,7 +118,7 @@ npm run test:page
 CHROMIUM_BIN=<chromium> npm run shots -- [folder]
 ```
 
-The tests use throwaway Pis, a scripted model, a fake bot on this machine and stand-ins for the Captains and Agent harnesses plugins (`test/fakes`). `CAPTAINS_DIR=<folder> npm test` runs them with the real Captains plugin in that folder, with its dependencies installed. The names of its tools on the lock's list are checked against the real one beside this folder whenever that is 0.16.0 or newer and installed; else that test is skipped. No test calls xAI.
+The tests use throwaway Pis, a scripted model, a fake bot on this machine and stand-ins for the Captains and Agent harnesses plugins (`test/fakes`). `CAPTAINS_DIR=<folder> npm test` runs them with the real Captains plugin in that folder: a checkout is enough, and what its own `node_modules` hold doesn't matter, as a copy is used that takes Pi Roam from this folder (`test/real.ts`). The names of its tools on the lock's list are checked against the real one beside this folder whenever that is 0.16.0 or newer; else that test is skipped. Which models are harnesses is checked against the contracts of the plugins beside this folder, and that the lock holds on the Claude Code provider with that plugin itself and a fake `claude`. No test calls xAI.
 
 ```text
 state.ts         who is called when, and every limit, as functions on the stored state

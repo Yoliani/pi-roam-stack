@@ -13,7 +13,7 @@ import { answersIn, REAL, testPi } from "./pi.ts";
 const folder = REAL ?? resolve(import.meta.dirname, "../../pi-roam-captains");
 const manifest = join(folder, "plugin.json");
 const version = existsSync(manifest) ? (JSON.parse(readFileSync(manifest, "utf8")) as { version: string }).version : "";
-const canRun = isSince(version, [0, 16, 0]) && existsSync(join(folder, "node_modules"));
+const canRun = isSince(version, [0, 16, 0]);
 
 it(
 	"names the captain's reading tools as they are called",

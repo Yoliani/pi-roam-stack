@@ -42,6 +42,7 @@ import type { GuestsContext } from "../plugin.ts";
 import { Captain, fakes } from "./fakes/captains/contract.ts";
 import { HarnessProvider } from "./fakes/harness.ts";
 import { pluginCopy } from "./plugin-copy.ts";
+import { exportsOf } from "./real.ts";
 
 export const HOOK = "https://hook.example.com/routine-7f3a";
 export const HOOK_KEY = "hook-key-5c1d";
@@ -219,7 +220,14 @@ export const chatOf = (server: TestServer, captain: WorkspaceId) =>
 	);
 
 /** `captains`: the version of the stand-in for the Captains plugin, or the real one's folder; `none`: it isn't there. */
-export async function testPi({ captains = REAL ?? "0.16.0" } = {}) {
+export async function testPi({
+	captains = REAL ?? "0.16.0",
+	more = async () => [],
+}: {
+	readonly captains?: string;
+	/** Makes more plugins in the test's folder; answers where they are. */
+	readonly more?: (base: string) => Promise<string[]>;
+} = {}) {
 	const isReal = captains.startsWith("/");
 	const base = await realpath(await mkdtemp(join(tmpdir(), "guests-")));
 	const bot = await fakeBot();
@@ -233,6 +241,7 @@ export async function testPi({ captains = REAL ?? "0.16.0" } = {}) {
 					? []
 					: [isReal ? await pluginCopy(captains, base) : await captainsCopy(base, captains)]),
 				await harnessCopy(base, model),
+				...(await more(base)),
 			],
 			shipped: [model],
 		},
@@ -358,7 +367,11 @@ export async function testPi({ captains = REAL ?? "0.16.0" } = {}) {
 						)
 					).thing,
 			);
-			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as never;
+			await made.setModel(session, provider as unknown as ThingId, "faux-1");
+		},
+		/** Gives a chat's main conversation another model. */
+		setModel: async (session: SessionId, provider: ThingId, name: string) => {
+			const model = { provider, model: name, thinking: "off" } as never;
 			await asServer(async (ctx) => {
 				const at = { workspace: session, thing: await agentOf(session, ctx) };
 				const agent = await ctx.get(AgentKind.contract, at);
@@ -419,7 +432,8 @@ export async function testPi({ captains = REAL ?? "0.16.0" } = {}) {
 			who: PagePerson,
 			act: (crew: Crew, ctx: GuestsContext) => Promise<unknown>,
 		) => {
-			const { CrewKind } = await import(join(REAL!, "contract.ts"));
+			// Cast: a thing's kind, of which only what every kind has is used.
+			const { CrewKind } = (await exportsOf(REAL!, "contract.ts")) as { CrewKind: typeof GuestKind };
 			return as(who, async (ctx) => {
 				const { list } = await ctx.get(ThingsList, { workspace: captain, kind: CrewKind.name, from: "" });
 				const [row] = (await until(list, ({ rows }) => rows.length > 0, within("the crew", ctx))).rows;
