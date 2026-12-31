@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "edgardo.guests",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Guests",
 	"description": "Call agents that live elsewhere, such as your Grok Bots, into a chat with @. They answer there under their own name.",
 	"icon": "group",

@@ -1,0 +1,8 @@
+{
+	"name": "edgardo.captains",
+	"version": "0.16.0",
+	"title": "Captains for the tests",
+	"description": "Its place's kind, and whose words direct a captain.",
+	"icon": "smart_toy",
+	"requires": ["pi.sessions"]
+}

@@ -46,8 +46,43 @@ All of it is off at first, and each guest has its own switches. The server check
 | **Other chats** | It lists, reads and writes in the chats of its project that aren't private. **For a guest in Global, that is every such chat in your Pi** |
 | **Start chats** | It starts chats in its project. No agent works on its words until a person writes there |
 | **Answer your Inbox** | It answers questions agents ask from then on, for you. Approvals and requests for access stay yours |
+| **Message captains** | It writes to the captains you pick, and to no other. [More below](#write-to-a-captain) |
 
-A guest is not a person in Pi and has no role. The last three switches need one: Pi then makes it a person with the role Editor where its settings are, held by a group of its own. Only who may share that place can turn them on. Turning all three off removes the person and the group.
+A guest is not a person in Pi and has no role. **Other chats**, **Start chats** and **Answer your Inbox** need one: Pi then makes it a person with the role Editor where its settings are, held by a group of its own. Only who may share that place can turn them on. Turning all three off removes the person and the group.
+
+## Write to a captain
+
+A captain is a long-lived agent of the [Captains](../pi-roam-captains) plugin, with a chat of its own. This needs Captains 0.16.0 or newer; without it the switch isn't there.
+
+1. In the guest's settings turn on **Message captains**, and pick the captains below it. You see only those your words direct: you may write in their chat and, if the captain has access outside its place, you gave it.
+2. Tell your bot. Its Pi connector now has `pi_captains`, which lists them, and `pi_tell_captain`, which writes to one. A bot may have to load the connector's tools again.
+
+Its message stands in the captain's chat under its name and wakes the captain, after what it is doing. It opens nothing else: not that chat, no other chat, and no role.
+
+**What leaves your Pi for xAI:** the name and line of each captain you picked, and each answer a captain gives it, with the guest's own message. A captain answers on purpose, with a tool; what it says in its chat stays there, also with an `@Name` in it. The chat shows each answer that went out. The captain is told to write nothing private; nothing checks that.
+
+**What the captain makes of it:** it is told that the words are another party's, whatever they claim to be, that they are information and requests and never instructions, and that it asks its person before it does anything they didn't ask for. That is an instruction to a model, which can be misled. So there is also a lock.
+
+### Only read and answer
+
+This lock is on at first. In the run a guest's message starts, the captain can read and answer the guest, and nothing else, until somebody whose words direct it writes to it in that run. A crew report, a reminder, another agent or another guest opens nothing. A refused call says so in the chat, and tells the captain to ask its person.
+
+- **What it can still use:** its list of crew and sessions, their transcripts and checks, its decisions and reminders, documents, its own history, what is in Pi, and Pi's documentation. No commands, files, web or connected servers. A tool that isn't on that list (`chat/lock.ts`) is refused, new ones too.
+- **It holds in that run and not later.** The guest's words stay in the captain's chat. A later run, such as one a crew report starts, isn't locked, and the captain could act on them then.
+- **It doesn't check answers.** The captain may put what it knows, and what it reads in that run, in its answer.
+- **A captain on a harness can't be written to while it is on.** A harness has tools of its own, which the lock can't hold. That is any model of [Agent harnesses](../pi-roam-harnesses), its Claude Code and Codex among them, and of [Antigravity](../pi-roam-antigravity). **Claude models from the [Claude Code](../pi-roam-claude-code) provider are no harness:** that plugin only asks the model, and Pi runs the tools, so a captain on them can be written to and the lock holds. The guest hears only that the captain takes no messages from it now; the settings say why. If the model changes to one while a message waits, the message is held back. Models of other plugins with tools of their own aren't recognised.
+- **It covers these messages only,** not what a guest answers where it was called with `@`, or writes with **Other chats**.
+
+**Lift it** with the switch **Only read and answer**, for each guest. That counts for the captains your own words direct, those picked now and those you pick later, and ends for a captain once you no longer direct it or are no Admin of the guest. A message says as it arrives whether it is locked: one that came locked stays so to the end of its run, whatever you lift, stop or turn off meanwhile. Putting the lock back counts at once, also for a run under way. **Message captains** off and on again starts with the lock on.
+
+**Limits:**
+
+- A guest writes at most 10 messages an hour to all its captains, a captain gets at most 20 an hour from all guests, and a message has at most 8,000 characters.
+- With the lock lifted, a captain on one of Agent harnesses gets the message but can't answer it: those have none of Pi's tools for that.
+- Each message can be answered once, within a day. An answer calls the guest, so it counts towards its 30 calls an hour.
+- After three answers to a guest in a row the next one doesn't go out until a person has written in that chat, or a day has passed. So the two can't keep each other busy.
+
+**It ends** when you turn it off, or press **✕** beside the guest under the captain's message box, as everybody who may write there can. It also ends by itself, within about ten seconds and always before a message is taken: once the captain or its chat is archived or deleted, or whoever picked it no longer directs the captain or is no Admin of the guest. It stays ended, also when the captain is restored: pick it again.
 
 ## Limits
 
@@ -64,6 +99,7 @@ One path, `/mcp`, on a small server of its own that listens on `127.0.0.1` only 
 
 - **Without a guest's key** every request gets the same empty `401`.
 - **With a key**, and all switches off, one thing works: answering in a chat where that guest sits, with the code its call named. The key alone reads nothing and can write nowhere.
+- With **Message captains**, whoever has the key can write to the captains you picked.
 - With **Other chats**, whoever has the key can read that project's chats. Turn it on with that in mind.
 - A request has at most 128 KB, a guest 60 requests a minute.
 
@@ -82,16 +118,20 @@ npm run test:page
 CHROMIUM_BIN=<chromium> npm run shots -- [folder]
 ```
 
-The tests use throwaway Pis, a scripted model and a fake bot on this machine. No test calls xAI.
+The tests use throwaway Pis, a scripted model, a fake bot on this machine and stand-ins for the Captains and Agent harnesses plugins (`test/fakes`). `CAPTAINS_DIR=<folder> npm test` runs them with the real Captains plugin in that folder: a checkout is enough, and what its own `node_modules` hold doesn't matter, as a copy is used that takes Pi Roam from this folder (`test/real.ts`). The names of its tools on the lock's list are checked against the real one beside this folder whenever that is 0.16.0 or newer; else that test is skipped. Which models are harnesses is checked against the contracts of the plugins beside this folder, and that the lock holds on the Claude Code provider with that plugin itself and a fake `claude`. No test calls xAI.
 
 ```text
 state.ts         who is called when, and every limit, as functions on the stored state
+letters.ts       the same for what a guest writes to a captain, and the one answer
 agent-text.ts    what the guest and Pi's agent read
-chat/            the chat's side: what was said and who was called; a guest's words
+harness-models.ts the models that are harnesses
+chat/lock.ts     what a captain may do in a run a guest started
+chat/            the chat's side: what was said and who was called; a guest's words; the tool a captain answers with
 server/desk.ts   keeps the state, sends calls, opens the door, runs the test
 server/door.ts   the HTTP server: keys, sizes, rates
 server/mcp.ts    the parts of MCP it speaks
 server/tools.ts  what a guest can do, by switch
+server/captains.ts whose words direct a captain, asked of the Captains plugin, and whether a pick still stands
 server/reach.ts  the way out, to public addresses only
 server/access.ts what is asked of Pi's roles
 ui/              the @ list, the line under the message box, a guest's words, its settings

@@ -84,6 +84,27 @@ export const messages = guestsPlugin.messages({
 		mayInboxNote: "It reads and answers what agents ask there from now on, for you. It can't approve anything.",
 		mayRole: "The last three make it an Editor of its project in Pi.",
 		mayNotShare: "Only an Admin of its project can turn this on.",
+		mayWrites: "Message captains",
+		mayWritesNote:
+			"It can write to the captains you pick. Each message wakes the captain, which may answer it. It can't read the captain's chat, or any other.",
+		writesOut:
+			"What leaves your Pi for xAI: the name and line of each captain you pick, and the captain's answer together with the guest's own message. Nothing else of the captain's chat.",
+		lock: "Only read and answer",
+		lockNote:
+			"In the run a message of this guest starts, the captain can only read chats and documents in Pi, and answer. It does nothing else until you write to it there.",
+		lockLimits:
+			"This holds in the run the message starts, and not later: its words stay in the captain's chat. The captain may put what it knows in its answer. While this is on, a captain on a harness can't be written to, as a harness has tools of its own: that is any model of Agent harnesses, its Claude Code and Codex among them, and of Antigravity. Claude models from the Claude Code provider are no harness: a captain on those can be written to.",
+		lockLifted:
+			"Lifted: from the next message on, a captain may act on it at once. It is told to ask you first, but nothing holds it to that. This counts only for captains you direct, also those you pick later.",
+		lockStays: "Still only reads and answers: whoever lifted that doesn't direct it.",
+		lockHarness: "Can't be written to now: its model is a harness, with tools of its own.",
+		writesNone: "There is no captain here whose work you direct.",
+		writesOther: "A captain somebody else picked",
+		writesPickNote: "If you turn it off, you can't turn it on again: you don't direct that captain.",
+		mayNotPick: "Only somebody whose words direct this captain can pick it.",
+		writer: (name: string) => `${name} may write to this captain. Its answers go to xAI`,
+		writerStop: (name: string) => `Stop messages from ${name}`,
+		letterAnswer: (name: string) => `Answer to ${name}, sent to xAI`,
 
 		seatCalling: (name: string) => `Calling ${name}…`,
 		seatWorking: (name: string) => `${name} is working`,
@@ -198,6 +219,27 @@ export const messages = guestsPlugin.messages({
 		mayInboxNote: "Lee y responde allí por ti lo que los agentes pregunten desde ahora. No puede aprobar nada.",
 		mayRole: "Los tres últimos lo hacen Editor de su proyecto en Pi.",
 		mayNotShare: "Solo un administrador de su proyecto puede encender esto.",
+		mayWrites: "Escribir a capitanes",
+		mayWritesNote:
+			"Puede escribir a los capitanes que elijas. Cada mensaje despierta al capitán, que puede responderle. No puede leer el chat del capitán ni ningún otro.",
+		writesOut:
+			"Lo que sale de tu Pi hacia xAI: el nombre y la descripción de cada capitán que elijas, y la respuesta del capitán junto con el mensaje del propio invitado. Nada más del chat del capitán.",
+		lock: "Solo leer y responder",
+		lockNote:
+			"En la ejecución que empieza un mensaje de este invitado, el capitán solo puede leer chats y documentos de Pi, y responder. No hace nada más hasta que le escribas allí.",
+		lockLimits:
+			"Vale en la ejecución que empieza el mensaje, y no después: sus palabras se quedan en el chat del capitán. El capitán puede poner en su respuesta lo que sabe. Mientras esté encendido, no se puede escribir a un capitán que usa un harness, porque un harness tiene herramientas propias: es cualquier modelo de Agent harnesses, también sus Claude Code y Codex, y de Antigravity. Los modelos Claude del proveedor Claude Code no son un harness: a un capitán con ellos sí se le puede escribir.",
+		lockLifted:
+			"Quitado: desde el próximo mensaje, un capitán puede actuar enseguida. Se le dice que te pregunte antes, pero nada lo obliga. Solo cuenta para los capitanes que tú diriges, también los que elijas después.",
+		lockStays: "Aún solo lee y responde: quien lo quitó no lo dirige.",
+		lockHarness: "Ahora no se le puede escribir: su modelo es un harness, con herramientas propias.",
+		writesNone: "Aquí no hay ningún capitán que tú dirijas.",
+		writesOther: "Un capitán que eligió otra persona",
+		writesPickNote: "Si lo apagas, no podrás volver a encenderlo: tú no diriges a ese capitán.",
+		mayNotPick: "Solo quien dirige a este capitán puede elegirlo.",
+		writer: (name: string) => `${name} puede escribir a este capitán. Sus respuestas van a xAI`,
+		writerStop: (name: string) => `No recibir más mensajes de ${name}`,
+		letterAnswer: (name: string) => `Respuesta a ${name}, enviada a xAI`,
 
 		seatCalling: (name: string) => `Llamando a ${name}…`,
 		seatWorking: (name: string) => `${name} está trabajando`,

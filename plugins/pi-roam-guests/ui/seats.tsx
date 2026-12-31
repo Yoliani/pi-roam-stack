@@ -25,13 +25,49 @@ function useSilent(at: number): boolean {
 }
 
 export function SeatsBar({ session }: { readonly session: SessionId }) {
-	const hold = useHeld(Seats, { session }, ["seats"]);
+	const hold = useHeld(Seats, { session }, ["seats", "writers"]);
 	if (hold.kind !== "ready") return null;
 	const { data, plain } = hold.held;
-	return data.seats.map((seat) => <Seat key={seat.guest} plain={plain} seat={seat} />);
+	return (
+		<>
+			{data.seats.map((seat) => (
+				<Seat key={seat.guest} plain={plain} seat={seat} />
+			))}
+			{data.writers.map((writer) => (
+				<Writer key={writer.guest} plain={plain} writer={writer} />
+			))}
+		</>
+	);
 }
 
-type Held = Extract<ReturnType<typeof useHeld<typeof Seats, readonly ["seats"]>>, { kind: "ready" }>["held"];
+/** A guest that may write to the captain whose chat this is, and the way to end that. */
+function Writer({
+	writer: { guest, name, face },
+	plain,
+}: {
+	readonly writer: Held["data"]["writers"][number];
+	readonly plain: Held["plain"];
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	return (
+		<span className={`${styles.seat} ${styles.writer}`} data-guest-writer={guest}>
+			<Face face={face} />
+			<span>{t("writer", name)}</span>
+			<IconButton
+				aria-label={t("writerStop", name)}
+				disabled={action.pending}
+				hierarchy="tertiary"
+				onClick={() => void action.run((ctx) => plain.stop({ guest }, ctx))}
+				title={t("writerStop", name)}
+			>
+				<CloseIcon />
+			</IconButton>
+		</span>
+	);
+}
+
+type Held = Extract<ReturnType<typeof useHeld<typeof Seats, readonly ["seats", "writers"]>>, { kind: "ready" }>["held"];
 
 function Seat({ seat, plain }: { readonly seat: Held["data"]["seats"][number]; readonly plain: Held["plain"] }) {
 	const { t } = useMessages(messages);

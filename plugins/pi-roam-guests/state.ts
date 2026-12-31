@@ -32,6 +32,10 @@ export const Guest = obj({
 	about: str(),
 	face: str(),
 	may: May,
+	/** It may write to the captains picked for it (`picks`). */
+	writes: bool(),
+	/** Who lifted the lock on what it writes: for the captains their own words direct, and no others. */
+	lifters: arr(PersonId),
 	/** The routine's address and key in the vault. Empty: none. */
 	hook: str(),
 	/** The fingerprint of its key for the door. Empty: it has none. */
@@ -68,10 +72,41 @@ const Seat = obj({
 });
 export type Seat = Static<typeof Seat>;
 
-export const State = obj({ guests: arr(Guest), seats: arr(Seat), port: int() });
+/** A guest's message to a captain that wasn't answered yet; `text` is what goes back to the guest with the answer. */
+const Letter = obj({ letter: str(), text: str(), at: int() });
+
+/** A captain a guest may write to, until that ends: then the row goes, and only a person can pick it again. */
+const CaptainPick = obj({
+	guest: ThingId,
+	captain: WorkspaceId,
+	/** The captain's chat as it was picked. Another one is another pick. */
+	chat: SessionId,
+	/** Who picked it: it stands only as long as their words direct the captain and they set up the guest. */
+	by: PersonId,
+	/** What the guest names the captain by. */
+	pass: str(),
+	/** When it wrote in the last hour. */
+	sent: arr(int()),
+	/** When an answer went out in the last day. */
+	answered: arr(int()),
+	open: arr(Letter),
+	/** Whether the lock is lifted here, by whom, and by which lifting: each new one has another id. */
+	lift: nullable(obj({ id: str(), by: PersonId })),
+});
+export type CaptainPick = Static<typeof CaptainPick>;
+
+export const State = obj({ guests: arr(Guest), seats: arr(Seat), port: int(), picks: arr(CaptainPick) });
 export type State = Static<typeof State>;
 
-export const nobody = (): State => ({ guests: [], seats: [], port: 8807 });
+export const nobody = (): State => ({ guests: [], seats: [], port: 8807, picks: [] });
+
+/** The state as version 1 stored it: no guest could write to a captain. */
+type StateV1 = Omit<State, "guests" | "picks"> & { readonly guests: readonly Omit<Guest, "writes" | "lifters">[] };
+export const fromV1 = (old: unknown): State => {
+	// Cast: version 1's own schema checked it as it was stored.
+	const { guests, ...rest } = old as StateV1;
+	return { ...rest, guests: guests.map((guest) => ({ ...guest, writes: false, lifters: [] })), picks: [] };
+};
 
 export const guestOf = (state: State, guest: ThingId) => state.guests.find((each) => each.guest === guest);
 export const seatOf = (state: State, guest: ThingId, chat: SessionId) =>
@@ -217,8 +252,10 @@ export function leave(state: State, guest: ThingId, chat: SessionId): void {
 export function forgetGuest(state: State, guest: ThingId): void {
 	state.guests = state.guests.filter((each) => each.guest !== guest);
 	state.seats = state.seats.filter((each) => each.guest !== guest);
+	state.picks = state.picks.filter((each) => each.guest !== guest);
 }
 
 export function forgetChat(state: State, chat: SessionId): void {
 	state.seats = state.seats.filter((each) => each.chat !== chat);
+	state.picks = state.picks.filter((each) => each.chat !== chat);
 }

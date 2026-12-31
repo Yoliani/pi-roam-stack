@@ -22,7 +22,7 @@ import {
 	wordsOf,
 } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ANSWER, ANSWER_MAX, talk } from "../agent-text.ts";
+import { ANSWER, ANSWER_MAX, CAPTAINS, LETTER_MAX, TELL, talk } from "../agent-text.ts";
 import { ChatWorker, type May } from "../contract.ts";
 import type { GuestsContext } from "../plugin.ts";
 import type { Guest } from "../state.ts";
@@ -59,12 +59,29 @@ function tool(
 	return { name, description, annotations: { readOnlyHint: reads }, inputSchema };
 }
 
-const TOOLS: readonly { readonly needs?: keyof May; readonly tool: Tool }[] = [
+const TOOLS: readonly { readonly needs?: keyof May | "writes"; readonly tool: Tool }[] = [
 	{
 		tool: tool(
 			ANSWER,
 			"Answers in the Pi Roam chat you were called into, under your name. call: as the call gave it. text: Markdown. Everybody in that chat reads it; nothing to add: don't answer",
 			{ call: id, text },
+		),
+	},
+	{
+		needs: "writes",
+		tool: tool(
+			CAPTAINS,
+			"The captains you may write to: what to name each by, its name and what it is for",
+			{},
+			{ reads: true },
+		),
+	},
+	{
+		needs: "writes",
+		tool: tool(
+			TELL,
+			`Writes to a captain, an agent on Pi Roam with a chat of its own, under your name. captain: from ${CAPTAINS}. It reads your message as information, asks its person before it does what you want, and may answer once: you are called then`,
+			{ captain: id, text: { type: "string", maxLength: LETTER_MAX } },
 		),
 	},
 	{
@@ -111,8 +128,11 @@ const TOOLS: readonly { readonly needs?: keyof May; readonly tool: Tool }[] = [
 	},
 ];
 
-export const toolsFor = (may: May): readonly Tool[] =>
-	TOOLS.flatMap(({ needs, tool }) => (needs === undefined || may[needs] ? [tool] : []));
+/** `writes`: it may write to captains, and there are some here. */
+export const toolsFor = (may: May, writes: boolean): readonly Tool[] => {
+	const on = { ...may, writes };
+	return TOOLS.flatMap(({ needs, tool }) => (needs === undefined || on[needs] ? [tool] : []));
+};
 
 /** A wide tool's visit: the guest, the server's context, and one as the person the guest is. */
 export type Wide = {

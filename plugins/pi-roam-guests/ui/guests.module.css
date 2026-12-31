@@ -38,3 +38,22 @@
 .said {
 	min-inline-size: 0;
 }
+
+.writer {
+	flex-wrap: nowrap;
+	min-inline-size: 0;
+	text-align: start;
+}
+
+.captains {
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+
+.answer {
+	/* As the chat's own answers have it. */
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	border-inline-start: 2px solid var(--semantic-color-border-secondary);
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
