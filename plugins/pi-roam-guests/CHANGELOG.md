@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0]
+
+- **A guest's words stand as a captain's answers do:** its picture on the left, outside the box, as large and as far as a captain's face. On a phone it stands under the box. Its name stays in the box.
+- **While a guest works you see it typing:** its picture and three moving dots right above the message box, until it answers, fails or is sent away. After 10 minutes they give way to "No answer yet". They stand still for who asked for less motion, and a screen reader says once that it is working.
+- **The lines under the message box are gone.** A connected guest is a small round picture there. Press it for how it is doing, what goes to xAI, and the two ways out: send it away, or stop its messages to this captain.
+- One that can't be reached still says why without a press, with "call again" beside it.
+- Opening the `@` list several times quickly no longer leaves a warning in the page's log.
+
 ## [0.2.0]
 
 - **A guest can write to a captain.** Off until you turn on **Message captains** in its settings and pick which ones, of those your words direct. Its message arrives in the captain's chat under its name and wakes the captain.

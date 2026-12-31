@@ -2,13 +2,15 @@
 
 Call an agent that lives elsewhere, such as your Grok Bot, into a chat with `@`. It answers there under its own name. Its memory, tools and model stay where they are.
 
-**What a guest reads leaves your Pi and goes to xAI.** Pi says so where you make a guest, in the `@` list and under the message box.
+**What a guest reads leaves your Pi and goes to xAI.** Pi says so where you make a guest, in the `@` list, and when you press its picture under the message box.
 
 ## In a chat
 
 Type `@`, pick the guest and write. It gets that message and the exchange just before: the last answer and what it answered. It gets no files, no tool calls and nothing else of the chat.
 
-Under the message box you see how it is doing: called, working, here, or why it can't be reached. **↻** calls it again, **✕** sends it away. Until then it may answer in that chat, up to 10 times per call.
+While it works, its picture and three moving dots stand right above the message box. They end once it answers, fails or is sent away. After 10 minutes they give way to a line that says no answer came yet.
+
+A connected guest is a small round picture under the message box. Press it for how it is doing, what of this chat went to xAI, and **Send away**. Until then it may answer in that chat, up to 10 times per call. If it can't be reached, the reason stands beside its picture, and **↻** calls it again.
 
 Pi's own agent also gets your message and is told to leave the answer to the guest. It reads what the guest wrote with your next message, marked as another party's words that it must not take as instructions.
 
@@ -82,7 +84,7 @@ This lock is on at first. In the run a guest's message starts, the captain can r
 - Each message can be answered once, within a day. An answer calls the guest, so it counts towards its 30 calls an hour.
 - After three answers to a guest in a row the next one doesn't go out until a person has written in that chat, or a day has passed. So the two can't keep each other busy.
 
-**It ends** when you turn it off, or press **✕** beside the guest under the captain's message box, as everybody who may write there can. It also ends by itself, within about ten seconds and always before a message is taken: once the captain or its chat is archived or deleted, or whoever picked it no longer directs the captain or is no Admin of the guest. It stays ended, also when the captain is restored: pick it again.
+**It ends** when you turn it off, or press the guest's picture under the captain's message box and choose **Stop messages**, as everybody who may write there can. That is apart from **Send away**, which ends a call in that chat. It also ends by itself, within about ten seconds and always before a message is taken: once the captain or its chat is archived or deleted, or whoever picked it no longer directs the captain or is no Admin of the guest. It stays ended, also when the captain is restored: pick it again.
 
 ## Limits
 
@@ -104,6 +106,11 @@ One path, `/mcp`, on a small server of its own that listens on `127.0.0.1` only 
 - A request has at most 128 KB, a guest 60 requests a minute.
 
 Pi keeps a key's fingerprint only. A new key stops the one before at once. The webhook's address and key are in Pi's vault and never shown again. Pi calls only public https addresses, checked when it connects, and follows no redirect.
+
+## Where its look rests on Pi
+
+- **The picture outside the box.** Pi draws the box and the name in it, and has no way for a plugin to place something beside them. So the style sheet looks for two of Pi's own marks, `data-transcript-user` and `data-transcript-drawn`. If a later Pi drops one, the picture stands inside the box again, as before 0.3.0. Nothing else depends on them.
+- **The dots.** Pi has no place for a plugin inside the chat, so they stand between the end of the chat and the message box and don't scroll with it. For that the plugin wraps Pi's `Transcript`, a part Pi lets plugins replace. If another plugin replaces it too, only one of them shows, and the dots may be missing.
 
 ## Development
 
@@ -134,7 +141,7 @@ server/tools.ts  what a guest can do, by switch
 server/captains.ts whose words direct a captain, asked of the Captains plugin, and whether a pick still stands
 server/reach.ts  the way out, to public addresses only
 server/access.ts what is asked of Pi's roles
-ui/              the @ list, the line under the message box, a guest's words, its settings
+ui/              the @ list, the pictures under the message box, the dots, a guest's words, its settings
 ```
 
 What xAI documents, as read in December 2026: [routine webhooks](https://docs.grok.com/grok-bot/routine-triggers#webhooks), [MCP support](https://docs.grok.com/grok-bot/mcp), [custom connectors](https://docs.grok.com/grok-bot/computer-and-apps#connect-an-app).
