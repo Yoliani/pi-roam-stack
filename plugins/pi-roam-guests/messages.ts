@@ -102,7 +102,7 @@ export const messages = guestsPlugin.messages({
 		writesOther: "A captain somebody else picked",
 		writesPickNote: "If you turn it off, you can't turn it on again: you don't direct that captain.",
 		mayNotPick: "Only somebody whose words direct this captain can pick it.",
-		writer: (name: string) => `${name} may write to this captain. Its answers go to xAI`,
+		writer: (name: string) => `${name} may write to this captain. The captain's answers to it go to xAI.`,
 		writerStop: (name: string) => `Stop messages from ${name}`,
 		letterAnswer: (name: string) => `Answer to ${name}, sent to xAI`,
 
@@ -114,6 +114,7 @@ export const messages = guestsPlugin.messages({
 		seatFailed: (name: string) => `${name} can't be reached`,
 		seatNote: "It got the message that called it and the exchange just before. They went to xAI.",
 		seatNoteAlong: "Everything said here goes to xAI.",
+		connected: (name: string) => `${name}, a guest, is connected here`,
 		callAgain: (name: string) => `Call ${name} again`,
 		sendAway: (name: string) => `Send ${name} away`,
 
@@ -237,7 +238,7 @@ export const messages = guestsPlugin.messages({
 		writesOther: "Un capitán que eligió otra persona",
 		writesPickNote: "Si lo apagas, no podrás volver a encenderlo: tú no diriges a ese capitán.",
 		mayNotPick: "Solo quien dirige a este capitán puede elegirlo.",
-		writer: (name: string) => `${name} puede escribir a este capitán. Sus respuestas van a xAI`,
+		writer: (name: string) => `${name} puede escribir a este capitán. Lo que el capitán le responde va a xAI.`,
 		writerStop: (name: string) => `No recibir más mensajes de ${name}`,
 		letterAnswer: (name: string) => `Respuesta a ${name}, enviada a xAI`,
 
@@ -249,6 +250,7 @@ export const messages = guestsPlugin.messages({
 		seatFailed: (name: string) => `No se puede contactar con ${name}`,
 		seatNote: "Recibió el mensaje que lo llamó y el intercambio justo anterior. Fueron a xAI.",
 		seatNoteAlong: "Todo lo que se dice aquí va a xAI.",
+		connected: (name: string) => `${name}, un invitado, está conectado aquí`,
 		callAgain: (name: string) => `Llamar otra vez a ${name}`,
 		sendAway: (name: string) => `Despedir a ${name}`,
 

@@ -6,7 +6,7 @@ import type { ThingId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { Callable } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { Face } from "./face.tsx";
+import { Portrait } from "./face.tsx";
 import styles from "./guests.module.css";
 
 export function Post({ guest, text }: { readonly guest: ThingId; readonly text: string }) {
@@ -14,7 +14,7 @@ export function Post({ guest, text }: { readonly guest: ThingId; readonly text: 
 	const found = hold.kind === "ready" ? hold.held.data.guests.find((each) => each.guest === guest) : undefined;
 	return (
 		<div className={styles.post} data-guest-post>
-			{found === undefined || found.face === "" ? null : <Face face={found.face} large />}
+			<Portrait face={found?.face ?? ""} />
 			<div className={styles.said}>
 				<Markdown text={text} components={imageLinks} breaks />
 			</div>

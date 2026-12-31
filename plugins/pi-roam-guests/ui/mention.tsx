@@ -23,11 +23,11 @@ function Source({ query, base, report }: SourceProps<Subject>) {
 	const guests = hold.kind === "ready" ? hold.held.data.guests : undefined;
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
 	const loading = hold.kind === "loading";
-	const { run } = useAction();
+	const { overlap } = useAction();
 	// Each time the list opens: somebody may have been given access since.
 	useEffect(() => {
-		if (base && plain !== undefined) void run((ctx) => plain.look({}, ctx));
-	}, [base, plain, run]);
+		if (base && plain !== undefined) void overlap((ctx) => plain.look({}, ctx));
+	}, [base, plain, overlap]);
 	useEffect(() => {
 		const typed = query.toLowerCase();
 		const found = base ? (guests ?? []).filter(({ name }) => name.toLowerCase().startsWith(typed)) : [];

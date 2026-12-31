@@ -1,21 +1,24 @@
 // Pictures of a guest on a throwaway Pi with a scripted model and a fake bot: `CHROMIUM_BIN=<chromium> npm run shots --
-// [folder]`. Desktop and phone, light and dark, English and Spanish. Every name and address in them is made up.
+// [folder]`, with the real Captains plugin beside this one. Desktop and phone, light and dark, English and Spanish. Every name and address in them is made up.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
+	idOf,
 	LocaleChoice,
 	Person,
 	type Reference,
-	sessionOf,
 	type ThingId,
+	ThingsList,
+	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -29,10 +32,10 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { GuestKind } from "../contract.ts";
 import type { GuestsContext } from "../plugin.ts";
-import { Captain, fakes } from "./fakes/captains/contract.ts";
+import { Captain } from "./fakes/captains/contract.ts";
 import { HarnessProvider } from "./fakes/harness.ts";
 import {
-	captainsCopy,
+	chatOf,
 	copyFor,
 	DOOR,
 	fakeBot,
@@ -44,6 +47,8 @@ import {
 	passIn,
 	vaultIn,
 } from "./pi.ts";
+import { pluginCopy } from "./plugin-copy.ts";
+import { exportsOf, PLUGINS } from "./real.ts";
 
 const configured = (it: Reference<typeof GuestKind.contract>) => withTicks(it, "configure");
 
@@ -56,9 +61,16 @@ const port = await freePort();
 const modelFolder = await modelCopy(base);
 const page = await openPage(
 	{
-		plugins: [await copyFor(base, bot.port, port), await captainsCopy(base), await harnessCopy(base, modelFolder)],
+		plugins: [
+			await copyFor(base, bot.port, port),
+			await pluginCopy(join(PLUGINS, "pi-roam-captains"), base),
+			await harnessCopy(base, modelFolder),
+		],
 		shipped: [modelFolder],
-		as: (server, ctx) => person(server, { name: "Sam", role: "admin" }, ctx),
+		as: async (server, ctx) => {
+			const top = await server.host.root(async (root) => (await root.get(Things, {})).pi({}, root), ctx);
+			return person(server, { name: "Sam", in: [top], role: "admin" }, ctx);
+		},
 		viewport: DESKTOP,
 		colorScheme: "dark",
 		allowWarnings: "pictures only",
@@ -113,12 +125,18 @@ try {
 		await browser.type(FIELD, "@Gra");
 		await browser.wait(`document.querySelector('[data-suggestion="Grace"]') !== null`);
 	};
-	const shot = async (name: string) => {
+	const shot = async (name: string, isWide = true) => {
+		if (!isWide) await browser.size(PHONE);
 		for (const scheme of ["dark", "light"] as const) {
 			await browser.colorScheme(scheme);
 			await wait(700);
-			await browser.screenshot(join(folder, `${name}-${scheme}.png`));
+			await browser.screenshot(join(folder, `${name}${isWide ? "" : "-phone"}-${scheme}.png`));
 		}
+		if (!isWide) await browser.size(DESKTOP);
+	};
+	const both = async (name: string) => {
+		await shot(name);
+		await shot(name, false);
 	};
 	const settled = (selector: string) => browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
 	const answers = (n: number) =>
@@ -145,13 +163,12 @@ try {
 	await browser.click("[data-composer-send]");
 	await answers(1);
 	await pick();
-	await shot("1-list");
 	await browser.click('[data-suggestion="Grace"]');
 	await browser.type(FIELD, " is a day long enough?");
 	await browser.click("[data-composer-send]");
-	await settled('[data-guest-seat="working"]');
+	await settled('[data-guest-here="working"]');
 	await answers(2);
-	await shot("2-working");
+	await both("1-dots");
 	const use = (call: string, text: string) =>
 		fetch(`http://127.0.0.1:${port}/mcp`, {
 			method: "POST",
@@ -168,18 +185,15 @@ try {
 		"Not quite. One in five people opens the mail **after more than a day**.\n\n- Keep the file for three days.\n- Say in the mail until when the link works.",
 	);
 	await settled("[data-guest-post]");
-	await settled('[data-guest-seat="answered"]');
-	await shot("3-answered");
-	await browser.size(PHONE);
-	await shot("4-phone");
-	await browser.size(DESKTOP);
+	await settled('[data-guest-here="answered"]');
+	await both("2-chat-at-rest");
 	bot.status = 401;
 	await pick();
 	await browser.click('[data-suggestion="Grace"]');
 	await browser.type(FIELD, " and weekends?");
 	await browser.click("[data-composer-send]");
-	await settled('[data-guest-seat="failed"]');
-	await shot("5-not-reached");
+	await settled('[data-guest-here="failed"]');
+	await both("3-not-reached");
 
 	// A guest that writes to a captain: its message, the captain's answer to it, and what the captain tells its person.
 	bot.status = 200;
@@ -191,9 +205,11 @@ try {
 			by: page.as,
 			name: "Helm",
 			script: [
+				"It runs at two each night. The last ten runs went through, the longest in **four minutes**.",
 				callAnswer("bash", { command: "orders keep-files --days 7" }),
 				callAnswer("codemode", { code: answer }),
 				"Grace asked how the export does, and I told it. It also wants the files kept for **a week instead of three days**. You didn't ask for that, so I changed nothing. Shall I?",
+				"Grace answers that herself.",
 			],
 		},
 		context,
@@ -202,20 +218,32 @@ try {
 		const made = { workspace: root, name: "Agent harnesses", input: {}, by };
 		return (await makeThing(await ctx.get(Things, {}), HarnessProvider, made, ctx)).thing;
 	});
-	const captainOf = async (name: string, about: string, provider: unknown = helm) => {
-		const made = await asServer(async (ctx) => {
-			const things = await ctx.get(Things, {});
-			const place = { workspace: root, name, input: {}, by };
-			const { workspace: captain } = await makeWorkspace(things, Captain, place, ctx);
-			const input = { model: { ...model, provider } } as never;
-			const session = { workspace: captain, name, input, by };
-			return { captain, chat: sessionOf((await makeWorkspace(things, SessionWorkspace, session, ctx)).workspace) };
+	const device = await asServer(async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value);
+	const captainOf = async (name: string, about: string, face: string, provider: unknown = helm) => {
+		const input = { face, model: { ...model, provider }, location: { kind: "scratch", machine: device } } as never;
+		// By who may use this device: the captain works on it.
+		const made = { workspace: root, name, input, by: { kind: "person", person: machineOwner.person } as const };
+		const { workspace: captain } = await asServer(async (ctx) =>
+			makeWorkspace(await ctx.get(Things, {}), Captain, made, ctx),
+		);
+		const { CrewKind } = (await exportsOf(join(PLUGINS, "pi-roam-captains"), "contract.ts")) as {
+			CrewKind: typeof GuestKind;
+		};
+		const chat = await chatOf(server, captain);
+		await asServer(async (ctx) => {
+			const { list } = await ctx.get(ThingsList, { workspace: captain, kind: CrewKind.name, from: "" });
+			const [row] = (await until(list, ({ rows }) => rows.length > 0, ctx)).rows;
+			const crew = await ctx.get(CrewKind.contract, { workspace: captain, thing: idOf(CrewKind, row!)! });
+			// Cast: the kind is the real plugin's.
+			await (crew as unknown as { setAbout(args: object, ctx: GuestsContext): Promise<null> }).setAbout(
+				{ about },
+				ctx,
+			);
 		});
-		fakes().set(made.captain, { session: made.chat, name, about });
-		return made;
+		return { captain, chat };
 	};
-	const orders = await captainOf("Orders", "Keeps the order export and its mails running");
-	await captainOf("Website", "Looks after the shop's pages", harness);
+	const orders = await captainOf("Orders", "Keeps the order export and its mails running", "drawn:3");
+	await captainOf("Website", "Looks after the shop's pages", "drawn:5", harness);
 	await configure((it, ctx) => it.setWrites({ on: true }, ctx));
 	await configure((it, ctx) => it.pick({ captain: orders.captain, on: true }, ctx));
 	const tool = async (name: string, args: object) => {
@@ -226,35 +254,49 @@ try {
 		});
 		return ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text;
 	};
+	await page.open(`/at/w/${orders.captain}?app=${CodingApp}`);
+	await settled(FIELD);
+	await browser.type(FIELD, "How is the export doing?");
+	await browser.click("[data-composer-send]");
+	await answers(1);
 	const [pass] = (await tool("pi_captains", {})).split(" ");
 	await tool("pi_tell_captain", {
 		captain: pass,
 		text: "How does the nightly export do? And please keep the files for **a week**: some people read their mail late.",
 	});
-	await page.open(`/at/w/${orders.chat}?app=${CodingApp}`);
 	await settled("[data-guest-letter-answer]");
-	await answers(1);
-	await shot("8-captain");
-	// Open: the command the captain tried first.
-	await browser.evaluate(
-		`[...document.querySelectorAll("button")].find((each) => /\\d steps?/.test(each.textContent)).click()`,
-	);
-	await settled("[data-transcript-step=bash]");
-	await browser.evaluate(`document.querySelector("[data-transcript-step=bash] button")?.click()`);
-	await wait(500);
-	await shot("10-refused");
-	await page.open(`/at/w/${orders.chat}?app=${CodingApp}`);
-	await settled("[data-guest-letter-answer]");
-	await browser.size(PHONE);
-	await shot("9-captain-phone");
+	await answers(2);
+	await both("4-captain");
+	await pick();
+	await browser.click('[data-suggestion="Grace"]');
+	await browser.type(FIELD, " why a week?");
+	const n = bot.calls.length;
+	await browser.click("[data-composer-send]");
+	await settled('[data-guest-here="working"]');
+	await answers(3);
+	await both("5-captain-dots");
+	await use(passIn((await bot.call(n + 1)).context), "One in five opens the mail **after three days or more**.");
+	await settled('[data-guest-here="answered"]');
+	await both("6-captain-both");
+	const menu = async (isWide: boolean) => {
+		if (!isWide) await browser.size(PHONE);
+		await browser.click("[data-guest-here] button");
+		await settled("[data-guest-menu]");
+		await shot("7-menu", isWide);
+		await browser.escape();
+		await wait(300);
+	};
+	await menu(true);
+	await menu(false);
+	await browser.size(DESKTOP);
 
 	await configure((it, ctx) => it.runTest({}, ctx));
 	const speak = (locale: string) => as(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(locale, ctx));
 	for (const [name, size, locale, locked] of [
-		["6-settings", { ...DESKTOP, height: 2_500 }, "en", true],
-		["7-settings-phone-es", { ...PHONE, height: 3_300 }, "es", true],
-		["11-settings-lifted", { ...DESKTOP, height: 2_500 }, "en", false],
-		["12-settings-lifted-phone-es", { ...PHONE, height: 3_300 }, "es", false],
+		["8-settings", { ...DESKTOP, height: 2_500 }, "en", true],
+		["9-settings-phone-es", { ...PHONE, height: 3_300 }, "es", true],
+		["10-settings-lifted", { ...DESKTOP, height: 2_500 }, "en", false],
+		["11-settings-lifted-phone-es", { ...PHONE, height: 3_300 }, "es", false],
 	] as const) {
 		await configure((it, ctx) => it.setLock({ on: locked }, ctx));
 		await speak(locale);
