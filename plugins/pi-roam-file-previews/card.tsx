@@ -11,6 +11,7 @@ import { messages } from "./messages.ts";
 import type { Fit } from "./pictures.ts";
 import { inTurn, machineSource, read, type Shown, type Source } from "./read.ts";
 import type { FileSubject } from "./subject.ts";
+import { lengthOf } from "./videos.ts";
 
 const NO_READ = [] as const;
 
@@ -94,6 +95,7 @@ export function useAbout(told: Told): string {
 	if (told === undefined) return t("loading");
 	if (told.kind === "refused") return told.why === "" ? t("noAccess") : told.why;
 	const size = t("size", told.size);
+	if (told.kind === "picture" && told.seconds !== undefined) return `${size} · ${t("long", lengthOf(told.seconds))}`;
 	if (told.kind !== "plain") return size;
 	if (told.why === "noFile" || told.why === "notLoaded") return t(told.why);
 	if (told.why !== undefined) return `${size} · ${t(told.why)}`;
@@ -108,21 +110,33 @@ export function CardFace(props: {
 	readonly failed?: boolean;
 }) {
 	const { name, told, about, failed = false } = props;
+	const look = lookOf(name);
 	if (!failed && told?.kind === "picture")
 		return told.url === undefined ? null : (
-			// Its name is its card's.
-			<img
-				alt=""
-				className={styles.picture}
-				draggable={false}
-				height={told.height}
-				src={told.url}
-				width={told.width}
-			/>
+			<>
+				{/* Its name is its card's. */}
+				<img
+					alt=""
+					className={styles.picture}
+					draggable={false}
+					height={told.height}
+					src={told.url}
+					width={told.width}
+				/>
+				{look === "video" ? (
+					<>
+						<span className={styles.play} data-file-preview-video="">
+							<svg aria-hidden="true" viewBox="0 0 24 24">
+								<path d="M8 5v14l11-7z" />
+							</svg>
+						</span>
+						{told.seconds === undefined ? null : <span className={styles.length}>{lengthOf(told.seconds)}</span>}
+					</>
+				) : null}
+			</>
 		);
-	const look = lookOf(name);
 	// A picture still loading is an empty place, not a card that turns into one.
-	if (!failed && told === undefined && look === "picture") return null;
+	if (!failed && told === undefined && (look === "picture" || look === "video")) return null;
 	if (!failed && told?.kind === "text")
 		return (
 			<span className={styles.text}>

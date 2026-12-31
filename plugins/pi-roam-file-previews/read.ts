@@ -7,9 +7,10 @@ import type { PlainAccess } from "@earendil-works/pi-roam/v1/web";
 import { extensionOf, LIMITS, linesOf, lookOf } from "./kinds.ts";
 import { pagesOf } from "./pdf.ts";
 import { type Fit, keepThumb, keptThumb, thumbOf } from "./pictures.ts";
+import { frameOf } from "./videos.ts";
 
 /** What a card says in place of a preview. */
-export type Why = "tooLarge" | "noPicture" | "noFile" | "notLoaded";
+export type Why = "tooLarge" | "noPicture" | "noVideo" | "noFile" | "notLoaded";
 
 export type Shown = { readonly size: number } & (
 	| {
@@ -18,6 +19,8 @@ export type Shown = { readonly size: number } & (
 			readonly url: string | undefined;
 			readonly width: number;
 			readonly height: number;
+			/** A video's length, where it is a frame of one. */
+			readonly seconds?: number;
 	  }
 	| { readonly kind: "text"; readonly lines: readonly string[] }
 	| { readonly kind: "plain"; readonly pages?: number | undefined; readonly why?: Why }
@@ -32,6 +35,8 @@ export type Source = {
 	readonly about: (ctx: Context) => Promise<About>;
 	/** Its bytes, or its first `most`; none where they didn't come. */
 	readonly bytes: (ctx: Context, most?: number) => Promise<Blob | undefined>;
+	/** An address a video is read from in parts, and what lets go of it. */
+	readonly address: (ctx: Context) => Promise<{ readonly url: string; readonly drop?: () => void }>;
 };
 
 let files = 0;
@@ -42,6 +47,10 @@ export function ownSource(file: File): Source {
 	return {
 		about: async () => ({ key, size: file.size, isFile: true }),
 		bytes: async (_ctx, most) => (most === undefined ? file : file.slice(0, most)),
+		address: async () => {
+			const url = URL.createObjectURL(file);
+			return { url, drop: () => URL.revokeObjectURL(url) };
+		},
 	};
 }
 
@@ -64,6 +73,8 @@ export function machineSource(
 			if (answer.status === 416) return new Blob([]);
 			return answer.ok ? await answer.blob() : undefined;
 		},
+		// For an hour, as each part is a request of its own: `once` answers one alone.
+		address: async (ctx) => await access.download({ path, lasts: "hour" }, ctx),
 	};
 }
 
@@ -75,17 +86,30 @@ export async function read(source: Source, name: string, fit: Fit, ctx: Context)
 	});
 	if (!isFile) return plain("noFile");
 	const look = lookOf(name);
-	if (look === "picture") {
-		if (size > LIMITS.picture) return plain("tooLarge");
+	if (look === "picture" || look === "video") {
+		if (size > LIMITS[look]) return plain("tooLarge");
 		const as = `${fit} ${key}`;
 		let copy = keptThumb(as);
 		if (copy === undefined) {
-			const bytes = await source.bytes(ctx);
-			if (bytes === undefined) return plain("notLoaded");
-			const thumb = await thumbOf(bytes, fit);
-			if (thumb === undefined) return plain("noPicture");
-			if (thumb === "tooLarge") return plain("tooLarge");
-			copy = keepThumb(as, thumb);
+			if (look === "video") {
+				const { url, drop } = await source.address(ctx);
+				try {
+					const frame = await frameOf(url, fit, ctx.abortSignal);
+					// Left meanwhile: it is asked again when it is back, never called broken.
+					ctx.abortSignal?.throwIfAborted();
+					if (frame === undefined) return plain("noVideo");
+					copy = keepThumb(as, frame);
+				} finally {
+					drop?.();
+				}
+			} else {
+				const bytes = await source.bytes(ctx);
+				if (bytes === undefined) return plain("notLoaded");
+				const thumb = await thumbOf(bytes, fit);
+				if (thumb === undefined) return plain("noPicture");
+				if (thumb === "tooLarge") return plain("tooLarge");
+				copy = keepThumb(as, thumb);
+			}
 		}
 		return { shown: { kind: "picture", size, ...copy.thumb }, drop: copy.drop };
 	}

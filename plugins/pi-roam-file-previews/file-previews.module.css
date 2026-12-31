@@ -52,7 +52,7 @@
 	white-space: nowrap;
 }
 
-/* In the message box: one row that scrolls sideways, lined up with the field, before what others put under the box. */
+/* Under the message box, where its frame isn't found: lined up with it, before what others put there. */
 .row {
 	display: flex;
 	order: -1;
@@ -76,7 +76,7 @@
 	max-inline-size: 176px;
 }
 
-.row .item[data-look="picture"]:not([data-file-preview="picture"]) {
+.row .item:is([data-look="picture"], [data-look="video"]):not([data-file-preview="picture"]) {
 	inline-size: 128px;
 }
 
@@ -119,7 +119,7 @@
 	block-size: 160px;
 }
 
-.grid[data-lone] .item[data-look="picture"] {
+.grid[data-lone] .item:is([data-look="picture"], [data-look="video"]) {
 	inline-size: 320px;
 	block-size: 240px;
 }
@@ -140,7 +140,7 @@
 	}
 
 	/* Lower, so most pictures fit whole beside the screen's edge. */
-	.grid[data-lone] .item[data-look="picture"] {
+	.grid[data-lone] .item:is([data-look="picture"], [data-look="video"]) {
 		block-size: 200px;
 	}
 
@@ -219,6 +219,46 @@ button.card:enabled {
 	from {
 		opacity: 0;
 	}
+}
+
+/* Over any frame, so not the theme's colours. */
+.play,
+.length {
+	position: absolute;
+	background: rgb(0 0 0 / 0.6);
+	color: #fff;
+	pointer-events: none;
+}
+
+.play {
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 48px;
+	block-size: 48px;
+	margin: auto;
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+.play svg {
+	inline-size: 60%;
+	block-size: 60%;
+	fill: currentColor;
+}
+
+.row .play {
+	inline-size: 32px;
+	block-size: 32px;
+}
+
+.length {
+	inset-block-end: 6px;
+	inset-inline-end: 6px;
+	padding: 1px 6px;
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
 }
 
 .text {
@@ -343,4 +383,33 @@ button.card:enabled {
 		inline-size: 24px;
 		block-size: 24px;
 	}
+}
+
+/* In the message box's frame, a line of its own above the text, also where a look sets the buttons beside the text. */
+.inside {
+	flex: none;
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+[data-composer-field]:has(> .inside) {
+	flex-wrap: wrap;
+}
+
+.inside .row {
+	inline-size: 100%;
+	margin-inline: 0;
+	cursor: text;
+}
+
+.inside .card {
+	background: var(--semantic-color-background-canvas);
+}
+
+/*
+ * A phone's keyboard leaves little room: lower cards, so the text stays in sight. `data-keyboard-up` is the message
+ * box's own, named by the transcript's contract.
+ */
+[data-composer][data-keyboard-up] .inside .item {
+	block-size: 64px;
 }

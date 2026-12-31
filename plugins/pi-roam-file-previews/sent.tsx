@@ -25,7 +25,7 @@ import { LIMITS, lookOf } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { useOpen } from "./open.tsx";
 import { useWanted } from "./preference.tsx";
-import { FILE_MENTION, type FileMention, fileOf, keyOf, nameOf } from "./subject.ts";
+import { FILE_MENTION, type FileMention, fileOf, isPreviewed, keyOf, nameOf } from "./subject.ts";
 
 /** A row of the transcript, one of a message that is kept, the message in it, and a file's chip there. */
 const ROW = "[data-row-key]";
@@ -48,13 +48,13 @@ export function SentPreviews(props: Props) {
 	return useWanted() ? <InTranscript {...props} /> : null;
 }
 
-/** The files `entry` carries, each once. */
+/** The files of `entry` that get a preview, each once. */
 export function filesIn(entry: Pick<EntryRecord, "kind" | "data">): readonly FileMention[] {
 	const mentions = entry.kind === ChatEntry.kind ? (entry.data as unknown as ChatData).mentions : inputMentions(entry);
 	const files = new Map<string, FileMention>();
 	for (const mention of mentions) {
 		const file = fileOf(mention);
-		if (file !== undefined && files.size < LIMITS.files) files.set(keyOf(file.subject), file);
+		if (file !== undefined && isPreviewed(file) && files.size < LIMITS.files) files.set(keyOf(file.subject), file);
 	}
 	return files.size === 0 ? NONE : [...files.values()];
 }

@@ -10,15 +10,18 @@ import { type ComponentPageOptions, componentPage } from "@earendil-works/pi-roa
 import {
 	Composer,
 	SessionComposer,
+	type SessionComposerHandle,
 	type SessionSide,
 	SessionSideProvider,
 	Transcript,
 	TranscriptDock,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
+import { createRef, type RefObject } from "react";
 import { PreviewsRow } from "../preference.tsx";
 import { CODE, DRAWING, NOTES, PAGE, pdf, TABLE } from "./samples.ts";
 import { makeSession } from "./session.node.ts";
+import { MP4, WEBM } from "./videos.ts";
 import { sayParts, seed, unseed } from "./world.node.ts";
 
 type Place = { readonly session: SessionId; readonly conversation: ConversationKey };
@@ -29,13 +32,22 @@ const SIDE = {
 	open: (entry: unknown, value: unknown) => void opened.push([(entry as { part: string }).part, value]),
 } as unknown as SessionSide;
 
-function Chat({ height = 760, width = 900, ...place }: Place & { readonly height?: number; readonly width?: number }) {
+function Chat({
+	height = 760,
+	width = 900,
+	composer,
+	...place
+}: Place & {
+	readonly height?: number;
+	readonly width?: number;
+	readonly composer?: RefObject<SessionComposerHandle | null>;
+}) {
 	return (
 		<SessionSideProvider value={SIDE}>
 			<div style={{ display: "flex", flexDirection: "column", height, width }}>
 				<Transcript {...place} />
 				<TranscriptDock>
-					<SessionComposer {...place} />
+					<SessionComposer {...place} ref={composer} />
 				</TranscriptDock>
 			</div>
 		</SessionSideProvider>
@@ -75,18 +87,34 @@ async function open(options: ComponentPageOptions = {}) {
 	return { page, me, place };
 }
 
-/** Files on this device, sent in messages, one message for each list of names. */
+/** What Pi puts before the name of an attached file. */
+const STORED = "3fa9c21b-";
+
+/**
+ * Files on this device, sent in messages, one message for each list of names: as attached ones are, or with an `@`
+ * before the name, as ones only named.
+ */
 async function sent(
 	{ page, me, place }: Awaited<ReturnType<typeof open>>,
 	files: Record<string, string>,
 	messages: readonly (readonly string[])[],
 	sizes: Record<string, number> = {},
 ) {
-	const seeded = await seed(files, sizes);
+	const named = new Set(messages.flat());
+	const stored = <T,>(each: Record<string, T>) =>
+		Object.fromEntries(
+			Object.entries(each).map(([name, value]) => [named.has(`@${name}`) ? name : `${STORED}${name}`, value]),
+		);
+	const seeded = await seed(stored(files), stored(sizes));
 	folder = seeded.folder;
 	const said = messages.map((names) => [
 		"See ",
-		...names.flatMap((name) => [{ path: `${folder}/${name}`, label: name.split("/").at(-1)! }, " "]),
+		...names.flatMap((name) => [
+			name.startsWith("@")
+				? { path: `${folder}/${name.slice(1)}`, label: name.slice(1) }
+				: { path: `${folder}/${STORED}${name}`, label: name },
+			" ",
+		]),
 	]);
 	await sayParts(place.session, place.conversation, me, seeded.machine, said);
 	return page;
@@ -249,6 +277,125 @@ it("says so where the machine refuses the person", async () => {
 	assert.doesNotMatch(document.body.textContent!, /secret/);
 });
 
+it("previews of files only named with @ the pictures and videos, and every kind of an attached one", async () => {
+	const world = await open();
+	const { page, place } = world;
+	const png = await base64(await picture(300, 200));
+	await sent(
+		world,
+		{ "plan.ts": text(CODE), "deal.pdf": text(pdf(3)), "map.png": png, "clip.webm": WEBM, "mine.ts": text(CODE) },
+		[["@plan.ts", "@map.png", "@deal.pdf", "@clip.webm", "mine.ts"], ["@plan.ts"]],
+	);
+	const composer = createRef<SessionComposerHandle>();
+	page.render(<Chat {...place} composer={composer} />);
+	const seen = async (list: string) => {
+		await waitFor(() => assert.deepEqual(kinds(list), ["picture", "picture", "text"]));
+		assert.deepEqual(
+			cards(list).map((each) => each.querySelector("[title]")!.getAttribute("title")),
+			["map.png", "clip.webm", "mine.ts"],
+		);
+	};
+	await seen(SENT);
+	assert.equal(all(SENT).length, 1, "nothing for a message with code only named");
+	assert.equal(all('[data-transcript-user] [data-mention-type="pi.files.file"]').length, 6, "every chip is there");
+	// In the message box as a draft read back has them: from their mentions alone.
+	const { machine } = page.calls.log.find(({ method }) => method === "download")!.params as { machine: string };
+	const chip = (name: string, stored = name) => ({
+		kind: "mention" as const,
+		id: crypto.randomUUID(),
+		label: name,
+		type: "pi.files.file" as never,
+		subject: { machine, path: `${folder}/${stored}` },
+	});
+	await waitFor(() => assert.ok(composer.current !== null));
+	composer.current!.insert([chip("plan.ts"), " ", chip("map.png"), " ", chip("clip.webm"), " "]);
+	composer.current!.insert([chip("mine.ts", `${STORED}mine.ts`), " "]);
+	await seen(BOX);
+	await page.user.click(page.screen.getByRole("button", { name: "Remove map.png" }));
+	await waitFor(() => assert.equal(cards(BOX).length, 2));
+	assert.equal(all('[data-composer] [data-mention-type="pi.files.file"]').length, 3);
+	assert.match(document.querySelector("[data-composer-field]")!.textContent!, /plan\.ts.*clip\.webm.*mine\.ts/);
+});
+
+it("shows a frame of a video with its length, attached and sent, and plays nothing", async () => {
+	const { page, place } = await open();
+	const made: HTMLVideoElement[] = [];
+	const create = document.createElement.bind(document);
+	document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+		const element = create(tag, options);
+		if (tag === "video") made.push(element as HTMLVideoElement);
+		return element;
+	}) as typeof document.createElement;
+	try {
+		page.render(<Chat {...place} />);
+		const bytes = (base: string) => Uint8Array.from(atob(base), (each) => each.charCodeAt(0));
+		await attach(file(bytes(WEBM), "one.webm", "video/webm"), file(bytes(MP4), "two.mp4", "video/mp4"));
+		const seen = async (list: string) => {
+			await waitFor(() => assert.deepEqual(kinds(list), ["picture", "picture"]));
+			await waitFor(() => assert.equal(all(`${list} [data-file-preview-video]`).length, 2));
+			assert.deepEqual(
+				cards(list).map((each) => each.textContent),
+				["0:03", "0:42"],
+			);
+		};
+		await seen(BOX);
+		// The frame itself: the sky above, the hill below.
+		const image = card(BOX, "one.webm").querySelector("img")!;
+		await image.decode();
+		const canvas = create("canvas");
+		const draw = canvas.getContext("2d")!;
+		draw.drawImage(image, 0, 0, 16, 10);
+		const [, , sky] = draw.getImageData(3, 2, 1, 1).data;
+		const [, , hill] = draw.getImageData(3, 9, 1, 1).data;
+		assert.ok(sky! > 180 && hill! < 120, `${sky}, ${hill}`);
+		await landed();
+		await page.user.click(await page.screen.findByRole("button", { name: "Send" }));
+		await waitFor(() => assert.equal(all(SENT).length, 1));
+		await seen(SENT);
+		await page.user.click(await page.screen.findByRole("button", { name: /^Open two\.mp4, .*0:42 long$/ }));
+		assert.equal((opened[0] as [string])[0], "pi.files.file");
+	} finally {
+		document.createElement = create;
+	}
+	assert.equal(all("video").length, 0);
+	assert.ok(made.length >= 4);
+	for (const video of made)
+		assert.ok(video.paused && video.muted && video.played.length === 0 && !video.hasAttribute("src"), "let go of");
+});
+
+it("shows a frame of a video that doesn't say its length", async () => {
+	const { page, place } = await open();
+	const bytes = Uint8Array.from(atob(WEBM), (each) => each.charCodeAt(0));
+	// Its length (44 89, eight bytes) becomes an empty element (EC) as long, as a recorder that can't go back leaves it.
+	const at = bytes.findIndex((each, index) => each === 0x44 && bytes[index + 1] === 0x89 && bytes[index + 2] === 0x88);
+	assert.ok(at > 0);
+	bytes.set([0xec, 0x89], at);
+	page.render(<Chat {...place} />);
+	await attach(file(bytes, "recorded.webm", "video/webm"));
+	await waitFor(() => assert.ok(card(BOX, "recorded.webm").querySelector("[data-file-preview-video]") !== null));
+	assert.equal(card(BOX, "recorded.webm").textContent, "", "no length is said");
+	await landed();
+});
+
+it("says so for a video it can't read or that is over the limit, and asks nothing of that one", async () => {
+	const world = await open();
+	const { page, place } = world;
+	await sent(
+		world,
+		{ "broken.mp4": text("no video"), "cut.mp4": btoa(atob(MP4).slice(0, 300)), "good.mp4": MP4 },
+		[["broken.mp4", "cut.mp4", "film.mp4", "good.mp4"]],
+		{ "film.mp4": 1_100_000_000 },
+	);
+	page.render(<Chat {...place} />);
+	await waitFor(() => assert.deepEqual(kinds(SENT), ["plain", "plain", "plain", "picture"]));
+	assert.match(card(SENT, "broken.mp4").textContent!, /8 bytes · No preview for this video/);
+	assert.match(card(SENT, "cut.mp4").textContent!, /300 bytes · No preview for this video/);
+	assert.match(card(SENT, "film.mp4").textContent!, /1\.1 GB · Too large to preview/);
+	assert.ok(
+		!page.calls.log.some(({ method, args }) => method === "download" && JSON.stringify(args).includes("film")),
+	);
+});
+
 it("opens what the chip opens: a picture full screen, a text beside the chat", async () => {
 	const world = await open();
 	const { page, place } = world;
@@ -261,7 +408,7 @@ it("opens what the chip opens: a picture full screen, a text beside the chat", a
 	assert.deepEqual(opened, [
 		[
 			"pi.files.file",
-			{ machine: (opened[0] as [string, { machine: string }])[1].machine, path: `${folder}/notes.md` },
+			{ machine: (opened[0] as [string, { machine: string }])[1].machine, path: `${folder}/${STORED}notes.md` },
 		],
 	]);
 	const card = await page.screen.findByRole("button", { name: /^Open photo\.png, / });
@@ -381,6 +528,126 @@ it("reads a file only near the screen, lets its picture go, and finds it again i
 	assert.equal(reads("last.png"), 1, "its small copy was kept");
 });
 
+const INSIDE = "[data-composer-field] > [data-file-previews-inside]:first-child";
+const caret = () => {
+	const { anchorNode, anchorOffset } = getSelection()!;
+	return [anchorNode?.textContent, anchorOffset];
+};
+
+it("stands inside the message box above the text, keeps the caret there, and leaves nothing behind", async () => {
+	const world = await open();
+	const { page, me, place } = world;
+	const other = await makeSession(page.team, me, ["Hello."]);
+	page.render(<Chat {...place} />);
+	const field = await page.screen.findByRole("textbox", { name: /message/i });
+	await page.user.type(field, "Look at this");
+	await page.user.keyboard("{ArrowLeft}{ArrowLeft}");
+	assert.deepEqual(caret(), ["Look at this", 10]);
+	const held = page.calls.hold(Files, "attach");
+	await attach(file(await picture(300, 200), "photo.png", "image/png"));
+	await held.made;
+	await waitFor(() => assert.ok(document.querySelector(`${INSIDE} ${BOX}`) !== null));
+	const row = document.querySelector(BOX)!;
+	assert.ok(row.getBoundingClientRect().bottom <= field.getBoundingClientRect().top, "above the text");
+	assert.ok(document.activeElement === field);
+	held.refuse(invalid("args", "The disk is full."));
+	const notice = await waitFor(() => {
+		const found = document.querySelector("[data-upload-failed]");
+		assert.ok(found !== null);
+		return found;
+	});
+	assert.ok(notice.getBoundingClientRect().bottom <= row.getBoundingClientRect().top, "Pi's notice comes first");
+	await page.user.click(await page.screen.findByRole("button", { name: /Retry/ }));
+	await landed();
+	await page.user.type(field, " now");
+	assert.ok(document.activeElement === field);
+	// The empty part of the row, right of the only card, with the focus elsewhere.
+	(document.activeElement as HTMLElement).blur();
+	const { right, top, height } = row.getBoundingClientRect();
+	await page.user.mouse.move({ x: right - 20, y: top + height / 2 });
+	await page.user.mouse.down();
+	await page.user.mouse.up();
+	await waitFor(() => assert.ok(document.activeElement === field));
+	await page.user.click(page.screen.getByRole("button", { name: "Remove photo.png" }));
+	await waitFor(() => assert.equal(all("[data-file-previews-inside]").length, 0));
+	assert.ok(document.activeElement === field, "the text keeps the focus");
+
+	await attach(file("one", "one.txt"));
+	await landed();
+	await page.user.click(await page.screen.findByRole("button", { name: "Send" }));
+	await waitFor(() => assert.equal(all(SENT).length, 1));
+	assert.equal(all("[data-file-previews-inside]").length, 0, "sent");
+	await attach(file("two", "two.txt"));
+	await landed();
+	page.render(<Chat key="other" {...other} />);
+	await page.screen.findByRole("textbox", { name: /message/i });
+	await page.loaded();
+	assert.equal(all("[data-file-previews-inside]").length, 0, "another chat");
+	page.render(<Chat key="back" {...place} />);
+	await waitFor(() => assert.deepEqual(kinds(`${INSIDE} ${BOX}`), ["text"]));
+	assert.equal(all("[data-file-previews-inside]").length, 1);
+});
+
+it("finds its place again when the frame is drawn anew, and stands under the box without Pi's mark", async () => {
+	const { page, place } = await open();
+	page.render(<Chat {...place} />);
+	await attach(file("one", "one.txt"));
+	await landed();
+	await waitFor(() => assert.deepEqual(kinds(`${INSIDE} ${BOX}`), ["text"]));
+	// As if Pi had drawn a new frame, without what was put in the old one.
+	document.querySelector("[data-file-previews-inside]")!.remove();
+	await waitFor(() => assert.deepEqual(kinds(`${INSIDE} ${BOX}`), ["text"]));
+	assert.equal(all("[data-file-previews-inside]").length, 1);
+
+	const frame = document.querySelector("[data-composer-field]")!;
+	frame.removeAttribute("data-composer-field");
+	document.querySelector("[data-file-previews-inside]")!.remove();
+	await waitFor(() => assert.deepEqual(kinds(`[data-composer-below] ${BOX}`), ["text"]));
+	assert.equal(all("[data-file-previews-inside]").length, 0);
+	await page.user.click(page.screen.getByRole("button", { name: "Remove one.txt" }));
+	await waitFor(() => assert.equal(cards(BOX).length, 0));
+	frame.setAttribute("data-composer-field", "");
+});
+
+it("grows once, without moving what is read, and scrolls many files sideways", async () => {
+	const world = await open();
+	const { page, place } = world;
+	await sent(
+		world,
+		{},
+		Array.from({ length: 14 }, () => []),
+	);
+	page.render(<Chat {...place} height={600} />);
+	const scroller = await waitFor(() => {
+		const found = document.querySelector<HTMLElement>("[data-transcript-scroller]");
+		assert.ok(found !== null && found.scrollHeight > found.clientHeight + 200);
+		return found;
+	});
+	const text = () => all("[data-transcript-user]")[4]!.getBoundingClientRect().top;
+	await waitFor(() => {
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true }));
+		scroller.scrollTop = 120;
+		assert.equal(scroller.scrollTop, 120);
+	});
+	await page.loaded();
+	const before = text();
+	const heights = new Set<number>();
+	const field = document.querySelector("[data-composer-field]")!;
+	const watch = new ResizeObserver(() => heights.add(Math.round(field.getBoundingClientRect().height)));
+	watch.observe(field);
+	const pictures = await Promise.all(Array.from({ length: 9 }, () => picture(300, 200)));
+	await attach(...pictures.map((each, at) => file(each, `p${at}.png`, "image/png")));
+	await landed();
+	await waitFor(() => assert.equal(cards(BOX).length, 9));
+	await page.loaded();
+	watch.disconnect();
+	assert.equal(text(), before);
+	const row = document.querySelector(BOX)!;
+	assert.ok(row.scrollWidth > row.clientWidth + 100, "sideways");
+	assert.ok(row.getBoundingClientRect().height < 125, "one row");
+	assert.ok(row.getBoundingClientRect().right <= field.getBoundingClientRect().right);
+});
+
 it("shows the files a new session's box holds, before anything is uploaded", async () => {
 	const page = await componentPage({ as: "owner" });
 	page.render(
@@ -389,7 +656,7 @@ it("shows the files a new session's box holds, before anything is uploaded", asy
 		</div>,
 	);
 	await attach(file(await picture(300, 200), "photo.png", "image/png"), file(NOTES, "notes.md"));
-	await waitFor(() => assert.deepEqual(kinds(BOX), ["picture", "text"]));
+	await waitFor(() => assert.deepEqual(kinds(`${INSIDE} ${BOX}`), ["picture", "text"]));
 	assert.ok(page.screen.getByRole("img", { name: /^photo\.png, .*, Uploads when you send$/ }) !== null);
 	const paste = new DataTransfer();
 	paste.items.add(file("pasted", "pasted.txt"));

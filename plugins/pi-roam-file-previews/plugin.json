@@ -3,7 +3,7 @@
 	"name": "edgardo.filepreviews",
 	"version": "0.1.0",
 	"title": "File previews",
-	"description": "See attached files in the chat and in the message box: a picture as a picture, a text by its first lines, any other as a card.",
+	"description": "See attached files in the chat and in the message box: a picture as a picture, a video by one frame, a text by its first lines, any other as a card.",
 	"icon": "image",
 	"requires": ["pi.files", "pi.mentions", "pi.preferences", "pi.sessions", "pi.transcript"]
 }

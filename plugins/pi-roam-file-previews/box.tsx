@@ -1,8 +1,8 @@
-// The row in the message box: what is attached, in the order of the text. The draft is Pi's; this row only reads it, and
+// The row in the message box, above the text: what is attached, in the order of the text. The draft is Pi's; this row only reads it, and
 // Remove takes the file's chip out of it, which also ends an upload under way.
 
 import { announce, Composer } from "@earendil-works/elanor-react";
-import { CloseSmallIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CloseSmallIcon, createPortal, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useRef } from "react";
 import { CardFace, useAbout, useMachineSource, useOnScreen, useShown } from "./card.tsx";
@@ -11,8 +11,9 @@ import { lookOf } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { useOpen } from "./open.tsx";
 import { type Attached, type Own, type Upload, useOwn, useUploads } from "./own.ts";
+import { useBox } from "./place.ts";
 import { useWanted } from "./preference.tsx";
-import { fileOf, nameOf } from "./subject.ts";
+import { fileOf, isPreviewed, nameOf } from "./subject.ts";
 
 /** A file's chip in the draft: a mention, or a file still on its way, which Pi keeps as a chip of kind `upload`. */
 type Chip = {
@@ -49,15 +50,26 @@ function Row({ where, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const { workspace, session, conversation } = where;
 	const actions = Composer.useActions<Chip>();
-	const attached = Composer.useValue<Chip, readonly Attached[]>(attachedIn, same);
-	const owns = useOwn(session === undefined ? `new ${workspace}` : `${session}/${conversation}`, attached);
+	const files = Composer.useValue<Chip, readonly Attached[]>(attachedIn, same);
+	const owns = useOwn(session === undefined ? `new ${workspace}` : `${session}/${conversation}`, files);
+	// What is only named with `@` keeps its chip alone, but for pictures and videos.
+	const attached = files.filter(({ chip, file }) => file === undefined || owns.has(chip) || isPreviewed(file));
 	const list = useRef<HTMLUListElement>(null);
+	const start = useRef<HTMLSpanElement>(null);
+	const place = useBox(start, attached.length > 0);
 	const uploads = useUploads(
-		list,
+		place?.panel,
 		attached.flatMap(({ chip, file }) => (file === undefined ? [chip] : [])),
 	);
 	const { open, look } = useOpen(where);
 	if (attached.length === 0) return look;
+	if (place === undefined)
+		return (
+			<>
+				<span hidden ref={start} />
+				{look}
+			</>
+		);
 
 	const remove = ({ chip, label }: Attached, at: number) => {
 		const value = actions.getValue();
@@ -85,26 +97,38 @@ function Row({ where, focus }: ComposerButtonProps) {
 		}
 	};
 
+	const row = (
+		// biome-ignore lint/a11y/useKeyWithClickEvents: beside the cards it is the box's empty part, as around the text.
+		<ul
+			aria-label={t("attached")}
+			className={styles.row}
+			data-file-previews="box"
+			onClick={(event) => {
+				if (event.target === event.currentTarget) focus();
+			}}
+			ref={list}
+		>
+			{attached.map((each, at) => {
+				const { chip, file } = each;
+				const own = owns.get(chip);
+				return (
+					<Item
+						attached={each}
+						// One card from this browser to the machine: it isn't drawn anew as its file lands.
+						key={own?.key ?? chip}
+						onOpen={file === undefined || open === undefined ? undefined : (from) => open(file, from)}
+						onRemove={() => remove(each, at)}
+						own={own}
+						upload={uploads.get(chip)}
+						workspace={workspace}
+					/>
+				);
+			})}
+		</ul>
+	);
 	return (
 		<>
-			<ul aria-label={t("attached")} className={styles.row} data-file-previews="box" ref={list}>
-				{attached.map((each, at) => {
-					const { chip, file } = each;
-					const own = owns.get(chip);
-					return (
-						<Item
-							attached={each}
-							// One card from this browser to the machine: it isn't drawn anew as its file lands.
-							key={own?.key ?? chip}
-							onOpen={file === undefined || open === undefined ? undefined : (from) => open(file, from)}
-							onRemove={() => remove(each, at)}
-							own={own}
-							upload={uploads.get(chip)}
-							workspace={workspace}
-						/>
-					);
-				})}
-			</ul>
+			{place.place === undefined ? row : createPortal(row, place.place)}
 			{look}
 		</>
 	);

@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { pluginCopy } from "./plugin-copy.ts";
 import { CODE, DRAWING, NOTES, PAGE, pdf, TABLE } from "./samples.ts";
+import { MP4 } from "./videos.ts";
 
 const args = process.argv.slice(2);
 const folder = resolve(args.find((arg) => !arg.startsWith("--")) ?? "/tmp/pi-roam-file-previews");
@@ -31,7 +32,8 @@ const wrong: string[] = [];
 /** In the page: gives the message box the files named, made there. */
 const attach = (names: readonly string[]) => `(async () => {
 	const texts = ${JSON.stringify({ "notes.md": NOTES, "orders.csv": TABLE, "export.ts": CODE, "report.html": PAGE, "logo.svg": DRAWING, "contract.pdf": pdf(12) })};
-	const types = { md: "text/markdown", csv: "text/csv", svg: "image/svg+xml", pdf: "application/pdf", png: "image/png" };
+	const video = Uint8Array.from(atob("${MP4}"), (each) => each.charCodeAt(0));
+	const types = { mp4: "video/mp4", md: "text/markdown", csv: "text/csv", svg: "image/svg+xml", pdf: "application/pdf", png: "image/png" };
 	const picture = async (name) => {
 		const [width, height] = name.startsWith("tall") ? [700, 1500] : [1600, 1000];
 		const canvas = Object.assign(document.createElement("canvas"), { width, height });
@@ -59,7 +61,7 @@ const attach = (names: readonly string[]) => `(async () => {
 	const transfer = new DataTransfer();
 	for (const name of ${JSON.stringify(names)}) {
 		const type = types[name.split(".").at(-1)] ?? "";
-		transfer.items.add(new File([texts[name] ?? (name.endsWith(".png") ? await picture(name) : "PK\\0\\0")], name, { type }));
+		transfer.items.add(new File([name.endsWith(".mp4") ? video : texts[name] ?? (name.endsWith(".png") ? await picture(name) : "PK\\0\\0")], name, { type }));
 	}
 	const input = document.querySelector('[data-composer-field] input[type="file"]');
 	input.files = transfer.files;
@@ -123,6 +125,7 @@ for (const [size, viewport] of [
 		const script = [
 			"The hills sit well behind the title. I would crop the sky a little.",
 			"All read. The export matches the notes.",
+			"It moves well.",
 		];
 		const provider = await testModelProvider(server, { workspace: pi, by: page.as, script }, context);
 		const session = await server.host.root(async (ctx) => {
@@ -144,6 +147,7 @@ for (const [size, viewport] of [
 			attach([
 				"notes.md",
 				"cover.png",
+				"clip.mp4",
 				"tall.png",
 				"contract.pdf",
 				"orders.csv",
@@ -153,10 +157,25 @@ for (const [size, viewport] of [
 				"backup.zip",
 			]),
 		);
-		await loaded("box", 9);
+		await loaded("box", 10);
 		await shot("box-many");
+		if (size === "phone") {
+			// As the keyboard leaves it.
+			await browser.click(FIELD);
+			await browser.size({ ...viewport, height: 480 });
+			await browser.wait(`document.querySelector("[data-composer][data-keyboard-up]") !== null`);
+			await shot("box-keyboard");
+			await browser.size(viewport);
+		}
 		await send(2);
 		await shot("sent-many");
+		await browser.type(FIELD, "And this is how it moves");
+		await browser.evaluate(attach(["clip.mp4"]));
+		await browser.wait(`document.querySelector('[data-file-previews="box"] [data-file-preview-video]') !== null`);
+		await shot("box-video");
+		await send(3);
+		await browser.wait(`document.querySelector("[data-lone] [data-file-preview-video]") !== null`);
+		await shot("sent-video");
 		await browser.click('[data-file-previews="message"] [data-look="picture"] button');
 		await browser.wait(`document.querySelector("[data-files-viewer]") !== null`);
 		await shot("open");

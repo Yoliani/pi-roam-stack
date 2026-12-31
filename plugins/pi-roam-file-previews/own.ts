@@ -3,7 +3,7 @@
 // page's own events (a paste, a drop, a file picked), and its chip right after. Once uploaded, Pi puts the file's
 // mention in the place of its chip, in one change.
 
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ownSource, type Source } from "./read.ts";
 import type { FileMention } from "./subject.ts";
 
@@ -99,25 +99,17 @@ export type Upload =
 	| { readonly kind: "failed"; readonly why: string | undefined };
 
 /**
- * How the uploads of `chips` go, by chip. Pi keeps it to itself, so it is read off what Pi shows: the chip's state and
+ * How the uploads of `chips` go in the message box `panel`, by chip. Pi keeps it to itself, so it is read off what Pi shows: the chip's state and
  * bar, and for a failure the notice above the text. Without those marks a card shows the file alone, and the chip says
  * the rest as ever.
  */
-export function useUploads(row: RefObject<Element | null>, chips: readonly string[]): ReadonlyMap<string, Upload> {
+export function useUploads(panel: Element | undefined, chips: readonly string[]): ReadonlyMap<string, Upload> {
 	const [uploads, setUploads] = useState<ReadonlyMap<string, Upload>>(NONE);
 	const asked = chips.join(" ");
 	const ids = useMemo(() => (asked === "" ? [] : asked.split(" ")), [asked]);
 	useEffect(() => {
 		if (ids.length === 0) return setUploads(NONE);
-		let box: Element | null = null;
-		for (
-			let around = row.current?.parentElement ?? null;
-			around !== null && box === null;
-			around = around.parentElement
-		)
-			box = around.querySelector("[data-composer]");
-		if (box === null) return;
-		const panel = box;
+		if (panel === undefined) return;
 		const look = () =>
 			setUploads((was) => {
 				const now = new Map<string, Upload>();
@@ -136,7 +128,7 @@ export function useUploads(row: RefObject<Element | null>, chips: readonly strin
 		});
 		look();
 		return () => observer.disconnect();
-	}, [row, ids]);
+	}, [panel, ids]);
 	return uploads;
 }
 

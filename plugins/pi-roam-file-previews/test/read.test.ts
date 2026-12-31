@@ -8,7 +8,8 @@ import { type Attached, linked, NO_LINKS } from "../own.ts";
 import { pagesOf } from "../pdf.ts";
 import { drawn } from "../pictures.ts";
 import { inTurn, ownSource, read, type Source } from "../read.ts";
-import { fileOf, nameOf } from "../subject.ts";
+import { fileOf, isAttached, isPreviewed, nameOf } from "../subject.ts";
+import { lengthOf } from "../videos.ts";
 import { CODE, pdf } from "./samples.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -17,6 +18,7 @@ const latin = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
 it("knows from a name what a card will be", () => {
 	for (const name of ["a.png", "A.JPG", "drawing.svg"]) assert.equal(lookOf(name), "picture", name);
 	for (const name of ["a.pdf", "a.zip", "a.docx", "song.mp3"]) assert.equal(lookOf(name), "plain", name);
+	for (const name of ["a.mp4", "a.m4v", "A.MOV", "a.webm"]) assert.equal(lookOf(name), "video", name);
 	for (const name of ["a.ts", "a.html", "Makefile", ".env", "a.csv", "what.xyz"])
 		assert.equal(lookOf(name), "text", name);
 	assert.equal(nameOf("~/notes/plan.md"), "plan.md");
@@ -75,6 +77,7 @@ function counted(size: number, content = "", isFile = true): Source & { readonly
 	return {
 		asked,
 		about: async () => ({ key: "k", size, isFile }),
+		address: () => Promise.reject(new Error("no video is read here")),
 		bytes: async (_ctx, most) => {
 			asked.push(most);
 			return new Blob([content.slice(0, most)]);
@@ -94,6 +97,8 @@ it("reads only the start of a text, and nothing of a file over its limit", async
 		why: "tooLarge",
 	});
 	assert.deepEqual(picture.asked, []);
+	const film = await read(counted(LIMITS.video + 1), "huge.mp4", "large", context);
+	assert.deepEqual(film.shown, { kind: "plain", size: LIMITS.video + 1, why: "tooLarge" });
 	const long = counted(LIMITS.pdf + 1);
 	assert.deepEqual((await read(long, "huge.pdf", "large", context)).shown, { kind: "plain", size: LIMITS.pdf + 1 });
 	assert.deepEqual(long.asked, []);
@@ -149,6 +154,30 @@ it("tells files' mentions from others and from folders", () => {
 	assert.equal(fileOf({ type: "pi.mentions.party", subject, label: "a.md" }), undefined);
 	assert.equal(fileOf({ type, subject: { path: 3 }, label: "a.md" }), undefined);
 	assert.equal(fileOf({ type, subject: null, label: "a.md" }), undefined);
+});
+
+it("tells an attached file from one only named with @, by its label and the name it is stored under", () => {
+	const of = (path: string, label: string) => ({ subject: { machine: "m" as never, path }, label });
+	assert.ok(isAttached(of("/data/pi/uploads/s1/3fa9c21b-plan.ts", "plan.ts")));
+	assert.ok(isAttached(of("C:\\Pi\\uploads\\s1\\3fa9c21b-año 1.md", "año 1.md")));
+	const long = "ñ".repeat(130);
+	assert.ok(isAttached(of(`/up/s1/3fa9c21b-${"ñ".repeat(121)}.md`, `${long}.md`)), "a name Pi had to cut");
+	for (const [path, label] of [
+		["/work/src/plan.ts", "src/plan.ts"],
+		["/work/plan.ts", "plan.ts"],
+		["/work/3fa9c21b-plan.ts", "3fa9c21b-plan.ts"],
+		["/up/s1/3fa9c21b-plan.ts", "~/up/s1/3fa9c21b-plan.ts"],
+		["/work/3fa9c21b-plan.ts", "other.ts"],
+	] as const)
+		assert.ok(!isAttached(of(path, label)), label);
+	assert.ok(!isPreviewed(of("/work/plan.ts", "plan.ts")));
+	assert.ok(!isPreviewed(of("/work/plan.pdf", "docs/plan.pdf")));
+	assert.ok(isPreviewed(of("/work/a.png", "a.png")) && isPreviewed(of("/work/a.webm", "a.webm")));
+	assert.ok(isPreviewed(of("/up/s1/3fa9c21b-plan.ts", "plan.ts")));
+});
+
+it("says a video's length as a player does", () => {
+	assert.deepEqual([0.4, 7, 750, 3723].map(lengthOf), ["0:01", "0:07", "12:30", "1:02:03"]);
 });
 
 it("follows a file from its pick to its machine, two of one name apart, and through a send that fails", () => {

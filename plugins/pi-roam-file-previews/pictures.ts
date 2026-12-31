@@ -4,7 +4,13 @@
 
 import { LIMITS } from "./kinds.ts";
 
-export type Thumb = { readonly url: string; readonly width: number; readonly height: number };
+export type Thumb = {
+	readonly url: string;
+	readonly width: number;
+	readonly height: number;
+	/** A video's length; none where it doesn't say. */
+	readonly seconds?: number;
+};
 
 /** Where a copy is drawn: the most pixels it takes, for a screen of two pixels a point. */
 export const FITS = {
@@ -110,10 +116,7 @@ export async function thumbOf(picture: Blob, fit: Fit): Promise<Thumb | "tooLarg
 			context.drawImage(small, 0, 0);
 			small.close();
 		}
-		const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.85));
-		// Its pixels go now, not at the next collection.
-		canvas.width = 0;
-		return small === null ? undefined : { url: URL.createObjectURL(small), width: to.width, height: to.height };
+		return await packed(canvas);
 	} catch {
 		// Its first bytes are a picture's, the rest are not.
 		return undefined;
@@ -121,4 +124,12 @@ export async function thumbOf(picture: Blob, fit: Fit): Promise<Thumb | "tooLarg
 		image.removeAttribute("src");
 		URL.revokeObjectURL(url);
 	}
+}
+
+/** What `canvas` shows, compressed; its pixels go now, not at the next collection. */
+export async function packed(canvas: HTMLCanvasElement): Promise<Thumb | undefined> {
+	const { width, height } = canvas;
+	const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.85));
+	canvas.width = 0;
+	return small === null ? undefined : { url: URL.createObjectURL(small), width, height };
 }
