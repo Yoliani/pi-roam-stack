@@ -232,21 +232,24 @@ export async function testPi({
 	const base = await realpath(await mkdtemp(join(tmpdir(), "guests-")));
 	const bot = await fakeBot();
 	const port = await freePort();
-	const model = await modelCopy(base);
-	let server: TestServer = await testServer(
-		{
-			plugins: [
-				await copyFor(base, bot.port, port),
-				...(captains === "none"
-					? []
-					: [isReal ? await pluginCopy(captains, base) : await captainsCopy(base, captains)]),
-				await harnessCopy(base, model),
-				...(await more(base)),
-			],
-			shipped: [model],
-		},
-		context,
-	);
+	const start = async () => {
+		const model = await modelCopy(base);
+		const plugins = [
+			await copyFor(base, bot.port, port),
+			...(captains === "none"
+				? []
+				: [isReal ? await pluginCopy(captains, base) : await captainsCopy(base, captains)]),
+			await harnessCopy(base, model),
+			...(await more(base)),
+		];
+		return testServer({ plugins, shipped: [model] }, context);
+	};
+	let server: TestServer = await start().catch(async (error: unknown) => {
+		// Else the bot's server keeps the run from ending.
+		await bot.close();
+		await rm(base, { recursive: true, force: true });
+		throw error;
+	});
 	const owner = await machineOwner(server, context);
 	const asServer = <T>(act: (ctx: GuestsContext) => Promise<T>) => server.host.root(act, context);
 	const as = async <T>(who: PiRoamPrincipal, act: (ctx: GuestsContext) => Promise<T>): Promise<T> =>
