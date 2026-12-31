@@ -1,0 +1,338 @@
+/* Pi's tokens only, so every theme and look colours these as the rest of the page. */
+
+.item {
+	position: relative;
+	min-inline-size: 0;
+}
+
+.picture {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+	object-position: top;
+}
+
+.lines {
+	flex: 1;
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium) 0;
+	overflow: hidden;
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre;
+}
+
+.foot {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: baseline;
+	justify-content: space-between;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.about {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.plain {
+	display: flex;
+	box-sizing: border-box;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* In the message box: one row that scrolls sideways, lined up with the field, before what others put under the box. */
+.row {
+	display: flex;
+	order: -1;
+	box-sizing: border-box;
+	inline-size: calc(100% + 2 * var(--transcript-composer-hang-inset, 0px));
+	margin: 0;
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	/* Room for a focused card's ring, which the row would cut. */
+	padding: 3px;
+	gap: var(--semantic-dimension-space-gap-small);
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+	list-style: none;
+}
+
+.row .item {
+	flex: none;
+	block-size: 96px;
+	min-inline-size: 72px;
+	max-inline-size: 176px;
+}
+
+.row .item[data-look="picture"]:not([data-file-preview="picture"]) {
+	inline-size: 128px;
+}
+
+.row .item[data-look="text"],
+.row .item[data-look="plain"] {
+	inline-size: 176px;
+}
+
+.row .item[data-file-preview="failed"] {
+	inline-size: 240px;
+	max-inline-size: 240px;
+}
+
+/* In a chat: before the message, on its side. */
+.place {
+	display: flex;
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.place[data-file-previews-place="end"] {
+	justify-content: flex-end;
+}
+
+.grid {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: inherit;
+	max-inline-size: min(85%, 32rem);
+	margin: 0;
+	padding: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+	list-style: none;
+}
+
+.grid .item {
+	inline-size: 160px;
+	max-inline-size: 100%;
+	block-size: 160px;
+}
+
+.grid[data-lone] .item[data-look="picture"] {
+	inline-size: 320px;
+	block-size: 240px;
+}
+
+.grid[data-lone] .item[data-look="text"] {
+	inline-size: 400px;
+}
+
+.grid[data-lone] .item[data-look="plain"] {
+	inline-size: 280px;
+	block-size: 64px;
+}
+
+/* A phone fits two beside each other. */
+@media (width < 30rem) {
+	.grid {
+		max-inline-size: 90%;
+	}
+
+	.grid:not([data-lone]) .item {
+		inline-size: calc((100% - var(--semantic-dimension-space-gap-small)) / 2);
+		block-size: 144px;
+	}
+
+	.grid:not([data-lone]) {
+		inline-size: 90%;
+	}
+
+	/* Many: three, so they don't push the chat away. */
+	.grid:has(> :nth-child(5)) .item {
+		inline-size: calc((100% - 2 * var(--semantic-dimension-space-gap-small)) / 3);
+		block-size: 112px;
+	}
+
+	.grid:has(> :nth-child(5)) .foot .about {
+		display: none;
+	}
+}
+.card {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+}
+
+button.card:enabled {
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	button.card:enabled:hover {
+		border-color: var(--semantic-color-border-primary);
+	}
+}
+
+.card:focus-visible,
+.remove:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring, 2px) solid var(--semantic-color-focus-ring);
+	outline-offset: 0;
+}
+.row .picture {
+	inline-size: auto;
+	max-inline-size: 100%;
+	min-inline-size: 100%;
+}
+
+/* Its whole shape, where it is wider than the message. */
+.grid[data-lone] .picture {
+	object-fit: contain;
+	object-position: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.picture {
+		animation: come var(--semantic-transition-fade-content-duration, 150ms) ease-out;
+	}
+}
+
+@keyframes come {
+	from {
+		opacity: 0;
+	}
+}
+
+.text {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+}
+.row .lines {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font-size: 9px;
+	line-height: 13px;
+}
+.grid:not([data-lone]) .lines {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font-size: 10px;
+	line-height: 15px;
+}
+
+.grid:not([data-lone]) :is(.foot, .plain) {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.row .foot {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+.foot .about {
+	flex: none;
+} /* A square's words stand under its icon. */
+.grid:not([data-lone]) .plain {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-end;
+}
+
+.icon {
+	display: flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon svg {
+	inline-size: 24px;
+	block-size: 24px;
+}
+
+.words {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.words .about {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow-wrap: anywhere;
+}
+
+.plain[data-failed] .about,
+.plain[data-failed] .icon {
+	color: var(--semantic-color-text-negative);
+}
+
+.progress {
+	position: absolute;
+	inset-inline: 1px;
+	inset-block-end: 1px;
+	block-size: 4px;
+	overflow: hidden;
+	border-radius: 0 0 var(--semantic-dimension-radius-small) var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+.progress > div {
+	block-size: 100%;
+	background: var(--semantic-color-background-fill-primary-information);
+}
+
+.remove {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	display: flex;
+	align-items: flex-start;
+	justify-content: flex-end;
+	inline-size: 32px;
+	block-size: 32px;
+	margin: 0;
+	padding: 4px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	cursor: pointer;
+}
+
+.remove > span {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 20px;
+	block-size: 20px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-icon-primary);
+}
+
+.remove svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+@media (pointer: coarse) {
+	.remove {
+		inline-size: 44px;
+		block-size: 44px;
+	}
+
+	.remove > span {
+		inline-size: 24px;
+		block-size: 24px;
+	}
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.file-previews",
+	"version": "0.1.0",
+	"title": "File previews",
+	"description": "See attached files in the chat and in the message box: a picture as a picture, a text by its first lines, any other as a card.",
+	"icon": "image",
+	"requires": ["pi.files", "pi.mentions", "pi.preferences", "pi.sessions", "pi.transcript"]
+}
