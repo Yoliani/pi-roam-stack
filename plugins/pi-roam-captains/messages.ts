@@ -1,7 +1,7 @@
 // The texts people read.
 
 import { formatNumber } from "@earendil-works/pi-roam/v1";
-import type { GoalStatus, StepKind, Unknown } from "./contract.ts";
+import type { GoalStatus, PostKind, StepKind, Unknown } from "./contract.ts";
 import { captainsPlugin } from "./plugin.ts";
 
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
@@ -13,6 +13,25 @@ const money = (dollars: number) =>
 	dollars > 0 && dollars < 0.005 ? `< ${formatNumber(0.01, CENTS)}` : formatNumber(dollars, CENTS);
 const exact = (value: number) => formatNumber(value, EXACT);
 const withUnit = (value: number, unit: string) => (unit === "" ? exact(value) : `${exact(value)} ${unit}`);
+
+const KINDS_EN: Record<PostKind, string> = {
+	claim: "Claim",
+	note: "Note",
+	warning: "Warning",
+	patch: "Patch",
+	question: "Question",
+	done: "Done",
+	full: "Limit reached",
+};
+const KINDS_ES: Record<PostKind, string> = {
+	claim: "Reserva",
+	note: "Nota",
+	warning: "Aviso",
+	patch: "Cambio",
+	question: "Pregunta",
+	done: "Terminado",
+	full: "Límite alcanzado",
+};
 
 type CheckResult = "passed" | "failed" | "unknown";
 const RESULT_EN: Record<CheckResult, string> = { passed: "Passed", failed: "Failed", unknown: "Unknown" };
@@ -283,6 +302,32 @@ export const messages = captainsPlugin.messages({
 			"Once nobody has needed it for that long and nothing waits, it brings its Plan and Decisions up to date and starts with an empty context. That costs one turn.",
 		restNever: "Never",
 		restAfter: (hours: number) => (hours === 1 ? "After 1 hour" : `After ${formatNumber(hours)} hours`),
+		board: "Message board",
+		boardHint:
+			"Sessions of its crew claim files and warn each other there without going through the captain. Each post is read by the others, which costs more the longer they talk. At most so many posts in 24 hours.",
+		boardOff: "Off",
+		boardCap: (posts: number) => formatNumber(posts),
+		boardUsed: (used: number, cap: number) => `${formatNumber(used)} of ${formatNumber(cap)} posts in 24 hours`,
+		boardFull: "The limit is reached: no more posts are taken for now, but for a few warnings.",
+		boardEmpty: "Nothing posted yet.",
+		boardMore: (posts: number) => `Show ${formatNumber(posts)} more`,
+		boardOlder: "Show older posts",
+		boardFewer: "Show only the newest",
+		boardCost: (posts: number, characters: number) =>
+			`Delivered ${formatNumber(posts)} times in all, about ${formatNumber(characters)} characters. Each delivery stays in that session's context and is read again with later steps. That isn't counted here.`,
+		boardAway: "The board can't be read now.",
+		boardApart: "Not on the board: Claude Code, Codex and other harnesses work with their own tools",
+		boardBlind: "Doesn't see the board, so that its check stays its own",
+		postKind: (kind: PostKind) => KINDS_EN[kind],
+		overlaps: "Overlaps",
+		overlapsHint: "Both claimed the same files. A claim is a notice, not a lock.",
+		and: "and",
+		claims: (files: readonly string[]) => `Claims ${files.join(", ")}`,
+		claimsMore: (count: number) => ` and ${formatNumber(count)} more`,
+		atRest: "at rest",
+		boardNews: (posts: number) =>
+			posts === 1 ? "1 post from the crew's board" : `${formatNumber(posts)} posts from the crew's board`,
+		overlapsYours: (files: string) => `Overlaps its own claim: ${files}`,
 		captainSettings: "Captain settings…",
 		moveUp: "Move up",
 		moveDown: "Move down",
@@ -554,6 +599,34 @@ export const messages = captainsPlugin.messages({
 			"Cuando nadie lo ha necesitado durante ese tiempo y nada espera, pone al día su Plan y sus decisiones y empieza con el contexto vacío. Eso cuesta un turno.",
 		restNever: "Nunca",
 		restAfter: (hours: number) => (hours === 1 ? "Tras 1 hora" : `Tras ${formatNumber(hours)} horas`),
+		board: "Tablón de mensajes",
+		boardHint:
+			"Las sesiones de su tripulación se reparten archivos y se avisan ahí sin pasar por el capitán. Las demás leen cada mensaje, y eso cuesta más cuanto más hablan. Como máximo, esta cantidad de mensajes en 24 horas.",
+		boardOff: "Apagado",
+		boardCap: (posts: number) => formatNumber(posts),
+		boardUsed: (used: number, cap: number) => `${formatNumber(used)} de ${formatNumber(cap)} mensajes en 24 horas`,
+		boardFull: "Se alcanzó el límite: por ahora no se aceptan más mensajes, salvo unos pocos avisos.",
+		boardEmpty: "Aún no hay mensajes.",
+		boardMore: (posts: number) => `Mostrar ${formatNumber(posts)} más`,
+		boardOlder: "Mostrar mensajes anteriores",
+		boardFewer: "Mostrar solo los más nuevos",
+		boardCost: (posts: number, characters: number) =>
+			`Entregados ${formatNumber(posts)} veces en total, unos ${formatNumber(characters)} caracteres. Cada entrega queda en el contexto de esa sesión y se vuelve a leer en los pasos siguientes. Eso no se cuenta aquí.`,
+		boardAway: "El tablón no se puede leer ahora.",
+		boardApart: "Fuera del tablón: Claude Code, Codex y otros agentes trabajan con sus propias herramientas",
+		boardBlind: "No ve el tablón, para que su comprobación sea solo suya",
+		postKind: (kind: PostKind) => KINDS_ES[kind],
+		overlaps: "Coincidencias",
+		overlapsHint: "Las dos reservaron los mismos archivos. Una reserva es un aviso, no un bloqueo.",
+		and: "y",
+		claims: (files: readonly string[]) => `Reserva ${files.join(", ")}`,
+		claimsMore: (count: number) => ` y ${formatNumber(count)} más`,
+		atRest: "en reposo",
+		boardNews: (posts: number) =>
+			posts === 1
+				? "1 mensaje del tablón de la tripulación"
+				: `${formatNumber(posts)} mensajes del tablón de la tripulación`,
+		overlapsYours: (files: string) => `Coincide con su propia reserva: ${files}`,
 		captainSettings: "Ajustes del capitán…",
 		moveUp: "Subir",
 		moveDown: "Bajar",

@@ -24,6 +24,7 @@ import {
 	thingHarness,
 	workspaceTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { BoardDelivery, boardHooks, boardTool, postTool } from "./board-worker.ts";
 import { Captain, type CrewId, CrewKind, type Files } from "./contract.ts";
 import { learnTool, rulesHook } from "./learn.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -36,7 +37,7 @@ import { serveTagWorker, tagHooks } from "./tag-worker.ts";
 import { captainText, crewText } from "./texts.ts";
 import { crewTools, makeCaptain } from "./tools.ts";
 
-const TASKS = [Remind, Report, Delivery, Quiet, Fresh];
+const TASKS = [Remind, Report, Delivery, Quiet, Fresh, BoardDelivery];
 
 export default defineFacet((host, self) => {
 	/** The captain whose own chat this session is. */
@@ -69,15 +70,39 @@ export default defineFacet((host, self) => {
 				againWhen([read.captain], (captain) => captain),
 				// Its tool is there only while it starts fresh at all.
 				againWhen([read.restAfter], (after) => after > 0),
+				// The board's tools, hooks and texts are there only with a board.
+				againWhen([read.boardNow], ({ cap }) => cap > 0),
 			);
 			const captain = read.captain.value;
 			if (captain === null) return { tasks: TASKS, again };
 			if (captain !== session) {
 				const teller = tellerOf(crew.thing);
+				const hasBoard = read.boardNow.value.cap > 0;
+				const isBlind = read.role.value === "verifier";
+				const board = () => readOf(crew)?.boardNow.value;
 				return {
 					tasks: TASKS,
-					again,
-					hooks: [...reportHooks(crew.thing, main, harness), ...spendingHooks(teller)],
+					// Its role may be known only after its start.
+					again: hasBoard
+						? againAll(
+								again,
+								againWhen([read.role], (role) => role === "verifier"),
+							)
+						: again,
+					...(hasBoard
+						? {
+								description: isBlind
+									? "Your crew: warn it."
+									: "Your crew's board: claim files, warn, ask and tell the other sessions; and read it.",
+								tools: [postTool(crew.thing, agent, isBlind), ...(isBlind ? [] : [boardTool(crew.thing)])],
+							}
+						: {}),
+					hooks: [
+						// Before the report: it says first how far this session has read.
+						...(hasBoard && !isBlind ? boardHooks({ crew: crew.thing, main, board }) : []),
+						...reportHooks(crew.thing, main, harness),
+						...spendingHooks(teller),
+					],
 					// As it joins and as its worker starts: what an earlier one had no time to tell.
 					effect: async () => teller.tell(),
 					prompt: [crewSection(crew, captain)],
@@ -94,6 +119,7 @@ export default defineFacet((host, self) => {
 					...reminderTools(harness),
 					...(read.restAfter.value > 0 ? [restedTool(harness)] : []),
 					learnTool(crew.thing, () => own, harness),
+					...(read.boardNow.value.cap > 0 ? [boardTool(crew.thing)] : []),
 				],
 				hooks: [
 					...guardHooks(crew),
@@ -155,13 +181,22 @@ const readOf = (crew: Crew) => withTicks(crew.ref, "read");
 function captainSection(crew: Crew): PromptSection {
 	return withRules("captain", crew, "rules", (files) => {
 		const read = readOf(crew);
-		return captainText(files, read?.limit.value, read?.goals.value, read?.decisions.value ?? undefined);
+		return captainText(
+			files,
+			read?.limit.value,
+			read?.goals.value,
+			read?.decisions.value ?? undefined,
+			(read?.boardNow.value.cap ?? 0) > 0,
+		);
 	});
 }
 
 /** What a crew session reads in every request: who leads it, its role, then the crew's rules as they are now. */
 function crewSection(crew: Crew, captain: SessionId): PromptSection {
-	return withRules("crew", crew, "crewRules", () => crewText(captain, readOf(crew)?.role.value ?? null));
+	return withRules("crew", crew, "crewRules", () => {
+		const read = readOf(crew);
+		return crewText(captain, read?.role.value ?? null, (read?.boardNow.value.cap ?? 0) > 0);
+	});
 }
 
 /** Section `key`: `text`, then the document `file` names. */

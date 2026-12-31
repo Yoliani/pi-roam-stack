@@ -111,7 +111,8 @@ export async function wasTagged(led: Led, chat: SessionId, tag: number | undefin
 	return row !== null && (row.state !== "closed" || row.posts > 0);
 }
 
-const isAway = async ({ captain, session }: Led, root: Root) =>
+/** Whether captain `led` can't hear anything now: it or its chat is archived, or its chat isn't in its place. */
+export const isAway = async ({ captain, session }: Led, root: Root) =>
 	(await isArchived(captain, root)) ||
 	(await isArchived(session, root)) ||
 	!(await sessionsIn(captain, root)).some((each) => each.session === session);

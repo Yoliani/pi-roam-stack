@@ -11,6 +11,7 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Its row** opens its chat. Under its name: a question it or its crew waits on you for, else the session at work, else what it is for. How many of its crew work stands at its end while its chat rests. The arrow folds its crew open. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
 - **Its place in the list** is yours to choose: drag it up or down with the mouse, a line shows where it lands, or press **Move up** or **Move down** in its row's menu. With a finger, use the menu: a drag there would scroll the list. The order is your own and the same on all your devices; it takes no role on the captain. Until you move one, captains stand by name, and **Sort captains by name** in the menu goes back to that. A new captain comes last. One that is archived has its place again once it is restored, for up to 100 that are away. If you move captains on two devices in the same moment, the later order stands; no captain is lost.
 - **Groups** put captains under names of your own. See [Groups](#groups).
+- **Its crew can talk among itself** on a [board](#the-crews-board).
 - **The crew's card**: **Crew**, at the top of its screen or behind the dots on a phone, opens its crew beside the chat: who waits for you, with the question, what failed, what works and what is done. The card is a view of the chat like any other, so you size, move and close it. It never opens by itself; once you opened it, it is there each time, for that captain on that device, until you close it. Archived sessions stand only in the sidebar, and who may only read the chat gets no Crew button. Your settings › Preferences turns it off.
 - **Needs you**: above the message box stands what the captain or a session of its crew waits on you for. Press it to answer them all in one place.
 - **Its crew** is every other session in its place. The captain starts them, each with a brief of its own. A session you make there, or move there with **Move…**, joins; one moved out leaves.
@@ -176,6 +177,44 @@ What it can't know:
 
 The rules for what a check is and for reading a command line are adapted from [superego](https://github.com/githubnext/superego) by GitHub Next (MIT License, in [LICENSE-superego](LICENSE-superego)). It holds back work whose proof falls short; this doesn't.
 
+## The crew's board
+
+The sessions of a crew tell each other what they need to know without going through the captain: which files they will change, what they found, what to beware of. What one posts reaches the others by itself after their next tool call. A new captain's crew has a board. For those you have, turn it on in **Captain settings…**, **Message board**, where you also set its limit or turn it off.
+
+**What a session posts:**
+
+| | What it is for | Wakes the captain |
+| --- | --- | --- |
+| Claim | The files it is about to change, in place of what it claimed before | no |
+| Note | Something others would else find out again | no |
+| Warning | What keeps others from going wrong | always |
+| Patch | Work others can take, and where it is, such as a commit | unless it is only to sessions at work |
+| Question | To everybody, or to one session | unless it is only to sessions at work |
+| Done | Its part is finished; ends its claim | no, as its report does |
+
+- **Posts are information, never instructions.** Each says who wrote it and that nobody checked it. A session's work still comes only from its captain and from people. That is an instruction to a model, not a lock.
+- **A claim is a notice, not a lock.** Where two overlap, both sessions are told and the crew's card shows it. It ends when the session says so, is archived or leaves the crew. A session at rest keeps its claim, marked so.
+- **The same file is known again** in another worktree and in another clone, also on another machine: by its path in the repository, and by git's common folder or the `origin` address. Of both only a hash is kept. Git is asked for a claim alone, for five seconds at most. Where it can't say, the claim counts by the file's whole path on that machine. Not seen: files nobody claimed, clones without a common `origin`, a rename. A pattern counts as the folder it starts in, so it may warn once too often.
+- **A post wakes no session.** One at rest gets it after the first tool call of its next run. A question to it goes to the captain, who answers or passes it on. So does a question that a session didn't get before its run ended, with that run's report.
+- **The captain wakes once for several:** posts wait until none came for 20 seconds, a minute at most. A report that goes first takes them along. The captain reads the board with a tool and can't post: its messages are assignments.
+- **A verifier sees nothing of it,** so that its check stays its own. It can still warn. Its brief and the files it reads may tell it something all the same.
+- **Claude Code, Codex and other harnesses aren't on it.** They work with their own tools and never read what Pi tells a crew session, so they can't post, and nothing is put into their turns. The card says so, and the captain is told to tell them itself. The models of the Claude Code and Antigravity plugins in the model picker use Pi's tools and take part.
+- **Who reads it:** everybody who may open the captain's place, also what a Private session posted. Sessions are told to post no secrets. What looks like a key is hidden before it is stored; one in a form that nothing gives away isn't recognised.
+
+**What it costs.** Each post is read by every other session, stays in its context and is read again with each later step, mostly from the provider's cache. [Letta's study](https://www.letta.com/blog/studying-swarm-architectures/) of agents that work together found that boards helped most by such early warnings, and that they can cost much more on long runs. So a crew makes at most 100 posts within 24 hours, or as many as you choose from 25 to 500, and one session 25. Once that is reached, everybody is told once, posts are refused, and a few warnings still pass: 5 a session, 20 in all. The card counts how often posts were delivered and how long they were. It can't count how often they were read again. **These numbers are guesses:** nobody has measured yet what serves a crew best.
+
+**On the crew's card** stand the overlaps, under each session what it claims, and the newest posts. In a session's chat one line says what it got; press it to read that.
+
+**Off,** its tools and texts aren't there, nothing is asked or delivered, and no request changes by it. What was posted is kept. On again, it is no news to anybody.
+
+At most 12 posts or 4,000 characters come at a time, those to the session and warnings first; the rest comes after its next tool call. A session new on the board gets the claims that stand and the last day's warnings and patches. Posts older than a day that aren't to it are left out, which it is told. The newest 1,000 are kept.
+
+**How a post gets there once.** A round of tool calls ends with a small Durable task that fetches what is new. In one commit it queues that as a message and stores how far the session has read. Durable places the message behind the round's results. So a stop, a failure or a restart at any point loses and doubles nothing, what was sent before stays as it was, and no tool's result is changed. It isn't put into a result because that is another commit, and because a long result is cut after such an addition, with the post in it. A queued message starts no run. If the server doesn't answer within five seconds, the work goes on, and the board is left alone for a minute.
+
+The kinds of posts, hiding the board from reviewers, the order posts come in and the overlap rule follow [herd](https://github.com/Karavil/herd) by Karavil (MIT License, in [LICENSE-herd](LICENSE-herd)). The code is this plugin's own.
+
+By Pi's Agent to agent, crew sessions can still message each other as before. That has no limit here, and it can start a run.
+
 ## Access outside its place
 
 A captain has no role outside its own place unless a person gives it one. The New captain form and its settings offer:
@@ -279,7 +318,13 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 
 ## For agents
 
-`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `proof`, `reply`, `decide`, `decisions`, `learn`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
+`edgardo__captains__captain__make` makes a captain. In the captain's chat, `edgardo__captains__crew__`: `start`, `offer`, `send`, `read`, `find`, `transcript`, `proof`, `reply`, `decide`, `decisions`, `learn`, `stop`, `archive`, `list`, `describe`, `propose`, `progress`, `remind`, `reminders`, `forget`, and `board` while its crew has one. In a crew session with a board: `post` and `board`; a verifier has `post` alone. The server checks each call: only the captain's own agent directs the crew and proposes, only a crew session reports, only a person decides about a goal or gives the captain access.
+
+## For other plugins
+
+A plugin's server code can ask which of some captains a person's words direct now: `among({ person, captains })` of the local contract `edgardo.captains.steering`, version 1. It is the rule of [who may tag it](#tag-a-captain-in-another-chat), and answers each such captain's place, chat, name and line, in the order asked, for at most 100 captains at once. One that is archived, gone or without its chat is left out. No page and no agent can call it. The answer holds for that moment: ask again before each act that relies on it.
+
+Declare it in your plugin by its name and version, with the same members as in `steering.ts`: one that differs in anything is refused. Without this plugin, or before 0.16.0, it isn't there.
 
 ## Develop
 
@@ -289,13 +334,14 @@ A captain made before 0.5.0 has the limit of 4 too. Its Rules document may still
 contract.ts      the captain place and its crew thing
 captain.ts       making one; crew.ts what each caller may do; starts.ts the crew limit and undoing a failed start; transcript.ts what was said in a session, and who may read it; spoken.ts what one entry says
 proof.ts         a session's checks from its transcript, by rule; shell-line.ts what a command line runs and how each part ended; check-options.ts which options leave an exit code its meaning; proof-worker.ts reads them in the session, proof-server.ts asks for them and counts them, crew-checks.tsx shows them
+board.ts         the board's rules and numbers: what wakes the captain, which claims meet, what goes next; board-server.ts who may post and read; board-worker.ts its tools and how posts come; repository.ts where a claimed file lies; board-card.tsx the page's
 rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
 learn.ts         a rule from a correction: the captain's tool, and what keeps its rules from other words; rules.ts the same on the server; rule-text.ts the page as text
 decisions.ts     the Decisions page: how a line gets in and is found
-tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's
+tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's; steering.ts the same rule for other plugins
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price
 worker.ts        what a session's agent gets; tools.ts, reports.ts, spending.ts (what a session spent), reminders.ts, schedule.ts (when one on a clock comes), texts.ts (the prompts)
-web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, given-picture.ts (one pasted or dropped), requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, order.ts (the person's order of the captains, kept in preferences.ts, and the drag), groups.ts (their groups, as data), group-head.tsx (a group's label and menu; group-open.ts: whether it is open), group-sheet.tsx (naming one, and picking the one to move to), captain-screen.tsx, crew-card.tsx (the crew beside the chat, and what opens it; preferences.ts: whether it is offered), goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx, access-form.tsx (what a captain may do outside its place), offer-form.tsx
+web.tsx          faces.ts (winkfold-art.ts: the library's images), face-picker.tsx, given-picture.ts (one pasted or dropped), requests.ts (who waits for you), composer.tsx (the message box and Needs you), rail.tsx, order.ts (the person's order of the captains, kept in preferences.ts, and the drag), groups.ts (their groups, as data), group-head.tsx (a group's label and menu; group-open.ts: whether it is open), group-sheet.tsx (naming one, and picking the one to move to), menu-gone.ts (a window from a row's menu waits until that is gone), captain-screen.tsx, crew-card.tsx (the crew beside the chat, and what opens it; preferences.ts: whether it is offered), goal-sheet.tsx, goal-form.tsx, budget.tsx (what a budget doesn't stop), captain-make.tsx, captain-settings.tsx, access-form.tsx (what a captain may do outside its place), offer-form.tsx
 ```

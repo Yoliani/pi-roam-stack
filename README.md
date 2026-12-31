@@ -8,7 +8,7 @@ They need Pi Roam 1.10.0 or newer.
 
 | Plugin | What it does | Inspired by |
 | --- | --- | --- |
-| [Captains](plugins/pi-roam-captains/README.md) | Long-lived agents that direct a crew of sessions, with documents and reminders | [@IgorWarzocha](https://github.com/IgorWarzocha), [@githubnext](https://github.com/githubnext), [@AdityaKodez](https://github.com/AdityaKodez), [Capy](https://docs.capy.ai/captains) |
+| [Captains](plugins/pi-roam-captains/README.md) | Long-lived agents that direct a crew of sessions, with documents and reminders | [@IgorWarzocha](https://github.com/IgorWarzocha), [@githubnext](https://github.com/githubnext), [@AdityaKodez](https://github.com/AdityaKodez), [@Karavil](https://github.com/Karavil), [Capy](https://docs.capy.ai/captains) |
 | [Automations](plugins/pi-roam-automations/README.md) | Tasks that run by themselves, once, every so often or on a clock, in a session you have or a new one each time; and reminders for you | [@badlogic](https://github.com/badlogic), [@githubnext](https://github.com/githubnext) |
 | [Agent harnesses](plugins/pi-roam-harnesses/README.md) | Claude Code, Codex, OpenCode, Antigravity and Devin as the model of a session, or as subagents that Pi's agent or one of them starts, several at once | [@pingdotgg](https://github.com/pingdotgg) |
 | [Claude Code](plugins/pi-roam-claude-code/README.md) | Claude models in Pi's model picker, through the Claude Code CLI | [@earendil-works](https://github.com/earendil-works) |
@@ -56,5 +56,5 @@ All of them at once: `pi-roam plugin install git:github.com/Yoliani/pi-roam-stac
 - [Pull requests](plugins/pi-roam-pull-requests/LICENSE) has parts adapted from Martin Gratzer's [pull-request plugin](https://github.com/mgratzer/pi-roam-plugins).
 - [Automations](plugins/pi-roam-automations/LICENSE) and [Shell](plugins/pi-roam-shell/LICENSE) have parts that follow Mario Zechner's [pi-roam-automation](https://github.com/badlogic/pi-roam-automation).
 - [Secrets](plugins/pi-roam-secrets/LICENSE) has parts from Superdao's Secrets in [T3 Venture Labs' plugins](https://github.com/T3-Venture-Labs-Limited/pi-roam-plugins).
-- [Captains](plugins/pi-roam-captains/LICENSE-superego) has rules adapted from GitHub Next's [Superego](https://github.com/githubnext/superego), and the avatars of Aditya's [Winkfold](https://github.com/AdityaKodez/winkfold).
+- [Captains](plugins/pi-roam-captains/LICENSE-superego) has rules adapted from GitHub Next's [Superego](https://github.com/githubnext/superego), rules of its crew's board that follow Karavil's [herd](https://github.com/Karavil/herd) ([licence](plugins/pi-roam-captains/LICENSE-herd)), and the avatars of Aditya's [Winkfold](https://github.com/AdityaKodez/winkfold).
 - [Agent harnesses](plugins/pi-roam-harnesses/LICENSE) and [Usage](plugins/pi-roam-usage/LICENSE) have logos from [Lobe Icons](https://github.com/lobehub/lobe-icons). The logos are their owners' trademarks.

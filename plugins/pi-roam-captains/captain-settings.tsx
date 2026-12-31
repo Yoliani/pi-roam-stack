@@ -43,9 +43,11 @@ import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/pr
 import { LocationPicker, useConversationLocation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
 import { AccessPart } from "./access-form.tsx";
+import { BoardRow } from "./board-card.tsx";
 import styles from "./captains.module.css";
 import { ABOUT_MAX, Captain, CrewKind, LIMIT_MAX } from "./contract.ts";
 import { FacePicker } from "./face-picker.tsx";
+import { menuGone } from "./menu-gone.ts";
 import { messages } from "./messages.ts";
 import { type CaptainNow, useCaptain } from "./on-page.ts";
 import { captainsPlugin } from "./plugin.ts";
@@ -71,7 +73,10 @@ export const CAPTAIN_SETTINGS: RailAction = {
 	order: 85,
 	icon: SmartToyIcon,
 	appliesTo: (row) => row.kind === "workspace" && row.presence.kind === "present",
-	run: async (row) => openModalRoute(CaptainSettingsRoute, [row.workspace]),
+	run: async (row) => {
+		// Not waited for: the menu stays open as long as this runs.
+		void menuGone().then(() => openModalRoute(CaptainSettingsRoute, [row.workspace]));
+	},
 };
 
 export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | undefined>) {
@@ -94,7 +99,7 @@ export function CaptainSettings({ route, close }: ModalRouteProps<WorkspaceId | 
 }
 
 const INFO = ["info"] as const;
-const CREW = ["limit", "files", "decisions", "restAfter"] as const;
+const CREW = ["limit", "files", "decisions", "restAfter", "boardNow"] as const;
 const NO_READ = [] as const;
 
 type Place = { readonly workspace: WorkspaceId };
@@ -114,6 +119,7 @@ function Settings({ workspace }: Place) {
 	const limit = usePick(crew, crew?.data.limit ?? 1, async (next: number, ctx) =>
 		edit?.setLimit({ limit: next }, ctx),
 	);
+	const board = usePick(crew, crew?.data.boardNow.cap ?? 0, async (cap: number, ctx) => edit?.setBoard({ cap }, ctx));
 	if (things.kind === "failed" || hold.kind === "failed")
 		return <ErrorLine text={things.kind === "failed" ? things.error : (hold as { error: string }).error} />;
 	if (captain === undefined || crew === undefined || place.kind !== "ready") return null;
@@ -169,6 +175,12 @@ function Settings({ workspace }: Place) {
 					<CrewDefaults workspace={workspace} />
 				</RowList>
 				<ErrorLine text={limit.error} />
+				<BoardRow
+					cap={crew.data.boardNow.cap}
+					error={board.error}
+					onPick={edit === undefined ? undefined : board.pick}
+					shown={board.shown}
+				/>
 			</section>
 			{edit === undefined ? null : <AccessPart captain={captain} crew={crew} edit={edit} />}
 			{edit === undefined ? null : <Followed crew={crew} edit={edit} />}

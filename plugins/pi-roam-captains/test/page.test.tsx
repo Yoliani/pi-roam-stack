@@ -837,6 +837,13 @@ it("opens a captain's settings from its row's menu, saves each change as it is m
 	await page.user.click(await page.screen.findByRole("option", { name: "7" }));
 	await waitFor(() => assert.deepEqual(calls(page, "setLimit"), [{ limit: 7 }]));
 	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-limit="7"]') !== null));
+	// Its crew's board: a new captain has one.
+	const board = () => part("crew").getByRole("combobox", { name: /Message board/ });
+	assert.match(board().textContent ?? "", /^100/);
+	await page.user.click(board());
+	await page.user.click(await page.screen.findByRole("option", { name: "Off" }));
+	await waitFor(() => assert.deepEqual(calls(page, "setBoard"), [{ cap: 0 }]));
+	await waitFor(() => assert.ok(window.querySelector('[data-captain-settings-board="0"]') !== null));
 	assert.deepEqual(
 		part("documents")
 			.getAllByRole("link")

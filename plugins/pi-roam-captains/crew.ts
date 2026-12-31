@@ -14,12 +14,14 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	type Reference,
+	reportError,
 	type SessionId,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { People, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
 import { accessNow, endAll, give, settle } from "./access.ts";
+import { boardFor, boardState, handUnread, newsFor, post } from "./board-server.ts";
 import { publish, renewChat } from "./captain.ts";
 import {
 	type CrewId,
@@ -72,6 +74,7 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 			8: {},
 			9: {},
 			10: {},
+			11: {},
 		},
 		implement: ({ thing, caller, self }) => {
 			const store = self.get(CaptainStore, {});
@@ -192,6 +195,32 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 					}),
 				limit: () => self.derive([row], ([{ rows }]) => rows[0]?.crewLimit ?? DEFAULT_LIMIT),
 				role: () => self.derive([own], ([{ rows }]) => (rows[0]?.crew === thing && rows[0].role) || null),
+				boardNow: () =>
+					self.derive([row, own], ([{ rows }, mine]) =>
+						boardState(rows[0], mine.rows[0]?.crew === thing && mine.rows[0].role === "verifier"),
+					),
+				board: (asked, ctx) =>
+					asServer(ctx, async (root) => boardFor(store, await ledBy(store, thing, root), caller, asked, root)),
+				post: (asked, ctx) =>
+					asServer(ctx, async (root) => {
+						const led = await ledBy(store, thing, root);
+						return post(store, led, await reporter(caller, led, root), asked, root);
+					}),
+				news: (got, ctx) =>
+					asServer(ctx, async (root) => {
+						const led = await ledBy(store, thing, root);
+						return newsFor(store, led, await reporter(caller, led, root), got, root);
+					}),
+				got: ({ apart, ...got }, ctx) =>
+					asServer(ctx, async (root) => {
+						const { session } = await reporter(caller, await ledBy(store, thing, root), root);
+						return store.gotBoard({ crew: thing, session, got, apart }, root);
+					}),
+				setBoard: ({ cap }, ctx) =>
+					asServer(ctx, (root) => {
+						if (caller.kind === "agent") throw forbidden("captains: only a person changes the crew's board");
+						return store.setBoard({ crew: thing, cap }, root);
+					}),
 				guarded: () => self.derive([access], ([{ rows }]) => rows.length > 0),
 				goals: () => self.derive([goals], ([{ rows }]) => rows),
 				steps: () => self.derive([steps], ([{ rows }]) => rows),
@@ -434,6 +463,10 @@ export function serveCrew(host: FacetHost<PiRoamPrincipal>): void {
 							await store.skip({ session, run }, root);
 							return null;
 						}
+						await handUnread(store, led, session, root).catch((error) =>
+							// A report never waits for the board.
+							reportError("captains: a question nobody got was not handed to the captain", error, root),
+						);
 						// Stored before anything else: from here on it is delivered once, and in its turn.
 						const words = reported(outcome, withoutHead(text), from.role);
 						await tell({ captain, session, run, name, text: words, words: text, outcome }, root);

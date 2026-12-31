@@ -19,7 +19,14 @@ import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environme
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { agentAsks, caseServer, ids, owner, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { Captain, type CaptainInput, type CaptainSummary, type GoalTerms, type ProofLine } from "../contract.ts";
+import {
+	Captain,
+	type CaptainInput,
+	type CaptainSummary,
+	type GoalTerms,
+	type PostKind,
+	type ProofLine,
+} from "../contract.ts";
 import { SessionOffer } from "../offer.ts";
 import { CaptainStore } from "../store.ts";
 import { onCrew } from "./pi.ts";
@@ -107,6 +114,43 @@ export async function tellSpent(session: SessionId, dollars: number, unpriced: b
 export async function askAll(session: SessionId, questions: readonly string[]): Promise<void> {
 	for (const question of questions)
 		await agentAsks(caseServer().host, session, Question, { input: { question }, why: "To go on" }, context);
+}
+
+type Posted = {
+	readonly kind: PostKind;
+	readonly text?: string;
+	readonly files?: readonly string[];
+	readonly to?: readonly SessionId[];
+};
+
+/** Crew session `session` posts on the board, as its tool does in one repository. */
+export async function posts(session: SessionId, said: readonly Posted[]): Promise<void> {
+	for (const { kind, text = "", files = [], to = [] } of said)
+		await asAgent(session, (crew, ctx) => {
+			const claimed = files.map((path) => ({ shown: path, at: [{ key: "repo", path }] }));
+			return crew.post({ kind, text, files: claimed, to: [...to], call: crypto.randomUUID() }, ctx);
+		});
+}
+
+/** What crew session `session` got of the board so far; `apart`: a harness works in it. */
+export async function gotBoard(session: SessionId, posts: number, characters: number, apart = false): Promise<void> {
+	await asAgent(session, (crew, ctx) => crew.got({ read: null, posts, characters, apart }, ctx));
+}
+
+/** A person lets the crew of `captain` make `cap` posts a day; 0: none. */
+export async function setBoard(captain: WorkspaceId, cap: number): Promise<void> {
+	await onCrew({ server: caseServer }, await owner(caseServer(), context), captain, (crew, ctx) =>
+		withTicks(crew, "edit")!.setBoard({ cap }, ctx),
+	);
+}
+
+/** Session `session` was started by its captain as a verifier. */
+export async function makeVerifier(captain: WorkspaceId, session: SessionId): Promise<void> {
+	await caseServer().host.root(async (ctx) => {
+		const store = await ctx.get(CaptainStore, {});
+		const { crew } = (await store.of({ captain }, ctx))!;
+		await store.addStarted({ session, crew, role: "verifier", startedAt: epochNow() }, ctx);
+	}, context);
 }
 
 /** A model provider in `workspace` whose models have no price. */

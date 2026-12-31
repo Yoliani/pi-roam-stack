@@ -10,9 +10,10 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
+import { BoardLine } from "../board-card.tsx";
 import { CaptainScreen } from "../captain-screen.tsx";
 import { CrewCardOffered } from "../preferences.ts";
-import { askAll, keepChecks, makeCaptain } from "./captain-world.node.ts";
+import { askAll, gotBoard, keepChecks, makeCaptain, makeVerifier, posts, setBoard } from "./captain-world.node.ts";
 
 const PHONE = { width: 402, height: 874, phone: true };
 
@@ -179,4 +180,84 @@ it("says under a session how its checks ended, and that it is from before once t
 	await page.user.click(line(fixed) as HTMLElement);
 	await waitFor(() => assert.equal(line(fixed)?.getAttribute("aria-expanded"), "true"));
 	await waitFor(() => assert.match(card()?.textContent ?? "", /Reading its transcript|can't be read now/));
+});
+
+const text = (selector: string) => card()?.querySelector(selector)?.textContent ?? "";
+const all = (selector: string) => [...(card()?.querySelectorAll(selector) ?? [])].map((one) => one.textContent ?? "");
+
+it("shows who claims what, where claims overlap and what was said, and follows it", async () => {
+	const { page, captain, member } = await opened();
+	const [login, tests] = [
+		sessionOf(await member("Login", "working", 20)),
+		sessionOf(await member("Tests", "idle", 10)),
+	];
+	show(page, captain);
+	await pressCard(page);
+	await waitFor(() => assert.match(text("[data-captain-board]"), /0 of 100 posts in 24 hours.*Nothing posted yet/));
+	await posts(login, [{ kind: "claim", files: ["src/auth", "a.ts", "b.ts", "c.ts", "d.ts"], text: "<b>login</b>" }]);
+	await waitFor(() => assert.deepEqual(all("[data-captain-claim]"), ["Claims src/auth, a.ts, b.ts and 2 more"]));
+	assert.ok(card()?.querySelector("[data-captain-overlap]") === null);
+	assert.match(text('[data-captain-post-kind="claim"]'), /^Claim Login.*<b>login<\/b>/, "their words stay words");
+	await posts(tests, [{ kind: "claim", files: ["src/auth/token.ts"] }]);
+	await waitFor(() => assert.deepEqual(all("[data-captain-overlap]"), ["Login and Testssrc/auth/token.ts, src/auth"]));
+	assert.equal(card()?.querySelectorAll("[data-captain-overlap] a").length, 2);
+	assert.match(all("[data-captain-claim]").join(), /src\/auth\/token\.ts · at rest/);
+	await gotBoard(tests, 3, 1_200);
+	await waitFor(() =>
+		assert.match(text("[data-captain-board-cost]"), /Delivered 3 times in all, about 1,200 characters/),
+	);
+	await posts(
+		login,
+		[1, 2, 3, 4, 5].map((at) => ({ kind: "note", text: `Note ${at}` })),
+	);
+	await waitFor(() => assert.match(text("[data-captain-board-used]"), /^7 of 100/));
+	assert.equal(card()?.querySelectorAll("[data-captain-post-kind]").length, 5);
+	await page.user.click(page.screen.getByRole("button", { name: "Show 2 more" }));
+	assert.equal(card()?.querySelectorAll("[data-captain-post-kind]").length, 7);
+	await posts(login, [{ kind: "done" }]);
+	await waitFor(() => assert.ok(card()?.querySelector("[data-captain-overlap]") === null));
+});
+
+it("says whom the board doesn't reach and when it is full, and goes once it is off", async () => {
+	const { page, captain, member } = await opened();
+	const [codex, checker, one, two] = [
+		sessionOf(await member("On Codex", "working", 40)),
+		sessionOf(await member("Checker", "working", 30)),
+		sessionOf(await member("One", "working", 20)),
+		sessionOf(await member("Two", "working", 10)),
+	];
+	await setBoard(captain, 25);
+	await makeVerifier(captain, checker);
+	await gotBoard(codex, 0, 0, true);
+	const many = (count: number) =>
+		Array.from({ length: count }, (_, at) => ({ kind: "note" as const, text: `n${at}` }));
+	await posts(one, many(20));
+	show(page, captain);
+	await pressCard(page);
+	await waitFor(() => assert.match(text("[data-captain-board-used]"), /^20 of 25/));
+	assert.match(text('[data-captain-apart="harness"]'), /Not on the board: Claude Code, Codex/);
+	assert.match(text('[data-captain-apart="verifier"]'), /its check stays its own/);
+	assert.ok(card()?.querySelector("[data-captain-board-full]") === null);
+	await posts(two, many(5));
+	await waitFor(() => assert.match(text("[data-captain-board-full]"), /The limit is reached/));
+	assert.match(all("[data-captain-post-kind]")[0] ?? "", /^Limit reached/);
+	// Older ones by the page.
+	await page.user.click(page.screen.getByRole("button", { name: "Show 15 more" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Show older posts" }));
+	await waitFor(() => assert.equal(card()?.querySelectorAll("[data-captain-post-kind]").length, 26));
+	assert.ok(page.screen.queryByRole("button", { name: "Show older posts" }) === null);
+	await setBoard(captain, 0);
+	await waitFor(() => assert.ok(card()?.querySelector("[data-captain-board], [data-captain-apart]") === null));
+	assert.equal(card()?.querySelectorAll("[data-captain-member]").length, 4);
+});
+
+it("shows in a crew session's chat what it got as one line that opens", async () => {
+	const { page } = await opened();
+	const post = { kind: "claim" as const, name: "Login", text: "taking it", files: ["src"], overlaps: ["src/a.ts"] };
+	page.render(<BoardLine posts={[post, { ...post, kind: "warning", files: [], overlaps: [] }]} />);
+	const line = await page.screen.findByRole("button", { name: "2 posts from the crew's board" });
+	assert.equal(line.getAttribute("aria-expanded"), "false");
+	await page.user.click(line);
+	const shown = [...document.querySelectorAll("[data-captain-post-kind]")].map((one) => one.textContent);
+	assert.deepEqual(shown, ["Claim Logintaking itsrcOverlaps its own claim: src/a.ts", "Warning Logintaking it"]);
 });

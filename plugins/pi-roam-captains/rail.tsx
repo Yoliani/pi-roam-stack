@@ -52,6 +52,7 @@ import { CAPTAIN_STATES, type CaptainState, type GroupActs, GroupHead } from "./
 import { GroupOpen } from "./group-open.ts";
 import { GroupSheet, type GroupTask } from "./group-sheet.tsx";
 import { inGroups, movedGroup, putIn, withoutGroup } from "./groups.ts";
+import { menuGone } from "./menu-gone.ts";
 import { messages } from "./messages.ts";
 import { type SessionRow, statusOf, useCaptain, workingIn } from "./on-page.ts";
 import { inOrder, type Landing, moved, useCaptainDrag, useKept } from "./order.ts";
@@ -120,8 +121,7 @@ export function CaptainsSection({ root, model }: SectionProps) {
 				]);
 			}),
 	);
-	// Once the menu it is asked in has closed: that would take a sheet above it along.
-	const ask = useCallback((next: GroupTask) => void setTimeout(() => setTask(next)), []);
+	const ask = useCallback((next: GroupTask) => void menuGone().then(() => setTask(next)), []);
 	/** What the menu of captain `id`, called `name`, has for its place in the list. */
 	const moves = useCallback(
 		(id: WorkspaceId, name: string): MenuItems => {
