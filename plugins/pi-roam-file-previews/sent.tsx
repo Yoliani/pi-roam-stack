@@ -220,8 +220,11 @@ function Files(props: {
 	);
 }
 
-/** The height of a lone picture, in points: its width follows its shape. */
-const LONE = 240;
+/**
+ * A lone picture wider than this many times its height is shown whole, with room above and below. Any other fills its
+ * card: its height is fixed, so the chat doesn't move, and where its width doesn't fit, a little of its sides is cut.
+ */
+const WIDE = 2.5;
 
 function Sent(props: {
 	readonly file: FileMention;
@@ -238,17 +241,15 @@ function Sent(props: {
 	const read = useShown(there.source, name, lone ? "large" : "tile", on);
 	const told = there.refused === undefined ? read : ({ kind: "refused", why: there.refused } as const);
 	const about = useAbout(told);
+	const shape = lone && told?.kind === "picture" ? told.width / told.height : undefined;
 	return (
 		<li
 			className={styles.item}
 			data-file-preview={told?.kind ?? "loading"}
 			data-look={lookOf(name)}
 			ref={place}
-			style={
-				lone && told?.kind === "picture"
-					? { inlineSize: `${Math.round((LONE * told.width) / told.height)}px` }
-					: undefined
-			}
+			data-wide={shape !== undefined && shape > WIDE ? "" : undefined}
+			style={shape === undefined ? undefined : { aspectRatio: shape, inlineSize: "auto" }}
 		>
 			<button
 				aria-label={`${t("open", name)}, ${about}`}

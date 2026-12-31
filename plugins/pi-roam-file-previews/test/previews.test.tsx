@@ -29,10 +29,10 @@ const SIDE = {
 	open: (entry: unknown, value: unknown) => void opened.push([(entry as { part: string }).part, value]),
 } as unknown as SessionSide;
 
-function Chat({ height = 760, ...place }: Place & { readonly height?: number }) {
+function Chat({ height = 760, width = 900, ...place }: Place & { readonly height?: number; readonly width?: number }) {
 	return (
 		<SessionSideProvider value={SIDE}>
-			<div style={{ display: "flex", flexDirection: "column", height, width: 900 }}>
+			<div style={{ display: "flex", flexDirection: "column", height, width }}>
 				<Transcript {...place} />
 				<TranscriptDock>
 					<SessionComposer {...place} />
@@ -295,6 +295,57 @@ it("keeps every card's place while it loads", async () => {
 	held.release();
 	await waitFor(() => assert.deepEqual(kinds(SENT), ["picture", "text", "picture"]));
 	assert.deepEqual(heights(), before);
+});
+
+it("fills a lone picture's card on a phone, in its own shape where it fits, and doesn't move the chat", async () => {
+	const world = await open({ viewport: { width: 390, height: 844, phone: true } });
+	const { page, place } = world;
+	const shapes = {
+		"photo.png": [1600, 1000],
+		"screen.png": [1600, 900],
+		"tall.png": [600, 900],
+		"banner.png": [1600, 300],
+	};
+	const files: Record<string, string> = {};
+	for (const [name, [width, height]] of Object.entries(shapes))
+		files[name] = await base64(await picture(width!, height!));
+	await sent(
+		world,
+		files,
+		Object.keys(shapes).map((name) => [name]),
+	);
+	const held = page.calls.hold(Files, "info");
+	page.render(<Chat {...place} height={844} width={390} />);
+	await held.made;
+	await waitFor(() => assert.equal(cards(SENT).length, 4));
+	const heights = () => cards(SENT).map((each) => each.getBoundingClientRect().height);
+	assert.deepEqual(heights(), [200, 200, 200, 200]);
+	held.release();
+	/** How much of the picture its card hides, and how much of its card it leaves empty. */
+	const look = async (name: string) => {
+		const image = await waitFor(() => {
+			// A turn of the wheel tells Pi's list to leave its end; else it goes back there.
+			const wheel = new WheelEvent("wheel", { deltaY: -1, bubbles: true });
+			document.querySelector("[data-transcript-scroller]")!.dispatchEvent(wheel);
+			card(SENT, name).scrollIntoView({ block: "center" });
+			const found = card(SENT, name).querySelector("img");
+			assert.ok(found?.complete === true);
+			return found;
+		});
+		const { width, height } = image.getBoundingClientRect();
+		const shape = image.naturalWidth / image.naturalHeight / (width / height);
+		const off = 1 - Math.min(shape, 1 / shape);
+		return getComputedStyle(image).objectFit === "cover" ? { cut: off, empty: 0 } : { cut: 0, empty: off };
+	};
+	for (const name of ["photo.png", "tall.png"]) {
+		const { cut, empty } = await look(name);
+		assert.ok(cut < 0.02 && empty === 0, `${name}: ${cut}`);
+	}
+	const screen = await look("screen.png");
+	assert.ok(screen.cut < 0.1 && screen.empty === 0, `16:9 loses ${screen.cut}`);
+	const banner = await look("banner.png");
+	assert.ok(banner.cut === 0 && banner.empty > 0, "a banner is shown whole");
+	assert.deepEqual(heights(), [200, 200, 200, 200]);
 });
 
 it("reads a file only near the screen, lets its picture go, and finds it again in an old message", async () => {

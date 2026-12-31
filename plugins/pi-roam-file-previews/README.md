@@ -5,7 +5,7 @@ See the files you attach, in the message box before you send and in the chat aft
 - **In the message box:** a row under the text shows what is attached. A picture is a picture, a text shows its first lines, and any other file is a card with its icon, name and size. A PDF also says how many pages it has.
 - **While it uploads:** the preview is there at once, with a bar for how much is uploaded. If it fails, the card says why. **Retry** stays where Pi has it, above the text.
 - **Remove:** × on a card takes the file out of the message, as deleting its chip does.
-- **In the chat:** the same, larger, above your message. One picture is shown up to the message's width, several as a grid.
+- **In the chat:** the same, larger, above your message. One picture takes its own shape, up to the message's width; several are a grid.
 - **Press one** to open what its chip opens: a picture full screen, any other file in a tab beside the chat.
 
 The chip stays in the text, as its place in the sentence says what it is about. It works on a desktop and a phone, with the keyboard and with a screen reader, in English and Spanish.
@@ -36,6 +36,7 @@ A file that is gone, too large, not yours to read, or on a machine that is off g
 - **A PDF's first page isn't drawn.** That takes a library of over a megabyte, or the browser's own PDF viewer once for each card.
 - **Files the agent names in its answers** stay as they are.
 - **Every file in your message counts**, also one of a project mentioned with `@`. Folders don't.
+- **A lone picture too wide for the message** loses a little of its sides, on a phone from a shape of about 5:3: its height is fixed before its shape is known, so the chat doesn't jump. One wider than 5:2 is shown whole, with room above and below. A press always shows all of it.
 - A message shows up to 12 previews; more files keep their chips.
 - A message that still waits in the queue gets its previews once it is sent.
 - Who can only read a chat, and has no message box there, sees no previews in it.

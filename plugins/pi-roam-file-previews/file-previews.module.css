@@ -139,6 +139,11 @@
 		max-inline-size: 90%;
 	}
 
+	/* Lower, so most pictures fit whole beside the screen's edge. */
+	.grid[data-lone] .item[data-look="picture"] {
+		block-size: 200px;
+	}
+
 	.grid:not([data-lone]) .item {
 		inline-size: calc((100% - var(--semantic-dimension-space-gap-small)) / 2);
 		block-size: 144px;
@@ -197,8 +202,11 @@ button.card:enabled {
 
 /* Its whole shape, where it is wider than the message. */
 .grid[data-lone] .picture {
-	object-fit: contain;
 	object-position: center;
+}
+
+.grid[data-lone] .item[data-wide] .picture {
+	object-fit: contain;
 }
 
 @media (prefers-reduced-motion: no-preference) {

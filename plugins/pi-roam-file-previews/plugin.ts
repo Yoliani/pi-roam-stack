@@ -2,7 +2,7 @@
 
 import { bool, plugin } from "@earendil-works/pi-roam/v1";
 
-export const previewsPlugin = plugin("edgardo.file-previews");
+export const previewsPlugin = plugin("edgardo.filepreviews");
 
 /** Whether this person sees previews. Without them everything is as Pi draws it. */
 export const PreviewsShown = previewsPlugin.preference<boolean>("shown", {
