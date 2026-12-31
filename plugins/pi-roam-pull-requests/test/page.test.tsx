@@ -382,15 +382,20 @@ const inside = () => {
 	return box;
 };
 
-async function boxAt(width: number, model: string, numbers: readonly number[]) {
+/** `column`: how wide the chat is where a sidebar or a tab stands beside it; left out, as wide as the window. */
+async function boxAt(width: number, model: string, numbers: readonly number[], column?: number) {
 	const page = await componentPage({
 		as: "owner",
 		builtIns: ["mentions", "preferences", "sessions", "things", "transcript"],
 		viewport: width === DESKTOP.width ? DESKTOP : phone(width),
 	});
-	await github(numbers.map((number) => ({ number, title: `Cart ${number}` })));
+	await github(numbers.map((number) => ({ number, title: `Keep cart ${number} while its order is paid` })));
 	const session = await sessionWith(page.team, { linked: numbers });
-	page.render(<Box model={model} session={session} workspace={page.team} />);
+	page.render(
+		<div style={{ inlineSize: column }}>
+			<Box model={model} session={session} workspace={page.team} />
+		</div>,
+	);
 	await waitFor(() => rect(CHIP));
 	if (numbers.length > 1) await waitFor(() => assert.equal(rect(MORE).height > 0, true));
 	await page.loaded();
@@ -432,3 +437,43 @@ it("keeps several in no box of their own on a phone, and in one on a desktop", a
 	assert.equal(lines([NAMED, FIGURES]).length, 1);
 	assert.ok(rect(FIGURES).left - rect(PLACE).right < 12, "as it was");
 });
+
+for (const [name, numbers] of Object.entries(PULLS))
+	it(`keeps the row to two tidy lines in a chat as narrow as a phone beside a sidebar, with ${name}`, async () => {
+		await boxAt(768, LONG, numbers, 446);
+		const pulls = numbers.length > 1 ? [CHIP, MORE] : [CHIP];
+		assert.deepEqual(lines([...pulls, NAMED, PLACE, FIGURES]), [
+			[...pulls, NAMED],
+			[PLACE, FIGURES],
+		]);
+		inside();
+	});
+
+for (const width of [320, 390])
+	it(`lists all in rows for a finger that keep their titles, on the screen, at ${width} px`, async () => {
+		// As many as a session keeps.
+		const page = await boxAt(width, SHORT, PULLS.long.concat(PULLS.several));
+		// What a finger hits is larger than what it sees, and stops short of the second line.
+		const more = rect(MORE);
+		const at = (x: number, y: number) => document.elementFromPoint(x, y)?.closest(MORE) instanceof Element;
+		assert.ok(at(more.left - 4, more.top - 6) && at(more.right + 4, more.bottom + 2));
+		await page.user.click(document.querySelector(MORE)!);
+		const rows = await waitFor(() => {
+			const found = [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-pull-chip]")];
+			assert.equal(found.length, 20);
+			// Once it has opened: it grows as it does.
+			assert.ok(found[0]!.getBoundingClientRect().height >= 44, "rows for a finger");
+			return found;
+		});
+		const popup = document.querySelector<HTMLElement>("[role=dialog]")!;
+		const { left, right, top, bottom } = popup.getBoundingClientRect();
+		assert.ok(left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, "on the screen");
+		for (const row of rows) {
+			const box = row.getBoundingClientRect();
+			const title = [...row.children].find((part) => part.textContent?.startsWith("Keep cart"))!;
+			assert.ok(box.height >= 43.9, `${box.height} px high`);
+			assert.ok(title.getBoundingClientRect().width >= box.width * 0.8, "the title has its line");
+		}
+		rows.at(-1)!.scrollIntoView();
+		assert.ok(rows.at(-1)!.getBoundingClientRect().bottom <= bottom, "the last is reached");
+	});

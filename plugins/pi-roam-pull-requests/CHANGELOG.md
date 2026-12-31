@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1]
+
+- The row under the message box keeps to its one or two tidy lines wherever the box is narrow, also beside a sidebar or an open tab on a tablet or a small window. It took three or four there.
+- On a touch screen the list behind `+2` has rows a finger can hit, and each title has a line of its own over the number and the status: with a long status hardly a letter of it was left.
+- The number and the `+2` under the message box are easier to hit with a finger.
+
 ## [0.5.0]
 
 - **Automations can wait for GitHub.** With the Automations plugin 0.3.0 or newer, failed checks and reviews asked of you start one. This plugin reads the repository for it, once every 5 minutes.

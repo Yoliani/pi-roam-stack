@@ -129,6 +129,52 @@
 	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 }
 
+/* A finger's list: rows it can hit, the title on a line of its own over the number and the status. */
+@media (pointer: coarse), (width < 48rem) {
+	.choice {
+		display: grid;
+		grid-template: "glyph title title" auto "glyph number status" auto / auto auto 1fr;
+		align-content: center;
+		row-gap: 0;
+		min-block-size: 2.75rem;
+		padding-block: var(--semantic-dimension-space-padding-xx-small);
+	}
+
+	.choice > .glyph {
+		grid-area: glyph;
+	}
+
+	.choice > .quiet {
+		grid-area: number;
+	}
+
+	.choice > .choiceTitle {
+		grid-area: title;
+	}
+
+	.choice > .chipStatus {
+		grid-area: status;
+	}
+}
+
+/* A finger hits more than it sees: up to the message box, and short of the line below. */
+@media (pointer: coarse) {
+	.chip {
+		position: relative;
+	}
+
+	.chip::after {
+		position: absolute;
+		inset-block: -0.5rem -0.1875rem;
+		inset-inline: 0;
+		content: "";
+	}
+
+	.more::after {
+		inset-inline: -0.375rem;
+	}
+}
+
 @media (hover: hover) {
 	.chip:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
@@ -546,12 +592,13 @@
 }
 
 /*
- * The row under the message box on a phone: one line where all fits, else two, the model with what stands before it,
- * then the place and the figures from edge to edge. The name is as wide as the plugins' parts before it leave it
+ * The row under a narrow message box, on a phone or beside a sidebar: one line where all fits, else two, the model with
+ * what stands before it, then the place and the figures from edge to edge. It asks how wide the box is, as Pi's own row
+ * does, not the window. The name is as wide as the plugins' parts before it leave it
  * (footer-room.ts; the harnesses and pull requests plugins have this same rule, and either works alone), and is cut
  * short past that. Pi's parts are found by the attributes it gives them.
  */
-@media (width < 48rem) {
+@container (inline-size <= 40rem) {
 	[data-composer-footer]:has([data-pull-chip]) > :has(> [data-providers-picker]) {
 		max-inline-size: max(6rem, calc(100% - var(--footer-room-harnesses, 0px) - var(--footer-room-pulls, 0px) - 1px));
 	}

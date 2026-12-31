@@ -1,4 +1,4 @@
-// The room this plugin's part takes in the row under the message box, told to that row, so that on a phone the model's
+// The room this plugin's part takes in the row under the message box, told to that row, so that in a narrow one the model's
 // name leaves it free (pulls.module.css). Pi breaks the row by the name's whole width, before it is cut short: without this a long
 // name takes a line of its own, and the figures another.
 
