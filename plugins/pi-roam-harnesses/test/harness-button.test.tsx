@@ -107,12 +107,22 @@ const DESKTOP = { width: 1280, height: 900, phone: false };
  * Pi's own message box with its own row below the field, this plugin's part in it as in a session. The model picker, the
  * place's icon and the figures are stand-ins of their usual widths, marked as Pi's are: the real ones need a worker.
  */
-function Box({ workspace, session, model }: { workspace: WorkspaceId; session: SessionId; model: string }) {
+function Box({
+	workspace,
+	session,
+	model,
+	harness,
+}: {
+	workspace: WorkspaceId;
+	session: SessionId;
+	model: string;
+	harness: HarnessMenuProps["harness"];
+}) {
 	const [footer] = useState(() => (
 		<>
 			{/* As the composer draws a part of its footer. */}
 			<span style={{ display: "contents" }}>
-				<HarnessMenu back="x" harness={undefined} isBusy={false} isNew onSwitch={async () => undefined} />
+				<HarnessMenu back="x" harness={harness} isBusy={false} isNew onSwitch={async () => undefined} />
 			</span>
 			<ComposerFooterView
 				BuiltIn={() => null}
@@ -179,7 +189,8 @@ const inside = () => {
 	return box;
 };
 
-async function boxAt(width: number, model: string) {
+/** `column`: how wide the chat is where a sidebar or a tab stands beside it; left out, as wide as the window. */
+async function boxAt(width: number, model: string, column?: number, harness?: HarnessMenuProps["harness"]) {
 	const page = await componentPage({
 		as: "editor",
 		builtIns: ["things", "preferences", "environments", "mentions", "sessions", "transcript"],
@@ -191,7 +202,9 @@ async function boxAt(width: number, model: string) {
 	const side: SessionSide = { area: "a", open: () => undefined };
 	page.render(
 		<SessionSideProvider value={side}>
-			<Box model={model} session={session} workspace={session} />
+			<div style={{ inlineSize: column }}>
+				<Box harness={harness} model={model} session={session} workspace={session} />
+			</div>
 		</SessionSideProvider>,
 	);
 	await found("[data-composer-footer] [data-harness-button]");
@@ -234,4 +247,27 @@ it("has as much room after its bar as before it on a phone", async () => {
 	const name = rect(NAMED).left + NAME.paddingInline;
 	const [before, after] = [bar.left - mark.right, name - bar.right];
 	assert.ok(Math.abs(before - after) <= 2, `${before} before, ${after} after`);
+});
+
+it("keeps the two tidy lines in a chat as narrow as a phone beside a sidebar", async () => {
+	await boxAt(768, LONG, 446);
+	assert.deepEqual(lines([BUTTON, NAMED, PLACE, FIGURES]), [
+		[BUTTON, NAMED],
+		[PLACE, FIGURES],
+	]);
+	const box = inside();
+	assert.ok(rect(PLACE).left - box.left <= 8, "from edge to edge");
+});
+
+it("shows a harness by its logo alone where the chat is narrowest, its name still said", async () => {
+	const page = await boxAt(320, LONG, undefined, "claude-code");
+	const button = document.querySelector<HTMLElement>(BUTTON)!;
+	assert.equal(button.innerText.trim(), "");
+	assert.match(button.getAttribute("aria-label") ?? "", /Claude Code/);
+	// Where its permissions push the model to the second line, the place and the figures still fit beside it.
+	const row = document.querySelector("[data-composer-footer]")!.getBoundingClientRect();
+	const second = [NAMED, PLACE, FIGURES].map((part) => rect(part).width).reduce((sum, width) => sum + width);
+	assert.ok(second <= row.width, `${second} px in ${row.width}`);
+	await page.setViewport(phone(360));
+	await waitFor(() => assert.equal(button.innerText.trim(), "Claude Code"));
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.1]
+
+- The row under the message box keeps to its one or two tidy lines wherever the box is narrow, also beside a sidebar or an open tab on a tablet or a small window.
+- In the narrowest message box, such as on a phone of 320 px or with larger text, a harness shows by its logo alone, so the row takes two lines, not three.
+- On New the row with Pi and the harnesses stands still when you pick one. It jumped for a moment, so a quick second press could miss.
+
 ## [0.10.0] - 2026-12-29
 
 - **A harness's own subagents show as Pi's do.** When Claude Code, Codex, OpenCode, Devin or Antigravity splits its work by itself, a chip beside Pi's Subagents says how many work, its list has each with its state, and a press opens one with what it was asked, did, changed and said, live and still there after a reload. The chat has a card for each it starts.

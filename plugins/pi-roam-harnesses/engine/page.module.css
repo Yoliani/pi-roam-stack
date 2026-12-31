@@ -89,7 +89,8 @@
 
 /* How much a harness may do (`permission.tsx`): Bypass stands out by its sign, its colour and its word. */
 .level,
-.levelText {
+.levelText,
+.levelAsked {
 	flex: none;
 	font: var(--semantic-typography-ui-secondary);
 	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
@@ -97,6 +98,11 @@
 
 .levelText {
 	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
+/* While it is asked: nothing to read, as tall as what comes, with the edge its button has. */
+.levelAsked {
+	border-block: var(--semantic-dimension-border-width-default) solid transparent;
 }
 
 .levelNow {
