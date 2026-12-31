@@ -92,12 +92,13 @@ button.lead[data-popup-open] {
 }
 
 /*
- * The row under the message box on a phone: one line where all fits, else two, the model with what stands before it,
- * then the place and the figures from edge to edge. The name is as wide as the plugins' parts before it leave it
+ * The row under a narrow message box, on a phone or beside a sidebar: one line where all fits, else two, the model with
+ * what stands before it, then the place and the figures from edge to edge. It asks how wide the box is, as Pi's own row
+ * does, not the window. The name is as wide as the plugins' parts before it leave it
  * (footer-room.ts; the harnesses and pull requests plugins have this same rule, and either works alone), and is cut
  * short past that. Pi's parts are found by the attributes it gives them.
  */
-@media (width < 48rem) {
+@container (inline-size <= 40rem) {
 	[data-composer-footer]:has([data-harness-button]) > :has(> [data-providers-picker]) {
 		max-inline-size: max(6rem, calc(100% - var(--footer-room-harnesses, 0px) - var(--footer-room-pulls, 0px) - 1px));
 	}
@@ -144,6 +145,18 @@ button.lead[data-popup-open] {
 
 button.who {
 	cursor: pointer;
+}
+
+/* The narrowest message box has a harness's logo alone, as Pi's; the button's label says the name. */
+@container (inline-size <= 20rem) {
+	button.who > .title {
+		display: none;
+	}
+
+	/* With its permissions beside it the model stands on the second line: 9.5rem of that are the place's and the figures'. */
+	[data-composer-footer]:has(button.who) > :has(> [data-providers-picker]) {
+		max-inline-size: max(6rem, calc(100% - 9.5rem));
+	}
 }
 
 button.who:hover,
