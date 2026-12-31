@@ -4,6 +4,7 @@
 
 - The row under the message box keeps to its one or two tidy lines wherever the box is narrow, also beside a sidebar or an open tab on a tablet or a small window.
 - In the narrowest message box, such as on a phone of 320 px or with larger text, a harness shows by its logo alone, so the row takes two lines, not three.
+- On New the row with Pi and the harnesses stands still when you pick one. It jumped for a moment, so a quick second press could miss.
 
 ## [0.10.0] - 2026-12-29
 

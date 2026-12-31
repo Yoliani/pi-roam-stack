@@ -178,7 +178,13 @@ export function NewLevel({
 	const hold = useHeld(NewPermission, { workspace, harness, provider: ours(provider) }, ON_NEW);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
-	if (held === undefined) return null;
+	// Often alone in its row: it keeps the row's height, so the choices below don't jump away from a press.
+	if (held === undefined)
+		return (
+			<span aria-hidden="true" className={styles.levelAsked}>
+				&nbsp;
+			</span>
+		);
 	const set = held.can.pick?.set;
 	return (
 		<PermissionPicker
