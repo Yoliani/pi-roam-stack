@@ -2,11 +2,13 @@
 // Needs CHROMIUM_BIN, or a Chrome it finds. Captains and Tidy load with it where they stand beside this folder; another
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
 // Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, SNOOZE=1 those of snoozed sessions,
-// FOLDS=1 those of Projects and Chats folded, ROWS=1 those of every state a row has, MANY=1 measures about 300 sessions on four machines instead.
+// FOLDS=1 those of Projects and Chats folded, ROWS=1 those of every state a row has (with a real agent at work, and a
+// pull request from a stand-in `gh` where Pull requests stands beside this folder), MANY=1 measures about 300 sessions on four machines instead.
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
 	epochOf,
@@ -23,15 +25,17 @@ import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeThing, makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
-import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	agentAsks,
+	callAnswer,
 	DESKTOP,
 	ids,
 	openPage,
 	owner,
 	PHONE,
 	TEST_MODEL_PROVIDER,
+	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
 import { TINTS } from "../looks.ts";
 import type { RemoteAnswer } from "../remote.ts";
@@ -46,7 +50,34 @@ await mkdir(folder, { recursive: true });
 const copies = await mkdtemp(join(tmpdir(), "machines-plugins-"));
 const work = await realpath(await mkdtemp(join(tmpdir(), "machines-work-")));
 const plugins: string[] = [];
-const beside = ["captains", "tidy"].map((name) => resolve(HERE, `../pi-roam-${name}`));
+const beside = ["captains", "tidy", ...(process.env.ROWS ? ["pull-requests"] : [])].map((name) =>
+	resolve(HERE, `../pi-roam-${name}`),
+);
+/** A `gh` that knows one open pull request of the branch `faster-cart`, and reads no account. */
+const GH = `
+let input = "";
+process.stdin.on("data", (text) => { input += text; }).on("end", () => {
+	const pull = { number: 12, title: "Faster checkout", url: "https://github.com/acme/shop/pull/12", state: "OPEN",
+		isDraft: false, mergeable: "MERGEABLE", reviewDecision: "REVIEW_REQUIRED", additions: 4, deletions: 1,
+		changedFiles: 1, headRefName: "faster-cart", baseRefName: "main", updatedAt: "2026-01-01",
+		headRepositoryOwner: { login: "acme" }, repository: { name: "shop", owner: { login: "acme" } },
+		commits: { totalCount: 1, nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] } };
+	const data = {};
+	for (const part of JSON.parse(input).query.split(/(?=p\\d+: repository)/).slice(1))
+		data[part.split(":")[0]] = /pullRequest\\(number:/.test(part) ? { pullRequest: pull }
+			: { defaultBranchRef: { name: "main" }, ref: null,
+				pullRequests: { nodes: part.includes('"faster-cart"') ? [pull] : [] } };
+	console.log(JSON.stringify({ data }));
+});
+`;
+if (process.env.ROWS) {
+	const bin = join(work, "bin");
+	await mkdir(bin);
+	await writeFile(join(bin, "gh.cjs"), GH);
+	await writeFile(join(bin, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${bin}/gh.cjs" "$@"\n`);
+	await chmod(join(bin, "gh"), 0o755);
+	process.env.PATH = [bin, process.env.PATH].join(delimiter);
+}
 const more = process.env.ALONGSIDE ? [resolve(process.env.ALONGSIDE)] : [];
 for (const from of [HERE, ...beside, ...more, join(HERE, "test/other-machine")]) {
 	if (!existsSync(from)) continue;
@@ -553,7 +584,29 @@ try {
 		const notes = await project("field-notes");
 		const tint = (of: WorkspaceId, icon: string, color: string) => ({ project: of, icon, color });
 		await session(photos, "Spring catalogue", 0);
-		await says(await session(seeds, "Packing slip", 0.05), "working");
+		/** A session in its project's folder whose agent answers by `script`, and is asked to start. */
+		const runs = async (workspace: WorkspaceId, name: string, script: string[]) => {
+			const provider = await testModelProvider(
+				server,
+				{ workspace, by: { ...by, name: "Ana" }, name, script },
+				context,
+			);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" as const };
+			await server.host.root(async (ctx) => {
+				const made = { workspace, name, input: { model }, by };
+				const things = await ctx.get(Things, {});
+				const row = (await makeWorkspace(things, SessionWorkspace, made as never, ctx)).workspace;
+				const control = await ctx.get(SessionControl, { session: sessionOf(row) });
+				await control.send({ text: name, author: { ...by, name: "Ana" }, requestId: name }, ctx);
+			}, context);
+		};
+		const checkout = await project("checkout");
+		const git = (...args: string[]) =>
+			execFileSync("git", ["-C", join(work, "checkout"), ...args], { stdio: "ignore" });
+		git("init", "-b", "faster-cart");
+		git("remote", "add", "origin", "git@github.com:acme/shop.git");
+		await runs(checkout, "Faster checkout", ["Done."]);
+		await runs(seeds, "Packing slip", [callAnswer("bash", { command: "sleep 90" })]);
 		await session(seeds, "Stock count", 3);
 		await agentAsks(
 			server.host,
@@ -589,7 +642,12 @@ try {
 			context,
 			{ principal: page.as },
 		);
-		await prefer("edgardo.machines.looks", [tint(seeds, "eco", "green"), tint(notes, "ac_unit", "blue")]);
+		await prefer("edgardo.machines.looks", [
+			tint(seeds, "icon:eco", "green"),
+			tint(notes, "letters:FN", "blue"),
+			tint(checkout, "", "orange"),
+			tint(pages, "icon:rocket-launch", ""),
+		]);
 		for (const [name, view] of [
 			["rows", { ...DESKTOP, width: Number(process.env.WIDTH ?? 1440), height: 1400 }],
 			["rows-phone", { ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 }],
@@ -603,12 +661,16 @@ try {
 			}
 			await there(`document.querySelector('[data-sidebar-section="chats"]')?.textContent.includes("mini offline")`);
 			await shows('[data-session-detail="failed"]');
+			await there(`document.querySelector('[data-session-detail="working"]')?.textContent === "Running a command"`);
+			if (existsSync(resolve(HERE, "../pi-roam-pull-requests"))) await shows('[data-pull-badge="12"]');
+			// One folded project, for what a folded one says.
+			await browser.evaluate(`document.querySelector('button[aria-label="Hide what is in Garden"]')?.click()`);
 			await both(name);
 		}
 		await browser.size({ ...DESKTOP, width: Number(process.env.WIDTH ?? 1440), height: 900 });
 		await page.open(home);
 		await shows('[data-session-detail="working"]');
-		await shows('[data-remote-session="m1"]');
+		await shows('[data-remote-session="m2"]');
 		for (const [name, words] of [
 			["rows-hover-one-line", "Stock count"],
 			["rows-hover-two-lines", "Packing slip"],
@@ -620,6 +682,12 @@ try {
 			) as [number, number];
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
 			await shot(name);
+		}
+		// Quiet look's Activity, where it stands beside: one count's list, with the rows of this plugin in it.
+		if (process.env.ALONGSIDE) {
+			await browser.click('[data-look-count="failed"]');
+			await shows('[data-look-popover="failed"]');
+			await shot("rows-activity");
 		}
 		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
 		await close();

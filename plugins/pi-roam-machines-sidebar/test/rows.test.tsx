@@ -7,7 +7,8 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { look } from "./look.ts";
-import { ask, facts, folder } from "./world.node.ts";
+import { pulls } from "./pulls.tsx";
+import { ask, busySession, facts, folder } from "./world.node.ts";
 import { CODING, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
 function Page() {
@@ -18,7 +19,7 @@ const rowOf = (id: string) => document.querySelector(`[data-machine-session="${i
 const lineOf = (id: string) => rowOf(id)?.querySelector("[data-session-detail]") ?? null;
 
 async function world() {
-	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look] });
+	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look, pulls] });
 	const mac = await thisDevice(page);
 	const shop = await project(page, "Shop", mac, await folder("shop"));
 	const cart = await session(page, shop, "Fix cart", mac);
@@ -28,6 +29,27 @@ async function world() {
 	await page.loaded();
 	return { page, shop, cart, chat };
 }
+
+it("has a session's pull request at its row's end, before the time, in its one line", async () => {
+	const { page, cart } = await world();
+	const badge = () => rowOf(cart)!.querySelector("[data-pull-badge]");
+	await waitFor(() => assert.ok(badge() !== null));
+	assert.equal(badge()!.getAttribute("data-pull-badge"), cart);
+	assert.equal(badge()!.getAttribute("data-working"), "false");
+	// In the row itself, with the time after it, and no second line for it.
+	assert.ok(badge()!.parentElement!.lastElementChild !== badge());
+	assert.match(badge()!.parentElement!.textContent ?? "", /^#12(now|\d+[smhd])$/);
+	assert.ok(lineOf(cart) === null);
+	await facts(cart, { attention: "working" });
+	await waitFor(() => assert.equal(badge()!.getAttribute("data-working"), "true"));
+	await page.loaded();
+});
+
+it("says under a working session what its agent does", async () => {
+	const { page, shop } = await world();
+	const busy = await busySession(shop, page.person, "Run the tests");
+	await waitFor(() => assert.equal(lineOf(busy)?.textContent, "Running a command"), { timeout: 30_000 });
+});
 
 it("is one line, with a second one only while it works, and a flag while it asks", async () => {
 	const { page, cart, chat } = await world();
@@ -55,7 +77,7 @@ it("says under a failed session why it failed", async () => {
 	await page.loaded();
 });
 
-it("draws one session's change in its own row alone, and says a folded project's count", async () => {
+it("draws one session's change in its own row alone, and says a count only of a folded project", async () => {
 	const { page, shop, cart, chat } = await world();
 	const sidebar = document.querySelector("[data-machines-ready]")!;
 	const elsewhere: string[] = [];
@@ -73,6 +95,8 @@ it("draws one session's change in its own row alone, and says a folded project's
 	assert.deepEqual(elsewhere, []);
 	assert.ok(rowOf(chat) !== null);
 	const place = () => document.querySelector(`[data-machine-place="${shop}"]`)!;
+	// Open, it says no count: its sessions are in sight.
+	assert.equal(place().querySelector(":scope > :first-child")!.textContent, "Shop");
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Shop" }));
 	await waitFor(() => assert.ok(rowOf(cart) === null));
 	// Folded: the sign of what matters most inside, then how many it holds.

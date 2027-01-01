@@ -20,7 +20,7 @@ import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-ro
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, useLayoutEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { outside } from "./grouping.ts";
 import { type Of, useJoined } from "./joined.ts";
 import styles from "./machines.module.css";
@@ -44,7 +44,6 @@ type SessionRow = SelectionRow<WorkspaceId>;
 type Props = {
 	readonly root: WorkspaceId;
 	readonly model: RailModel;
-	readonly onShows: (shows: boolean) => void;
 };
 /** A session of this Pi (`own`) or of another machine's. */
 type Entry = {
@@ -78,7 +77,7 @@ function useMoreArchived(archived: PagedHold<ArchivedRow>): (() => void) | undef
 	);
 }
 
-export function Sections({ root, model, onShows }: Props) {
+export function Sections({ root, model }: Props) {
 	const { t } = useMessages(messages);
 	const screen = { workspace: root, screen: CodingApp };
 	const machines = useMachines(root);
@@ -187,8 +186,6 @@ export function Sections({ root, model, onShows }: Props) {
 	}, [joined, rows, snoozed, snoozes, answers, root, archivedRows, captainRows]);
 
 	const loading = [sessions, projects].some(({ kind }) => kind === "loading");
-	const shows = [sessions, projects].every(({ kind }) => kind === "ready" || kind === "loading");
-	useLayoutEffect(() => onShows(shows), [onShows, shows]);
 	if (sessions.kind === "failed") return <ErrorLine text={sessions.error} />;
 	if (projects.kind === "failed") return <ErrorLine text={projects.error} />;
 	if (loading || sessions.kind !== "ready" || projects.kind !== "ready") return null;

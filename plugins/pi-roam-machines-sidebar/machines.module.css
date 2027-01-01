@@ -380,10 +380,10 @@
 	display: none;
 }
 
-/* Quiet look's Activity lists the sessions at work once more: their rows here say it. Since 0.4.0 it is told so and draws
- * nothing (covers.ts); this hides an older one's, which stays where the machines can't load. */
+/* Grouped by machine, Quiet look's Activity says what the groups' rows say. Since 0.4.0 it is told so and draws nothing
+ * (covers.ts); this hides an older one's, which stays where the machines can't load. */
 [data-coding-section="edgardo.look.activity"]:has(
-		~ [data-coding-section="edgardo.machines.machines"] [data-machines-ready]
+		~ [data-coding-section="edgardo.machines.machines"] [data-machines-grouped]
 	) {
 	display: none;
 }
@@ -1021,4 +1021,15 @@
 .remoteLead > span {
 	inline-size: 0.875rem;
 	block-size: 0.875rem;
+}
+
+/* In Activity's list (Quiet look) a session's row has Activity's own line under it: why it failed, or where it is. Ours
+ * would say it twice, and the row's link covers Activity's whole row, not this one. */
+[data-look-popover] .session > .detail {
+	display: none;
+}
+
+[data-look-popover] .session.session.session.session {
+	position: static;
+	background: transparent;
 }

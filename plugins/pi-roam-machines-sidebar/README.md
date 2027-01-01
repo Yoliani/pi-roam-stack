@@ -10,7 +10,7 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
   [Projects inside projects](#projects-inside-projects).
 - **Chats** are the sessions in no project, from every machine, the newest first.
 - **A session is one line**: its state sign, its name, at the end the machine it runs on when that isn't this device by the machine's name in Pi's list (offline, with a sign and the row quieter), its pull request, its flag and its time. A second, quiet line stands under it only while it works, saying what it does now (its steps and how long the run has taken are in that line's tooltip), or after it failed, saying why. A session that waits for your answer shows its flag before its time, with the question in its tooltip. Grouped by machine there is no machine word: the group says it. An archived session of this Pi has none either, as Pi doesn't say where it worked; once restored it stands as the rest.
-- **A project's row** shows its icon and colour, its name, then how many sessions it holds and its fold sign; folded, the sign of what matters most inside stands before the count. Projects inside projects and their sessions stand under a thin line, one step of `--c-indent` per level.
+- **A project's row** shows its icon and colour, its name and its fold sign; folded, also the sign of what matters most inside and how many sessions it holds. Projects inside projects and their sessions stand under a thin line, one step of `--c-indent` per level.
 - **Projects and Chats fold**, each by a press on its heading. See [Folding Projects and Chats](#folding-projects-and-chats).
 - A project's documents stand above its sessions, as in Pi's own tree; the layers button at the sidebar's foot hides them. All else in a project is in its Settings, in its menu.
 - **"12 older"** ends each list: the sessions settled for longer, then the archived ones, of every machine. A press on an archived one restores and opens it. One of another machine's Pi is restored there, over the connection its panel uses, so that Pi must be signed in to Radius; else it says so. Of another Pi the newest 200 archived are listed, of this one the newest 1,000. Archived projects are in a line of their own at the end of Projects.
@@ -121,9 +121,9 @@ There are two ways, and a project's menu says which one it is:
 - **A project on several machines has one look.** When you join two that each have one, the row shows the look of the
   project it takes its name from, this Pi's own first. The other keeps its look and has it again once put apart. One that
   had none keeps the row's when it is put apart.
-- A colour is a hue; how light or dark it is comes from the theme, so it reads as well as the icons without one. It colours
-  the icon and a soft tile of `--c-tile` behind it, so the icon keeps its contrast as the plain ones do. Letters, an emoji
-  with a colour and any icon with a colour stand on that tile.
+- **A project with an icon or a colour stands on a tile** of `--c-tile` in that colour, two tones of it with the picture
+  in white, the same in every theme. Without a colour the tile is grey. A colour without an icon gives a folder on the
+  tile. A project with neither keeps the plain folder.
 - **It shows** on the project's row here, grouped by machine, under All places and at the head of its menu on a phone; in
   New's choice of a project, but for the project already chosen, which has its check mark; and in the title bar while the
   sidebar is out of view.
@@ -142,7 +142,7 @@ There are two ways, and a project's menu says which one it is:
 - A **+** on a machine offers **New session** and **New project…**; on a project it starts a session in it. On another machine both are made in that machine's own Pi: the session from the app's start screen, the project by the app's own form, then opened. On This device a new session first opens a window to pick where it works (the app's own location page; with the commands plugin off, the start screen). A new project's folder picked on another machine moves the form to that machine's Pi. A session is always made in the Pi of the machine it works on: choosing another machine's folder anywhere a new session's location is chosen (the start screen, a project's Change folder, the "+" window) opens that machine's start screen in that folder. So a machine whose Pi is not signed in to Radius can't be given new sessions from here.
 - A machine's dot is filled while it can be reached. While folded, a sign says a session of this Pi on it waits for you, failed, is back from a snooze, works or has a new answer.
 - In every part of the sidebar, a session's row says what goes on there: its state sign at its start, and at its end a flag when it waits for your answer (the question in its tooltip) and its pull request with the Pull requests plugin (`edgardo.pulls`). A second, quiet line stands under it only while it works, with what its agent does now, or after it failed, with why. An idle session has no second line.
-- A session shows once: a pinned one stands only in Pinned, and Quiet look's Activity neither shows nor reads anything while the machines show or load. A folded project has a sign at its row's end when a session in it waits for you, failed, is back from a snooze, works or has a new answer.
+- A session shows once: a pinned one stands only in Pinned, and grouped by machine Quiet look's Activity neither shows nor reads anything while the groups show or load. A folded project has a sign at its row's end when a session in it waits for you, failed, is back from a snooze, works or has a new answer.
 - A session of another machine's Pi shows whether it works or failed, read every 20 seconds while one works. Its folded project has a sign for it.
 - A long list shows its six newest sessions, those that need a look and the one on screen; "N older" shows the rest.
 - Folds are kept per person on each device.
@@ -168,10 +168,16 @@ machine's Pi. This repository's Sandboxes uses it.
 
 ## With Quiet look
 
-This plugin contributes to Quiet look's registry on the page, `edgardo.look.activity-covered` (a boolean, version 1;
-`covers.ts`): `true` from its start, also while the machines load, and `false` where they can't show. While it is `true`,
-Quiet look's Activity (from its version 0.4.0) shows and reads nothing. The contribution leaves with this plugin, and
-nothing reads it without Quiet look. For an older Quiet look a rule in `machines.module.css` hides Activity.
+Quiet look's Activity, a row of counts under Search, shows beside **Projects** and **Chats**: what needs you, what
+failed, what works and what is new. **It counts the sessions of this Pi alone**, not those of another machine's Pi, which
+the lists here have too.
+
+With **Group by machine** the groups say the same, and this plugin tells Activity so: it contributes to Quiet look's
+registry on the page, `edgardo.look.activity-covered` (a boolean, version 1; `covers.ts`): `true` from its start, until
+what you chose is known and while the groups load, and `false` with Projects and Chats or where the groups can't show.
+While it is `true`, Quiet look's Activity (from its version 0.4.0) shows and reads nothing. The contribution leaves with
+this plugin, and nothing reads it without Quiet look. For an older Quiet look a rule in `machines.module.css` hides
+Activity while grouped.
 
 ## Development
 

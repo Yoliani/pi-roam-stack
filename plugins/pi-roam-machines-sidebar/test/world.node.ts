@@ -8,6 +8,7 @@ import {
 	MyMarks,
 	type PersonId,
 	type SessionId,
+	sessionOf,
 	type ThingId,
 	until,
 	Workspace,
@@ -15,10 +16,17 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
-import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { agentAsks, caseServer, person as newPerson, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	agentAsks,
+	callAnswer,
+	caseServer,
+	ids,
+	person as newPerson,
+	testModelProvider,
+} from "@earendil-works/pi-roam/v1/testing";
 import { LastLists } from "../last-lists.ts";
 import { Question } from "./other-machine/contract.ts";
 
@@ -92,6 +100,26 @@ export async function stored(machine: string) {
 export async function model(workspace: WorkspaceId, person: PersonId): Promise<void> {
 	const by = { kind: "person", person, name: "Ana" } as const;
 	await testModelProvider(caseServer(), { workspace, by, name: "Scripted", script: ["Done."] }, BACKGROUND_CONTEXT);
+}
+
+/** A new session in `workspace` whose agent runs a command that lasts, as a model that asks for one would. */
+export async function busySession(workspace: WorkspaceId, person: PersonId, name: string): Promise<SessionId> {
+	const by = { kind: "person", person } as const;
+	const script = [callAnswer("bash", { command: "sleep 20" })];
+	const provider = await testModelProvider(
+		caseServer(),
+		{ workspace, by: { ...by, name: "Ana" }, name, script },
+		BACKGROUND_CONTEXT,
+	);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" as const };
+	return caseServer().host.root(async (ctx) => {
+		const made = { workspace, name, input: { model }, by };
+		const things = await ctx.get(Things, {});
+		const session = sessionOf((await makeWorkspace(things, SessionWorkspace, made as never, ctx)).workspace);
+		const control = await ctx.get(SessionControl, { session });
+		await control.send({ text: "Go", author: { ...by, name: "Ana" }, requestId: "go" }, ctx);
+		return session;
+	}, BACKGROUND_CONTEXT);
 }
 
 /** What `person` chose for one of their preferences, as the server has it. */

@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { type LocationChoice, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
@@ -28,6 +29,7 @@ import {
 	type PagedHold,
 	slotOf,
 	useAction,
+	useHeld,
 	useHost,
 	useLinks,
 	useMessages,
@@ -85,7 +87,7 @@ import { PINNED, useListed, useSnoozes } from "./snooze-store.ts";
 import { StateSign } from "./state-sign.tsx";
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
-/** `onShows`: whether the machines show or are about to, `false` where they can't. One function for the page's life. */
+/** `onShows`: whether the groups by machine show or are about to, `false` otherwise. One function for the page's life. */
 type MachinesProps = SectionProps & {
 	readonly onShows: (shows: boolean) => void;
 	/** Whether Projects and Chats show, with the archived in them. */
@@ -103,8 +105,13 @@ const PlacesShown = web.pageSlot<boolean>("places", { initial: false, stored: { 
 /** The section: Projects and Chats, or a group for each machine for who prefers that. */
 export function MachinesSection(props: MachinesProps) {
 	const [byMachine] = usePreference(ByMachine);
-	const { onSections } = props;
+	const { onSections, onShows } = props;
 	useLayoutEffect(() => onSections(!byMachine), [onSections, byMachine]);
+	// Not while the choice is on its way: it reads as the default until then, and Activity would show for a moment.
+	const known = useHeld(MyPreferences, { key: ByMachine.name }, NO_READ).kind !== "loading";
+	useLayoutEffect(() => {
+		if (known && !byMachine) onShows(false);
+	}, [onShows, known, byMachine]);
 	return (
 		<>
 			<SnoozeKeeper root={props.root} />
@@ -167,7 +174,7 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 	if (captainsShown && captains.kind === "loading") return null;
 	const projectRows = new Map(projects.rows.map((row) => [row.row, row]));
 	return (
-		<nav aria-label={t("machines")} className={styles.machines} data-machines-ready="">
+		<nav aria-label={t("machines")} className={styles.machines} data-machines-grouped="" data-machines-ready="">
 			{rows.map(({ row }) => (
 				<SessionWhere key={row} report={report} session={row} />
 			))}
@@ -472,7 +479,7 @@ type Make = NonNullable<Held<typeof Workspace, readonly []>["can"]["make"]>;
 /** Starts a session in a project, by its name, its defaults and its Make. */
 type NewInProject = (name: string, nearest: NearestDefaults, make: Make) => void;
 
-/** What starting a session reads of the rail's root: nothing, only what the reader may make there (its Make). */
+/** A hold that reads nothing: only whether it is there, or what the reader may do with it. */
 const NO_READ = [] as const;
 
 const INERT = { kind: "inert" } as const;
@@ -661,14 +668,14 @@ type PlaceEnd = {
 };
 const PlaceEnds = createContext<PlaceEnd | undefined>(undefined);
 
-/** At a project's row end: the sign of what matters most inside while folded, its count, and its fold sign. */
+/** At a project's row end: folded, the sign of what matters most inside and how many it holds; then its fold sign. */
 function ProjectEnd(_props: { readonly row: RailRow }) {
 	const end = useContext(PlaceEnds);
 	if (end === undefined) return null;
 	return (
 		<span className={styles.placeEnd}>
 			{end.folded ? <Inside rows={end.rows} statuses={end.statuses} /> : null}
-			{end.count === 0 ? null : <span className={styles.placeCount}>{end.count}</span>}
+			{!end.folded || end.count === 0 ? null : <span className={styles.placeCount}>{end.count}</span>}
 			<span aria-hidden className={styles.foldSign} data-folded={end.folded ? "" : undefined}>
 				<KeyboardArrowDownIcon />
 			</span>
