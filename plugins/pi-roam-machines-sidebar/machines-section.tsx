@@ -82,6 +82,7 @@ import type { RemoteSession } from "./remote.ts";
 import { RemoteMachineSessions } from "./remote-section.tsx";
 import { Sections } from "./sections.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
+import { dragOf } from "./session-row.tsx";
 import { Nothing, SnoozedGroup, SnoozeKeeper } from "./snooze-group.tsx";
 import { PINNED, useListed, useSnoozes } from "./snooze-store.ts";
 import { StateSign } from "./state-sign.tsx";
@@ -565,6 +566,7 @@ export function Place({
 							folder={location?.kind === "folder" ? location.location.folder : undefined}
 							href={model.linkOf(line)}
 							project={place}
+							drag={dragOf(place, model.mentionOf(line), model.addressOf(model.linkOf(line)))}
 						>
 							{app}
 						</TwoLines>

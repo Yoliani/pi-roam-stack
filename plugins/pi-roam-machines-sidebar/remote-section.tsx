@@ -206,7 +206,7 @@ export function Project({
 	const open = isOpen || !folds;
 	const status = (["failed", "working"] as const).find((each) => inside.some((session) => session.status === each));
 	return (
-		<div data-remote-project={project.id}>
+		<div data-remote-project={project.id} style={depth(level)}>
 			<TwoLines chats={inside.length} folder={project.folder} href={href} project={project.id}>
 				<div
 					className={folds ? `${styles.remoteRow} ${styles.remoteFolder}` : styles.remoteRow}

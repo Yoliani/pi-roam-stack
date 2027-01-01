@@ -12,6 +12,7 @@ import {
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -96,13 +97,9 @@ function SessionLine({
 	const href = model.linkOf(row);
 	const address = model.addressOf(href);
 	const mention = model.mentionOf(row);
-	// What the row's link does when dragged, for what lies over its words: the session's mention, and its address.
+	// What lies over the row's words drags as its link does.
 	const drag = useRef<Drag>(undefined);
-	drag.current = (event) => {
-		if (mention !== undefined)
-			dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);
-		event.dataTransfer.setData("text/uri-list", address);
-	};
+	drag.current = dragOf(row.workspace, mention, address);
 	// In the list that Quiet look's Activity opens a row is one line, all at its end: Activity has its own line under it.
 	const [listed, setListed] = useState(false);
 	const snooze = useSnoozeOf(row);
@@ -127,6 +124,14 @@ function SessionLine({
 	);
 }
 
+/** What a drag of the link of the row of `from` carries, for what lies over its words: its mention, and its address. */
+export const dragOf =
+	(from: WorkspaceId, mention: ReturnType<RailModel["mentionOf"]>, address: string): Drag =>
+	(event) => {
+		if (mention !== undefined) dragMentions(event.dataTransfer, { from, mentions: [mention] }, address);
+		event.dataTransfer.setData("text/uri-list", address);
+	};
+
 /** The model this row draws with: the app's own, with the state sign at its start and our end line at its end. */
 function withEnd(model: RailModel, row: SessionRow, End: ComponentType<{ readonly row: RailRow }>): RailModel {
 	return {
@@ -147,7 +152,7 @@ function SessionSign({ row }: { readonly row: RailRow }) {
 	return <StateSign reason={reasonOf(row.presence)} status={markOf(row.presence)} />;
 }
 
-type Drag = ((event: DragEvent) => void) | undefined;
+export type Drag = ((event: DragEvent) => void) | undefined;
 /** Where a row leads: its address, and what dragging it carries. */
 type To = { readonly href: string; readonly drag: { readonly current: Drag } };
 

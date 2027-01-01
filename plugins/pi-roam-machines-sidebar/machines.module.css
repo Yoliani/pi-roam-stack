@@ -1275,6 +1275,12 @@
 	margin: 0;
 }
 
+/* The picture in its fold: the box around it is as large as it, not as a row's icon. */
+.two .remoteFold > .remoteFolderIcon {
+	inline-size: var(--two-picture);
+	block-size: var(--two-picture);
+}
+
 .two > .remoteRow > button:not(.remoteFold) {
 	position: relative;
 	block-size: var(--semantic-dimension-size-small);

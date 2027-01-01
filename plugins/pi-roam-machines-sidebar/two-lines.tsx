@@ -6,17 +6,15 @@ import type { ReactNode } from "react";
 import { useDescription } from "./look-store.ts";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
-import { Hit, partsOf } from "./session-row.tsx";
+import { type Drag, Hit, partsOf } from "./session-row.tsx";
 import { Tiled } from "./tiled.ts";
-
-/** Nothing of its own to drag: the row's link has the mention. */
-const NOTHING = { current: undefined };
 
 export function TwoLines({
 	project,
 	chats,
 	folder,
 	href,
+	drag,
 	children,
 }: {
 	/** The project by its id on whichever Pi has it. */
@@ -26,6 +24,8 @@ export function TwoLines({
 	readonly folder: string | undefined;
 	/** Where the row leads. */
 	readonly href: string;
+	/** What a drag of the row's link adds to what a link carries by itself; left out: nothing. */
+	readonly drag?: Drag;
 	/** The row itself. */
 	readonly children: ReactNode;
 }) {
@@ -38,7 +38,7 @@ export function TwoLines({
 			<Tiled value>{children}</Tiled>
 			<div className={styles.second} data-second-line="">
 				{/* A press on the second line is a press on the row, and its tooltip has the words whole. */}
-				<Hit says={partsOf} to={{ href, drag: NOTHING }} />
+				<Hit says={partsOf} to={{ href, drag: { current: drag } }} />
 				<span className={styles.about}>{words}</span>
 			</div>
 		</div>
