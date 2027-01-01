@@ -1,5 +1,5 @@
 // The sidebar's Councils: each a row that opens it, and a new one. The heading folds them away; folded, it says how many
-// there are and whether one of them discusses, and no row is there.
+// there are and whether one of them discusses or has a new answer, and no row is there.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { bool, mayMake, type SelectionRow, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -19,11 +19,13 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useId, useMemo, useState } from "react";
 import { CouncilKind } from "./contract.ts";
 import styles from "./council.module.css";
 import { messages } from "./messages.ts";
+import { isNew } from "./news.ts";
 import { councilPlugin } from "./plugin.ts";
 import { AllCouncils } from "./selections.ts";
 
@@ -72,7 +74,13 @@ function Section({ root, model }: { readonly root: WorkspaceId; readonly model: 
 						<KeyboardArrowDownIcon />
 						{isOpen ? null : (
 							<span className={styles.railInside}>
-								{councils.rows.some(isWorking) ? <Working /> : null}
+								{councils.rows.some(isWorking) ? (
+									<Working />
+								) : councils.rows.some(isNew) ? (
+									<span className={styles.railSign} data-council-new-sign="">
+										<SessionMark status="unread" />
+									</span>
+								) : null}
 								<span className={styles.railCount}>{count}</span>
 							</span>
 						)}
@@ -95,6 +103,7 @@ function Section({ root, model }: { readonly root: WorkspaceId; readonly model: 
 				<>
 					{councils.rows.map((each) => (
 						<Row
+							isNew={isNew(each)}
 							isWorking={isWorking(each)}
 							key={each.row}
 							model={model}
@@ -131,15 +140,18 @@ const Row = memo(function Row({
 	parent,
 	name,
 	isWorking,
+	isNew,
 	model,
 }: {
 	readonly thing: ThingId;
 	readonly parent: WorkspaceId;
 	readonly name: string;
 	readonly isWorking: boolean;
+	readonly isNew: boolean;
 	readonly model: RailModel | undefined;
 }) {
 	const links = useLinks();
+	const { t } = useMessages(messages);
 	// Whether it is on screen, as the app's own rows learn it; only what names it is asked about.
 	const line = useMemo(() => ({ kind: "thing", workspace: parent, thing }) as RailRow, [parent, thing]);
 	const isHere = (model?.state.useSelected ?? useNever)(line);
@@ -152,7 +164,7 @@ const Row = memo(function Row({
 		>
 			<ForumIcon />
 			<span className={styles.railName}>{name}</span>
-			{isWorking ? <Working /> : null}
+			{isWorking ? <Working /> : isNew ? <span className={styles.railNews}>{t("newAnswer")}</span> : null}
 		</a>
 	);
 });

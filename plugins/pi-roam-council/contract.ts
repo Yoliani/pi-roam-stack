@@ -5,8 +5,10 @@ import {
 	arr,
 	type Brand,
 	bool,
+	defineSummary,
 	EpochMs,
 	editor,
+	epochOf,
 	type IdOf,
 	int,
 	KindName,
@@ -158,10 +160,29 @@ const ASK = {
 
 const At = obj({ discussion: DiscussionId });
 
+/**
+ * What every list shows of a council: when its newest outcome was finished, by the server's clock; 0: it has none.
+ * Anyone who sees the council's row sees it, so nothing else is in it.
+ */
+export const CouncilSummary = defineSummary({
+	version: 1,
+	schema: obj({ answeredAt: int<EpochMs>({ min: 0 }) }),
+	fields: ["answeredAt"],
+});
+
+/**
+ * A person's read mark on a council: the `answeredAt` of the newest outcome its page has shown them. Below the summary's
+ * `answeredAt` the council has a new answer for them; none stored never does. It only rises. Somebody who asks and has
+ * read none yet gets `ASKED`, which is before every answer.
+ */
+export const ReadAt = councilPlugin.mark("read-at", int<EpochMs>({ min: 0 }), epochOf(0), { rises: true });
+export const ASKED = epochOf(1);
+
 export const CouncilKind = councilPlugin.thing("council", {
 	version: 1,
 	// Its calls are made from a session beside it, so it lives where sessions can be made, never in one.
 	appliesOnlyBelow: true,
+	summary: CouncilSummary,
 	make: { atLeast: editor, for: "people" },
 	state: {
 		setup: Setup,

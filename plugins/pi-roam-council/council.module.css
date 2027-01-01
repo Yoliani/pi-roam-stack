@@ -504,6 +504,13 @@
 	white-space: nowrap;
 }
 
+.railNews {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
+}
+
 .railSign {
 	display: inline-flex;
 	flex: none;

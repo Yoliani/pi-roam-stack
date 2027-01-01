@@ -5,6 +5,7 @@ import {
 	arr,
 	EpochMs,
 	epochNow,
+	epochOf,
 	eq,
 	type FacetHost,
 	gt,
@@ -68,6 +69,10 @@ export const CouncilStore = councilPlugin.local("store", {
 		/** How often each council's discussions changed since the store's start. */
 		revisions: map(int()),
 		rows: method(obj({ council: Council }), arr(DiscussionRow)),
+		/** When its newest finished outcome was; 0: it has none. */
+		answered: method(obj({ council: Council }), EpochMs),
+		/** Every council with a discussion. */
+		councils: method(obj({}), arr(Council)),
 		get: method(At, union([Whole, nul()])),
 		/** Stores a question as under way: a new discussion's first, or `discussion`'s next. */
 		begin: method(obj({ council: Council, discussion: union([DiscussionId, nul()]), turn: Turn }), At),
@@ -153,6 +158,40 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						),
 					ctx,
 				),
+			answered: ({ council }, ctx) =>
+				self.tx(async (tx) => {
+					let newest = epochOf(0);
+					let after: string | undefined;
+					do {
+						const page = await tx.page(
+							discussions,
+							ofCouncil(council),
+							PAGE,
+							after === undefined ? {} : { after },
+						);
+						for (const { discussion, at } of page.items) {
+							// Last used first, and none ended after its last use: the rest are older.
+							if (at <= newest) return newest;
+							for (const { data } of (await tx.page(turns, turnsOf(discussion), PAGE)).items)
+								if (data.state === "done" && data.endedAt > newest) newest = data.endedAt;
+						}
+						after = page.next;
+					} while (after !== undefined);
+					return newest;
+				}, ctx),
+			councils: (_args, ctx) =>
+				self.tx(async (tx) => {
+					// Index `by_council`.
+					const all = query(Discussions).orderBy((row) => row.council, "asc");
+					const found = new Set<CouncilId>();
+					let after: string | undefined;
+					do {
+						const page = await tx.page(discussions, all, PAGE, after === undefined ? {} : { after });
+						for (const { council } of page.items) found.add(council);
+						after = page.next;
+					} while (after !== undefined);
+					return [...found];
+				}, ctx),
 			get: ({ discussion }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(discussions, { discussion });

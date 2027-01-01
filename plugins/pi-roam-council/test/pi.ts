@@ -7,9 +7,12 @@ import { join, resolve } from "node:path";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type EpochMs,
 	type KindName,
+	MyMarks,
 	type PiRoamPrincipal,
 	type Reference,
+	SelectionList,
 	type SessionId,
 	sessionOf,
 	type ThingId,
@@ -32,7 +35,8 @@ import {
 	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type CouncilId, CouncilKind, type DiscussionId, type Setup, type Turn } from "../contract.ts";
+import { type CouncilId, CouncilKind, type DiscussionId, ReadAt, type Setup, type Turn } from "../contract.ts";
+import { AllCouncils } from "../selections.ts";
 import { type Logged, type Rule, ScriptedProvider } from "./models/contract.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
@@ -41,7 +45,26 @@ const MODELS = resolve(import.meta.dirname, "models");
 export type TestPi = Awaited<ReturnType<typeof testPi>>;
 type Council = Reference<typeof CouncilKind.contract>;
 
-export async function testPi() {
+/**
+ * The plugin as 0.1.1 was for what it stores: no summary on its rows, no facts published, no mark. Its tables are the
+ * same ones.
+ */
+async function asBefore(plugin: string): Promise<void> {
+	const change = async (name: string, from: string, to: string) => {
+		const text = await readFile(join(plugin, name), "utf8");
+		if (!text.includes(from)) throw new Error(`${name} has no ${from}`);
+		await writeFile(join(plugin, name), text.replace(from, to));
+	};
+	await change("contract.ts", "\tsummary: CouncilSummary,\n", "");
+	await change(
+		"facts.ts",
+		"const publish = async (council: CouncilId, context: Context): Promise<void> => {",
+		"const publish = async (council: CouncilId, context: Context): Promise<void> => { return;",
+	);
+	await change("server.ts", "\tserveMarks(host, [ReadAt]);\n", "");
+}
+
+export async function testPi({ before = false } = {}) {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "council-")));
 	const plugin = await pluginCopy(resolve(import.meta.dirname, ".."), await mkdtemp(join(folder, "plugin-")));
 	// The scripted models again, under the name of the provider whose models keep tools of their own.
@@ -52,6 +75,9 @@ export async function testPi() {
 		const renamed = text.replaceAll("test.models", "edgardo.antigravity").replace('"scripted", {', '"provider", {');
 		await writeFile(join(tooled, name), renamed);
 	}
+	const now = join(folder, "now");
+	await cp(plugin, now, { recursive: true });
+	if (before) await asBefore(plugin);
 	const plugins = [plugin, MODELS, tooled, TEST_MODEL_PROVIDER];
 	const say = (rules: readonly Rule[]) => writeFile(join(folder, "rules.json"), JSON.stringify(rules));
 	await say([]);
@@ -185,6 +211,26 @@ export async function testPi() {
 				const feed = withTicks(await ctx.get(AgentConversation, at), "read")!;
 				const { items } = await feed.entries({ limit: 100, order: "ascending" }, ctx);
 				return (items as { model?: unknown }[]).map(({ model }) => JSON.stringify(model ?? null)).join("\n");
+			}),
+		/** Starts the Pi again with the plugin as it is now, or as it was `before`, on the same data. */
+		restartAs: async (version: "now" | "before") => {
+			await cp(now, plugin, { recursive: true });
+			if (version === "before") await asBefore(plugin);
+			server = await server.restart(context);
+		},
+		/** The councils as `who`'s sidebar lists them. */
+		listed: (who: PiRoamPrincipal = owner) =>
+			as(who, async (ctx) => {
+				const list = await ctx.get(SelectionList, { screen: "test", selection: AllCouncils.name, workspace: root });
+				const watch = await list.list.watch(ctx);
+				await watch.stop();
+				return watch.value.rows;
+			}),
+		/** Marks `council` read up to `at` for `who`, as its page does. */
+		read: (council: CouncilId, at: EpochMs, who: PiRoamPrincipal = owner) =>
+			as(who, async (ctx) => {
+				const marks = await ctx.get(MyMarks, {});
+				await marks.set({ workspace: root, row: council, mark: ReadAt.name, value: at }, ctx);
 			}),
 		restart: async () => {
 			server = await server.restart(context);

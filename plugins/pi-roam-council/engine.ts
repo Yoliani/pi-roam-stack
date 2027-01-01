@@ -12,6 +12,7 @@ import {
 	obj,
 	type PiRoamPrincipal,
 	reportError,
+	str,
 	ThingPlace,
 	until,
 	untilAborted,
@@ -20,13 +21,13 @@ import {
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type Answer, type CouncilId, DiscussionId, type Outcome, type Turn } from "./contract.ts";
+import { councilFacts } from "./facts.ts";
 import type { Reply } from "./own.ts";
 import { councilPlugin } from "./plugin.ts";
 import { chairPrompt, maxTokensAt, memberPrompt, type Prompt, readAnswer, readOutcome } from "./prompts.ts";
 import { closeRoom, openRoom } from "./room.ts";
 import { CouncilStore } from "./store.ts";
 import { ANSWERS_MIN, answeredIn, dueIn } from "./turn.ts";
-import { workingFacts } from "./working.ts";
 
 const At = obj({ discussion: DiscussionId });
 
@@ -38,6 +39,8 @@ export const Engine = councilPlugin.local("engine", {
 		ready: method(obj({})),
 		/** Makes the calls that `discussion`'s last question, stored as under way, still lacks. */
 		carry: method(At),
+		/** Publishes `council`'s row as its discussions stand. */
+		show: method(obj({ council: str<CouncilId>() })),
 		/** Ends its calls; answers once they are. */
 		stop: method(At),
 	},
@@ -52,7 +55,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		const store = self.get(CouncilStore, {});
 		const runtime = self.registry(ServerRuntime);
 		const under = new Map<DiscussionId, Under>();
-		const show = workingFacts(store, self.get(Things, {}));
+		const show = councilFacts(store, self.get(Things, {}));
 		let life: Context | undefined;
 		const swept = Promise.withResolvers<void>();
 
@@ -190,17 +193,15 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			const left = await store.open({}, ctx);
 			for (const { discussion } of left) {
-				const found = await store.get({ discussion }, ctx);
-				const turn = found?.turns.at(-1);
-				if (found === null || turn === undefined) continue;
-				if (turn.state === "running") {
-					const cut: Turn = { ...turn, ...unasked(turn), state: "interrupted", endedAt: epochNow() };
-					await store.put({ discussion, turn: cut }, ctx);
-				}
-				show(found.council as CouncilId, ctx);
+				const turn = (await store.get({ discussion }, ctx))?.turns.at(-1);
+				if (turn?.state !== "running") continue;
+				const cut: Turn = { ...turn, ...unasked(turn), state: "interrupted", endedAt: epochNow() };
+				await store.put({ discussion, turn: cut }, ctx);
 			}
 			life = ctx;
 			swept.resolve();
+			// Also what an outcome from before this plugin said so, or a stopped Pi left unsaid.
+			for (const council of await store.councils({}, ctx)) void show(council, ctx);
 			for (const { discussion, room } of left) {
 				if (room === "") continue;
 				if (await closeRoom(runtime.value.host, room, ctx)) await store.left({ discussion, room }, ctx);
@@ -216,6 +217,10 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			carry: async ({ discussion }) => {
 				begin(discussion);
+				return null;
+			},
+			show: async ({ council }) => {
+				if (life !== undefined) await show(council, life);
 				return null;
 			},
 			stop: async ({ discussion }) => {
