@@ -1,5 +1,5 @@
-// A session's row in the real coding app's sidebar: one line, a second one only while it works or failed, the flag of one
-// that asks, and a change in one that draws that row alone.
+// A session's row in the real coding app's sidebar: one line, a second one when there is something to say (it needs you,
+// it works or failed, it has a pull request), and a change in one that draws that row alone.
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -7,7 +7,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { look } from "./look.ts";
-import { pulls } from "./pulls.tsx";
+import { pulls, without } from "./pulls.tsx";
 import { ask, busySession, facts, folder } from "./world.node.ts";
 import { CODING, project, SIDEBAR, session, thisDevice } from "./world.ts";
 
@@ -16,7 +16,11 @@ function Page() {
 }
 
 const rowOf = (id: string) => document.querySelector(`[data-machine-session="${id}"]`);
-const lineOf = (id: string) => rowOf(id)?.querySelector("[data-session-detail]") ?? null;
+/** The row's second line, where it shows. */
+const lineOf = (id: string) => {
+	const line = rowOf(id)?.querySelector<HTMLElement>("[data-session-detail]") ?? null;
+	return line === null || getComputedStyle(line).display === "none" ? null : line;
+};
 
 async function world() {
 	const page = await componentPage({ as: "owner", address: CODING, builtIns: SIDEBAR, facets: [look, pulls] });
@@ -24,22 +28,30 @@ async function world() {
 	const shop = await project(page, "Shop", mac, await folder("shop"));
 	const cart = await session(page, shop, "Fix cart", mac);
 	const chat = await session(page, page.pi, "First chat", mac);
+	// Neither has a pull request, unless a case says so.
+	without.clear();
+	without.add(cart).add(chat);
 	page.render(<Page />);
 	await waitFor(() => assert.ok(rowOf(cart) !== null && rowOf(chat) !== null));
 	await page.loaded();
 	return { page, shop, cart, chat };
 }
 
-it("has a session's pull request at its row's end, before the time, in its one line", async () => {
-	const { page, cart } = await world();
+it("has a session's pull request on its row's second line", async () => {
+	const { page, cart, chat } = await world();
+	without.delete(cart);
+	await facts(cart, {});
 	const badge = () => rowOf(cart)!.querySelector("[data-pull-badge]");
 	await waitFor(() => assert.ok(badge() !== null));
 	assert.equal(badge()!.getAttribute("data-pull-badge"), cart);
 	assert.equal(badge()!.getAttribute("data-working"), "false");
-	// In the row itself, with the time after it, and no second line for it.
-	assert.ok(badge()!.parentElement!.lastElementChild !== badge());
-	assert.match(badge()!.parentElement!.textContent ?? "", /^#1234\+1(now|\d+[smhd])$/);
-	assert.ok(lineOf(cart) === null);
+	assert.ok(lineOf(cart)?.contains(badge()) === true);
+	// Its first line keeps the name and the time; a row with nothing to say has no second line.
+	assert.match(
+		rowOf(cart)!.querySelector("[data-coding-row]")!.closest("a")!.parentElement!.textContent ?? "",
+		/^Fix cart(now|\d+[smhd])$/,
+	);
+	assert.ok(lineOf(chat) === null);
 	await facts(cart, { attention: "working" });
 	await waitFor(() => assert.equal(badge()!.getAttribute("data-working"), "true"));
 	await page.loaded();
@@ -48,10 +60,10 @@ it("has a session's pull request at its row's end, before the time, in its one l
 it("says under a working session what its agent does", async () => {
 	const { page, shop } = await world();
 	const busy = await busySession(shop, page.person, "Run the tests");
-	await waitFor(() => assert.equal(lineOf(busy)?.textContent, "Running a command"), { timeout: 30_000 });
+	await waitFor(() => assert.match(lineOf(busy)?.textContent ?? "", /^Running a command/), { timeout: 30_000 });
 });
 
-it("is one line, with a second one only while it works, and a flag while it asks", async () => {
+it("has a second line only while there is something to say, and names there that it needs you", async () => {
 	const { page, cart, chat } = await world();
 	assert.ok(lineOf(cart) === null && lineOf(chat) === null);
 	await facts(cart, { attention: "working" });
@@ -60,11 +72,10 @@ it("is one line, with a second one only while it works, and a flag while it asks
 	assert.equal(lineOf(cart)?.textContent, "Working");
 	await facts(cart, {});
 	await waitFor(() => assert.ok(lineOf(cart) === null));
-	assert.ok(rowOf(chat)!.querySelector('[data-session-status="asks"]') === null);
 	await ask(chat, "Which bank?");
 	const flag = () => rowOf(chat)!.querySelector('[data-session-status="asks"]');
 	await waitFor(() => assert.equal(flag()?.getAttribute("title"), "Which bank?"));
-	assert.ok(lineOf(chat) === null, "a question takes no line");
+	assert.equal(lineOf(chat)?.textContent, "Needs you");
 	await page.loaded();
 });
 

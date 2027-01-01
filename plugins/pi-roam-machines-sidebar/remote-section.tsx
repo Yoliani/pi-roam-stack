@@ -59,15 +59,13 @@ export function RemoteMachineSessions({
 	const link = (kind: "session" | "project", id: string) =>
 		href(RemotePlace, remoteRoute.format({ kind, root, machine, id }));
 	const session = (each: RemoteSession, level: number) => (
-		<div className={styles.remoteRow} data-remote-session={each.id} style={depth(level)}>
-			<Lead status={each.status} />
-			<OpenLink current={current === each.id} href={link("session", each.id)} name={each.name}>
-				<MachineLabel machine={machine} />
-				{each.touchedAt === undefined ? null : (
-					<TimeAgo at={Number(each.touchedAt) as EpochMs} data-coding-session-time="" />
-				)}
-			</OpenLink>
-		</div>
+		<RemoteRow
+			current={current === each.id}
+			href={link("session", each.id)}
+			level={level}
+			machine={machine}
+			session={each}
+		/>
 	);
 	const sessionsIn = (id: string) => data.sessions.filter((each) => each.parent === id);
 	const byId = new Map(data.projects.map((project) => [project.id, project]));
@@ -121,7 +119,7 @@ function Lead({ status }: { readonly status: RemoteSession["status"] }) {
 	return <span className={styles.remoteLead}>{status === undefined ? null : <StateSign status={status} />}</span>;
 }
 
-/** A session of another machine's Pi among this one's: its state sign, name, where it runs, and its time. */
+/** A session of another machine's Pi: its state sign, name, where it runs and its time; under it, that it works or failed. */
 export function RemoteRow({
 	session,
 	machine,
@@ -135,10 +133,12 @@ export function RemoteRow({
 	readonly current: boolean;
 	readonly level: number;
 }) {
+	const { t } = useMessages(messages);
+	const { status } = session;
 	return (
 		<div className={styles.remoteSession} data-remote-session={session.id} data-current={current ? "" : undefined}>
 			<div className={styles.remoteRow} style={depth(level)}>
-				<Lead status={session.status} />
+				<Lead status={status} />
 				<OpenLink current={current} href={href} name={session.name}>
 					<MachineLabel machine={machine} />
 					{session.touchedAt === undefined ? null : (
@@ -146,6 +146,12 @@ export function RemoteRow({
 					)}
 				</OpenLink>
 			</div>
+			{status === undefined ? null : (
+				<div className={styles.detail} data-session-detail={status} style={depth(level)}>
+					<span className={styles.doing}>{t(`status_${status}`)}</span>
+					<MachineLabel machine={machine} />
+				</div>
+			)}
 		</div>
 	);
 }

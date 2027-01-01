@@ -122,9 +122,17 @@ it("takes a snoozed session out of the lists into a folded group, and brings it 
 	assert.match(lines[0]!, /\d:\d\d/);
 	assert.equal(lines[1], "when needed");
 	await page.loaded();
-	// It shows while its row is pointed at.
-	await page.user.hover(page.screen.getByRole("link", { name: /^Fix cart/ }));
-	await page.user.click(page.screen.getByRole("button", { name: "Bring back Fix cart now" }));
+	// No press on the row brings it back: that is in its menu alone, which says why where it can't.
+	assert.equal(page.screen.queryAllByRole("button", { name: /Bring back/ }).length, 0);
+	page.calls.refuse(MyMarks, "set", new Error("the marks are away"));
+	await menuOf(page, /^Fix cart/);
+	await page.user.click(page.screen.getByRole("menuitem", { name: "Bring back now" }));
+	await page.screen.findByText(/the marks are away/);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(count(), "2"));
+	await page.loaded();
+	await menuOf(page, /^Fix cart/);
+	await page.user.click(page.screen.getByRole("menuitem", { name: "Bring back now" }));
 	await waitFor(() => assert.deepEqual([projects(), back(cart), count()], [[cart], "hand", "1"]));
 	// Its menu does the same, and changes the time.
 	const items = await menuOf(page, /^First chat/);

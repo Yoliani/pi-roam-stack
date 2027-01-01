@@ -13,14 +13,9 @@ export const without = new Set<string>();
 function Badge({ session, working }: { readonly session: SessionId; readonly working: boolean }) {
 	if (without.has(session)) return null;
 	return (
-		<a
-			data-pull-badge={session}
-			data-working={String(working)}
-			href="#pull"
-			style={{ display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}
-		>
+		<a data-pull-badge={session} data-working={String(working)} href="#pull">
 			<svg aria-hidden="true" height="14" style={{ flex: "none" }} viewBox="0 0 14 14" width="14" />
-			<span>#1234</span>
+			<span>#48215</span>
 			<span
 				data-checks="failing"
 				style={{ inlineSize: 7, blockSize: 7, borderRadius: 7, background: "currentColor" }}

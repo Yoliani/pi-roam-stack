@@ -565,154 +565,54 @@
 }
 
 /*
- * A row's line, whatever is in it: nothing leaves the row, and the name keeps 6rem wherever the row can give it.
- * The name takes its whole width first and the end what is left, but never less than its column below: what it wants
- * where the name keeps 6rem, else as much of that as leaves the name so, and never less than what never goes. Each part
- * says its width once, here. The :root repeated goes past the specificity of Quiet look's grid for a phone's rows,
- * which gives the end a share of the row whatever is in it. While renamed, Pi's own.
+ * A row's first line is the app's own: state sign, name, time, ⋯. Where its end also says a machine or when a snoozed
+ * session returns, the line is laid out so that the name takes its width first and the end what is left: the machine's
+ * word is cut by its ellipsis before the name is, and a return date is whole and the name gives way.
  */
-:is(.session > :has(> [data-coding-row]), .remoteOpen) {
-	/* A pull request's glyph and checks' dot, Back's sign and, without a flag or Back, the time: these never go. */
-	--pull: 0px;
-	--back: 0px;
-	--keep: 1.625rem;
-	--flag: 0px;
-	--number: 0px;
-	--others: 0px;
-	--time: 0px;
-	--words: 0px;
-	--machine: 0px;
-	--returns: 0px;
-	--never: calc(var(--pull) + var(--back) + var(--keep) + var(--returns));
-	--want: calc(
-		var(--never) +
-		var(--flag) +
-		var(--number) +
-		var(--others) +
-		var(--time) +
-		var(--words) +
-		var(--machine)
-	);
-}
-
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-pull-badge]) {
-	--pull: 1.75rem;
-	--number: 2.5rem;
-}
-
-/* Its count of the others: the third of its words, after the number and the checks' dot. */
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-pull-badge] > span ~ span ~ span) {
-	--others: 1.25rem;
-}
-
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-session-status="asks"]) {
-	--flag: 1.125rem;
-}
-
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-snooze-back]) {
-	--back: 1.625rem;
-	--words: 2.25rem;
-}
-
-/* A longer word for Back. */
-:is(.session > :has(> [data-coding-row]), .remoteOpen):lang(es):has([data-snooze-back]) {
-	--words: 3.75rem;
-}
-
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-session-status="asks"], [data-snooze-back]) {
-	--keep: 0px;
-	--time: 2.25rem;
-}
-
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-on-machine]) {
-	--machine: 2.5rem;
-}
-
-/* A longer word for a time. */
-:is(.session > :has(> [data-coding-row]), .remoteOpen):lang(es) {
-	--keep: 2.25rem;
-}
-
-:is(.session > :has(> [data-coding-row]), .remoteOpen):lang(es):has([data-session-status="asks"], [data-snooze-back]) {
-	--keep: 0px;
-}
-
-/* A snoozed row keeps when it comes back, cut by an ellipsis if it must. */
-:is(.session > :has(> [data-coding-row]), .remoteOpen):has([data-snoozed-until]) {
-	--keep: 0px;
-	--returns: 4rem;
-}
-
-:root:root:root:root:root:root:root:root:root:root
-	.session
-	> :has(> [data-coding-row]):not(:has(input)):has(.end > :not([data-coding-session-time], [data-hit])) {
-	--lead: var(--c-tile, var(--semantic-dimension-size-icon));
-	--gaps: calc(2 * var(--c-gap, var(--semantic-dimension-space-control-gap-large)));
-	/* A phone's ⋯ stands in the end's column. */
-	--dots: 0px;
-	grid-template-columns:
-		auto
-		minmax(0, max-content)
-		minmax(
-			min(
-				var(--dots) +
-				max(
-					var(--never),
-					var(--flag) +
-					var(--keep),
-					min(var(--want), 100% - var(--lead) - var(--gaps) - var(--dots) - var(--name, 6rem))
-				),
-				100% -
-				var(--lead) -
-				var(--gaps)
-			),
-			1fr
-		);
-}
-
-@media (width < 48rem) {
-	:root:root:root:root:root:root:root:root:root:root
-		.session
-		> :has(> [data-coding-row]):not(:has(input)):has(.end > :not([data-coding-session-time], [data-hit])) {
-		--dots: 3rem;
-	}
-}
-
+.session > :has(> [data-coding-row]):not(:has(input)):has(.end),
 .remoteRow > .remoteOpen {
-	display: grid;
-	grid-template-columns:
-		minmax(0, max-content)
-		minmax(max(var(--never), min(var(--want), 100% - var(--semantic-dimension-space-control-gap-large) - 6rem)), 1fr);
+	display: flex;
 }
 
-/* (Rows with nothing but a time are left as the app has them.) Pi's cell of the end takes the end's whole column, so that what may give way there has all the room the name leaves. */
-.session :has(> * > .end > :not([data-coding-session-time], [data-hit])) {
-	flex: 1 1 0;
-	justify-content: stretch;
-	grid-template-columns: minmax(0, 1fr);
+.session > :has(> [data-coding-row]):has(.end) > :first-child:not([data-coding-row]) {
+	flex: none;
+}
+
+/* The time is whole, also where Pi caps the row's end at a share of it: a phone's deep rows. */
+.session > :has(> [data-coding-row]):not(:has(.end)) > :last-child {
+	min-inline-size: max-content;
+}
+
+.session > :has(> [data-coding-row]):has(.end) > [data-coding-row] *,
+.session > :has(> [data-coding-row]):has(.end) > [data-coding-row],
+.remoteOpen > .name {
+	flex: 0 1 auto;
 	min-inline-size: 0;
 }
 
-.session :has(> .end > :not([data-coding-session-time], [data-hit])) {
-	flex: 1 1 0;
+/* The app's end cell and what is in it take the room left, and never less than the time or the date. */
+.session > :has(> [data-coding-row]):has(.end) > :last-child,
+.session :has(> * > .end),
+.session :has(> .end),
+.remoteOpen > .end {
+	flex: 1 0 auto;
+	min-inline-size: auto;
+}
+
+.session :has(> * > .end) {
+	justify-content: stretch;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.session :has(> .end) {
 	justify-self: stretch;
 }
 
-/*
- * A row's end: a session's machine where it runs elsewhere, its pull request, its flag, and the app's own time. It is
- * as wide as its column, whatever is in it; each part in it shows whole or takes no width, by what the end has
- * (100cqw). They go first to last: the machine's word, then its sign; the words of Back; the time, beside a flag or
- * Back; a pull request's other count, then its number; the flag. The tooltip and a screen reader keep what is gone.
- * --show: a part's width, times 1000 what it has beside what is kept before it, so that it is all or nothing.
- */
-.end {
+.end.end {
 	display: flex;
-	box-sizing: border-box;
 	align-items: center;
 	justify-content: flex-end;
-	min-inline-size: 0;
-	overflow: clip;
-	overflow-clip-margin: 3px;
+	gap: 0.375rem;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: normal;
@@ -720,179 +620,256 @@
 	white-space: nowrap;
 }
 
-/* Only where it holds more than a time: a row with that alone is as the app's own, its time as wide as it is. */
-.end:has(> :not([data-coding-session-time], [data-hit])) {
-	container-type: inline-size;
-	inline-size: 100%;
-}
-
-.end.end > * {
-	--spare: calc(100cqw - var(--never));
-	flex: none;
-	min-inline-size: 0;
-}
-
-.end.end > [data-session-status],
-.end.end > [data-snooze-back],
-.end.end > [data-coding-session-time] {
-	margin-inline-start: min(0.25rem, var(--show, 0.25rem));
-}
-
-.end > [data-pull-badge] {
-	margin-inline-start: min(0.25rem, var(--show, 0.25rem));
-}
-
-.end.end > [data-session-status] {
-	--show: clamp(0px, (var(--spare) - var(--flag) + 1px) * 1000, 1rem);
-	overflow: hidden;
-	max-inline-size: var(--show);
-}
-
-.end.end > [data-pull-badge] {
-	/* Its glyph and its checks' dot, where even a very deep row has room for them. */
-	--show: clamp(0px, (100cqw - 1.5rem) * 1000, 30ch);
-	gap: 0;
-	overflow: hidden;
-	max-inline-size: var(--show);
-}
-
-.end.end > [data-pull-badge] > * {
-	flex: none;
-	margin-inline-start: min(0.125rem, var(--show, 0.125rem));
-}
-
-.end.end > [data-pull-badge] > :first-child {
-	margin-inline-start: 0;
-}
-
-.end.end > [data-pull-badge] > span:not([data-checks]) {
-	--show: clamp(0px, (100cqw - var(--never) - var(--flag) - var(--number) - var(--others) + 1px) * 1000, 12ch);
-	overflow: hidden;
-	max-inline-size: var(--show);
-}
-
-.end.end > [data-pull-badge] > span:not([data-checks]):first-of-type {
-	--show: clamp(0px, (100cqw - var(--never) - var(--flag) - var(--number) + 1px) * 1000, 12ch);
-}
-
-.end.end > [data-coding-session-time] {
-	--show: clamp(0px, (100cqw - var(--pull) - var(--back) - 2rem) * 1000, 12ch);
-	overflow: hidden;
-	max-inline-size: var(--show);
-}
-
-.end.end:has(> [data-session-status], > [data-snooze-back]) > [data-coding-session-time] {
-	--show: clamp(0px, (var(--spare) - var(--flag) - var(--number) - var(--others) - var(--time) + 1px) * 1000, 12ch);
-}
-
-.end.end > [data-snooze-back] {
-	/* Its sign, where the row has room for it beside a pull request's. */
-	--show: clamp(0px, (100cqw - var(--pull) - 1.5rem) * 1000, 12ch);
-	box-sizing: border-box;
-	overflow: hidden;
-	max-inline-size: var(--show);
-	padding-inline: min(0.3125rem, var(--show));
-}
-
-.end.end > [data-snooze-back] > span {
-	--show: clamp(
-		0px,
-		(var(--spare) - var(--flag) - var(--number) - var(--others) - var(--time) - var(--words) + 1px) *
-		1000,
-		12ch
-	);
-	overflow: hidden;
-	max-inline-size: var(--show);
-	margin-inline-start: min(var(--semantic-dimension-space-gap-xx-small), var(--show));
-}
-
-/* A row that needs the person shows it whatever else it has: its flag goes last of all. Where there is no room for all,
- * Back's sign goes first, then the pull request's glyph and dot. (--keep: ⋯'s place, while the row is pointed at.) */
-.end.end:has(> [data-session-status]) > [data-session-status] {
-	--show: clamp(0px, (100cqw - var(--keep) - var(--flag) + 2px) * 1000, 1rem);
-}
-
-.end.end:has(> [data-session-status]) > [data-pull-badge] {
-	--show: clamp(0px, (100cqw - var(--keep) - var(--flag) - var(--pull) + 1px) * 1000, 30ch);
-}
-
-.end.end:has(> [data-session-status]) > [data-snooze-back] {
-	--show: clamp(0px, (100cqw - var(--keep) - var(--flag) - var(--pull) - var(--back) + 1px) * 1000, 12ch);
-}
-
-/* The machine's word takes what is left, cut by its ellipsis; too little for a letter and that, it goes to its sign. */
-.end.end > [data-on-machine] {
-	margin-inline-start: 0;
-	--left: calc(var(--spare) - var(--flag) - var(--number) - var(--others) - var(--time) - var(--words));
-	flex: 0 1 auto;
-	max-inline-size: clamp(0px, (var(--left) - 1.5rem) * 1000, 100cqw);
-}
-
-.end.end > [data-on-machine][data-offline] {
-	max-inline-size: clamp(0px, (var(--left) - 1rem) * 1000, 100cqw);
-}
-
-.end.end > [data-on-machine][data-offline] > span {
-	max-inline-size: clamp(0px, (var(--left) - 2.5rem) * 1000, 100cqw);
-}
-
-.end > [data-snoozed-until] {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-}
-
-/* A machine's word on another Pi's row says itself whole to a pointer, above the row's link, which holds it. */
-.remoteOpen > .end > [data-on-machine] {
-	position: relative;
-	z-index: 1;
-}
-
-/* Only where it has words to say: then it is the box its copy of the link covers. Without, its words stay under the
- * app's own link. */
+/* Only with a tooltip's link is the end the box that link covers: else its words stay under the row's own link. */
 .end:has(> [data-hit]) {
 	position: relative;
 }
 
-/* The row's link once more, over its end or its second line (session-row.tsx). Repeated past Pi's rule for links. */
+/*
+ * The machine's word asks for no room: it takes what the others leave, so that it goes first. Its sign and its word are
+ * each whole (the word by its ellipsis, never down to a letter) or gone, as what has no room wraps below the one line.
+ */
+.end > [data-on-machine],
+.detail.detail > [data-on-machine] {
+	flex: 1 1 0;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	min-inline-size: 0;
+	block-size: 1rem;
+}
+
+.end > [data-on-machine] {
+	inline-size: 0;
+	justify-content: flex-end;
+}
+
+.end > [data-on-machine]::before,
+.detail > [data-on-machine]::before {
+	content: "";
+	inline-size: 0;
+	block-size: 1rem;
+}
+
+.end > [data-on-machine] > span,
+.detail > [data-on-machine] > span {
+	flex: 1 1 3em;
+	max-inline-size: max-content;
+}
+
+.end > [data-coding-session-time],
+.end > [data-snoozed-until] {
+	flex: none;
+}
+
+/* With a second line the machine is said there. */
+.session:has(> .detail > :not([data-hit], [data-on-machine])) .end > [data-on-machine],
+.remoteSession:has(> .detail) .end > [data-on-machine] {
+	display: none;
+}
+
+/*
+ * The second line: one line, under the name. Where it has too little room the machine goes first, then the word of Back,
+ * then the count of other pull requests, then what it does is cut by its ellipsis; "Needs you" stays whole. Each has a
+ * far smaller readiness to shrink than the one before it.
+ */
+.detail {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	block-size: calc(var(--c-row-two, 46px) - var(--c-row, 30px));
+	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+	line-height: 1rem;
+	white-space: nowrap;
+	container-type: inline-size;
+}
+
+/* Nothing but the machine is no reason for a second line. */
+.detail:not(:has(> :not([data-hit], [data-on-machine]))) {
+	display: none;
+}
+
+.detail.detail > * {
+	flex: none;
+}
+
+.doing {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.detail.detail > .doing {
+	flex: 0 1 auto;
+}
+
+.detail.detail > [data-on-machine] {
+	max-inline-size: max-content;
+}
+
+/* Their signs stay; their words are a track that goes down to nothing, whole or not at all. */
+.detail > [data-snooze-back],
+.detail > [data-pull-badge] {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: max-content;
+	align-items: center;
+	column-gap: 0.25rem;
+}
+
+.detail.detail > [data-snooze-back] {
+	column-gap: 0;
+	min-inline-size: min-content;
+	flex: 0 1000000 auto;
+	grid-template-columns: max-content minmax(0, max-content);
+}
+
+.detail.detail > [data-pull-badge] {
+	position: relative;
+	z-index: 2;
+	min-inline-size: min-content;
+	flex: 0 1000 auto;
+}
+
+/* The count of other pull requests is the word after the number that is no checks' dot. */
+.detail > [data-pull-badge]:has(> svg + span + span:not([data-checks])) {
+	grid-template-columns: max-content max-content minmax(0, max-content);
+}
+
+.detail > [data-pull-badge]:has(> svg + span + [data-checks] + span) {
+	grid-template-columns: max-content max-content max-content minmax(0, max-content);
+}
+
+.detail > [data-snooze-back] > span,
+.detail > [data-pull-badge] > span ~ span:not([data-checks]) {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	min-inline-size: 0;
+	overflow: hidden;
+	block-size: 1rem;
+}
+
+.detail > [data-snooze-back] > span::before,
+.detail > [data-pull-badge] > span ~ span:not([data-checks])::before {
+	content: "";
+	inline-size: 0;
+	block-size: 1rem;
+}
+
+/* The pill's gap goes with its word: a pill with its sign alone has no room left beside it. */
+.detail > [data-snooze-back] > span::before {
+	inline-size: 0.25rem;
+}
+
+/*
+ * "Needs you" stays whole. Where the line can't hold it beside the signs, in deep rows, they go: Back's sign first (and
+ * the machine, which goes before it), then the pull request's number, then its sign and dot. They stay for a screen
+ * reader and in the tooltip. The widths are those parts', a little more in Spanish.
+ */
+@container (width < 11.5rem) {
+	.detail > [data-session-status] ~ [data-pull-badge] ~ :is([data-snooze-back], [data-on-machine]) {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+}
+
+@container (width < 9.75rem) {
+	.detail > [data-session-status] ~ [data-pull-badge] > span:not([data-checks]) {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+
+	.detail > [data-session-status] ~ :is([data-snooze-back], [data-on-machine]) {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+}
+
+@container (width < 7rem) {
+	.detail > [data-session-status] ~ [data-pull-badge] {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+}
+
+/* That a session needs you: on the second line its flag and the words, in Activity's list its flag alone. */
+.flag {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.flag > svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-warning);
+}
+
+.end > .flag > span {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+/* A snoozed session's return time, at its row end, where a time stands. */
+.returns {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	font-weight: normal;
+	white-space: nowrap;
+}
+
+/* The tooltip's link over the words it has (session-row.tsx). Repeated past Pi's rule for links. */
+.detail {
+	position: relative;
+}
+
 .hit.hit.hit.hit {
 	position: absolute;
 	inset: 0;
 	z-index: 1;
 }
 
-/* Why a snoozed one could not be brought back takes no more than this. */
-.end.end > [data-snoozed-error] {
-	flex: 0 1 8rem;
-	min-inline-size: 0;
-}
-
-.remoteOpen > .end {
-	justify-self: stretch;
-}
-
-/* Pi's row puts ⋯ in place of its end's words while pointed at. A session's end has its pull request, so it stays, and
- * ⋯ takes the time's place: then the time is one of what never goes, as wide as ⋯, and the rest gives way to it as
- * to any other. A snoozed row, which has its way back there, makes room for ⋯ beside it. */
+/*
+ * Pointed at, ⋯ takes the time's place, or the return date's, and nothing else moves. Pi's row hides all its end's words
+ * then: with a machine there, the words stay and the time alone makes way. Its place is at least as wide as ⋯.
+ */
 @media (hover: hover) and (width >= 48rem) {
-	.session.session.session.session :has(> .end):has(> .end) {
+	.session.session.session.session :has(> .end > [data-coding-session-time]):has(> .end) {
 		opacity: 1;
 	}
 
-	.session.session.session
-		> :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open]):not(
-			:has([data-snoozed-until])
-		) {
-		--keep: var(--semantic-dimension-size-small);
-		--time: 0px;
-	}
-
-	/* Beside a flag or Back ⋯ needs room of its own: a long name gives it, so that nothing else goes for the pointer. */
-	.session.session.session
-	> :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open]):has(
-		[data-session-status="asks"],
-		[data-snooze-back]
-	) {
-		--name: 4.5rem;
+	.end > [data-coding-session-time] {
+		min-inline-size: var(--semantic-dimension-size-small);
+		text-align: end;
 	}
 
 	.session.session.session
@@ -900,92 +877,7 @@
 		.end
 		> [data-coding-session-time] {
 		visibility: hidden;
-		min-inline-size: var(--semantic-dimension-size-small);
-		max-inline-size: var(--semantic-dimension-size-small);
 	}
-
-	.session
-		> :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open])
-		.end:has([data-bring-back]) {
-		padding-inline-end: calc(var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-x-small));
-	}
-}
-
-/* A snoozed row's way back (snooze.module.css hides it at rest). */
-@media (hover: hover) and (width >= 48rem) {
-	.session:is(:hover, :focus-within) [data-bring-back] {
-		position: relative;
-		opacity: 1;
-	}
-}
-
-/* A row with a second line is one row: its fill takes both, and a press anywhere on it opens it. The line gives up
- * being the box its link covers, so the link covers the two. */
-.session:has(> .detail) {
-	position: relative;
-	border-radius: var(--semantic-dimension-radius-small);
-}
-
-.session:has(> .detail) > :has(> [data-coding-row]) {
-	position: static;
-}
-
-.session.session.session:has(> .detail) > :has(> [data-coding-row]) {
-	background: transparent;
-}
-
-.session:has(> .detail):has([data-active]) {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
-}
-
-@media (hover: hover) {
-	.session:has(> .detail):not(:has([data-active])):hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	}
-}
-
-/* The flag of a session that waits for you, before the time. */
-.flag {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	color: var(--semantic-color-icon-warning);
-}
-
-.flag > svg {
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
-}
-
-/* A snoozed session's return time, at its row end, where a time stands. */
-.returns {
-	flex-shrink: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	font-variant-numeric: tabular-nums;
-	font-weight: normal;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* The second quiet line, only while working or after a failure: the rest of the row's two-line height. */
-.detail {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-	block-size: calc(var(--c-row-two, 46px) - var(--c-row, 30px));
-	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	line-height: 1rem;
-}
-
-.detail:empty {
-	display: none;
 }
 
 /* A project's row end: what matters most inside while folded, how many sessions it holds, and its fold sign. */
@@ -1020,13 +912,6 @@
 
 .foldSign[data-folded] {
 	rotate: -90deg;
-}
-
-.doing {
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 /* A session that folds (All places) keeps the app's own mark at its end: the flag says what it would. */
@@ -1082,7 +967,8 @@
 
 /* The words that end a list, and a row's second line, stand where the names do, past the column of the state signs. */
 :is(.sections, .machines) :is(.note, .more, .olderFold),
-.session > .detail {
+.session > .detail,
+.remoteSession > .detail {
 	padding-inline-start: calc(
 		var(--rail-row-start) +
 		var(--rail-depth, 0) *
