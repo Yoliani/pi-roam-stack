@@ -3,7 +3,8 @@
 // plugin in ALONGSIDE (a folder, such as Quiet look's) does too, with its strength at STRENGTH. SPANISH=1 takes them in
 // Spanish, LOOKS=1 those of projects with icons and colours, INSIDE=1 those of projects inside projects, SNOOZE=1 those of snoozed sessions,
 // FOLDS=1 those of Projects and Chats folded, ROWS=1 those of every state a row has (with a real agent at work, and a
-// pull request from a stand-in `gh` where Pull requests stands beside this folder), MANY=1 measures about 300 sessions on four machines instead.
+// pull request from a stand-in `gh` where Pull requests stands beside this folder), LONG=1 those of rows with the least
+// room (long machine names, out of reach, three levels in), MANY=1 measures about 300 sessions on four machines instead.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -50,7 +51,7 @@ await mkdir(folder, { recursive: true });
 const copies = await mkdtemp(join(tmpdir(), "machines-plugins-"));
 const work = await realpath(await mkdtemp(join(tmpdir(), "machines-work-")));
 const plugins: string[] = [];
-const beside = ["captains", "tidy", ...(process.env.ROWS ? ["pull-requests"] : [])].map((name) =>
+const beside = ["captains", "tidy", ...(process.env.ROWS || process.env.LONG ? ["pull-requests"] : [])].map((name) =>
 	resolve(HERE, `../pi-roam-${name}`),
 );
 /** A `gh` that knows one open pull request of the branch `faster-cart`, and reads no account. */
@@ -70,7 +71,7 @@ process.stdin.on("data", (text) => { input += text; }).on("end", () => {
 	console.log(JSON.stringify({ data }));
 });
 `;
-if (process.env.ROWS) {
+if (process.env.ROWS || process.env.LONG) {
 	const bin = join(work, "bin");
 	await mkdir(bin);
 	await writeFile(join(bin, "gh.cjs"), GH);
@@ -562,6 +563,76 @@ try {
 		await browser.click('[data-section-menu="projects"]');
 		await shows("[role=menuitem]");
 		await shot("menu-while-folded");
+		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
+		await close();
+		process.exit(0);
+	}
+	if (process.env.LONG) {
+		const upstairs = await machine("Studio workstation upstairs", { sessions: [], projects: [] });
+		const away = await machine("Travel laptop in the blue bag", {
+			sessions: [],
+			projects: [],
+			why: "Connection timed out.",
+		});
+		const seeds = await project("seed-shop with a long name");
+		const pages = await project("pages of the shop", undefined, seeds);
+		const checkout = await project("photos for the pages", undefined, pages);
+		const git = (...args: string[]) =>
+			execFileSync("git", ["-C", join(work, "photos for the pages"), ...args], { stdio: "ignore" });
+		git("init", "-b", "faster-cart");
+		git("remote", "add", "origin", "git@github.com:acme/shop.git");
+		const ask = async (of: string) =>
+			agentAsks(server.host, of as never, Question, { input: { question: "Which?" }, why: "To go on" }, context);
+		await ask(await session(checkout, "Spring catalogue for the whole year", 0, "", upstairs));
+		await ask(await session(checkout, "Stock count", 3, "", away));
+		await session(checkout, "Packing slip", 2, "", upstairs);
+		const provider = await testModelProvider(
+			server,
+			{ workspace: checkout, by: { ...by, name: "Ana" }, name: "Done", script: ["Done."] },
+			context,
+		);
+		const badged = await server.host.root(async (ctx) => {
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" as const };
+			const made = { workspace: checkout, name: "Faster checkout of the cart", input: { model }, by };
+			const things = await ctx.get(Things, {});
+			const row = (await makeWorkspace(things, SessionWorkspace, made as never, ctx)).workspace;
+			const control = await ctx.get(SessionControl, { session: sessionOf(row) });
+			await control.send({ text: "Go", author: { ...by, name: "Ana" }, requestId: "go" }, ctx);
+			return row;
+		}, context);
+		await ask(badged);
+		await server.host.root(
+			async (ctx) => {
+				const marks = await ctx.get(MyMarks, {});
+				const back = JSON.stringify({ kind: "back", why: "time" });
+				const at = { workspace: badged, row: badged };
+				await marks.set({ ...at, mark: SnoozeTerms.name, value: back }, ctx);
+				await marks.set({ ...at, mark: Snoozed.name, value: true }, ctx);
+			},
+			context,
+			{ principal: page.as },
+		);
+		await session(root, "Plan the move to the new house", 1, "", away);
+		await session(root, "Which bike lock", 2, "", upstairs);
+		for (const [name, view] of [
+			["long", { ...DESKTOP, width: 1440, height: 900 }],
+			["long-phone", { ...PHONE, width: 390, height: 874 }],
+		] as const) {
+			await browser.size(view);
+			await page.open(home);
+			if (name === "long-phone") {
+				await shows("[data-coding-rail-open]");
+				await wait(600);
+				await browser.click("[data-coding-rail-open]");
+			}
+			await shows('[data-pull-badge="12"]');
+			await shows("[data-session-status]");
+			await both(name);
+			await browser.evaluate(
+				`[...document.querySelectorAll('[data-sidebar-section="chats"]')].at(-1).scrollIntoView({ block: "end" })`,
+			);
+			await both(`${name}-chats`);
+		}
 		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
 		await close();
 		process.exit(0);

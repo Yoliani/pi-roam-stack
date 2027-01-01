@@ -38,7 +38,7 @@ it("has a session's pull request at its row's end, before the time, in its one l
 	assert.equal(badge()!.getAttribute("data-working"), "false");
 	// In the row itself, with the time after it, and no second line for it.
 	assert.ok(badge()!.parentElement!.lastElementChild !== badge());
-	assert.match(badge()!.parentElement!.textContent ?? "", /^#12(now|\d+[smhd])$/);
+	assert.match(badge()!.parentElement!.textContent ?? "", /^#1234 \+2(now|\d+[smhd])$/);
 	assert.ok(lineOf(cart) === null);
 	await facts(cart, { attention: "working" });
 	await waitFor(() => assert.equal(badge()!.getAttribute("data-working"), "true"));

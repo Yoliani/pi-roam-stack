@@ -9,6 +9,11 @@
 - **A project's row** shows its name and its fold sign; folded, also the sign of what matters most inside and how many
   sessions it holds. One with an icon or a colour stands on a tile of that colour with its picture in white. Projects inside projects and their
   sessions stand under a thin line, one step of 20 px per level.
+- **Nothing in a row lies over anything else**, also on a phone. Where there is no room, the machine's word is cut
+  first, then the name; the flag, the pull request and the time keep their width. The tooltip and a screen reader have
+  the machine's whole name. Three levels in on a phone, beside a pull request, the machine leaves the row.
+- A row of a machine out of reach steps back by its name's colour, not by fading, so its words read at 4.5:1.
+- Pointed at, ⋯ takes the time's place, and nothing in the row moves.
 - **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its
   date alone, the hour in the tooltip.
 - **Snoozed** rows say at their end when each one comes back, with a press to bring it back now. A session back from its

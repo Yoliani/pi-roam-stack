@@ -17,13 +17,13 @@
 }
 
 /* Which machine a session runs on, where that isn't this one. */
+/* A machine's word may be cut, by its ellipsis: at a row's end its column says how far (.end). */
 .onMachine {
-	display: inline-flex;
-	flex: 0 1 auto;
-	overflow: hidden;
+	display: flex;
 	align-items: center;
 	gap: 0.25rem;
 	min-inline-size: 0;
+	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: normal;
@@ -37,6 +37,7 @@
 }
 
 .onMachine > span {
+	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -563,19 +564,26 @@
 	}
 }
 
-/* A session's line keeps more room for its end than another row's. */
-.session > :has(> [data-coding-row]) {
-	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) fit-content(55%);
+/* A session's line: the name takes its width first, then the end what is left, and never less than what of it doesn't
+ * give way. So nothing in the row lies over anything else. The :root repeated goes past the specificity of Quiet look's
+ * grid for a phone's rows, which caps the end at a share of the row, whatever is in it. While it is renamed, Pi's own. */
+:root:root:root:root:root:root:root:root:root:root .session > :has(> [data-coding-row]):not(:has(input)) {
+	grid-template-columns: auto minmax(2.5rem, max-content) minmax(min-content, 1fr);
+}
+
+/* Pi's cell of a row's end asks for no width of its own on a desktop (its words would be cut there). */
+.session :has(> * > .end) {
+	grid-template-columns: minmax(min-content, auto);
 }
 
 /* A row's end: a session's machine where it runs elsewhere, its pull request, its flag, and the app's own time. */
 .end {
-	display: inline-flex;
-	flex: none;
+	display: inline-grid;
+	grid-auto-columns: max-content;
+	grid-auto-flow: column;
 	align-items: center;
-	justify-content: flex-end;
+	justify-content: end;
 	gap: 0.375rem;
-	min-inline-size: 0;
 	max-inline-size: 100%;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
@@ -583,8 +591,83 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.end > :last-child {
-	flex: none;
+/* The flag, the pull request and the times have their whole width. A machine's word, first, has a column that goes
+ * from the word down to --word-floor: what holds the row's end asks for no more than that, so the word is cut before a
+ * session's name is. */
+.end:has(> [data-on-machine]) {
+	grid-template-columns: minmax(var(--word-floor, 2.5rem), max-content);
+}
+
+/* Out of reach, the machine's sign stays whatever is left of its word. */
+.end:has(> [data-on-machine][data-offline]) {
+	grid-template-columns: minmax(max(0.75rem, var(--word-floor, 2.5rem)), max-content);
+}
+
+/* With a flag, a pull request or the mark of one that is back, or three levels in, there may be no room for any of the
+ * word: it goes, down to its sign. */
+.end:has(> a, > [data-session-status], > [data-snooze-back]),
+:is([data-level="3"], [data-level="4"]) {
+	--word-floor: 0px;
+}
+
+/* Three levels in there is least room: the words and the columns stand closer, the name's least width is smaller, and
+ * beside a pull request the pill of one that is back keeps its sign (its words stay for a screen reader and in the
+ * tooltip). */
+:is([data-level="3"], [data-level="4"]) .end {
+	gap: 0.25rem;
+}
+
+:root:root:root:root:root:root:root:root:root:root
+	:is([data-level="3"], [data-level="4"])
+	.session
+	> :has(> [data-coding-row]):not(:has(input)) {
+	grid-template-columns: auto minmax(2rem, max-content) minmax(min-content, 1fr);
+	column-gap: 0.25rem;
+}
+
+:is([data-level="3"], [data-level="4"]) .end:has(> a) > [data-snooze-back] {
+	padding-inline: 0.125rem;
+	font-size: 0;
+}
+
+/* A cut machine's word says itself whole to a pointer, above the row's link. */
+@media (hover: hover) {
+	.end > [data-on-machine] {
+		position: relative;
+		z-index: 1;
+	}
+}
+
+/* On a phone, three levels in and beside a pull request, not even the sign has room: the machine leaves the row and stays
+ * for a screen reader. */
+@media (width < 48rem) {
+	:is([data-level="3"], [data-level="4"]) .end:has(> a):has(> [data-on-machine]) {
+		grid-template-columns: none;
+	}
+
+	:is([data-level="3"], [data-level="4"]) .end:has(> a) > [data-on-machine] {
+		position: absolute;
+		inline-size: 0;
+	}
+}
+
+/* Why a snoozed one could not be brought back takes no more than this. */
+.end:has(> [data-snoozed-error]) {
+	grid-template-columns: minmax(2.5rem, 8rem);
+}
+
+.end > [data-snoozed-error] {
+	min-inline-size: 0;
+}
+
+/* Another Pi's rows likewise: the name first, then what ends the row. */
+.remoteRow > .remoteOpen {
+	display: grid;
+	grid-template-columns: minmax(2.5rem, max-content) minmax(min-content, 1fr);
+}
+
+.remoteOpen > .end {
+	justify-self: end;
 }
 
 /* Pi's row puts ⋯ in place of its end's words while pointed at. A session's end has its pull request and, snoozed, the
@@ -594,9 +677,22 @@
 		opacity: 1;
 	}
 
+	.end:not(:has([data-bring-back])) > :last-child {
+		min-inline-size: var(--semantic-dimension-size-small);
+		text-align: end;
+	}
+
+	/* Pointed at, ⋯ takes the time's place, as on the app's own rows: nothing moves and nothing needs more room. A snoozed
+	 * row, which has its way back at its end, makes room for ⋯ beside it instead. */
+	.session > :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open])
+		.end:not(:has([data-bring-back]))
+		> :last-child {
+		visibility: hidden;
+	}
+
 	.session
 		> :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open])
-		.end {
+		.end:has([data-bring-back]) {
 		padding-inline-end: calc(var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-x-small));
 	}
 }
@@ -955,11 +1051,12 @@
 	display: none;
 }
 
-/* A session on a machine that can't be reached now steps back, as its word says. */
-.session:has([data-on-machine][data-offline]) > :has(> [data-coding-row]),
-.remoteSession:has([data-on-machine][data-offline]) > .remoteRow,
-.remoteRow:has([data-on-machine][data-offline]) {
-	opacity: 0.72;
+/* A session on a machine that can't be reached now steps back, as its word says: its name as quiet as the words. No
+ * opacity, which would take the quiet words under 4.5:1. */
+.session:has([data-on-machine][data-offline]) [data-coding-row] [data-coding-row-name],
+.remoteRow:has([data-on-machine][data-offline]) > .remoteOpen > .name,
+.remoteSession:has([data-on-machine][data-offline]) .remoteOpen > .name {
+	color: var(--semantic-color-text-secondary);
 }
 
 /* What is inside a project stands under a thin line, one --c-indent per level, three levels at most. */
