@@ -1,10 +1,10 @@
-// A session's row anywhere in the sidebar (machines, the usual tree, Pinned): the app's own row, with the session's
-// state sign at its start and, at its end, the machine it runs elsewhere, its pull request, its flag and its time; and
-// under it a second, quiet line only while it works or after it failed.
+// A session's row anywhere in the sidebar (machines, the usual tree, Pinned). Its first line is the app's own row: the
+// session's state sign, its name and its time. A second, quiet line stands under it when there is something to say:
+// that it needs you, what it does or why it failed, its pull request, that it is back from a snooze, and the machine it
+// runs on elsewhere.
 //
 // The app's row is wrapped, not drawn again: its built-in component is read from the page's registry first, and only
-// then is the wrapper put in its place, so its menu, marks and links stay the app's. Its look is the app's own, with
-// the row's end line put in place of the time alone, so the time stays the app's too.
+// then is the wrapper put in its place, so its menu, marks and links stay the app's. The link covers both lines.
 
 import {
 	contribute,
@@ -25,14 +25,15 @@ import {
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { dragMentions } from "@earendil-works/pi-roam/v1/web/mentions";
 import { markOf, reasonOf, useFailureWords, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ComponentType, type DragEvent, useMemo, useRef } from "react";
+import { type ComponentType, createContext, type DragEvent, useContext, useMemo, useRef, useState } from "react";
 import { useQuestion } from "./asked.tsx";
 import { MachineWord, useSessionMachine } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { machinesPlugin } from "./plugin.ts";
 import { lasted, type Progress, progressOf } from "./progress.ts";
-import { BackMark, SnoozedEnd } from "./snooze-group.tsx";
+import { NONE, type Snooze } from "./snooze.ts";
+import { BackMark, Returns } from "./snooze-group.tsx";
 import { useSnoozeOf } from "./snooze-store.ts";
 import { StateSign } from "./state-sign.tsx";
 
@@ -75,7 +76,13 @@ function rowOver(BuiltIn: ComponentType<RowProps>) {
 	};
 }
 
-/** One session: the app's row with its look, and under it the second line while it has one. */
+/** What both lines of a row read of its session, read once. */
+const Said = createContext<{ readonly snooze: Snooze; readonly machine: ReturnType<typeof useSessionMachine> }>({
+	snooze: NONE,
+	machine: undefined,
+});
+
+/** One session: the app's row with its look, and under it the second line. */
 function SessionLine({
 	row,
 	model,
@@ -96,14 +103,27 @@ function SessionLine({
 			dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);
 		event.dataTransfer.setData("text/uri-list", address);
 	};
+	// In the list that Quiet look's Activity opens a row is one line, all at its end: Activity has its own line under it.
+	const [listed, setListed] = useState(false);
+	const snooze = useSnoozeOf(row);
+	const machine = useSessionMachine(sessionOf(row.workspace));
+	const said = useMemo(() => ({ snooze, machine }), [snooze, machine]);
 	// One component for each row while its session stays: drawn again, it is the same row, not a new one.
-	const End = useMemo(() => endLineOf(line, { href, drag }), [line, href]);
+	const End = useMemo(() => endLineOf(line, { href, drag }, listed), [line, href, listed]);
 	const lined = useMemo(() => withEnd(model, row, End), [model, row, End]);
 	return (
-		<div className={styles.session} data-session-row="">
-			<BuiltIn model={lined} row={row} />
-			<SecondLine row={row} to={{ href, drag }} />
-		</div>
+		<Said.Provider value={said}>
+			<div
+				className={styles.session}
+				data-session-row=""
+				ref={(element) => {
+					if (element !== null && element.closest("[data-look-popover]") !== null) setListed(true);
+				}}
+			>
+				<BuiltIn model={lined} row={row} />
+				{listed ? null : <SecondLine row={row} to={{ href, drag }} />}
+			</div>
+		</Said.Provider>
 	);
 }
 
@@ -131,16 +151,17 @@ type Drag = ((event: DragEvent) => void) | undefined;
 /** Where a row leads: its address, and what dragging it carries. */
 type To = { readonly href: string; readonly drag: { readonly current: Drag } };
 
-function endLineOf(Time: LineOf, to: To) {
+function endLineOf(Time: LineOf, to: To, listed: boolean) {
 	return function SessionEndLine({ row }: { readonly row: RailRow }) {
-		return <EndLine row={row} Time={Time} to={to} />;
+		if (!isSession(row)) return Time === undefined ? null : <Time row={row} />;
+		return <SessionEnd listed={listed} row={row} Time={Time} to={to} />;
 	};
 }
 
 /**
- * The row's link once more, over words that stand above or beside the app's own link: a press, a tap or a click with a
- * modifier on them opens the session as anywhere on the row, and a pointer gets their words in a tooltip, also of what
- * found no room. Neither the keyboard nor a screen reader meets it: they have the row's link and the words.
+ * The row's link once more, over words it would otherwise cover, so that a pointer gets them in a tooltip, also what
+ * found no room. A press on it is a press on the row. Neither the keyboard nor a screen reader meets it: they have the
+ * row's link and the words.
  */
 function Hit({ to, says }: { readonly to: To; readonly says: (hit: Element) => string }) {
 	return (
@@ -150,7 +171,7 @@ function Hit({ to, says }: { readonly to: To; readonly says: (hit: Element) => s
 			className={styles.hit}
 			data-hit=""
 			href={to.href}
-			// Beside the app's line, as under a row's name, the row's menu is still what a right click means.
+			// Over the second line it is beside the app's line, whose menu a right click still means.
 			onContextMenu={(event) => {
 				const row = event.currentTarget.closest("[data-session-row]")?.querySelector("a[data-coding-row]");
 				if (row == null || row.parentElement?.contains(event.currentTarget)) return;
@@ -167,107 +188,122 @@ function Hit({ to, says }: { readonly to: To; readonly says: (hit: Element) => s
 	);
 }
 
-/** What the parts of a row's end say, each by its tooltip where it has one. */
+/** What the words beside the tooltip's link say, each by its own tooltip where it has one. */
 const partsOf = (hit: Element) =>
 	[...(hit.parentElement?.children ?? [])]
 		.filter((part) => part !== hit)
-		.map(
-			(part) =>
-				part.getAttribute("title") ?? part.querySelector("[title]")?.getAttribute("title") ?? part.textContent,
-		)
+		.map((part) => {
+			const said = part instanceof HTMLElement && part.title !== "" ? part.title : part.textContent;
+			// A working line's words also say how long the run has taken, worked out now, so that no timer runs.
+			const since = part instanceof HTMLElement ? part.dataset.since : undefined;
+			return since === undefined ? said : `${said} · ${lasted(Date.now() - Number(since))}`;
+		})
 		.filter(Boolean)
 		.join(" · ");
 
-/** The row's end: machine, pull request, flag, and its time, the app's; or a snoozed one, when it comes back. */
-function EndLine({ row, Time, to }: { readonly row: RailRow; readonly Time: LineOf; readonly to: To }) {
-	if (!isSession(row)) return Time === undefined ? null : <Time row={row} />;
-	return <SessionEnd row={row} Time={Time} to={to} />;
-}
-
-function SessionEnd({ row, Time, to }: { readonly row: SessionRow; readonly Time: LineOf; readonly to: To }) {
-	const session = sessionOf(row.workspace);
-	const status = markOf(row.presence);
-	const question = useQuestion(row.workspace);
-	const snooze = useSnoozeOf(row);
-	const machine = useSessionMachine(session);
-	// Only where something has more to say than the row shows; elsewhere its words are under the app's link.
-	const says = machine !== undefined || question !== undefined || snooze.kind !== "none";
+/**
+ * The first line's end: the app's time, or for a snoozed session when it comes back; before it the machine's word, which
+ * the stylesheet takes away where the row has a second line. In Activity's list everything stands here.
+ */
+function SessionEnd({
+	row,
+	Time,
+	to,
+	listed,
+}: {
+	readonly row: SessionRow;
+	readonly Time: LineOf;
+	readonly to: To;
+	readonly listed: boolean;
+}) {
+	const { snooze, machine } = useContext(Said);
+	const time = Time === undefined ? null : <Time row={row} />;
 	if (snooze.kind === "snoozed")
 		return (
 			<span className={styles.end}>
-				<Hit says={partsOf} to={to} />
-				<SnoozedEnd row={row} snooze={snooze} />
+				<Returns row={row} snooze={snooze} />
 			</span>
 		);
+	if (!listed && machine === undefined) return time;
 	return (
 		<span className={styles.end}>
-			{says ? <Hit says={partsOf} to={to} /> : null}
+			{machine === undefined ? null : <Hit says={partsOf} to={to} />}
 			{machine === undefined ? null : <MachineWord at={machine} />}
-			<PullBadge session={session} working={status === "working"} />
-			{question === undefined ? null : <Asks words={question.words} />}
-			{snooze.kind === "back" ? <BackMark snooze={snooze} /> : null}
-			{Time === undefined ? null : <Time row={row} />}
+			{listed ? <Listed row={row} snooze={snooze} /> : null}
+			{time}
 		</span>
 	);
 }
 
-/** The second, quiet line: what it does now while it works, or why it failed. Nothing once it rests. */
-function SecondLine({ row, to }: { readonly row: SessionRow; readonly to: To }) {
-	const status = markOf(row.presence);
-	if (status === "working") return <Working session={sessionOf(row.workspace)} to={to} />;
-	if (status !== "failed") return null;
-	const reason = reasonOf(row.presence);
-	return reason === undefined ? null : <Why reason={reason} to={to} />;
+/** What else stands at a row's end in Activity's list: the pull request, the flag and the mark of one that is back. */
+function Listed({ row, snooze }: { readonly row: SessionRow; readonly snooze: Snooze }) {
+	const question = useQuestion(row.workspace);
+	return (
+		<>
+			<PullBadge session={sessionOf(row.workspace)} working={markOf(row.presence) === "working"} />
+			{question === undefined ? null : <Asks words={question.words} />}
+			{snooze.kind === "back" ? <BackMark snooze={snooze} /> : null}
+		</>
+	);
 }
 
-/** Why it failed, in the words Pi gives for it; a reason it doesn't know, as it stands. */
-function Why({ reason, to }: { readonly reason: string; readonly to: To }) {
-	const said = useFailureWords({ reason });
-	const words = said ?? reason.replaceAll("_", " ");
+/**
+ * The second line, in this order: that it needs you, what it does or why it failed, its pull request, the mark of one
+ * that is back, the machine. Whether it shows is what the row has, not its width: the stylesheet hides it while only the
+ * machine would stand there.
+ */
+function SecondLine({ row, to }: { readonly row: SessionRow; readonly to: To }) {
+	const session = sessionOf(row.workspace);
+	const status = markOf(row.presence);
+	const question = useQuestion(row.workspace);
+	const { snooze, machine } = useContext(Said);
+	const reason = status === "failed" ? reasonOf(row.presence) : undefined;
 	return (
-		<div className={styles.detail} data-session-detail="failed">
-			<span className={styles.doing}>{words}</span>
-			<Hit says={() => words} to={to} />
+		<div className={styles.detail} data-session-detail={status === "working" || status === "failed" ? status : ""}>
+			{/* Always: a press anywhere on the line opens the session, whatever stands there. */}
+			<Hit says={partsOf} to={to} />
+			{question === undefined ? null : <Asks words={question.words} />}
+			{status === "working" ? <Working session={session} /> : null}
+			{status === "failed" ? <Why reason={reason} /> : null}
+			<PullBadge session={session} working={status === "working"} />
+			{snooze.kind === "back" ? <BackMark snooze={snooze} /> : null}
+			{machine === undefined ? null : <MachineWord at={machine} />}
 		</div>
 	);
 }
 
-/** The flag of a session that asks, before the time; its question stands in the tooltip. */
+/** Why it failed, in the words Pi gives for it; a reason it doesn't know, as it stands; with none, that it failed. */
+function Why({ reason }: { readonly reason: string | undefined }) {
+	const { t } = useMessages(messages);
+	const said = useFailureWords({ reason: reason ?? "" });
+	const why = reason === undefined ? t("status_failed") : (said ?? reason.replaceAll("_", " "));
+	return <span className={styles.doing}>{why}</span>;
+}
+
+/** That a session needs you: its flag and, on the second line, the words. Its question stands in the tooltip. */
 function Asks({ words }: { readonly words: NonNullable<ReturnType<typeof useQuestion>>["words"] }) {
 	const text = useMessageText();
 	const { t } = useMessages(messages);
 	const said = words === undefined ? undefined : typeof words === "string" ? words : text(words);
 	return (
-		<span
-			aria-label={t("status_asks")}
-			className={styles.flag}
-			data-session-status="asks"
-			role="img"
-			title={said ?? t("status_asks")}
-		>
+		<span className={styles.flag} data-session-status="asks" title={said ?? t("needsYou")}>
 			<ChatBubbleIcon />
+			<span>{t("needsYou")}</span>
 		</span>
 	);
 }
 
 const RUNS = ["conversations", "main"] as const;
 
-/**
- * A working session: what its agent does now, in a quiet line under its name. The line stands as long as it works, also
- * before its agent has said anything, so that the rows below don't move.
- */
-function Working({ session, to }: { readonly session: SessionId; readonly to: To }) {
+/** A working session: what its agent does now; before the agent has said anything, that it works. */
+function Working({ session }: { readonly session: SessionId }) {
 	const agent = useSessionAgent(session, RUNS);
 	const data = agent.kind === "ready" ? agent.held.data : undefined;
 	const progress = data === undefined ? undefined : progressOf(data.conversations.rows, data.main);
-	return (
-		<div className={styles.detail} data-session-detail="working">
-			<Work progress={progress} to={to} />
-		</div>
-	);
+	return <Work progress={progress} />;
 }
 
-function Work({ progress, to }: { readonly progress: Progress | undefined; readonly to: To }) {
+function Work({ progress }: { readonly progress: Progress | undefined }) {
 	const { t } = useMessages(messages);
 	const { doing, rounds, others, startedAt } = progress ?? {};
 	const now =
@@ -277,14 +313,10 @@ function Work({ progress, to }: { readonly progress: Progress | undefined; reado
 	const beside = others === undefined || others === 0 ? [] : [t("subagents", others)];
 	const steps = rounds === undefined || rounds === 0 ? [] : [t("steps", rounds)];
 	const said = [...now, ...beside].join(" · ") || t("status_working");
-	// The words show what it does now; its steps and how long the run has taken stand in the tooltip, worked out when
-	// pointed at, so that no timer runs.
-	const all = () =>
-		startedAt === undefined ? said : [...now, ...steps, ...beside, lasted(Date.now() - startedAt)].join(" · ");
+	// The words show what it does now; its steps stand in the tooltip, and how long the run has taken (partsOf).
 	return (
-		<>
-			<span className={styles.doing}>{said}</span>
-			<Hit says={all} to={to} />
-		</>
+		<span className={styles.doing} data-since={startedAt} title={[...now, ...steps, ...beside].join(" · ") || said}>
+			{said}
+		</span>
 	);
 }

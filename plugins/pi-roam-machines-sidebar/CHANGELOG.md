@@ -2,26 +2,26 @@
 
 ## [0.9.0]
 
-- **The sidebar in the shape of design C.** A session is one line: its state sign, its name, the machine it runs on
-  when that isn't this device, its pull request, its flag and its time. A second, quiet line stands under it only while
-  it works, saying what it does, or after it failed, saying why. A session that waits for your answer shows its flag
-  before its time, with the question in its tooltip.
+- **The sidebar in the shape of design C.** A session's first line has its state sign, its name, its time and ⋯. A
+  second, quiet line stands under it when the session needs you, has a pull request, is back from its snooze, works or
+  failed. It says so in this order: **Needs you** (the question is in the tooltip), what it does or why it failed, the
+  pull request, **Back**, and the machine when that isn't this device. A row with no second line says its machine on the
+  first one.
 - **A project's row** shows its name and its fold sign; folded, also the sign of what matters most inside and how many
   sessions it holds. One with an icon or a colour stands on a tile of that colour with its picture in white. Projects inside projects and their
   sessions stand under a thin line, one step of 20 px per level.
-- **Nothing leaves a row or lies over anything else**, on a phone or a desktop, and ⋯ stays whole in its place. The
-  name keeps 6rem wherever the row can give it. To make room, these go, first to last, each whole: the machine's word,
-  then its sign; the words of **Back**; the time, where a flag or **Back** stands; a pull request's other count, then
-  its number. A row that asks for you keeps its flag to the last: where there is no room for all, **Back**'s sign goes,
-  then the pull request's glyph and dot, and the flag stays. The tooltip and a screen reader keep what is gone.
-- **A press anywhere on a row opens it**, also on the machine, the flag, **Back**, a return time, the time and the
-  second line, with the mouse or a finger and with the usual modifier keys.
+- **Nothing leaves a row or lies over anything else**, on a phone or a desktop, and a row's height doesn't change with
+  the window or the pointer. Where the second line has too little room, the machine goes first, then the word of
+  **Back**, then the count of other pull requests, then what it does is cut by an ellipsis. **Needs you** stays whole, so
+  in the deepest rows of a narrow list the other signs go too. The tooltip and a screen reader keep what is gone.
+- **A press anywhere on a row opens it**, on either line, with the mouse or a finger and with the usual modifier keys. A
+  pull request is still its own link.
 - A row of a machine out of reach steps back by its name's colour, not by fading, so its words read at 4.5:1.
 - Pointed at, ⋯ takes the time's place.
 - **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its
   date alone, the hour in the tooltip.
-- **Snoozed** rows say at their end when each one comes back, with a press to bring it back now. A session back from its
-  snooze shows **Back** as a small pill before its time.
+- **Snoozed** rows say where the time stands when each one comes back. **Bring back now** is in the row's menu alone, so
+  that no single press on a row brings a session back. A session back from its snooze says **Back** on its second line.
 - The words **Working**, **Waiting**, **Failed** and **New answer** under a name give way to the state signs, and an
   answer's text or a question no longer takes a line of its own.
 - **Quiet look's Activity shows again** beside Projects and Chats; it counts this Pi's sessions. Grouped by machine it
@@ -30,8 +30,6 @@
 - **Group by machine** and **All places** keep working and keep their look.
 - **How long a run has taken** stands in the tooltip of the working line, with its steps, and is worked out when you
   point at it: a working row no longer runs a timer.
-- With a mouse, a snoozed row's **Bring back now** shows while you point at the row; on a phone it is in the row's menu.
-- A row's pull request stays in reach while the row is pointed at, beside its ⋯.
 
 ## [0.8.0]
 

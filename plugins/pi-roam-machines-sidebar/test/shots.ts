@@ -58,7 +58,7 @@ const beside = ["captains", "tidy", ...(process.env.ROWS || process.env.LONG ? [
 const GH = `
 let input = "";
 process.stdin.on("data", (text) => { input += text; }).on("end", () => {
-	const pull = { number: 12, title: "Faster checkout", url: "https://github.com/acme/shop/pull/12", state: "OPEN",
+	const pull = { number: Number(process.env.LONG ? 48215 : 12), title: "Faster checkout", url: "https://github.com/acme/shop/pull/12", state: "OPEN",
 		isDraft: false, mergeable: "MERGEABLE", reviewDecision: "REVIEW_REQUIRED", additions: 4, deletions: 1,
 		changedFiles: 1, headRefName: "faster-cart", baseRefName: "main", updatedAt: "2026-01-01",
 		headRepositoryOwner: { login: "acme" }, repository: { name: "shop", owner: { login: "acme" } },
@@ -648,7 +648,7 @@ try {
 				await wait(600);
 				await browser.click("[data-coding-rail-open]");
 			}
-			await shows('[data-pull-badge="12"]');
+			await shows('[data-pull-badge="48215"]');
 			await shows("[data-session-status]");
 			await both(name);
 			// What the pictures show, measured: each name's width, ⋯ inside its row, the list not scrolling sideways.

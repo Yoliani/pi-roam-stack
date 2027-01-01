@@ -1,7 +1,7 @@
-// Rows with the least room: long and short machine names, one out of reach, one to five levels deep, a pull request,
-// a flag, Back, snoozed and working. Measured on what the browser paints, at a narrow phone, a phone and a desktop, in
-// English and Spanish, also under the grid Quiet look gives a phone's rows: nothing leaves a row or lies over anything
-// else, ⋯ stays whole, the name keeps a part that reads, and a press on any part opens the session.
+// The sidebar's rows by what the browser paints, at a narrow phone, a phone and a desktop, in English and Spanish, also
+// under the grid and sizes of Quiet look, one to five levels deep: the first line has the sign, the name, the time and ⋯;
+// a second line stands there by what the row has, never by its width; nothing leaves a row or lies over anything else;
+// pointed at, only ⋯ and the time change; and a press anywhere on a row opens it, never brings a snoozed one back.
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -25,9 +25,9 @@ const UPSTAIRS = "Studio workstation upstairs";
 const AWAY = "Travel laptop in the blue bag";
 
 /** Quiet look's sizes and its grid for a phone's rows, as its `look.css` and `sidebar.css` has it: this plugin's rows stand also under it. */
-const LOOKS_GRID = `:root:root:root { --c-row: 30px; --c-tile: 19px; --c-indent: 20px; --c-gap: 8px; }
+const LOOKS_GRID = `:root:root:root { --c-row: 30px; --c-row-two: 46px; --c-tile: 19px; --c-indent: 20px; --c-gap: 8px; }
 @media (width < 48rem) {
-	:root:root:root { --c-row: 44px; --c-tile: 26px; --c-gap: 10px; }
+	:root:root:root { --c-row: 44px; --c-row-two: 60px; --c-tile: 26px; --c-gap: 10px; }
 	:root:root:root :is([data-coding-sidebar], [data-coding-drawer-kept]) [data-coding-rail] {
 		& :is([data-machine-session], [data-machine-place], [data-machine-document], [data-captain-crew]) {
 			& :has(> :is([data-coding-row], [data-coding-thing])):has(> :first-child:not(a)) {
@@ -100,110 +100,6 @@ function collisions(): string[] {
 	return found;
 }
 
-/** Words seen only in part, other than by an ellipsis: a number or a time cut so reads as another. */
-function halved(): string[] {
-	const found: string[] = [];
-	for (const row of rows()) {
-		const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-		for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
-			const at = text.parentElement!;
-			if (getComputedStyle(at).textOverflow === "ellipsis") continue;
-			const range = document.createRange();
-			range.selectNodeContents(text);
-			for (const rect of range.getClientRects()) {
-				const box = seen(at, rect, "", text);
-				if (box !== undefined && box.right - box.left < rect.width - 1)
-					found.push(`"${text.textContent}" cut to ${Math.round(box.right - box.left)} px: ${row.textContent}`);
-			}
-		}
-		// Nor is a sign or a dot cut through.
-		const signs =
-			"[data-pull-badge] svg, [data-checks], [data-session-status] svg, [data-snooze-back] svg, [data-on-machine] > svg";
-		for (const sign of row.querySelectorAll(signs)) {
-			const rect = sign.getBoundingClientRect();
-			const box = seen(sign, rect, "", sign);
-			if (box !== undefined && box.right - box.left < rect.width - 1)
-				found.push(`a sign cut to ${Math.round(box.right - box.left)} px: ${row.textContent}`);
-		}
-	}
-	return found;
-}
-
-/**
- * What is there where the room is: a long machine name beside a short session name, and a pull request's glyph
- * and checks' dot down to three levels in.
- */
-function missing(): string[] {
-	const found: string[] = [];
-	for (const row of rows()) {
-		const level = Number(row.closest("[data-level]")?.getAttribute("data-level") ?? 0);
-		const word = row.querySelector("[data-on-machine] > span");
-		if (word !== null && nameOf(row).textContent === "Disk") {
-			const { whole, seen: wide } = widths(word);
-			// All the row's end has: it leaves a name's 6rem, also beside a shorter one.
-			if (wide < Math.min(whole - 1, window.innerWidth > 320 ? 80 : 40))
-				found.push(`${Math.round(wide)} of ${Math.round(whole)} px of the machine beside "Disk"`);
-		}
-		// A name is not cut while there is room beside it: a row with its time alone gives the name all but that.
-		const name = nameOf(row);
-		const clock = row.querySelector("[data-coding-session-time]");
-		if (
-			clock !== null &&
-			row.querySelector("[data-pull-badge], [data-on-machine], [data-session-status], [data-snooze-back]") === null
-		) {
-			const { whole, seen: wide } = widths(name);
-			const room = clock.getBoundingClientRect().left - name.getBoundingClientRect().left;
-			if (wide < whole - 1 && room - wide > 24)
-				found.push(`"${name.textContent}" cut with ${Math.round(room - wide)} px free`);
-		}
-		// The machine and the time are two words.
-		const time = row.querySelector("[data-coding-session-time]");
-		const machine = row.querySelector("[data-on-machine]");
-		if (time !== null && machine !== null && time.previousElementSibling !== null) {
-			const right = seen(time, time.getBoundingClientRect(), "", time);
-			const left = seen(machine, machine.getBoundingClientRect(), "", machine);
-			if (right !== undefined && left !== undefined && right.left - left.right < 2)
-				found.push(`the machine and the time run together: ${row.textContent}`);
-		}
-		// Deeper in a narrow list there is no room for them beside any name at all; beside a flag, which goes last, they
-		// give way to it.
-		if (level > (window.innerWidth > 320 ? 3 : 2) || row.querySelector("[data-session-status]") !== null) continue;
-		for (const sign of row.querySelectorAll("[data-pull-badge] svg, [data-checks]"))
-			if (seen(sign, sign.getBoundingClientRect(), "", sign) === undefined)
-				found.push(`a pull request's sign gone: ${row.textContent}`);
-	}
-	return found;
-}
-
-/**
- * A row that needs the person shows it: its flag whole, at every level and width. It is the last to go, so beside Back's sign or a pull request's it is there too, and Back's sign goes before those.
- */
-function flags(): string[] {
-	const found: string[] = [];
-	const whole = (sign: Element | null) => {
-		if (sign === null) return false;
-		const rect = sign.getBoundingClientRect();
-		const box = seen(sign, rect, "", sign);
-		return box !== undefined && box.right - box.left >= rect.width - 1;
-	};
-	for (const row of rows()) {
-		const flag = row.querySelector("[data-session-status] svg");
-		if (flag === null) continue;
-		const badge = row.querySelector("[data-pull-badge] svg");
-		const back = whole(row.querySelector("[data-snooze-back] svg"));
-		if (!whole(flag)) found.push(`no flag: ${nameOf(row).textContent}`);
-		if (!whole(flag) && (back || whole(badge))) found.push(`signs outlive the flag: ${nameOf(row).textContent}`);
-		if (back && badge !== null && !whole(badge))
-			found.push(`Back outlives the pull request: ${nameOf(row).textContent}`);
-	}
-	return found;
-}
-
-const more = (row: Element) => row.querySelector("[data-coding-more]");
-const nameOf = (row: Element) => row.querySelector("[data-coding-row-name], a > span:first-child")!;
-const drawer = () => document.querySelector<HTMLElement>("[data-coding-drawer-kept]");
-const rows = () => [...(drawer() ?? document).querySelectorAll(ROWS)];
-
 /** How wide `name` is whole, and how much of it is seen: its box alone doesn't say what is cut. */
 function widths(name: Element): { whole: number; seen: number } {
 	const range = document.createRange();
@@ -212,35 +108,87 @@ function widths(name: Element): { whole: number; seen: number } {
 	return { whole: range.getBoundingClientRect().width, seen: part === undefined ? 0 : part.right - part.left };
 }
 
-/** What gives way to a name, but the signs that stay: a pull request's glyph and dot, Back's sign. */
-const MAY_GO =
-	"[data-on-machine] > span, [data-snooze-back] > span, [data-pull-badge] > span:not([data-checks]), [data-coding-session-time]";
+/** A pixel or less is no cut. */
+const whole = (part: Element | null): boolean => {
+	if (part === null) return false;
+	const rect = part.getBoundingClientRect();
+	const box = seen(part, rect, "", part);
+	return box !== undefined && box.right - box.left >= rect.width - 1;
+};
+const gone = (part: Element | null) =>
+	part !== null && seen(part, part.getBoundingClientRect(), "", part) === undefined;
+const shown = (part: Element | null): part is HTMLElement =>
+	part !== null && seen(part, part.getBoundingClientRect(), "", part) !== undefined;
 
-/** ⋯ whole in its row, nothing to scroll sideways, and how much of each name is left. */
-function fits(pointed?: Element): string[] {
+const more = (row: Element) => row.querySelector("[data-coding-more]");
+const nameOf = (row: Element) => row.querySelector("[data-coding-row-name], a > span:first-child")!;
+const drawer = () => document.querySelector<HTMLElement>("[data-coding-drawer-kept]");
+const rows = () => [...(drawer() ?? document).querySelectorAll(ROWS)];
+/** The row's second line, where it shows. */
+const second = (row: Element) => {
+	const line = row.querySelector<HTMLElement>("[data-session-detail]");
+	return line === null || line.getBoundingClientRect().height === 0 ? null : line;
+};
+const timeOf = (row: Element) => row.querySelector("[data-coding-session-time], [data-snoozed-until]");
+const levelOf = (row: Element) => Number(row.closest("[data-level]")?.getAttribute("data-level") ?? 0);
+
+/** What of the rule a row breaks. `pointed`: the row the pointer is on, whose time ⋯ takes. */
+function broken(pointed?: Element): string[] {
 	const found: string[] = [];
+	const narrow = window.innerWidth <= 320;
 	const scrolls = new Set<Element>();
 	for (const row of rows()) {
+		const name = nameOf(row);
+		const says = (what: string) => found.push(`${what}: ${name.textContent}`);
 		const edges = row.getBoundingClientRect();
+		for (let each = row.parentElement; each !== null; each = each.parentElement) scrolls.add(each);
 		const dots = more(row)?.getBoundingClientRect();
 		if (dots !== undefined && (dots.width < 20 || dots.left < edges.left - 0.5 || dots.right > edges.right + 0.5))
-			found.push(`⋯ out of its row: ${row.textContent}`);
-		for (let each = row.parentElement; each !== null; each = each.parentElement) scrolls.add(each);
-		const name = nameOf(row);
-		// 6rem, or the whole name. Less only where the row can't give it: once all that may go has gone.
-		const { whole, seen: wide } = widths(name);
-		// About 6rem: a picture's column and a gap may take a few pixels of it. Pointed at, ⋯ may take its own from it.
-		if (wide >= Math.min(row === pointed ? 68 : 92, whole) - 0.5) continue;
-		const timeStays = row.querySelector("[data-session-status], [data-snooze-back]") === null;
-		const kept = [...row.querySelectorAll(MAY_GO)].filter((part) => {
-			if (timeStays && part.closest("[data-coding-session-time]") !== null) return false;
-			const box = seen(part, part.getBoundingClientRect(), "", part);
-			return box !== undefined && box.right - box.left > 1;
-		});
-		if (kept.length > 0)
-			found.push(
-				`${Math.round(wide)} px of "${name.textContent}" beside ${kept.map((part) => part.textContent || "the flag").join(", ")}`,
-			);
+			says("⋯ out of its row");
+		const line = second(row);
+		const far = row.matches("[data-remote-session]");
+		const flag = row.querySelector("[data-session-status]");
+		const badge = row.querySelector("[data-pull-badge]");
+		const back = row.querySelector("[data-snooze-back]");
+		const doing = row.querySelector<HTMLElement>(
+			"[data-session-detail] > span:not([data-session-status], [data-snooze-back], [data-on-machine])",
+		);
+		// A second line by what the row has, and then it is one line more.
+		const has = flag !== null || badge !== null || back !== null || doing !== null;
+		if (has !== (line !== null)) says(has ? "no second line" : "a second line for nothing");
+		if (row.querySelectorAll("[data-session-detail]").length > 1) says("more than two lines");
+		const base = window.innerWidth < 768 ? 44 : 30;
+		if (!far && Math.abs(edges.height - (has ? base + 16 : base)) > 1.5) says(`${edges.height} px high`);
+		// The first line: the name, the time or date, and the machine only where there is no second line.
+		const time = timeOf(row);
+		if (time !== null && row !== pointed && !whole(time)) says("no whole time or date");
+		if (time !== null && line !== null && line.contains(time)) says("the time is not on the first line");
+		for (const part of [flag, badge, back, doing])
+			if (part !== null && line !== null && !line.contains(part)) says("something else on the first line");
+		const words = [...row.querySelectorAll("[data-on-machine]")].filter((word) => shown(word));
+		if (line !== null && words.some((word) => !line.contains(word))) says("the machine on the first line");
+		const { whole: all, seen: wide } = widths(name);
+		if (wide < Math.min(narrow && levelOf(row) > 4 ? 16 : 24, all) - 0.5) says(`${Math.round(wide)} px of the name`);
+		if (line === null && words.length === 0 && time !== null && wide < all - 1) {
+			const room = time.getBoundingClientRect().left - name.getBoundingClientRect().left;
+			if (room - wide > 24) says(`the name cut with ${Math.round(room - wide)} px free`);
+		}
+		if (line === null) continue;
+		// "Needs you" is whole; so is the number, but where not even the signs fit beside it in the deepest rows.
+		// (A desktop's row holds them to four levels, a phone's of 390 px to four too, one of 320 px to two.)
+		const deep = levelOf(row) > (narrow ? 2 : 4);
+		if (flag !== null) for (const part of flag.children) if (!whole(part)) says("Needs you is not whole");
+		const number = badge?.querySelector(":scope > span:not([data-checks])") ?? null;
+		if (badge !== null && !(deep && flag !== null) && !whole(number)) says("the number is not whole");
+		// What goes first has gone before what goes after it: the machine, Back's word, the count, the words' end.
+		const machine = line.querySelector("[data-on-machine] > span");
+		const word = back?.querySelector("span") ?? null;
+		const counts = badge === null ? [] : [...badge.querySelectorAll(":scope > span:not([data-checks])")].slice(1);
+		const machineThere = shown(machine);
+		const cut = doing !== null && doing.scrollWidth > doing.clientWidth + 1;
+		if (machineThere && (gone(word) || counts.some(gone) || cut)) says("the machine stays while others give way");
+		if (shown(word) && (counts.some(gone) || cut)) says("Back's word stays while others give way");
+		if (counts.some((count) => shown(count)) && cut) says("the count stays while the words are cut");
 	}
 	for (const each of scrolls)
 		if (getComputedStyle(each).overflowX !== "visible" && each.scrollWidth > each.clientWidth)
@@ -248,9 +196,48 @@ function fits(pointed?: Element): string[] {
 	return found;
 }
 
+/** Signs and words seen only in part, other than by an ellipsis: a number cut so reads as another. */
+function halved(): string[] {
+	const found: string[] = [];
+	for (const row of rows()) {
+		const parts =
+			"[data-pull-badge] svg, [data-checks], [data-pull-badge] > span, [data-session-status] > *, [data-snooze-back] svg, [data-snooze-back] > span, [data-on-machine] > svg, [data-coding-session-time], [data-snoozed-until]";
+		for (const part of row.querySelectorAll(parts))
+			if (shown(part) && !whole(part))
+				found.push(
+					`cut through: ${part.textContent || part.parentElement!.getAttributeNames().join(" ")} in ${nameOf(row).textContent}`,
+				);
+	}
+	return found;
+}
+
+/** Where everything of `row` but ⋯ and the time stands, from its corner. */
+function places(row: Element): string {
+	const corner = row.getBoundingClientRect();
+	const dots = more(row);
+	const time = timeOf(row);
+	return painted(row)
+		.filter((box) => dots?.contains(box.owner) !== true && time?.contains(box.owner) !== true)
+		.map((box) =>
+			[box.of, box.left - corner.left, box.top - corner.top, box.right - box.left]
+				.map((each) => (typeof each === "number" ? Math.round(each) : each))
+				.join(" "),
+		)
+		.concat(`high ${Math.round(corner.height)}`)
+		.join(" | ");
+}
+
 /** The parts of a row that are no link or button of their own. */
-const PARTS =
-	"[data-on-machine], [data-session-status], [data-snooze-back], [data-snoozed-until], [data-coding-session-time], [data-session-detail] > span";
+const KINDS = [
+	"[data-coding-session-time]",
+	"[data-snoozed-until]",
+	"[data-on-machine]",
+	"[data-session-status]",
+	"[data-snooze-back]",
+	"[data-session-detail] > span:not([data-session-status], [data-snooze-back], [data-on-machine])",
+];
+const PARTS = KINDS.join(", ");
+const kindOf = (part: Element) => KINDS.find((kind) => part.matches(kind))!;
 
 /**
  * Presses the middle of every part of every row, with the mouse, and says which did not lead where the row's name does.
@@ -281,24 +268,20 @@ async function presses(page: ComponentPage): Promise<{ kinds: Set<string>; wrong
 		for (const row of rows()) {
 			row.scrollIntoView({ block: "center" });
 			const href = row.querySelector("a[data-coding-row], a:not([aria-hidden])")!.getAttribute("href");
-			// Where the parts stand with the pointer on the row: on a desktop ⋯ has the time's place then.
-			const name = nameOf(row).getBoundingClientRect();
-			await page.user.mouse.move({ x: name.left + 4, y: name.top + name.height / 2 });
-			// What is a link or a button of its own stays on top of it.
-			for (const own of row.querySelectorAll("[data-pull-badge], [data-coding-more], [data-bring-back]")) {
+			// What is a link of its own stays on top, and ⋯ too.
+			for (const own of row.querySelectorAll("[data-pull-badge], [data-coding-more]")) {
 				const box = seen(own, own.getBoundingClientRect(), "", own);
 				if (box === undefined) continue;
 				const top = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-				if (top === null || !own.contains(top))
-					wrong.push(
-						`${own.getAttribute("aria-label") ?? "the badge"} of "${nameOf(row).textContent}" is covered`,
-					);
+				if (top === null || !own.contains(top)) wrong.push(`covered in "${nameOf(row).textContent}"`);
 			}
 			for (const part of row.querySelectorAll(PARTS)) {
+				// On a desktop ⋯ takes the time's and the date's place under the pointer: a press there is its own.
+				if (innerWidth > 1000 && part.matches("[data-coding-session-time], [data-snoozed-until]")) continue;
 				to = undefined;
 				if (!(await press(part))) continue;
-				kinds.add(PARTS.split(", ").find((kind) => part.matches(kind))!);
-				if (to !== href) wrong.push(`${part.textContent || "the flag"} of "${nameOf(row).textContent}" → ${to}`);
+				kinds.add(kindOf(part));
+				if (to !== href) wrong.push(`${part.textContent || "a sign"} of "${nameOf(row).textContent}" → ${to}`);
 				// With a modifier held it is still the link's own press, for a new tab.
 				if (modified) continue;
 				await page.user.keyboard("{Shift>}");
@@ -350,6 +333,12 @@ async function world(language: string) {
 				await setMark(page.person, made, "edgardo.machines.snoozed", true);
 			}
 			if (state.includes("working")) await facts(made, { attention: "working" });
+			// One failed with a reason said, the other with none: both have the line.
+			if (state.includes("failed"))
+				await facts(made, {
+					attention: "failed",
+					...(state.includes("unsaid") ? {} : { reason: "the_model_gave_no_answer" }),
+				});
 		};
 		await row("Fix the cart totals", upstairs.machine, "pull flag back");
 		await row("Fix the checkout", away.machine, "pull flag back");
@@ -358,7 +347,7 @@ async function world(language: string) {
 		await row("Fix the mails", upstairs.machine, "pull working");
 		await row("Fix the prices", away.machine, "flag");
 		await row("Fix the labels", upstairs.machine, "");
-		await row("Fix the stock", mac, "pull");
+		await row("Fix the stock", upstairs.machine, level % 2 === 0 ? "failed pull" : "failed unsaid pull");
 	}
 	// A long name and nothing but its time.
 	without.add(await session(page, page.pi, "Plan the summer holiday of the whole family", mac));
@@ -368,6 +357,16 @@ async function world(language: string) {
 	const terms = { kind: "until", at: Date.now(), until: Date.now() + 2 * 86_400_000, answered: 0 };
 	await setMark(page.person, later, "edgardo.machines.snooze", JSON.stringify(terms));
 	await setMark(page.person, later, "edgardo.machines.snoozed", true);
+	for (const [name, days] of [
+		["Order the seeds for the whole of next season", 30],
+		["Wait for the review of the shop", 0],
+	] as const) {
+		const away = await session(page, page.pi, name, mac);
+		const until = days === 0 ? 0 : Date.now() + days * 86_400_000;
+		const kept = { kind: "until", at: Date.now(), until, answered: 0 };
+		await setMark(page.person, away, "edgardo.machines.snooze", JSON.stringify(kept));
+		await setMark(page.person, away, "edgardo.machines.snoozed", true);
+	}
 	await page.setViewport(DESKTOP);
 	page.render(<Page />);
 	await waitFor(
@@ -375,6 +374,7 @@ async function world(language: string) {
 			assert.equal(document.querySelectorAll("[data-session-status]").length, 20);
 			assert.equal(document.querySelectorAll("[data-snooze-back]").length, 15);
 			assert.equal(document.querySelectorAll('[data-session-detail="working"]').length, 5);
+			assert.equal(document.querySelectorAll('[data-session-detail="failed"]').length, 5);
 			assert.ok(document.querySelector("[data-snoozed-count]") !== null);
 			assert.ok(document.querySelector('[data-remote-session="far-2"]') !== null);
 		},
@@ -405,56 +405,38 @@ async function at(page: ComponentPage, size: keyof typeof SIZES) {
 }
 
 for (const language of ["en", "es"]) {
-	it(`keeps every part of a row inside it, whole ⋯ and a name that reads, in ${language}`, async () => {
+	it(`keeps the rule of a row's two lines, in ${language}`, async () => {
 		const page = await world(language);
 		const found: Record<string, string[]> = {};
-		const measure = (where: string, pointed?: Element) => {
-			const wrong = [...fits(pointed), ...halved(), ...collisions(), ...missing(), ...flags()];
-			if (wrong.length > 0) found[where] = wrong.slice(0, 60);
-		};
 		for (const size of ["1440", "390", "320"] as const) {
 			await at(page, size);
-			measure(size);
-			const style = document.head.appendChild(document.createElement("style"));
-			style.textContent = LOOKS_GRID;
-			measure(`${size} with Quiet look's grid`);
-			style.remove();
-			if (size !== "1440") continue;
-			for (const name of [
-				"cart totals at level 1",
-				"checkout at level 3",
-				"basket at level 5",
-				"labels at level 2",
-			]) {
-				const link = page.screen.getByRole("link", { name: new RegExp(`^Fix the ${name}`) });
-				const row = link.closest(ROWS)!;
-				/** The signs of the row's end that are seen: none of them goes for the pointer. */
-				const there = () =>
-					[
-						...row.querySelectorAll("[data-pull-badge] svg, [data-session-status] svg, [data-snooze-back] svg"),
-					].filter((sign) => seen(sign, sign.getBoundingClientRect(), "", sign) !== undefined).length;
-				await page.user.hover(document.body);
-				const before = there();
-				await page.user.hover(link);
-				measure(`pointed at ${name}`, row);
-				if (there() < before) found[`gone under the pointer: ${name}`] = [`${before} → ${there()}`];
+			for (const grid of [false, true]) {
+				const style = document.head.appendChild(document.createElement("style"));
+				style.textContent = grid ? LOOKS_GRID : "";
+				const wrong = [...broken(), ...halved(), ...collisions()];
+				if (wrong.length > 0) found[`${size}${grid ? " with Quiet look" : ""}`] = wrong.slice(0, 40);
+				style.remove();
 			}
-			await page.user.hover(document.body);
 		}
+		// Pointed at: ⋯ takes the time's place, and nothing else moves, shrinks or appears.
 		await at(page, "1440");
-		// One level in, on a desktop, the signs that stay are all there.
-		for (const row of rows()) {
-			if (row.closest("[data-level]")?.getAttribute("data-level") !== "1") continue;
-			for (const sign of row.querySelectorAll(
-				"[data-pull-badge] svg, [data-checks], [data-session-status] svg, [data-snooze-back] svg",
-			))
-				if (seen(sign, sign.getBoundingClientRect(), "", sign) === undefined)
-					found[`a sign gone: ${row.textContent}`] = ["hidden"];
+		for (const row of rows().filter((each) => each.matches("[data-machine-session]"))) {
+			row.scrollIntoView({ block: "center" });
+			await page.user.hover(document.body);
+			const before = places(row);
+			await page.user.hover(row.querySelector("a[data-coding-row]")!);
+			const after = places(row);
+			const name = nameOf(row).textContent;
+			if (after !== before) found[`moved under the pointer: ${name}`] = [before, after];
+			const wrong = [...(timeOf(row) !== null && shown(timeOf(row)) ? ["the time beside ⋯"] : []), ...broken(row)];
+			if (wrong.length > 0) found[`pointed at ${name}`] = wrong.slice(0, 5);
+			if (Object.keys(found).length > 6) break;
 		}
 		assert.deepEqual(found, {});
 		// The machine is named in full to a pointer and to a screen reader, however little of it is seen.
 		const machine = document.querySelector(`[data-on-machine="${UPSTAIRS}"]`)!;
 		assert.deepEqual([machine.textContent, machine.getAttribute("title")], [UPSTAIRS, UPSTAIRS]);
+		await page.loaded();
 	});
 }
 
@@ -462,14 +444,17 @@ for (const size of ["1440", "390", "320"] as const) {
 	it(`opens the session by a press on any part of its row, ${size} px wide`, async () => {
 		const page = await world("en");
 		await at(page, size);
+		const snoozed = () => document.querySelector("[data-snoozed-count]")?.getAttribute("data-snoozed-count");
+		const before = snoozed();
 		const { kinds, wrong } = await presses(page);
-		assert.deepEqual(wrong.slice(0, 60), []);
-		// On a desktop ⋯ has the time's place while the row is pointed at: only a row without ⋯, another Pi's, has its
-		// time to press.
-		const there = PARTS.split(", ").filter((kind) => size !== "1440" || kind !== "[data-coding-session-time]");
-		if (size === "1440") kinds.delete("[data-coding-session-time]");
+		assert.deepEqual(wrong.slice(0, 12), []);
+		// On a desktop ⋯ has the time's and the date's place while the row is pointed at.
+		const there = KINDS.filter(
+			(kind) => size !== "1440" || !["[data-coding-session-time]", "[data-snoozed-until]"].includes(kind),
+		);
 		assert.deepEqual([...kinds].sort(), there.sort(), "every kind of part was pressed");
 		await page.loaded();
+		assert.equal(snoozed(), before, "no press brought a session back");
 	});
 }
 
@@ -508,7 +493,7 @@ it("keeps the words of a row of a machine out of reach readable, in light and da
 			.find((each) => each.textContent!.startsWith("Fix the prices"))!;
 		const words = [
 			...row.querySelectorAll("[data-coding-row-name], [data-on-machine] > span, [data-coding-session-time]"),
-		];
+		].filter((each) => each.getClientRects().length > 0);
 		assert.equal(words.length, 3);
 		const low = words.map((each) => [each.textContent, contrast(each)] as const).filter(([, at]) => at < 4.5);
 		assert.deepEqual(low, [], scheme);
