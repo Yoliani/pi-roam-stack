@@ -21,6 +21,7 @@ They need Pi Roam 1.10.0 or newer.
 | [Annotations](plugins/pi-roam-annotations/README.md) | Comment on passages of any messages in a chat, and send all your comments with your next message | |
 | [Council](plugins/pi-roam-council/README.md) | Put a question to several models at once: they answer alone, read each other without names, and you get what they agree on and what stays disputed | |
 | [File previews](plugins/pi-roam-file-previews/README.md) | See attached files in the message box and in the chat: pictures, a frame of a video, the first lines of texts, and a card for the rest | |
+| [Chat titles](plugins/pi-roam-chat-titles/README.md) | A model writes a short title for each new chat, in place of its first message | [@pingdotgg](https://github.com/pingdotgg) |
 | [Checklist](plugins/pi-roam-checklist/README.md) | The steps an agent works through, always in reach above the message box; you add, change and tick off steps too | [@utsengar](https://github.com/utsengar) |
 | [Vision](plugins/pi-roam-vision/README.md) | Agents whose model can't see pictures ask one that can, about a screenshot or an attached picture | [@thelaggingway](https://github.com/thelaggingway) |
 | [Generative UI](plugins/pi-roam-genui/README.md) | Agents answer with tables, forms, choices and a panel you can use, drawn in the chat | [@T3-Venture-Labs-Limited](https://github.com/T3-Venture-Labs-Limited), [@omdsh-dev](https://github.com/omdsh-dev) |
