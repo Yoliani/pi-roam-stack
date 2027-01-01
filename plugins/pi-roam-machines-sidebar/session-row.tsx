@@ -163,7 +163,7 @@ function endLineOf(Time: LineOf, to: To, listed: boolean) {
  * found no room. A press on it is a press on the row. Neither the keyboard nor a screen reader meets it: they have the
  * row's link and the words.
  */
-function Hit({ to, says }: { readonly to: To; readonly says: (hit: Element) => string }) {
+export function Hit({ to, says }: { readonly to: To; readonly says: (hit: Element) => string }) {
 	return (
 		// biome-ignore lint/a11y/useAnchorContent: empty and hidden, the row's link says it all.
 		<a
@@ -189,7 +189,7 @@ function Hit({ to, says }: { readonly to: To; readonly says: (hit: Element) => s
 }
 
 /** What the words beside the tooltip's link say, each by its own tooltip where it has one. */
-const partsOf = (hit: Element) =>
+export const partsOf = (hit: Element) =>
 	[...(hit.parentElement?.children ?? [])]
 		.filter((part) => part !== hit)
 		.map((part) => {

@@ -119,7 +119,9 @@ it("shows another Pi's project as a folder, and opens it and its sessions in thi
 	// It and its sessions open in this page's own address, never by a new tab or another origin (the Mac app opens
 	// another window for those).
 	const links = [...(under("harbour")?.querySelectorAll<HTMLAnchorElement>("a[href*='modal=']") ?? [])];
-	assert.equal(links.length, 2);
+	// The project and its failed session; that one's second line has its link once more, for the pointer alone.
+	assert.equal(links.filter((link) => !link.hasAttribute("data-hit")).length, 2);
+	assert.equal(links.length, 3);
 	for (const link of links) {
 		assert.equal(link.origin, location.origin);
 		assert.equal(link.target, "");

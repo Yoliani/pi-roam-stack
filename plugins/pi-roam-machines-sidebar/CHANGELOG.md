@@ -16,6 +16,8 @@
   in the deepest rows of a narrow list the other signs go too. The tooltip and a screen reader keep what is gone.
 - **A press anywhere on a row opens it**, on either line, with the mouse or a finger and with the usual modifier keys. A
   pull request is still its own link.
+- Pointing straight at a row's second line shows ⋯ as pointing at its first does, and a press on the second line of
+  another Pi's session opens it.
 - A row of a machine out of reach steps back by its name's colour, not by fading, so its words read at 4.5:1.
 - Pointed at, ⋯ takes the time's place.
 - **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its

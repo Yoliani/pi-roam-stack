@@ -878,6 +878,15 @@
 		> [data-coding-session-time] {
 		visibility: hidden;
 	}
+
+	/* Pi shows ⋯ for a pointer on its own line only. The second line stands beside that one: the same for it. */
+	.session.session.session:hover > :has(> [data-coding-row]) :has(> [data-coding-more]) {
+		opacity: 1;
+	}
+
+	.session.session.session:hover > :has([data-coding-more]) :is([data-coding-session-time], [data-snoozed-until]) {
+		visibility: hidden;
+	}
 }
 
 /* A project's row end: what matters most inside while folded, how many sessions it holds, and its fold sign. */
