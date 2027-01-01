@@ -136,11 +136,14 @@ it("draws one session's change in its own row alone, and says a count only of a 
 	assert.ok(rowOf(chat) !== null);
 	const place = () => document.querySelector(`[data-machine-place="${shop}"]`)!;
 	// Open, it says no count: its sessions are in sight.
-	assert.equal(place().querySelector(":scope > :first-child")!.textContent, "Shop");
+	const first = () => place().querySelector(":scope > [data-two-lines] > :first-child")!;
+	const second = () => place().querySelector(":scope > [data-two-lines] [data-second-line]")!.textContent;
+	assert.equal(first().textContent, "Shop");
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Shop" }));
 	await waitFor(() => assert.ok(rowOf(cart) === null));
 	// Folded: the sign of what matters most inside, then how many it holds.
 	assert.ok(place().querySelector('[data-inside="working"]') !== null);
-	assert.equal(place().textContent, "Shop1");
+	assert.equal(first().textContent, "Shop1");
+	assert.equal(second(), "1 chat · shop");
 	await page.loaded();
 });

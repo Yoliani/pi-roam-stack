@@ -30,6 +30,7 @@ import { useRemoteList } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
 import { Hit, partsOf } from "./session-row.tsx";
 import { StateSign } from "./state-sign.tsx";
+import { TwoLines } from "./two-lines.tsx";
 
 /** The other Pi's sessions and projects under one machine; `slot` keeps its projects' folds. */
 export function RemoteMachineSessions({
@@ -192,7 +193,7 @@ export function Project({
 	readonly level?: number;
 	/** Whether a "+" at its row's end opens its start screen. */
 	readonly adds?: boolean;
-	readonly project: Pick<RemoteProject, "id" | "name">;
+	readonly project: Pick<RemoteProject, "id" | "name" | "folder">;
 	/** Its sessions and those of the projects inside it, whose state a dot says while it is folded. */
 	readonly inside: readonly RemoteSession[];
 	readonly slot: string;
@@ -206,45 +207,56 @@ export function Project({
 	const status = (["failed", "working"] as const).find((each) => inside.some((session) => session.status === each));
 	return (
 		<div data-remote-project={project.id}>
-			<div className={folds ? `${styles.remoteRow} ${styles.remoteFolder}` : styles.remoteRow} style={depth(level)}>
-				{folds ? (
-					<IconButton
-						aria-expanded={open}
-						aria-label={open ? t("collapse", project.name) : t("expand", project.name)}
-						className={styles.remoteFold}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => setOpen(!open)}
-					>
+			<TwoLines chats={inside.length} folder={project.folder} href={href} project={project.id}>
+				<div
+					className={folds ? `${styles.remoteRow} ${styles.remoteFolder}` : styles.remoteRow}
+					style={depth(level)}
+				>
+					{folds ? (
+						<IconButton
+							aria-expanded={open}
+							aria-label={open ? t("collapse", project.name) : t("expand", project.name)}
+							className={styles.remoteFold}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setOpen(!open)}
+						>
+							<span className={styles.remoteFolderIcon}>
+								<ProjectIcon project={project.id} />
+							</span>
+							<span className={styles.chevron}>
+								<KeyboardArrowDownIcon />
+							</span>
+						</IconButton>
+					) : (
 						<span className={styles.remoteFolderIcon}>
 							<ProjectIcon project={project.id} />
 						</span>
-						<span className={styles.chevron}>
-							<KeyboardArrowDownIcon />
-						</span>
-					</IconButton>
-				) : (
-					<span className={styles.remoteFolderIcon}>
-						<ProjectIcon project={project.id} />
-					</span>
-				)}
-				<OpenLink current={current} href={href} name={project.name} />
-				{open || status === undefined ? null : (
-					<span aria-label={t(status)} className={styles.dot} data-inside={status} role="img" title={t(status)} />
-				)}
-				<ProjectMenu project={project} />
-				{adds ? (
-					<IconButton
-						aria-label={t("newIn", project.name)}
-						className={styles.remoteNew}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => navigate(href)}
-					>
-						<AddIcon />
-					</IconButton>
-				) : null}
-			</div>
+					)}
+					<OpenLink current={current} href={href} name={project.name} />
+					{open || status === undefined ? null : (
+						<span
+							aria-label={t(status)}
+							className={styles.dot}
+							data-inside={status}
+							role="img"
+							title={t(status)}
+						/>
+					)}
+					<ProjectMenu project={project} />
+					{adds ? (
+						<IconButton
+							aria-label={t("newIn", project.name)}
+							className={styles.remoteNew}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => navigate(href)}
+						>
+							<AddIcon />
+						</IconButton>
+					) : null}
+				</div>
+			</TwoLines>
 			{open ? (
 				<div className={styles.nest} data-level={level + 1} style={depth(level + 1)}>
 					{children}

@@ -5,13 +5,14 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 - **A project stands once**, though several machines have it in different folders, and folds open to its sessions from all of them. Two projects are the same when their folders have the same git remote (`origin`), else when they have the same name. When both remotes are known and differ, or a name fits several, they stay apart. So do two projects of one Pi that you gave different names. A remote is read from the files in `.git`; nothing is run, and a password in its address goes no further than the server.
 - **Machines and folders…** in a project's menu says where it lives. Put one apart there if it is another project, or choose one that is the same. What you say goes before every rule, and holds for you alone.
 - **Icon and colour…** in a project's menu makes it easy to find: one of 107 icons, an emoji or one or two letters, and
-  one of ten colours, each without the other if you like. See [Icons and colours](#icons-and-colours).
+  one of ten colours, each without the other if you like. The same window takes a **description**, what the project is for.
+  See [Icons and colours](#icons-and-colours).
 - **A project can stand inside another**: one made there in Pi, or one that you alone show there. See
   [Projects inside projects](#projects-inside-projects).
 - **Chats** are the sessions in no project, from every machine, the newest first.
 - **A session's first line** has its state sign, its name, its time and ⋯. A **second, quiet line** stands under it when the session waits for your answer, has a pull request, is back from its snooze, works or failed, and says, in this order: **Needs you** (the question is in the tooltip), what it does now or why it failed (its steps and how long the run has taken are in the tooltip), its pull request, **Back**, and the machine it runs on when that isn't this device, by its name in Pi's list (offline, with a sign and the row quieter). A row with no second line says its machine on the first one. A row never has more than two lines, and its height doesn't change with the window or the pointer.
 - **Where the second line has too little room**, the machine goes first, then the word of **Back**, then the count of other pull requests, then what it does is cut by its ellipsis. **Needs you** stays whole: in the deepest rows of a narrow list the sign of **Back**, the pull request's number and then its sign go too. Signs are seen whole or not at all, and the tooltip and a screen reader keep what is gone. A press anywhere on either line opens the session, but on its pull request and ⋯, which are their own. Pointed at, ⋯ takes the time's place, or a return date's, and nothing else moves. Grouped by machine there is no machine word: the group says it. An archived session of this Pi has none either, as Pi doesn't say where it worked; once restored it stands as the rest.
-- **A project's row** shows its icon and colour, its name and its fold sign; folded, also the sign of what matters most inside and how many sessions it holds. Projects inside projects and their sessions stand under a thin line, one step of `--c-indent` per level.
+- **A project's row** is two lines beside its picture, which is as high as both: its icon and colour, emoji or letters, or without a choice a folder on a grey tile, never its first letter. On the first line stand its name and, at the end, its fold sign; folded, also the sign of what matters most inside and how many sessions it holds. Under the name one quiet line has the description you wrote, else how many chats it holds and its folder's name (a scratch project has no folder). Where it is cut, its tooltip has it whole. Projects inside projects have the same form, and stand with their sessions under a thin line, one step of `--c-indent` per level. A row is `--c-row-two` high and keeps its height under the pointer.
 - **Projects and Chats fold**, each by a press on its heading. See [Folding Projects and Chats](#folding-projects-and-chats).
 - A project's documents stand above its sessions, as in Pi's own tree; the layers button at the sidebar's foot hides them. All else in a project is in its Settings, in its menu.
 - **"12 older"** ends each list: the sessions settled for longer, then the archived ones, of every machine. A press on an archived one restores and opens it. One of another machine's Pi is restored there, over the connection its panel uses, so that Pi must be signed in to Radius; else it says so. Of another Pi the newest 200 archived are listed, of this one the newest 1,000. Archived projects are in a line of their own at the end of Projects.
@@ -119,13 +120,16 @@ There are two ways, and a project's menu says which one it is:
 
 ![The sidebar with projects that have icons and colours, light and dark, and the window that sets them](docs/looks.png)
 
-- A choice is kept and shown at once, for you alone, on each of your devices. **Reset** brings the folder back.
+- A choice is kept and shown at once, for you alone, on each of your devices. **Reset** brings the folder back and leaves the description.
+- **The description** (up to 200 characters) stands under the project's name. It is kept beside the looks, under a key of
+  its own (`edgardo.machines.descriptions`), so a version before 0.10.0 reads the looks as before. A project on several
+  machines shows the first one its projects have.
 - **A project on several machines has one look.** When you join two that each have one, the row shows the look of the
   project it takes its name from, this Pi's own first. The other keeps its look and has it again once put apart. One that
   had none keeps the row's when it is put apart.
 - **A project with an icon or a colour stands on a tile** of `--c-tile` in that colour, two tones of it with the picture
   in white, the same in every theme. Without a colour the tile is grey. A colour without an icon gives a folder on the
-  tile. A project with neither keeps the plain folder.
+  tile. A project with neither has the folder on the grey tile in its row of two lines, and the plain folder elsewhere.
 - **It shows** on the project's row here, grouped by machine, under All places and at the head of its menu on a phone; in
   New's choice of a project, but for the project already chosen, which has its check mark; and in the title bar while the
   sidebar is out of view.
@@ -168,6 +172,27 @@ hands the same on to the component `edgardo.machines.start-location` (`new-elsew
 `LocationCommandProps`. Another plugin gives it with `componentOf`; `onChange` with a place on another machine opens that
 machine's Pi. This repository's Sandboxes uses it.
 
+A phone app's server asks for a person's project looks through the remote contract `edgardo.machines.project-looks`,
+version 1 (`project-looks.ts`). Only a signed-in person is let in on it, and no id of a person is passed: server code
+holds it from an object that serves that person, with `ctx.get` in a method or `self.get` in its factory, and gets that
+person's looks and nobody else's. Declare it by name and version, with the same members.
+
+```ts
+params: {}, hostAddress: () => Server(), admission: obj({ person: PersonId }),
+state: { looks: arr(obj({ project: str(), icon: str(), color: str(), description: str(), shape: str(), box: str() })) }
+```
+
+`looks` is all the person keeps, live, a project with a description alone too. `project` is the project's id on its own
+Pi. `icon` is `icon:<name>`, `emoji:<one>`, `letters:<up to two>` or `""`, which is a folder, as is a project that isn't
+listed. `color` is `red`, `orange`, `yellow`, `olive`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink` or `""`.
+With `icon:<name>`, `shape` is its outline as an SVG path and `box` that path's view box; else both are `""`. A row that
+joins several projects takes icon and colour from the first of its ids that has either, and the description from the
+first that has one.
+
+The tile as the sidebar paints it: corners of 28.5 %, a gradient from `oklch(0.66 C H)` at the top to
+`oklch(0.52 C H)`, C 0.13 with a colour and 0 without, H red 18, orange 48, yellow 85, olive 118, green 152, teal 195,
+blue 240, indigo 275, purple 310, pink 350; the picture white, 68 % of the tile.
+
 ## With Quiet look
 
 Quiet look's Activity, a row of counts under Search, shows beside **Projects** and **Chats**: what needs you, what
@@ -185,7 +210,8 @@ Activity while grouped.
 
 40 of the icons are Pi's own, from its public API. The other 67 are of the same family, Google's Material Symbols Outlined
 (Apache License 2.0, `licenses/material-symbols.txt`), as Elanor packages them: `icon-paths.ts`, made by
-`node scripts/icon-paths.ts`, which lists their names. A name in `icon-words.ts` and a line in `icons.tsx` add one more.
+`node scripts/icon-paths.ts`, which lists their names. The same script makes `icon-shapes.ts`, every icon's outline for
+`project-looks.ts`. A name in `icon-words.ts` and a line in `icons.tsx` add one more.
 `LOOKS=1 npm run shots -- [folder]` takes the pictures and prints each colour's contrast; `FOLDS=1` takes those of folded
 headings, and `ROWS=1` those of every state a row has.
 

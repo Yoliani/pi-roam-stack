@@ -6,7 +6,8 @@ import { admitOwner, serveMarks, serveSelections, Things } from "@earendil-works
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { LastLists, serveLastLists } from "./last-lists.ts";
-import { AllPlaces, ByMachine, Inside, Joined, Looks } from "./preferences.ts";
+import { AllPlaces, ByMachine, Descriptions, Inside, Joined, Looks } from "./preferences.ts";
+import { serveProjectLooks } from "./project-looks.ts";
 import { RemoteSessions } from "./remote.ts";
 import { serveRelay } from "./remote-relay.ts";
 import { readRemotePi } from "./remote-server.ts";
@@ -20,7 +21,8 @@ export default defineFacet((host, self) => {
 	serveRelay(host);
 	serveRepos(host);
 	serveLastLists(host);
-	self.contribute(Preferences, [ByMachine, AllPlaces, Joined, Looks, Inside]);
+	serveProjectLooks(host);
+	self.contribute(Preferences, [ByMachine, AllPlaces, Joined, Looks, Descriptions, Inside]);
 	host.serve(
 		RemoteSessions,
 		({ workspace, machine }, _principal, _admitted, self) => {

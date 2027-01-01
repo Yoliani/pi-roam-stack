@@ -89,6 +89,25 @@
 	letter-spacing: normal;
 }
 
+/* In a row of two lines the tile is as high as both (`machines.module.css`), and what is on it larger. */
+.look.large {
+	font-size: 0.8125rem;
+}
+
+.look.large[data-shape="emoji"] {
+	font-size: 1.125rem;
+}
+
+@media (width < 48rem) {
+	.look.large {
+		font-size: 0.9375rem;
+	}
+
+	.look.large[data-shape="emoji"] {
+		font-size: 1.375rem;
+	}
+}
+
 /* Without hover Pi shows a row's fold in place of its icon. One the person chose stays, its fold small before it. */
 @media (hover: none) {
 	[data-coding-fold]:has([data-project-look]) > :first-child {

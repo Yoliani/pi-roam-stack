@@ -71,7 +71,7 @@ async function opened() {
 		assert.deepEqual(sessionsUnder("This device"), [s1]);
 		assert.deepEqual(sessionsUnder("harbour"), [s2]);
 		// The Pi on another machine lists its sessions under that machine, with the project each is in.
-		assert.match(under("harbour")?.textContent ?? "", /ElsewhereRemote one/);
+		assert.match(under("harbour")?.textContent ?? "", /Elsewhere1 chatRemote one/);
 	});
 	await page.loaded();
 	return { page, mac, vps, shop, s1, s2 };
@@ -121,7 +121,7 @@ it("shows another Pi's project as a folder, and opens it and its sessions in thi
 	const links = [...(under("harbour")?.querySelectorAll<HTMLAnchorElement>("a[href*='modal=']") ?? [])];
 	// The project and its failed session; that one's second line has its link once more, for the pointer alone.
 	assert.equal(links.filter((link) => !link.hasAttribute("data-hit")).length, 2);
-	assert.equal(links.length, 3);
+	assert.equal(links.length, 4);
 	for (const link of links) {
 		assert.equal(link.origin, location.origin);
 		assert.equal(link.target, "");

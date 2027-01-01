@@ -85,6 +85,7 @@ import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selec
 import { Nothing, SnoozedGroup, SnoozeKeeper } from "./snooze-group.tsx";
 import { PINNED, useListed, useSnoozes } from "./snooze-store.ts";
 import { StateSign } from "./state-sign.tsx";
+import { TwoLines } from "./two-lines.tsx";
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
 /** `onShows`: whether the groups by machine show or are about to, `false` otherwise. One function for the page's life. */
@@ -543,10 +544,13 @@ export function Place({
 	// A place the reader only passes through has no fold: its sessions always show.
 	const shown = open || !folds || line === undefined || line.presence.kind === "inert";
 	const end = useMemo(
-		(): PlaceEnd => ({ count: within.length, folded: !shown, rows: within, statuses }),
+		(): PlaceEnd => ({ count: within.length + (statuses?.length ?? 0), folded: !shown, rows: within, statuses }),
 		[within, shown, statuses],
 	);
 	const isPlace = line !== undefined && line.presence.kind !== "inert";
+	const isProject = isPlace && line.workspaceKind === Project.name;
+	const location = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
+	const app = line === undefined ? null : <RailRowView model={model} row={line} />;
 	return (
 		<div
 			className={row === undefined ? undefined : onNew === undefined ? styles.project : styles.withAction}
@@ -555,7 +559,18 @@ export function Place({
 		>
 			{line === undefined ? null : (
 				<PlaceEnds.Provider value={end}>
-					<RailRowView model={model} row={line} />
+					{isProject ? (
+						<TwoLines
+							chats={within.length + (statuses?.length ?? 0)}
+							folder={location?.kind === "folder" ? location.location.folder : undefined}
+							href={model.linkOf(line)}
+							project={place}
+						>
+							{app}
+						</TwoLines>
+					) : (
+						app
+					)}
 				</PlaceEnds.Provider>
 			)}
 			{shown || isPlace ? null : (

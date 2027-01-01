@@ -173,7 +173,9 @@ export function Hit({ to, says }: { readonly to: To; readonly says: (hit: Elemen
 			href={to.href}
 			// Over the second line it is beside the app's line, whose menu a right click still means.
 			onContextMenu={(event) => {
-				const row = event.currentTarget.closest("[data-session-row]")?.querySelector("a[data-coding-row]");
+				const row = event.currentTarget
+					.closest("[data-session-row], [data-two-lines]")
+					?.querySelector("a[data-coding-row]");
 				if (row == null || row.parentElement?.contains(event.currentTarget)) return;
 				event.preventDefault();
 				const { clientX, clientY } = event;

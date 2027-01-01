@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.test-app",
+	"version": "1.0.0",
+	"title": "Test app",
+	"description": "Stands for the server of a phone app: another plugin's server code that asks for a person's project looks.",
+	"requires": ["pi.preferences"]
+}

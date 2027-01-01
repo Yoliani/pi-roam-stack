@@ -72,3 +72,39 @@ export function iconOfText(text: string): string {
 	const letters = parts.filter((part) => /^[\p{L}\p{N}]/u.test(part) && part.length <= 4).slice(0, 2);
 	return letters.length === 0 ? "" : `letters:${letters.join("")}`;
 }
+
+// A project's description, what the person wrote it is for. It is kept apart from the look, under a key of its own, so
+// that a version without descriptions reads the looks as it did. A row takes the description of the first of its
+// projects that has one.
+
+export type Described = { readonly project: string; readonly description: string };
+
+/** The longest description. */
+export const DESCRIPTION_MAX = 200;
+
+/** The description of the row that stands for `projects`; `""`: none. */
+export function descriptionOf(kept: readonly Described[], projects: readonly string[]): string {
+	for (const project of projects) {
+		const found = kept.find((each) => each.project === project);
+		if (found !== undefined && found.description !== "") return found.description;
+	}
+	return "";
+}
+
+/** What is kept once all of `projects` have `description`. */
+export function withDescription(
+	kept: readonly Described[],
+	projects: readonly string[],
+	description: string,
+): Described[] {
+	const others = kept.filter(({ project }) => !projects.includes(project));
+	const theirs = description === "" ? [] : projects.map((project) => ({ project, description }));
+	return [...others, ...theirs].slice(-MOST);
+}
+
+/** What is kept before one of `projects` leaves their row: those with no description of their own keep the row's. */
+export function describedBeforeApart(kept: readonly Described[], projects: readonly string[]): readonly Described[] {
+	const description = descriptionOf(kept, projects);
+	const without = projects.filter((project) => descriptionOf(kept, [project]) === "");
+	return description === "" || without.length === 0 ? kept : withDescription(kept, without, description);
+}

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.0]
+
+- **A project stands in two lines** beside a picture as high as both: its name, with the signs it had at the end, and
+  under it one quiet line. Without an icon or colour it has a folder on a grey tile.
+- **Give a project a description** in its **Icon and colour…** window. Without one the line says how many chats it holds
+  and its folder's name. Looks are kept as before; descriptions have a key of their own.
+- The count at a folded project's end has the sessions of other machines too.
+- Other plugins' server code, such as a phone app's, can ask for a person's project icons, colours and descriptions
+  (`edgardo.machines.project-looks`), as that person.
+
 ## [0.9.0]
 
 - **The sidebar in the shape of design C.** A session's first line has its state sign, its name, its time and ⋯. A

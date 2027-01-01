@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-machines",
-	"version": "0.9.0",
+	"version": "0.10.0",
 	"description": "The coding app's sidebar as projects and chats, from every machine: the same project on several machines is one, and folds open to its sessions wherever they run. Grouping by machine and the usual tree of places are a preference away.",
 	"keywords": [
 		"pi-roam-plugin"
