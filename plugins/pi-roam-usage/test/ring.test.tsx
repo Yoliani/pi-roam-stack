@@ -20,15 +20,26 @@ it("shows Claude Code at first, then the agent chosen in the panel, also the nex
 	assert.deepEqual([ring()?.dataset.tone, left()], ["negative", "8"]);
 	assert.ok(document.querySelector("[data-usage-other]") === null, "no other agent is nearly out");
 	await page.loaded();
+	assert.equal(claude.textContent, "8%");
 	claude.focus();
 	await page.user.keyboard("{Enter}");
 	await waitFor(() => assert.ok(document.querySelector("[data-usage-panel]") !== null));
 	await page.loaded();
-	await page.user.click(document.querySelector("[data-usage-show=antigravity]") as Element);
+	const pick = (agent: string) => document.querySelector<HTMLElement>(`[data-usage-show=${agent}]`);
+	assert.deepEqual(
+		[pick("claude")?.textContent, pick("antigravity")?.textContent],
+		["On the ring", "Put on the ring"],
+	);
+	assert.match(document.querySelector("[data-usage-panel]")?.textContent ?? "", /read just now/);
+	const antigravity = pick("antigravity") as HTMLElement;
+	await page.user.click(antigravity);
 	const label = "Usage limits: Antigravity, Gemini · Weekly, 38% left. Claude Code: 8% left";
 	await waitFor(() => assert.equal(ring()?.getAttribute("aria-label"), label));
 	assert.deepEqual([ring()?.dataset.tone, left()], ["neutral", "38"]);
 	assert.ok(document.querySelector("[data-usage-other]") !== null, "Claude Code is nearly out");
+	await waitFor(() => assert.equal(antigravity.getAttribute("aria-pressed"), "true"));
+	assert.ok(document.activeElement === antigravity, "the press keeps the focus where it was");
+	assert.equal(pick("claude")?.getAttribute("aria-pressed"), "false");
 	await page.loaded();
 	page.render(null);
 	page.render(<UsageInFoot frame={OPEN} />);

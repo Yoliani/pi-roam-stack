@@ -1,6 +1,7 @@
-// The ring's place: the foot of the coding app's sidebar, just before Inbox, in the open sidebar, the collapsed one and a
-// phone's drawer. The foot is Pi's (or another plugin's): it is read from the page's registry first, and only once it is
-// there is this one contributed around it. It has no slot of its own, so the ring gets an element in its row.
+// The ring's place: the foot of the coding app's sidebar, at its start (the top of the collapsed one), with Inbox and
+// Settings at the other end; in a phone's drawer too. The foot is Pi's (or another plugin's): it is read from the page's
+// registry first, and only once it is there is this one contributed around it. It has no slot of its own, so the ring
+// gets an element in its row.
 //
 // While no foot has the ring (a page without the sidebar, a foot of another kind, or one that wins over this), the title
 // bar's button is the way in (`useFootShown`).
@@ -37,7 +38,7 @@ export function ringInFoot(
 	});
 }
 
-/** What the ring stands before, the first of these there is. */
+/** The foot's own controls: the first of these there is names the row the ring goes first in. */
 const NEXT = ["[data-coding-inbox-entry]", "[data-coding-things-switch]", "[data-coding-pi-settings]"];
 
 export function around(Foot: ComponentType<FootProps>, Ring: ComponentType<{ readonly frame: RailFootFrame }>) {
@@ -52,8 +53,9 @@ export function around(Foot: ComponentType<FootProps>, Ring: ComponentType<{ rea
 		// Each time: the foot draws its controls anew as the sidebar collapses, and Inbox may come later.
 		useLayoutEffect(() => {
 			const next = NEXT.map((name) => root?.querySelector(name)).find((element) => element != null);
-			if (next != null && slot.nextSibling !== next) next.before(slot);
-			setPlaced(next != null);
+			const row = next?.parentElement;
+			if (row != null && row.firstChild !== slot) row.prepend(slot);
+			setPlaced(row != null);
 		});
 		useLayoutEffect(() => {
 			if (!placed) return;
