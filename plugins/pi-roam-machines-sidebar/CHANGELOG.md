@@ -22,8 +22,8 @@
 - Pointed at, ⋯ takes the time's place.
 - **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its
   date alone, the hour in the tooltip.
-- **Snoozed** rows say where the time stands when each one comes back. **Bring back now** is in the row's menu alone, so
-  that no single press on a row brings a session back. A session back from its snooze says **Back** on its second line.
+- **Snoozed** rows say where the time stands when each one comes back. **Bring back now** is in the row's menu alone, no
+  longer a button on the row. Opening a snoozed session still ends its snooze. A session back from its snooze says **Back** on its second line.
 - The words **Working**, **Waiting**, **Failed** and **New answer** under a name give way to the state signs, and an
   answer's text or a question no longer takes a line of its own.
 - **Quiet look's Activity shows again** beside Projects and Chats; it counts this Pi's sessions. Grouped by machine it
