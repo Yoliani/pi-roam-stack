@@ -28,6 +28,7 @@ import { ProjectMenu } from "./project-menu.tsx";
 import type { RemoteProject, RemoteSession } from "./remote.ts";
 import { useRemoteList } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
+import { Hit, partsOf } from "./session-row.tsx";
 import { StateSign } from "./state-sign.tsx";
 
 /** The other Pi's sessions and projects under one machine; `slot` keeps its projects' folds. */
@@ -148,6 +149,8 @@ export function RemoteRow({
 			</div>
 			{status === undefined ? null : (
 				<div className={styles.detail} data-session-detail={status} style={depth(level)}>
+					{/* The row's link ends above this line: a press here is a press on the row. */}
+					<Hit says={partsOf} to={{ href, drag: NOTHING }} />
 					<span className={styles.doing}>{t(`status_${status}`)}</span>
 					<MachineLabel machine={machine} />
 				</div>
@@ -155,6 +158,9 @@ export function RemoteRow({
 		</div>
 	);
 }
+
+/** Another Pi's row has nothing of its own to drag but its address, which a link carries by itself. */
+const NOTHING = { current: undefined };
 
 /** The place of the rows while the other Pi is asked for them. */
 function Reading() {
