@@ -656,7 +656,12 @@
 		minmax(
 			min(
 				var(--dots) +
-				max(var(--never), min(var(--want), 100% - var(--lead) - var(--gaps) - var(--dots) - var(--name, 6rem))),
+				max(
+					var(--never),
+					var(--flag) +
+					var(--keep),
+					min(var(--want), 100% - var(--lead) - var(--gaps) - var(--dots) - var(--name, 6rem))
+				),
 				100% -
 				var(--lead) -
 				var(--gaps)
@@ -799,6 +804,20 @@
 	overflow: hidden;
 	max-inline-size: var(--show);
 	margin-inline-start: min(var(--semantic-dimension-space-gap-xx-small), var(--show));
+}
+
+/* A row that needs the person shows it whatever else it has: its flag goes last of all. Where there is no room for all,
+ * Back's sign goes first, then the pull request's glyph and dot. (--keep: ⋯'s place, while the row is pointed at.) */
+.end.end:has(> [data-session-status]) > [data-session-status] {
+	--show: clamp(0px, (100cqw - var(--keep) - var(--flag) + 2px) * 1000, 1rem);
+}
+
+.end.end:has(> [data-session-status]) > [data-pull-badge] {
+	--show: clamp(0px, (100cqw - var(--keep) - var(--flag) - var(--pull) + 1px) * 1000, 30ch);
+}
+
+.end.end:has(> [data-session-status]) > [data-snooze-back] {
+	--show: clamp(0px, (100cqw - var(--keep) - var(--flag) - var(--pull) - var(--back) + 1px) * 1000, 12ch);
 }
 
 /* The machine's word takes what is left, cut by its ellipsis; too little for a letter and that, it goes to its sign. */

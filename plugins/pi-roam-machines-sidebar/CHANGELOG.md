@@ -12,7 +12,8 @@
 - **Nothing leaves a row or lies over anything else**, on a phone or a desktop, and ⋯ stays whole in its place. The
   name keeps 6rem wherever the row can give it. To make room, these go, first to last, each whole: the machine's word,
   then its sign; the words of **Back**; the time, where a flag or **Back** stands; a pull request's other count, then
-  its number; the flag. The tooltip and a screen reader keep what is gone.
+  its number. A row that asks for you keeps its flag to the last: where there is no room for all, **Back**'s sign goes,
+  then the pull request's glyph and dot, and the flag stays. The tooltip and a screen reader keep what is gone.
 - **A press anywhere on a row opens it**, also on the machine, the flag, **Back**, a return time, the time and the
   second line, with the mouse or a finger and with the usual modifier keys.
 - A row of a machine out of reach steps back by its name's colour, not by fading, so its words read at 4.5:1.

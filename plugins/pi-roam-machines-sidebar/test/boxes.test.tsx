@@ -165,11 +165,36 @@ function missing(): string[] {
 			if (right !== undefined && left !== undefined && right.left - left.right < 2)
 				found.push(`the machine and the time run together: ${row.textContent}`);
 		}
-		// Deeper in a narrow list there is no room for them beside any name at all.
-		if (level > (window.innerWidth > 320 ? 3 : 2)) continue;
+		// Deeper in a narrow list there is no room for them beside any name at all; beside a flag, which goes last, they
+		// give way to it.
+		if (level > (window.innerWidth > 320 ? 3 : 2) || row.querySelector("[data-session-status]") !== null) continue;
 		for (const sign of row.querySelectorAll("[data-pull-badge] svg, [data-checks]"))
 			if (seen(sign, sign.getBoundingClientRect(), "", sign) === undefined)
 				found.push(`a pull request's sign gone: ${row.textContent}`);
+	}
+	return found;
+}
+
+/**
+ * A row that needs the person shows it: its flag whole, at every level and width. It is the last to go, so beside Back's sign or a pull request's it is there too, and Back's sign goes before those.
+ */
+function flags(): string[] {
+	const found: string[] = [];
+	const whole = (sign: Element | null) => {
+		if (sign === null) return false;
+		const rect = sign.getBoundingClientRect();
+		const box = seen(sign, rect, "", sign);
+		return box !== undefined && box.right - box.left >= rect.width - 1;
+	};
+	for (const row of rows()) {
+		const flag = row.querySelector("[data-session-status] svg");
+		if (flag === null) continue;
+		const badge = row.querySelector("[data-pull-badge] svg");
+		const back = whole(row.querySelector("[data-snooze-back] svg"));
+		if (!whole(flag)) found.push(`no flag: ${nameOf(row).textContent}`);
+		if (!whole(flag) && (back || whole(badge))) found.push(`signs outlive the flag: ${nameOf(row).textContent}`);
+		if (back && badge !== null && !whole(badge))
+			found.push(`Back outlives the pull request: ${nameOf(row).textContent}`);
 	}
 	return found;
 }
@@ -189,7 +214,7 @@ function widths(name: Element): { whole: number; seen: number } {
 
 /** What gives way to a name, but the signs that stay: a pull request's glyph and dot, Back's sign. */
 const MAY_GO =
-	"[data-on-machine] > span, [data-session-status], [data-snooze-back] > span, [data-pull-badge] > span:not([data-checks]), [data-coding-session-time]";
+	"[data-on-machine] > span, [data-snooze-back] > span, [data-pull-badge] > span:not([data-checks]), [data-coding-session-time]";
 
 /** ⋯ whole in its row, nothing to scroll sideways, and how much of each name is left. */
 function fits(pointed?: Element): string[] {
@@ -384,8 +409,8 @@ for (const language of ["en", "es"]) {
 		const page = await world(language);
 		const found: Record<string, string[]> = {};
 		const measure = (where: string, pointed?: Element) => {
-			const wrong = [...fits(pointed), ...halved(), ...collisions(), ...missing()];
-			if (wrong.length > 0) found[where] = wrong.slice(0, 12);
+			const wrong = [...fits(pointed), ...halved(), ...collisions(), ...missing(), ...flags()];
+			if (wrong.length > 0) found[where] = wrong.slice(0, 60);
 		};
 		for (const size of ["1440", "390", "320"] as const) {
 			await at(page, size);
@@ -416,14 +441,7 @@ for (const language of ["en", "es"]) {
 			}
 			await page.user.hover(document.body);
 		}
-		// On a desktop a row three levels in that asks shows its flag: nothing it has leaves the flag too little room.
 		await at(page, "1440");
-		for (const row of rows()) {
-			const flag = row.querySelector("[data-session-status] svg");
-			if (flag === null || Number(row.closest("[data-level]")?.getAttribute("data-level") ?? 0) > 3) continue;
-			if (seen(flag, flag.getBoundingClientRect(), "", flag) === undefined)
-				found[`no flag: ${nameOf(row).textContent}`] = ["hidden"];
-		}
 		// One level in, on a desktop, the signs that stay are all there.
 		for (const row of rows()) {
 			if (row.closest("[data-level]")?.getAttribute("data-level") !== "1") continue;
@@ -445,7 +463,7 @@ for (const size of ["1440", "390", "320"] as const) {
 		const page = await world("en");
 		await at(page, size);
 		const { kinds, wrong } = await presses(page);
-		assert.deepEqual(wrong.slice(0, 12), []);
+		assert.deepEqual(wrong.slice(0, 60), []);
 		// On a desktop ⋯ has the time's place while the row is pointed at: only a row without ⋯, another Pi's, has its
 		// time to press.
 		const there = PARTS.split(", ").filter((kind) => size !== "1440" || kind !== "[data-coding-session-time]");
