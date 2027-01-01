@@ -10,9 +10,20 @@ import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 
 export function MachineLabel({ machine }: { readonly machine: string | undefined }) {
-	const { t } = useMessages(messages);
 	const at = useLabelled()?.get(machine ?? "");
-	if (at === undefined) return null;
+	return at === undefined ? null : <MachineWord at={at} />;
+}
+
+/** The machine a session's row names, by where its agent works; `undefined`: none. */
+export function useSessionMachine(session: SessionId): Machine | undefined {
+	const location = useConversationLocation(session, undefined);
+	return useLabelled()?.get((location.kind === "ready" ? location.chosen?.machine : undefined) ?? "");
+}
+
+type Machine = NonNullable<ReturnType<typeof useLabelled>> extends ReadonlyMap<string, infer M> ? M : never;
+
+export function MachineWord({ at }: { readonly at: Machine }) {
+	const { t } = useMessages(messages);
 	const words = at.offline ? t("offlineAt", at.name) : at.name;
 	return (
 		// Cut where the row has no room, it stays whole in the tooltip and for a screen reader.
@@ -26,12 +37,6 @@ export function MachineLabel({ machine }: { readonly machine: string | undefined
 			<span>{words}</span>
 		</span>
 	);
-}
-
-/** The label of one of this Pi's own sessions, by where its agent works. */
-export function SessionMachine({ session }: { readonly session: SessionId }) {
-	const location = useConversationLocation(session, undefined);
-	return <MachineLabel machine={location.kind === "ready" ? location.chosen?.machine : undefined} />;
 }
 
 /** A machine that can't be reached now: a ring crossed out, quiet as the word beside it. */

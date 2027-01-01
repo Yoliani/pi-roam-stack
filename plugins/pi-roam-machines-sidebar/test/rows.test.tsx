@@ -38,7 +38,7 @@ it("has a session's pull request at its row's end, before the time, in its one l
 	assert.equal(badge()!.getAttribute("data-working"), "false");
 	// In the row itself, with the time after it, and no second line for it.
 	assert.ok(badge()!.parentElement!.lastElementChild !== badge());
-	assert.match(badge()!.parentElement!.textContent ?? "", /^#1234 \+2(now|\d+[smhd])$/);
+	assert.match(badge()!.parentElement!.textContent ?? "", /^#1234\+1(now|\d+[smhd])$/);
 	assert.ok(lineOf(cart) === null);
 	await facts(cart, { attention: "working" });
 	await waitFor(() => assert.equal(badge()!.getAttribute("data-working"), "true"));
@@ -68,12 +68,41 @@ it("is one line, with a second one only while it works, and a flag while it asks
 	await page.loaded();
 });
 
+it("opens the session by a press on the words over its row's link, which drag as the link does", async () => {
+	const { page, chat } = await world();
+	await ask(chat, "Which bank?");
+	const flag = () => rowOf(chat)!.querySelector<HTMLElement>('[data-session-status="asks"]');
+	await waitFor(() => assert.ok(flag() !== null));
+	await page.loaded();
+	const over = flag()!.parentElement!.querySelector<HTMLAnchorElement>("[data-hit]")!;
+	const link = rowOf(chat)!.querySelector<HTMLAnchorElement>("a[data-coding-row]")!;
+	const carried = (from: Element) => {
+		const dataTransfer = new DataTransfer();
+		from.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+		return [...dataTransfer.types].sort().map((type) => [type, dataTransfer.getData(type)]);
+	};
+	assert.deepEqual(carried(over), carried(link));
+	const box = flag()!.getBoundingClientRect();
+	await page.user.mouse.move({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+	// Its words stand in the tooltip of what lies over them.
+	assert.match(over.title, /Which bank\?/);
+	await page.user.mouse.down();
+	await page.user.mouse.up();
+	await waitFor(() => assert.ok(page.moves.at(-1)?.to.includes(chat) === true));
+	await page.loaded();
+});
+
 it("says under a failed session why it failed", async () => {
 	const { page, cart } = await world();
 	await facts(cart, { attention: "failed", reason: "the_model_gave_no_answer" });
 	await waitFor(() => assert.equal(lineOf(cart)?.getAttribute("data-session-detail"), "failed"));
 	assert.equal(lineOf(cart)?.textContent, "the model gave no answer");
 	assert.ok(rowOf(cart)!.querySelector('[data-session-mark="failed"]') !== null);
+	// A right click under the row's line is still the row's menu.
+	await page.loaded();
+	await page.user.click(lineOf(cart)!.querySelector("[data-hit]")!, "right");
+	await page.screen.findByRole("menuitem", { name: /^Rename/ });
+	await page.user.keyboard("{Escape}");
 	await page.loaded();
 });
 
