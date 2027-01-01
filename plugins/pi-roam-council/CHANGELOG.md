@@ -4,6 +4,7 @@
 
 - Councils in the sidebar has a new shape: a heading that folds, one line for each council with its sign as a tile, and the council on screen filled in.
 - A council that discusses shows the working sign on its line, and on the heading while the list is folded. Folded, the heading also says how many there are.
+- Councils stands above Captains now.
 - A council at work shows as working wherever Pi lists it.
 - A council says **A new answer** on its line until you open the discussion with it, and a sign on the folded heading says so too. Only for you, and only for a council you have asked or read: what was answered before this version stays quiet.
 

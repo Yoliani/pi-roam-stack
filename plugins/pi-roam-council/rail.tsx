@@ -37,11 +37,11 @@ const Open = plugin("edgardo.council").pageSlot<boolean>("councils-open", {
 	stored: { version: 1, schema: bool() },
 });
 
-/** Below the captains (30), above Places (50). */
+/** Above the captains (30), below the secrets (20). */
 export const COUNCILS_SECTION: CodingRailSection = {
 	slot: "body",
 	part: councilPlugin.id("section"),
-	order: 40,
+	order: 25,
 	component: Section,
 };
 
