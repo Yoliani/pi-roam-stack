@@ -1,5 +1,5 @@
-// What says that a reminder is due, wherever its person is in Pi: a row in the sidebar with its words and how many there
-// are. Collapsed, the sidebar has a bell with the count instead; and while neither is in sight (a phone with its drawer
+// What says that a reminder is due, wherever its person is in Pi: a row in the sidebar with its words, since when, and how
+// many there are. Collapsed, the sidebar has a bell with the count instead; and while neither is in sight (a phone with its drawer
 // closed, another app, the row scrolled away) the title bar has that bell. Each only leads to the page: nothing opens by
 // itself, covers what is read or takes the focus.
 
@@ -7,7 +7,7 @@ import { Tooltip } from "@earendil-works/elanor-react";
 import { formatNumber } from "@earendil-works/pi-roam/v1";
 import { type Command, createPortal, useCommand, useLinks, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useState, useSyncExternalStore } from "react";
 import styles from "./automations.module.css";
 import { BellIcon } from "./bell.tsx";
 import { plainly } from "./hidden.ts";
@@ -21,7 +21,7 @@ export const NewReminder: Command = {
 	icon: BellIcon,
 };
 
-type Due = { readonly count: number; readonly first: string; readonly href: string };
+type Due = { readonly count: number; readonly first: string; readonly since: number; readonly href: string };
 
 /** What is due, and the way to it; `undefined`: nothing is. */
 function useDue(): Due | undefined {
@@ -33,6 +33,7 @@ function useDue(): Due | undefined {
 	return {
 		count: due.length,
 		first: due[0].from === null ? due[0].text : plainly(due[0].text),
+		since: due[0].dueAt,
 		href: links.href(page, { kind: "piece", piece: [] }),
 	};
 }
@@ -52,9 +53,11 @@ const watch = (watcher: () => void) => {
 	return () => watchers.delete(watcher);
 };
 
-export function DueRow() {
+/** The reminders' row; while none is due, `otherwise` has the line. */
+export function DueRow({ otherwise }: { readonly otherwise: ReactNode }) {
 	const { t } = useMessages(messages);
 	const due = useDue();
+	const when = useId();
 	const [row, setRow] = useState<HTMLElement | null>(null);
 	/** Where it is in sight: in its row, or in the collapsed sidebar's top. */
 	const [place, setPlace] = useState<"row" | Element | null>(null);
@@ -72,19 +75,25 @@ export function DueRow() {
 		say(1);
 		return () => say(-1);
 	}, [place]);
-	if (due === undefined) return null;
+	if (due === undefined) return otherwise;
+	// Read when the row is drawn: no clock runs for it.
+	const today = new Date(due.since).toDateString() === new Date().toDateString();
 	return (
 		<>
 			<a
+				aria-describedby={when}
 				aria-label={t("dueCount", due.count, due.first)}
-				className={styles.rail}
+				className={`${styles.rail} ${styles.line}`}
 				data-reminders-due={due.count}
 				href={due.href}
 				ref={setRow}
 			>
 				<BellIcon />
-				<span className={styles.dueName}>{due.first}</span>
-				<span className={styles.badge}>{formatNumber(due.count)}</span>
+				<span className={styles.railName}>{due.first}</span>
+				<span className={styles.railWhen} id={when}>
+					{t("railDue", due.since, today)}
+				</span>
+				{due.count > 1 ? <span className={styles.badge}>{formatNumber(due.count)}</span> : null}
 			</a>
 			{place === null || place === "row" ? null : createPortal(<Bell due={due} side="inline-end" />, place)}
 		</>

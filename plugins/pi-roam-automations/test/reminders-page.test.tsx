@@ -147,10 +147,13 @@ it("says in the sidebar what is due and how many, without taking the focus", asy
 	const typing = page.screen.getByRole("textbox", { name: "Typing" });
 	await page.user.type(typing, "Hel");
 	await addReminder(page.person, { text: "Call the bank", when: MONDAYS }, { ago: 2 * HOUR });
-	await page.screen.findByRole("link", { name: "Reminder due: Call the bank" });
+	const one = await page.screen.findByRole("link", { name: "Reminder due: Call the bank" });
+	// One needs no count, and says since when.
+	assert.match(one.textContent ?? "", /^Call the bankdue \S.*$/);
+	assert.ok(!one.textContent?.endsWith("1"));
 	await addReminder(page.person, { text: "Water the plants", when: MONDAYS }, { ago: HOUR });
 	const row = await page.screen.findByRole("link", { name: "2 reminders due, first: Call the bank" });
-	assert.equal(row.textContent, "Call the bank2");
+	assert.match(row.textContent ?? "", /^Call the bankdue .+2$/);
 	assert.ok(document.activeElement === typing);
 	assert.match(row.getAttribute("href") ?? "", /\/w\/[^/]+\/t\//);
 });

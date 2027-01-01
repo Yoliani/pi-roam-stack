@@ -95,8 +95,7 @@
 }
 
 .row:focus-visible,
-.day:focus-visible,
-.railTitle:focus-visible {
+.day:focus-visible {
 	outline: 0.125rem solid var(--semantic-color-focus-halo);
 }
 
@@ -113,17 +112,13 @@
 }
 
 .standing[data-standing="look"],
-.railStanding[data-standing="look"],
-.railLooks,
 .runState[data-run="failed"],
 .why {
 	color: var(--semantic-color-text-negative, var(--semantic-color-text-primary));
 }
 
 .standing[data-standing="asks"],
-.railStanding[data-standing="asks"],
 .standing[data-standing="busy"],
-.railStanding[data-standing="busy"],
 .runState[data-run="waiting"] {
 	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
 }
@@ -303,25 +298,36 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* The sidebar's row, on the coding app's row grid (its `--rail-*` properties): as Archive's, an icon and a name. */
+/* The sidebar's rows, on the coding app's row grid (its `--rail-*` properties) and in design C's sizes, which only a
+ * look sets: a picture, a name, and at the end quiet words or a count. */
 .rail {
 	display: grid;
-	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
+	grid-template-columns: var(--c-tile, 19px) minmax(0, 1fr);
+	grid-auto-columns: auto;
+	grid-auto-flow: column;
 	align-items: center;
-	column-gap: var(--semantic-dimension-space-control-gap-large);
-	min-block-size: var(--semantic-dimension-size-medium);
+	column-gap: var(--c-gap, 8px);
+	min-block-size: var(--c-row, 30px);
 	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
-	border-radius: var(--semantic-dimension-radius-small);
-	color: var(--semantic-color-text-secondary);
+	/* A pill where a look sets rows' height, else Pi's small radius. */
+	border-radius: calc(var(--c-row, calc(var(--semantic-dimension-radius-small) * 2)) / 2);
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
 	text-decoration: none;
 	-webkit-tap-highlight-color: transparent;
 }
 
-.rail svg {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
+/* The picture on its quiet tile. */
+.rail > svg {
+	box-sizing: border-box;
+	inline-size: var(--c-tile, 19px);
+	block-size: var(--c-tile, 19px);
+	padding: calc(var(--c-tile, 19px) * 0.16);
+	/* As a project's tile. */
+	border-radius: 28.5%;
+	background: color-mix(in srgb, var(--semantic-color-text-primary) 8%, transparent);
+	color: var(--semantic-color-icon-primary, var(--semantic-color-text-primary));
 }
 
 .rail:focus-visible {
@@ -338,21 +344,58 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
+/* The line under it: no tile, its name as a session's, close to the row above. */
+.line {
+	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
+	font-weight: normal;
+}
+
+.line > svg {
+	padding: calc(var(--c-tile, 19px) * 0.1);
+	background: none;
+}
+
+.line[data-reminders-due] > svg {
+	color: var(--semantic-color-icon-warning, var(--semantic-color-icon-information));
+}
+
+.line > [data-session-mark] {
+	justify-self: center;
+}
+
 .railName {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.railLooks {
-	color: var(--semantic-color-text-primary);
+.railWhen {
+	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+.railCount {
+	box-sizing: border-box;
+	min-inline-size: 1.125rem;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	border-radius: 1em;
+	background: color-mix(in srgb, var(--semantic-color-text-primary) 8%, transparent);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	line-height: 1.125rem;
+	text-align: center;
 }
 
 @media (width < 48rem) {
 	.rail {
-		min-block-size: var(--semantic-dimension-size-large);
+		min-block-size: var(--c-row, 44px);
 		font: var(--semantic-typography-ui-primary);
+		font-weight: var(--semantic-font-weight-ui-selected);
+	}
+
+	.line {
+		font-weight: normal;
 	}
 }
 
@@ -456,14 +499,6 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.dueName {
-	overflow: hidden;
-	color: var(--semantic-color-text-primary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.rail[data-reminders-due] svg,
 .bell svg {
 	color: var(--semantic-color-icon-information);
 }

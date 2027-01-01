@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0]
+
+- **The sidebar's rows have a new shape:** My automations stands on a quiet tile, with a number when some need a look, and above Secrets.
+- Under it is one line at most. A reminder that is due says since when. Else the first automation that failed or stopped is named there, and opens its page.
+
 ## [0.4.0]
 
 - **Start the agent only when a command says so**, new in the form for an automation on a clock or every so often. The command runs first. When it gives no reason, no agent starts and no model is used.
