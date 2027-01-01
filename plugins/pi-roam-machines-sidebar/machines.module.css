@@ -176,7 +176,7 @@
 }
 
 @media (hover: hover) {
-	.foldRow:not(:hover) > .fold[aria-expanded="true"]:not(:focus-visible) > .chevron {
+	.foldRow:not(:hover, [data-kind="head"]) > .fold[aria-expanded="true"]:not(:focus-visible) > .chevron {
 		opacity: 0;
 	}
 }
@@ -983,7 +983,7 @@
 	pointer-events: none;
 }
 
-/* Snoozed's heading reads as Projects and Chats do. */
+/* Snoozed's heading reads as Projects and Chats do, its fold sign always in sight. */
 .foldRow[data-kind="head"] > .fold {
 	color: var(--semantic-color-text-primary);
 }
@@ -997,6 +997,12 @@
 .foldRow[data-kind="head"] > .fold > .icon > svg {
 	inline-size: 100%;
 	block-size: 100%;
+}
+
+.foldRow[data-kind="head"] > .fold > .chevron {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	margin-inline-start: 0;
 }
 
 /* The working sign, centred where the other marks stand. */

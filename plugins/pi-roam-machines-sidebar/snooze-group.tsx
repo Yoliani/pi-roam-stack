@@ -70,7 +70,8 @@ export function SnoozedEnd({
 	const project = nest.nameOf.get(nest.keyOf.get(row.path.at(-2) ?? "") ?? "");
 	const { until } = snooze;
 	const form = formOf(until, Date.now());
-	const when = until === 0 ? t("whenNeeded") : t("time", until, form);
+	// More than a week away its hour says nothing yet: the tooltip has it.
+	const when = until === 0 ? t("whenNeeded") : form === "date" ? t("farDay", until) : t("time", until, form);
 	const all = [
 		until === 0 ? t("untilNeeded") : t("until", until, form),
 		...(project === undefined ? [] : [project]),

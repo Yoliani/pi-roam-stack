@@ -277,6 +277,26 @@ it("takes a day and a time of one's own, and none that has passed", async () => 
 	await page.loaded();
 });
 
+it("says a return more than a week away by its date, with the hour in the tooltip", async () => {
+	const { page, first } = await world();
+	const until = new Date(Date.now() + 30 * 24 * HOUR).setHours(7, 30, 0, 0);
+	const terms = { kind: "until", at: Date.now(), until, answered: 0 };
+	await setMark(page.person, first, "edgardo.machines.snooze", JSON.stringify(terms));
+	await setMark(page.person, first, "edgardo.machines.snoozed", true);
+	await waitFor(() => assert.equal(count(), "1"));
+	// Folded at first, with its sign and its count.
+	const head = page.screen.getByRole("button", { name: /^Snoozed/ });
+	assert.equal(head.getAttribute("aria-expanded"), "false");
+	assert.ok(head.querySelector("svg") !== null);
+	assert.match(head.textContent ?? "", /1$/);
+	await unfold(page);
+	await waitFor(() => assert.deepEqual(away(), [first]));
+	const said = document.querySelector("[data-snoozed-until]")!;
+	assert.doesNotMatch(said.textContent ?? "", /:/);
+	assert.match(said.getAttribute("title") ?? "", /7:30/);
+	await page.loaded();
+});
+
 it("offers each time that fits, by its weekday", async () => {
 	const { page } = await world();
 	await openWindow(page, /^First chat/);

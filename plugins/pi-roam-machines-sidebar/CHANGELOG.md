@@ -9,6 +9,8 @@
 - **A project's row** shows its name and its fold sign; folded, also the sign of what matters most inside and how many
   sessions it holds. One with an icon or a colour stands on a tile of that colour with its picture in white. Projects inside projects and their
   sessions stand under a thin line, one step of 20 px per level.
+- **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its
+  date alone, the hour in the tooltip.
 - **Snoozed** rows say at their end when each one comes back, with a press to bring it back now. A session back from its
   snooze shows **Back** as a small pill before its time.
 - The words **Working**, **Waiting**, **Failed** and **New answer** under a name give way to the state signs, and an

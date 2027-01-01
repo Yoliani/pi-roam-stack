@@ -59,7 +59,8 @@ Back, it stands at the top of its list, marked **Back** until you open it. Point
 **A new answer counts as needing you**, also before the time you chose. An agent often asks in plain words, or with a form
 that ends its turn, and for Pi both are answers like any other. So a session at work comes back when its work is done.
 
-**Snoozed**, a folded group at the end of the lists, has them all, each saying at its row's end when it returns. Point at
+**Snoozed**, a folded group at the end of the lists, has them all, each saying at its row's end when it returns: more than a week
+away, by its date alone, with the hour in the tooltip. Point at
 a row for the press beside it that brings it back now; on a phone that is in the row's menu. Back, a session stands at the top of its list with **Back** as a small pill before
 its time. Search finds them, and with **All places** they stay in Pi's own tree. A project whose sessions are all snoozed
 says how many.
