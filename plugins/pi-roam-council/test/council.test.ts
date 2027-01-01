@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { callsLeft, spentIn } from "../turn.ts";
 import { eventually, script, type TestPi, testPi } from "./pi.ts";
 
@@ -379,6 +380,22 @@ it("lets an agent put a question and gives it the outcome with a link", async ()
 	assert.ok(told.includes("Start with one service.") && told.includes("What stays disputed"));
 	assert.ok(told.includes(`/t/${council}/-/${rows[0]!.discussion}`));
 	assert.ok(told.includes("Member A: Larch 4"));
+});
+
+it("says on its row that it discusses, until the question ends, also after a restart", async () => {
+	const council = await pi.council();
+	const shown = () =>
+		pi.asServer(async (ctx) => (await (await ctx.get(Things, {})).factsOf({ rows: [council] }, ctx))[0]?.attention);
+	const says = (attention: string) => eventually(async () => (await shown()) === attention);
+	await pi.say([{ ms: 60_000 }]);
+	const first = await pi.put(council, "Working?");
+	await says("working");
+	await pi.on(council, (held, ctx) => held.stop!({ discussion: first }, ctx));
+	await says("none");
+	await pi.put(council, "Across a restart?");
+	await says("working");
+	await pi.restart();
+	await says("none");
 });
 
 it("marks what a restart cut off as interrupted, calls nobody by itself, and goes on when told to", async () => {

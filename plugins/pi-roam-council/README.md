@@ -4,6 +4,7 @@ Put a question to several models at once. They answer alone, read each other wit
 
 <img src="docs/outcome.png" width="820" alt="An outcome: the answer, what they agree on, what is still disputed, and below it each member with who changed its mind">
 
+- **In the sidebar**, Councils has a line for each, with the working sign while it discusses. Press the heading to fold the list away: it then says how many there are and whether one is at work.
 - **Set one up** with **+** at Councils in the coding app's sidebar. It starts with three of your models, so **Make** is enough. Change the models, their thinking levels and who sums up, and give a member a part of its own, such as "look for what can go wrong". A council has 2 to 6 members, and a model may sit twice.
 - **Ask** on its page, with text to go along if you like. Before you start, it says how many model calls that makes and roughly what they cost.
 - **Watch it live.** The outcome stands on top once it is there. Below it is each member's answer in a sentence, round by round; **Read their reasons** opens all of them. Who changed its mind says so, and why.
@@ -94,6 +95,7 @@ The tests run real Pis with scripted models (`test/models/`). No real model is a
 | `room.ts`, `worker.ts` | The session the calls are made in, and the calls |
 | `store.ts`, `server.ts` | What is kept, and each act with its checks |
 | `tools.ts` | The agents' tools |
+| `working.ts` | Says on a council's row in Pi's lists whether it discusses |
 | `estimate.ts` | Calls and costs before the start |
 | `setup-form.tsx`, `screen.tsx`, `question.tsx`, `turn-view.tsx`, `rail.tsx` | The form, the page and the sidebar's part |
 

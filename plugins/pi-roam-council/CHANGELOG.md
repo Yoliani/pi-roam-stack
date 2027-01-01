@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-31
+
+- Councils in the sidebar has a new shape: a heading that folds, one line for each council with its sign as a tile, and the council on screen filled in.
+- A council that discusses shows the working sign on its line, and on the heading while the list is folded. Folded, the heading also says how many there are.
+- A council at work shows as working wherever Pi lists it.
+
 ## [0.1.1] - 2026-12-27
 
 - The agent harnesses, which can be a session's model from Agent harnesses 0.4.0, aren't offered as members.

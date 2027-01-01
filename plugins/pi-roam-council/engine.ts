@@ -19,13 +19,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { type Answer, DiscussionId, type Outcome, type Turn } from "./contract.ts";
+import { type Answer, type CouncilId, DiscussionId, type Outcome, type Turn } from "./contract.ts";
 import type { Reply } from "./own.ts";
 import { councilPlugin } from "./plugin.ts";
 import { chairPrompt, maxTokensAt, memberPrompt, type Prompt, readAnswer, readOutcome } from "./prompts.ts";
 import { closeRoom, openRoom } from "./room.ts";
 import { CouncilStore } from "./store.ts";
 import { ANSWERS_MIN, answeredIn, dueIn } from "./turn.ts";
+import { workingFacts } from "./working.ts";
 
 const At = obj({ discussion: DiscussionId });
 
@@ -51,6 +52,7 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		const store = self.get(CouncilStore, {});
 		const runtime = self.registry(ServerRuntime);
 		const under = new Map<DiscussionId, Under>();
+		const show = workingFacts(store, self.get(Things, {}));
 		let life: Context | undefined;
 		const swept = Promise.withResolvers<void>();
 
@@ -65,13 +67,19 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 			const found = await store.get({ discussion }, alive);
 			const last = found?.turns.at(-1);
 			if (found === null || last?.state !== "running") return;
+			// Cast: the store keeps the council's id as it was given.
+			const council = found.council as CouncilId;
+			show(council, alive);
 			const before = found.turns.slice(0, -1);
 			let turn: Turn = last;
 			const save = (fields: Partial<Turn>) => {
 				turn = { ...turn, ...fields };
 				return store.put({ discussion, turn }, alive);
 			};
-			const end = (fields: Partial<Turn>) => save({ endedAt: epochNow(), ...fields });
+			const end = async (fields: Partial<Turn>) => {
+				await save({ endedAt: epochNow(), ...fields });
+				show(council, alive);
+			};
 			const signal = alive.abortSignal === undefined ? stop : AbortSignal.any([alive.abortSignal, stop]);
 			const context = withAbortSignal(signal, alive);
 			let room: Awaited<ReturnType<typeof openRoom>> | undefined;
@@ -182,10 +190,14 @@ export function serveEngine(host: FacetHost<PiRoamPrincipal>): void {
 		self.onLive(async (ctx) => {
 			const left = await store.open({}, ctx);
 			for (const { discussion } of left) {
-				const turn = (await store.get({ discussion }, ctx))?.turns.at(-1);
-				if (turn?.state !== "running") continue;
-				const cut: Turn = { ...turn, ...unasked(turn), state: "interrupted", endedAt: epochNow() };
-				await store.put({ discussion, turn: cut }, ctx);
+				const found = await store.get({ discussion }, ctx);
+				const turn = found?.turns.at(-1);
+				if (found === null || turn === undefined) continue;
+				if (turn.state === "running") {
+					const cut: Turn = { ...turn, ...unasked(turn), state: "interrupted", endedAt: epochNow() };
+					await store.put({ discussion, turn: cut }, ctx);
+				}
+				show(found.council as CouncilId, ctx);
 			}
 			life = ctx;
 			swept.resolve();

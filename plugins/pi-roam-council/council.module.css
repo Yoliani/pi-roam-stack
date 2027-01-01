@@ -405,60 +405,144 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-/* The sidebar's part, on the coding app's row grid (its `--rail-*` properties) */
+/* The sidebar's part, on the coding app's row grid (its `--rail-*` properties) and on design C's sizes, each with its own
+ * value where no look sets it. */
 .railHead {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	padding-inline-end: var(--rail-row-end, 0.5rem);
 }
 
-.railLabel {
-	color: var(--semantic-color-text-secondary);
+.railTitle {
+	display: flex;
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.railFold {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	min-block-size: var(--c-row, 30px);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start, 0.5rem) 0;
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: var(--semantic-font-weight-ui-selected);
+	text-align: start;
 }
 
-.rail,
-.railMore {
-	display: grid;
-	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr);
+/* Its fold sign follows the name. */
+.railFold > svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.railFold[aria-expanded="false"] > svg {
+	rotate: -90deg;
+}
+
+/* Folded: what goes on inside and how many there are, at the line's end. */
+.railInside {
+	display: flex;
 	align-items: center;
-	column-gap: var(--semantic-dimension-space-control-gap-large);
-	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
-	border-radius: var(--semantic-dimension-radius-small);
+	gap: var(--c-gap, 8px);
+	margin-inline-start: auto;
 	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+.railNew {
+	flex: none;
+}
+
+/* A round end where the look sets the row's height, the usual small corner elsewhere. */
+.rail {
+	display: flex;
+	align-items: center;
+	gap: var(--c-gap, 8px);
+	min-block-size: var(--c-row, 30px);
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	border-radius: calc(var(--c-row, calc(2 * var(--semantic-dimension-radius-small))) / 2);
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	text-decoration: none;
 	-webkit-tap-highlight-color: transparent;
 }
 
-.railMore {
-	display: block;
-	inline-size: 100%;
-	border: 0;
-	background: none;
-	text-align: start;
-	cursor: pointer;
+.rail[aria-current="page"] {
+	background: var(--semantic-color-background-fill-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
-.rail svg {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
+/* Its sign as a tile: the fill and the room around it are the icon's own. */
+.rail > svg {
+	box-sizing: border-box;
+	flex: none;
+	inline-size: var(--c-tile, 19px);
+	block-size: var(--c-tile, 19px);
+	padding: calc(var(--c-tile, 19px) * 0.15);
+	border-radius: var(--semantic-dimension-radius-small);
+	/* Of the text's colour, so it shows on the sidebar and on a filled row alike. */
+	background: color-mix(in oklab, var(--semantic-color-text-primary) 9%, transparent);
+	color: var(--semantic-color-icon-primary);
 }
 
 .railName {
 	overflow: hidden;
+	flex: 1;
+	min-inline-size: 0;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+.railSign {
+	display: inline-flex;
+	flex: none;
+}
+
+.railMore {
+	display: block;
+	inline-size: 100%;
+	min-block-size: var(--c-row, 30px);
+	padding-inline: var(--rail-row-start, 0.5rem) var(--rail-row-end, 0.5rem);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
 @media (width < 48rem) {
+	.railHead {
+		padding-inline-end: 0;
+	}
+
+	.railFold,
+	.railNew {
+		min-block-size: 2.75rem;
+	}
+
+	.railNew {
+		min-inline-size: 2.75rem;
+	}
+
+	.rail,
+	.railMore {
+		min-block-size: 44px;
+	}
+
 	.rail {
-		min-block-size: var(--semantic-dimension-size-large);
 		font: var(--semantic-typography-ui-primary);
 	}
 }

@@ -78,3 +78,13 @@ export async function removeThing(thing: string): Promise<void> {
 		context,
 	);
 }
+
+export async function stop(workspace: WorkspaceId, thing: CouncilId, discussion: DiscussionId): Promise<void> {
+	await caseServer().host.root(
+		async (ctx) =>
+			void (await (
+				await ctx.get(CouncilKind.contract, { workspace, thing })
+			).stop!({ discussion }, ctx)),
+		context,
+	);
+}
