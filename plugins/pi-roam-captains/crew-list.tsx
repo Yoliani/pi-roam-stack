@@ -1,30 +1,75 @@
-// A captain's crew under its row: the sessions going on, then a fold with the finished ones and those archived, which
-// the captain does once their work is over. The finished session on screen shows while the fold is closed too.
+// A captain's crew under its row, one level in beside a thin line: the sessions going on, each with its state sign at its
+// start, then a fold with the finished ones and those archived, which the captain does once their work is over. The
+// finished session on screen shows while the fold is closed too.
 
 import { Button, SideNavigation } from "@earendil-works/elanor-react";
 import type { ArchivedRow, Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	ArchiveIcon,
+	ChatBubbleIcon,
 	ErrorLine,
 	KeyboardArrowDownIcon,
 	useAction,
 	useArchived,
 	useLinks,
 	useMessages,
+	useMessageText,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
-import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type CSSProperties, useMemo, useState } from "react";
+import { markOf, type RowStatus, reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ComponentType, createContext, useContext, useMemo } from "react";
 import styles from "./captains.module.css";
 import { messages } from "./messages.ts";
 import { type CaptainNow, crewByState, type SessionRow } from "./on-page.ts";
 import type { Asked } from "./requests.ts";
+import { StateSign } from "./state-sign.tsx";
 
-/** One level in: the coding app's rows indent by this property. */
-const NESTED = { "--rail-depth": 1 } as CSSProperties;
+/** Who waits for the person, for the rows of the crew. */
+export const Asking = createContext<Asked>(new Map());
+
+type Line = ComponentType<{ readonly row: RailRow }>;
+
+/** The state sign at a crew session's start. */
+export function CrewSign({ row }: { readonly row: RailRow }) {
+	if (row.kind !== "workspace" || row.presence.kind !== "present") return null;
+	const presence = row.presence as RowStatus;
+	return <StateSign reason={reasonOf(presence)} status={markOf(presence)} />;
+}
+
+const ends = new WeakMap<Line, Line>();
+
+/** A crew session's row end: its flag while it waits for the person, then `Time`. One component for each `Time`. */
+export function crewEnd(Time: Line): Line {
+	let End = ends.get(Time);
+	if (End === undefined) {
+		End = ({ row }) => (
+			<>
+				<CrewFlag row={row} />
+				<Time row={row} />
+			</>
+		);
+		ends.set(Time, End);
+	}
+	return End;
+}
+
+/** Hidden where the Machines sidebar's row has a flag of its own before it (captains.module.css). */
+function CrewFlag({ row }: { readonly row: RailRow }) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const asks = useContext(Asking);
+	const asked = row.kind === "workspace" ? asks.get(row.workspace) : undefined;
+	if (asked === undefined) return null;
+	const words = asked[0]?.words;
+	const said = typeof words === "object" ? text(words) : (words ?? t("waiting"));
+	return (
+		<span aria-label={said} className={styles.crewFlag} data-captain-flag="" role="img" title={said}>
+			<ChatBubbleIcon />
+		</span>
+	);
+}
 
 type CrewProps = {
 	readonly captain: CaptainNow;
@@ -32,11 +77,13 @@ type CrewProps = {
 	readonly line: RailRow;
 	readonly model: RailModel;
 	readonly asked: Asked;
+	/** Whether the finished ones show, and to say so: its captain keeps it, also while its crew is away. */
+	readonly done: boolean;
+	readonly setDone: (open: boolean) => void;
 };
 
-export function Crew({ captain, line, model, asked }: CrewProps) {
+export function Crew({ captain, line, model, asked, done: open, setDone: setOpen }: CrewProps) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = useState(false);
 	const list = useArchived(line.workspace, { screen: CodingApp });
 	const { current, done } = crewByState(captain.crew, asked);
 	const archived =
@@ -46,7 +93,7 @@ export function Crew({ captain, line, model, asked }: CrewProps) {
 	const count = done.length + archived.length;
 	const more = list.kind === "ready" && list.moreAfter;
 	return (
-		<div style={NESTED}>
+		<div className={styles.crew}>
 			{current.length + count === 0 && list.kind !== "loading" ? (
 				<div className={styles.note}>{t("noCrew")}</div>
 			) : null}
@@ -63,7 +110,6 @@ export function Crew({ captain, line, model, asked }: CrewProps) {
 					hierarchy="tertiary"
 					onClick={() => setOpen(!open)}
 				>
-					<ArchiveIcon />
 					{t("done", more ? `${count}+` : String(count))}
 					<KeyboardArrowDownIcon />
 				</Button>

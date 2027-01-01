@@ -19,6 +19,7 @@ import styles from "./captains.module.css";
 import { GroupOpen } from "./group-open.ts";
 import type { CaptainGroup } from "./groups.ts";
 import { messages } from "./messages.ts";
+import { InsideSign } from "./state-sign.tsx";
 
 /** What goes on with a captain, what matters most first: it or its crew waits for the person, failed, works, answered. */
 export const CAPTAIN_STATES = ["asks", "failed", "working", "unread"] as const;
@@ -75,11 +76,14 @@ export function GroupHead({
 				{open || state === undefined ? null : (
 					<span
 						aria-label={t("groupMark", state)}
-						className={styles.groupMark}
+						className={styles.inside}
 						data-captain-group-mark={state}
+						data-inside={state}
 						role="img"
 						title={t("groupMark", state)}
-					/>
+					>
+						<InsideSign state={state} />
+					</span>
 				)}
 				{open ? null : <span className={styles.groupEnd}>{count}</span>}
 			</Button>
