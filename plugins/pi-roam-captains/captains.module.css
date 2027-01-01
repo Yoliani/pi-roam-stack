@@ -846,8 +846,9 @@
 	display: inline-flex;
 }
 
-/* The Machines sidebar's row has its own flag before it. */
-.crew [data-session-status="asks"] ~ .crewFlag {
+/* Where the Machines sidebar's row says that it needs the person, on its second line or, in a list of one line, before
+ * the time, it is not said twice. */
+.crew [data-captain-crew]:has([data-session-status="asks"]) .crewFlag {
 	display: none;
 }
 

@@ -55,7 +55,7 @@ export function crewEnd(Time: Line): Line {
 	return End;
 }
 
-/** Hidden where the Machines sidebar's row has a flag of its own before it (captains.module.css). */
+/** Hidden where the Machines sidebar's row says it itself (captains.module.css). */
 function CrewFlag({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();

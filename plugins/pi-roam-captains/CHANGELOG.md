@@ -3,6 +3,7 @@
 ## [0.18.0]
 
 - **A captain stands in two lines** beside its face, which is as high as both: its name, with the signs it had at the end, and under it how many of its crew work, else what it is for, else that nobody works.
+- A crew session that needs you says so once: with the Machines sidebar on its second line, and its first keeps the time.
 - Other plugins' server code, such as a phone app's, can ask for captains' faces as images (`edgardo.captains.faces`), as the person it serves.
 
 ## [0.17.0]

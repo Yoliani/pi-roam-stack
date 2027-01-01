@@ -139,3 +139,21 @@ it("has rows a finger hits on a phone, and ends a long line before its flag", as
 	const flag = flagOf("Anchor")!.getBoundingClientRect();
 	assert.ok(flag.right <= box.right && said.getBoundingClientRect().right <= box.right);
 });
+
+it("shows no flag on a crew session's first line once its second line says that it needs the person", async () => {
+	const now = await opened();
+	const { page } = now;
+	const session = await crewOf(now, "Anchor", "Migrate", false);
+	await askAll(sessionOf(session), ["Now?"]);
+	await foldCrew(now, "Anchor", true);
+	const flag = () => rowOf(session)?.querySelector<HTMLElement>("[data-captain-flag]");
+	// Without the Machines sidebar the row is one line, and the flag is all that says it.
+	await waitFor(() => assert.ok(flag()?.checkVisibility() === true));
+	// As the Machines sidebar draws it (it is another plugin, not loaded here): a second line under the app's row.
+	const second = document.createElement("div");
+	second.innerHTML = '<span data-session-status="asks">Needs you</span>';
+	rowOf(session)!.append(second);
+	assert.ok(flag()?.checkVisibility() === false);
+	second.remove();
+	await page.loaded();
+});
