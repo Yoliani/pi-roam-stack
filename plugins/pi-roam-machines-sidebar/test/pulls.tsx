@@ -9,8 +9,15 @@ const PullBadge = plugin("edgardo.pulls").component<{ readonly session: SessionI
 
 function Badge({ session, working }: { readonly session: SessionId; readonly working: boolean }) {
 	return (
-		<a data-pull-badge={session} data-working={String(working)} href="#pull">
-			#12
+		<a
+			data-pull-badge={session}
+			data-working={String(working)}
+			href="#pull"
+			style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", whiteSpace: "nowrap" }}
+		>
+			<svg aria-hidden="true" height="14" viewBox="0 0 14 14" width="14" />
+			#1234 +2
+			<svg aria-hidden="true" height="6" viewBox="0 0 6 6" width="6" />
 		</a>
 	);
 }

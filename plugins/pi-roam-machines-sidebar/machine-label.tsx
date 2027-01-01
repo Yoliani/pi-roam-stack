@@ -13,10 +13,17 @@ export function MachineLabel({ machine }: { readonly machine: string | undefined
 	const { t } = useMessages(messages);
 	const at = useLabelled()?.get(machine ?? "");
 	if (at === undefined) return null;
+	const words = at.offline ? t("offlineAt", at.name) : at.name;
 	return (
-		<span className={styles.onMachine} data-on-machine={at.name} data-offline={at.offline ? "" : undefined}>
+		// Cut where the row has no room, it stays whole in the tooltip and for a screen reader.
+		<span
+			className={styles.onMachine}
+			data-offline={at.offline ? "" : undefined}
+			data-on-machine={at.name}
+			title={words}
+		>
 			{at.offline ? <OfflineIcon /> : null}
-			<span>{at.offline ? t("offlineAt", at.name) : at.name}</span>
+			<span>{words}</span>
 		</span>
 	);
 }
