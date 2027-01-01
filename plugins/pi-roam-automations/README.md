@@ -5,7 +5,7 @@ Tasks that run by themselves, and [reminders](#reminders) for you. A task runs o
 <img src="docs/list.png" width="820" alt="My automations: one paused because its session is archived, one that waits for an answer, one at work and two with their next time">
 
 - **Make one** with **New automation** on the page that **My automations** in the coding app's sidebar opens. Give it a name and a task, and say when and where. The form shows the next three runs before you save.
-- **The page** lists first what waits for your answer, then what failed or stopped, then what runs next. The sidebar's row, above the captains, says how many need a look. It is there on a phone too.
+- **The page** lists first what waits for your answer, then what failed or stopped, then what runs next. The sidebar's row, above Secrets and the captains, shows how many need a look. Below it, while no reminder is due, the first that failed or stopped is named. Both are there on a phone too.
 - **To save turns**, let [a command decide](#a-command-first) whether the agent starts at all.
 - **An automation's page** has its history, with a link to each run's session, and **Run now**, **Stop this run**, **Pause**, **Resume**, **Edit** and **Remove**.
 - **It is yours alone.** Nobody else sees it, not even the Pi's owner. The sessions it starts are ordinary sessions of yours: who may see that project sees them.
@@ -17,7 +17,7 @@ A reminder is for you, not for an agent: a line that shows when it is due, and s
 <img src="docs/reminders.png" width="820" alt="My automations: two reminders that are due at the top, each with Done, In 1 hour and Tomorrow, the automations below, then the reminders to come. The sidebar shows the first one that is due and how many there are">
 
 - **Set one** with **New reminder**, on the page or in the command menu: what, and when. In 1 hour, this evening (19:00), tomorrow or next Monday at 9:00, or any day and time within a year. Or repeating: a time on the weekdays you pick, in a time zone.
-- **When it is due**, the sidebar shows it below My automations, with how many there are; collapsed, it shows a bell with the count. Where neither is in sight, as on a phone or in another app, that bell is in the title bar. The page has it at the top. Nothing opens by itself or takes the focus.
+- **When it is due**, the sidebar shows the first below My automations, with since when ("due 9:00", or the day) and, when there are more, how many; collapsed, it shows a bell with the count. Where neither is in sight, as on a phone or in another app, that bell is in the title bar. The page has it at the top. Nothing opens by itself or takes the focus.
 - **Done** ends it; a repeating one comes again at its next time. **In 1 hour** and **Tomorrow** (at 9:00, where you are) bring it back then, a repeating one no later than it would come anyway.
 - **Missed ones come as one**, whether Pi was off or you didn't deal with them, with the time it was first due.
 - **On all your devices** it is the same. If you press on two at once, the first press counts.
