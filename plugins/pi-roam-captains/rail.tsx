@@ -1,15 +1,18 @@
-// The sidebar's Captains: each captain a row that opens its chat and folds open to its crew, under the labels of the
-// person's groups once there is one. Rows draw through the coding app's own `RailRowView`, so links, folds and menus are
-// the usual ones.
+// The sidebar's Captains: a heading that folds, and each captain a row of one line that opens its chat and folds open to
+// its crew, under the labels of the person's groups once there is one. Rows draw through the coding app's own
+// `RailRowView`, so links, folds and menus are the usual ones: a captain's quiet words stand in its row's end, a crew
+// session's state sign at its start.
 
-import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
+import { Button, IconButton, SideNavigation } from "@earendil-works/elanor-react";
 import { type Context, mayMake, type SelectionRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
 	AddThing,
 	ArrowDownwardIcon,
 	ArrowUpwardIcon,
+	ChatBubbleIcon,
 	CloseIcon,
 	ErrorLine,
 	FolderIcon,
@@ -21,6 +24,7 @@ import {
 	useLinks,
 	useMessages,
 	useMessageText,
+	usePageSlot,
 	useSelection,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
@@ -31,7 +35,7 @@ import {
 	RailRowView,
 	type RowMenu,
 } from "@earendil-works/pi-roam/v1/web/coding";
-import { type RowStatus, reasonOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type RowStatus, reasonOf, SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type HTMLAttributes,
 	useCallback,
@@ -46,10 +50,10 @@ import {
 import { CAPTAIN_SETTINGS } from "./captain-settings.tsx";
 import styles from "./captains.module.css";
 import { Captain } from "./contract.ts";
-import { Crew, crewRow, More } from "./crew-list.tsx";
+import { Asking, Crew, CrewSign, crewEnd, crewRow, More } from "./crew-list.tsx";
 import { faceUrl, storedFace } from "./faces.ts";
 import { CAPTAIN_STATES, type CaptainState, type GroupActs, GroupHead } from "./group-head.tsx";
-import { GroupOpen } from "./group-open.ts";
+import { GroupOpen, SectionOpen } from "./group-open.ts";
 import { GroupSheet, type GroupTask } from "./group-sheet.tsx";
 import { inGroups, movedGroup, putIn, withoutGroup } from "./groups.ts";
 import { menuGone } from "./menu-gone.ts";
@@ -60,6 +64,7 @@ import { captainsPlugin } from "./plugin.ts";
 import { CaptainGroups, CaptainOrder } from "./preferences.ts";
 import { type Asked, useAsked } from "./requests.ts";
 import { AllCaptains } from "./selections.ts";
+import { InsideSign, StateSign } from "./state-sign.tsx";
 
 type MenuItems = Extract<RowMenu, { readonly kind: "ready" }>["items"];
 
@@ -92,6 +97,7 @@ export function CaptainsSection({ root, model }: SectionProps) {
 		if (more !== undefined) void overlap(more);
 	}, [more !== undefined, rows.length, overlap]);
 	const folded = useFolded(parts.map(({ group }) => group?.id ?? ""));
+	const [isOpen, setOpen] = usePageSlot(SectionOpen, "");
 	const isLabelled = parts.some(({ group }) => group !== null);
 	const changeOrder = order.change;
 	const changeGroups = groups.change;
@@ -218,13 +224,25 @@ export function CaptainsSection({ root, model }: SectionProps) {
 			},
 		};
 	};
-	// The face stands beside the row, so the row draws no icon or fold of its own.
+	// A captain's face stands beside its row, which draws no icon or fold of its own, and says its words in place of the
+	// time and the marks. A crew session's row has its state sign at its start.
 	const own = useMemo(
 		(): RailModel => ({
 			...model,
 			look: (row) => {
 				const look = model.look(row);
-				return row.kind === "workspace" && row.workspaceKind === Captain.name ? { ...look, lead: "none" } : look;
+				if (row.kind !== "workspace") return look;
+				if (row.workspaceKind === Captain.name)
+					return { ...look, lead: "none", mark: undefined, line: CaptainWords };
+				// One that folds keeps its own fold: a fold needs its lead.
+				if (row.workspaceKind !== SessionWorkspace.name || look.lead !== "none") return look;
+				return {
+					...look,
+					lead: "icon",
+					icon: { kind: "row", component: CrewSign },
+					mark: undefined,
+					line: crewEnd(look.line ?? TimeEnd),
+				};
 			},
 			menus: {
 				...model.menus,
@@ -242,15 +260,39 @@ export function CaptainsSection({ root, model }: SectionProps) {
 	if (order.loading || groups.loading || captains.kind === "loading" || captains.kind === "unavailable") return null;
 	if (captains.kind === "failed") return <ErrorLine text={captains.error} />;
 	if (captains.rows.length === 0 && !makes) return null;
+	const most = isOpen ? undefined : CAPTAIN_STATES.find((state) => shown.some((id) => states.get(id) === state));
 	return (
 		<SideNavigation.Root aria-labelledby={label} data-captains="" ref={section} {...drag.target}>
-			<div className={styles.head}>
-				<span className={styles.label} id={label}>
-					{t("captains")}
-				</span>
+			<div className={styles.sectionHead} data-folded={isOpen ? undefined : ""}>
+				<h2 className={styles.sectionTitle}>
+					<Button
+						aria-expanded={isOpen}
+						className={styles.sectionFold}
+						data-captain-section-fold=""
+						hierarchy="tertiary"
+						onClick={() => setOpen(!isOpen)}
+					>
+						<span id={label}>{t("captains")}</span>
+						<KeyboardArrowDownIcon />
+						{most === undefined ? null : (
+							<span
+								aria-label={t("groupMark", most)}
+								className={styles.inside}
+								data-captain-section-mark={most}
+								data-inside={most}
+								role="img"
+								title={t("groupMark", most)}
+							>
+								<InsideSign state={most} />
+							</span>
+						)}
+						{isOpen ? null : <span className={styles.sectionCount}>{shown.length}</span>}
+					</Button>
+				</h2>
 				{makes ? (
 					<IconButton
 						aria-label={t("newCaptain")}
+						className={styles.sectionPlus}
 						data-captain-new=""
 						density="compact"
 						hierarchy="tertiary"
@@ -268,7 +310,7 @@ export function CaptainsSection({ root, model }: SectionProps) {
 					const isFolded = isLabelled && folded.has(id);
 					const inside = new Set(rows.map(({ row }) => states.get(row)));
 					return [
-						isLabelled ? (
+						isLabelled && isOpen ? (
 							<GroupHead
 								acts={group === null ? undefined : actsOf(id, group.name, rows[0]?.row)}
 								count={rows.length}
@@ -283,7 +325,7 @@ export function CaptainsSection({ root, model }: SectionProps) {
 							<CaptainItem
 								asked={asked}
 								dragged={drag.dragged === row.row}
-								folded={isFolded}
+								folded={isFolded || !isOpen}
 								key={row.row}
 								landing={landingOn(drag.landing, row.row)}
 								model={own}
@@ -295,7 +337,7 @@ export function CaptainsSection({ root, model }: SectionProps) {
 					];
 				})}
 			</SideNavigation.List>
-			{captains.moreAfter ? <More more={captains.more} /> : null}
+			{isOpen && captains.moreAfter ? <More more={captains.more} /> : null}
 			{task === undefined || changeGroups === undefined ? null : (
 				<GroupSheet
 					change={changeGroups}
@@ -373,7 +415,7 @@ function CaptainItem({
 	readonly source: HTMLAttributes<HTMLElement>;
 	readonly dragged: boolean;
 	readonly landing: "before" | "after" | undefined;
-	/** Whether its group is folded: it shows only while it is on screen. */
+	/** Whether its group or the section is folded: it shows only while it is on screen. */
 	readonly folded: boolean;
 	/** Hears what goes on with it. */
 	readonly tell: (captain: WorkspaceId, state: CaptainState | undefined) => void;
@@ -397,7 +439,7 @@ function CaptainItem({
 	}, [row]);
 	const open = opening !== "folded";
 	const href = model.linkOf(line);
-	const busy = captain?.crew.find((session) => statusOf(session) === "working");
+	const working = workingIn(captain?.crew ?? []);
 	const waiting = [captain?.chat, ...(captain?.crew ?? [])].find((session) => session && asked.has(session.workspace));
 	const title = waiting === undefined ? undefined : asked.get(waiting.workspace)?.[0]?.words;
 	const chat = captain?.chat === undefined ? "idle" : statusOf(captain.chat);
@@ -406,21 +448,25 @@ function CaptainItem({
 			? "asks"
 			: chat === "failed"
 				? "failed"
-				: busy !== undefined
+				: working > 0
 					? "working"
 					: chat === "idle"
 						? undefined
 						: chat;
 	useLayoutEffect(() => tell(row.row, state), [tell, row.row, state]);
+	// What it waits for: a question it or its crew asks, else the goal it proposes.
 	const question =
 		waiting === undefined ? undefined : typeof title === "object" ? text(title) : (title ?? t("waiting"));
-	// Nothing to say under its name: then the name stands in the middle of its face.
-	const said =
-		question ?? (captain?.proposal ? t("goalPill", captain.proposal) : (busy?.name ?? captain?.about ?? ""));
+	const asks = question ?? (captain?.proposal ? t("goalPill", captain.proposal) : undefined);
 	const askedIn =
 		waiting === undefined || waiting === captain?.chat
 			? undefined
 			: links.href({ kind: "workspace", workspace: waiting.workspace });
+	// In a folded group or section its crew is mounted only while it, or a session of its crew, is on screen.
+	const selected = model.state.useSelected(line);
+	const [onScreen, setOnScreen] = useState(0);
+	const see = useCallback((by: 1 | -1) => setOnScreen((now) => now + by), []);
+	const [done, setDone] = useState(false);
 	return (
 		<SideNavigation.Item
 			className={styles.item}
@@ -430,55 +476,71 @@ function CaptainItem({
 			data-captain-landing={landing}
 		>
 			<div className={styles.captain} {...source}>
-				<img alt="" className={styles.face} src={faceUrl(storedFace(row.summary), row.row)} />
-				<div className={styles.lines} data-lone={said === "" ? "" : undefined}>
+				<img
+					alt=""
+					className={styles.tile}
+					data-crew={captain?.crew.length ? "" : undefined}
+					src={faceUrl(storedFace(row.summary), row.row)}
+				/>
+				<div className={styles.lines}>
 					<RailRowView model={model} row={line} />
-					<div className={styles.under}>
-						{question === undefined ? (
-							<span className={styles.now} data-asks={captain?.proposal ? "" : undefined}>
-								{said}
-							</span>
-						) : (
-							<a className={styles.now} data-asks="" href={askedIn ?? href}>
-								{question}
-							</a>
-						)}
-						{captain === undefined ? null : (
-							<IconButton
-								aria-expanded={open}
-								aria-label={t(open ? "hideCrew" : "showCrew", row.name)}
-								className={styles.crewFold}
-								data-captain-fold=""
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => model.toggle(row.row, !open)}
-							>
-								<KeyboardArrowDownIcon />
-							</IconButton>
-						)}
-					</div>
 				</div>
+				{captain?.chat === undefined || chat === "idle" ? null : (
+					<span className={styles.chatSign}>
+						<StateSign reason={reasonOf(captain.chat.presence as RowStatus)} status={chat} />
+					</span>
+				)}
+				{asks === undefined ? null : (
+					<a aria-label={asks} className={styles.flag} data-captain-asks="" href={askedIn ?? href} title={asks}>
+						<ChatBubbleIcon />
+					</a>
+				)}
+				{captain === undefined ? null : (
+					<IconButton
+						aria-expanded={open}
+						aria-label={t(open ? "hideCrew" : "showCrew", row.name)}
+						className={styles.crewFold}
+						data-captain-fold=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => model.toggle(row.row, !open)}
+					>
+						<KeyboardArrowDownIcon />
+					</IconButton>
+				)}
 			</div>
-			{folded && !open
-				? captain?.crew.map((row) => <OnScreen key={row.workspace} line={line} model={model} row={row} />)
+			{folded
+				? captain?.crew.map((row) => <OnScreen key={row.workspace} line={line} model={model} row={row} see={see} />)
 				: null}
-			{open && captain !== undefined ? <Crew asked={asked} captain={captain} line={line} model={model} /> : null}
+			{open && captain !== undefined && (!folded || selected || onScreen > 0) ? (
+				<Asking.Provider value={asked}>
+					<Crew asked={asked} captain={captain} done={done} line={line} model={model} setDone={setDone} />
+				</Asking.Provider>
+			) : null}
 		</SideNavigation.Item>
 	);
 }
 
-/** Marks a captain in a folded group whose crew's session is on screen while its crew is folded too. */
+/** Marks a captain in a folded group or section while this session of its crew is on screen, and says so to it. */
 function OnScreen({
 	row,
 	line,
 	model,
+	see,
 }: {
 	readonly row: SessionRow;
 	readonly line: RailRow;
 	readonly model: RailModel;
+	readonly see: (by: 1 | -1) => void;
 }) {
 	const crew = useMemo(() => crewRow(row, line), [row, line]);
-	return model.state.useSelected(crew) ? <span data-captain-crew-shown="" hidden /> : null;
+	const shown = model.state.useSelected(crew);
+	useLayoutEffect(() => {
+		if (!shown) return;
+		see(1);
+		return () => see(-1);
+	}, [shown, see]);
+	return shown ? <span data-captain-crew-shown="" hidden /> : null;
 }
 
 /** A captain's face in a row's icon. */
@@ -486,6 +548,24 @@ function CaptainFace({ row }: { readonly row: RailRow }) {
 	// From the captain itself: a row another section makes may carry no summary.
 	const captain = useCaptain(row.workspace);
 	return captain === undefined ? null : <img alt="" className={styles.smallFace} src={captain.face} />;
+}
+
+/** The quiet words after a captain's name: how many of its crew work, else what it is for. */
+function CaptainWords({ row }: { readonly row: RailRow }) {
+	const { t } = useMessages(messages);
+	const captain = useCaptain(row.workspace);
+	const working = workingIn(captain?.crew ?? []);
+	const words = working > 0 ? t("atWork", working) : captain?.about;
+	return (
+		<span className={styles.words} data-captain-words="" title={words}>
+			{words}
+		</span>
+	);
+}
+
+/** A session's time, where the app gives its row no end of its own. */
+function TimeEnd({ row }: { readonly row: RailRow }) {
+	return row.kind === "workspace" && row.presence.kind === "present" ? <TimeAgo at={row.presence.touchedAt} /> : null;
 }
 
 /** Its chat's status at a captain's row's end. */
