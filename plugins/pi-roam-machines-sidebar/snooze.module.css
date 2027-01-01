@@ -80,13 +80,12 @@
 }
 
 /* Back from its snooze, not opened yet: a small pill before the row's time. */
+/* In too little room its words go, and its sign stays (.end, in machines.module.css). */
 .backPill {
-	position: relative;
-	z-index: 1;
-	display: inline-flex;
-	flex: none;
+	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
+	box-sizing: border-box;
+	overflow: hidden;
 	block-size: 1.125rem;
 	padding-inline: var(--semantic-dimension-space-padding-x-small);
 	border-radius: var(--semantic-dimension-radius-medium);

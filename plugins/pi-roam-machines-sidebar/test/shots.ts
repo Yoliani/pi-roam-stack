@@ -577,50 +577,73 @@ try {
 		const seeds = await project("seed-shop with a long name");
 		const pages = await project("pages of the shop", undefined, seeds);
 		const checkout = await project("photos for the pages", undefined, pages);
-		const git = (...args: string[]) =>
-			execFileSync("git", ["-C", join(work, "photos for the pages"), ...args], { stdio: "ignore" });
-		git("init", "-b", "faster-cart");
-		git("remote", "add", "origin", "git@github.com:acme/shop.git");
 		const ask = async (of: string) =>
 			agentAsks(server.host, of as never, Question, { input: { question: "Which?" }, why: "To go on" }, context);
 		await ask(await session(checkout, "Spring catalogue for the whole year", 0, "", upstairs));
 		await ask(await session(checkout, "Stock count", 3, "", away));
 		await session(checkout, "Packing slip", 2, "", upstairs);
-		const provider = await testModelProvider(
-			server,
-			{ workspace: checkout, by: { ...by, name: "Ana" }, name: "Done", script: ["Done."] },
-			context,
-		);
-		const badged = await server.host.root(async (ctx) => {
-			const model = { provider, model: ids.model("faux-1"), thinking: "off" as const };
-			const made = { workspace: checkout, name: "Faster checkout of the cart", input: { model }, by };
-			const things = await ctx.get(Things, {});
-			const row = (await makeWorkspace(things, SessionWorkspace, made as never, ctx)).workspace;
-			const control = await ctx.get(SessionControl, { session: sessionOf(row) });
-			await control.send({ text: "Go", author: { ...by, name: "Ana" }, requestId: "go" }, ctx);
-			return row;
+		/** In each of the three, a checkout on the branch with a pull request: a session that asks and one that is back. */
+		for (const [folder, workspace] of [
+			["seed-shop with a long name", seeds],
+			["pages of the shop", pages],
+			["photos for the pages", checkout],
+		] as const) {
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-C", join(work, folder), ...args], { stdio: "ignore" });
+			git("init", "-b", "faster-cart");
+			git("remote", "add", "origin", "git@github.com:acme/shop.git");
+			const provider = await testModelProvider(
+				server,
+				{ workspace, by: { ...by, name: "Ana" }, name: "Done", script: ["Done."] },
+				context,
+			);
+			for (const state of ["asks", "back"]) {
+				const badged = await server.host.root(async (ctx) => {
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" as const };
+					const name = `Faster checkout of the cart, ${state}`;
+					const things = await ctx.get(Things, {});
+					const made = { workspace, name, input: { model }, by };
+					const row = (await makeWorkspace(things, SessionWorkspace, made as never, ctx)).workspace;
+					const control = await ctx.get(SessionControl, { session: sessionOf(row) });
+					await control.send({ text: "Go", author: { ...by, name: "Ana" }, requestId: "go" }, ctx);
+					return row;
+				}, context);
+				if (state === "asks") await ask(badged);
+				await server.host.root(
+					async (ctx) => {
+						const marks = await ctx.get(MyMarks, {});
+						const back = JSON.stringify({ kind: "back", why: "time" });
+						const at = { workspace: badged, row: badged };
+						await marks.set({ ...at, mark: SnoozeTerms.name, value: back }, ctx);
+						await marks.set({ ...at, mark: Snoozed.name, value: true }, ctx);
+					},
+					context,
+					{ principal: page.as },
+				);
+			}
+		}
+		const failed = (await session(root, "Why is the build slow", 0.5)) as string as WorkspaceId;
+		await server.host.root(async (ctx) => {
+			const summary = {
+				run: "failed",
+				busy: 0,
+				answeredAt: epochOf(0),
+				main: ROOT_MAIN,
+				reason: "the_model_gave_no_answer",
+			};
+			const facts = { row: failed, touchedAt: epochOf(Date.now() - HOUR / 2), attention: "failed", summary };
+			await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, facts as never, ctx);
 		}, context);
-		await ask(badged);
-		await server.host.root(
-			async (ctx) => {
-				const marks = await ctx.get(MyMarks, {});
-				const back = JSON.stringify({ kind: "back", why: "time" });
-				const at = { workspace: badged, row: badged };
-				await marks.set({ ...at, mark: SnoozeTerms.name, value: back }, ctx);
-				await marks.set({ ...at, mark: Snoozed.name, value: true }, ctx);
-			},
-			context,
-			{ principal: page.as },
-		);
 		await session(root, "Plan the move to the new house", 1, "", away);
 		await session(root, "Which bike lock", 2, "", upstairs);
 		for (const [name, view] of [
 			["long", { ...DESKTOP, width: 1440, height: 900 }],
 			["long-phone", { ...PHONE, width: 390, height: 874 }],
+			["long-narrow", { ...PHONE, width: 320, height: 1200 }],
 		] as const) {
 			await browser.size(view);
 			await page.open(home);
-			if (name === "long-phone") {
+			if (name !== "long") {
 				await shows("[data-coding-rail-open]");
 				await wait(600);
 				await browser.click("[data-coding-rail-open]");
@@ -628,11 +651,60 @@ try {
 			await shows('[data-pull-badge="12"]');
 			await shows("[data-session-status]");
 			await both(name);
+			// What the pictures show, measured: each name's width, ⋯ inside its row, the list not scrolling sideways.
+			console.log(
+				name,
+				await browser.evaluate(
+					`JSON.stringify([...document.querySelectorAll("[data-session-row]")].filter((row) => row.checkVisibility()).map((row) => { const name = row.querySelector("[data-coding-row-name]"); const dots = row.querySelector("[data-coding-more]")?.getBoundingClientRect(); const box = row.getBoundingClientRect(); let side = 0; for (let each = row.parentElement; each !== null; each = each.parentElement) if (getComputedStyle(each).overflowX !== "visible") side = Math.max(side, each.scrollWidth - each.clientWidth); const level = row.closest("[data-level]")?.dataset.level ?? 0; return [Number(level), Math.round(name.getBoundingClientRect().width), name.scrollWidth, Math.round(box.width), dots === undefined ? 0 : Math.round(dots.right - box.right), side]; }).filter(([level, wide, all, , past, side]) => past > 0 || side > 0 || wide < Math.min(96, all)))`,
+				),
+			);
+			if (name === "long") {
+				const at = JSON.parse(
+					(await browser.evaluate(
+						`(() => { const all = [...document.querySelectorAll("[data-coding-row-name]")].filter((e) => e.textContent.startsWith("Faster checkout")); const box = all.at(-1).getBoundingClientRect(); return JSON.stringify([box.x + 4, box.y + box.height / 2]); })()`,
+					)) as string,
+				) as [number, number];
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+				await shot("long-pointed");
+			}
 			await browser.evaluate(
 				`[...document.querySelectorAll('[data-sidebar-section="chats"]')].at(-1).scrollIntoView({ block: "end" })`,
 			);
 			await both(`${name}-chats`);
 		}
+		// A finger on each kind of part, on a phone: it leads where the row's name does.
+		await browser.size({ ...PHONE, width: Number(process.env.PHONE_WIDTH ?? 390), height: 874 });
+		const tapped: string[] = [];
+		for (const part of [
+			"[data-on-machine]",
+			"[data-session-status]",
+			"[data-snooze-back]",
+			"[data-coding-session-time]",
+			"[data-session-detail] > span",
+		]) {
+			await page.open(home);
+			await shows("[data-coding-rail-open]");
+			await wait(600);
+			await browser.click("[data-coding-rail-open]");
+			await shows(`[data-coding-drawer-kept] [data-session-row] ${part}`);
+			await wait(900);
+			const found = (await browser.evaluate(
+				`(() => { for (const each of document.querySelectorAll('[data-coding-drawer-kept] [data-session-row] ' + ${JSON.stringify(part)})) { each.scrollIntoView({ block: "center" }); const box = each.getBoundingClientRect(); const y = box.y + box.height / 2; const end = each.parentElement.getBoundingClientRect(); const row = each.closest("[data-session-row]"); if (box.width >= 4 && y >= end.top && y <= end.bottom) { return JSON.stringify([box.x + box.width / 2, y, row.querySelector("a[data-coding-row]").getAttribute("data-coding-row"), row.contains(document.elementFromPoint(box.x + box.width / 2, y)), Math.round(box.width)]); } } return "null"; })()`,
+			)) as string;
+			const at = JSON.parse(found) as [number, number, string, boolean, number] | null;
+			if (at === null) {
+				tapped.push(`${part}: none seen`);
+				continue;
+			}
+			const [x, y, row, own, width] = at;
+			console.log("tap", part, width, own ? "on its row" : "NOT on its row");
+			await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await wait(1500);
+			const path = (await browser.evaluate("location.pathname")) as string;
+			tapped.push(`${part}: ${path.includes(row) ? "opens its session" : `went to ${path}`}`);
+		}
+		console.log("taps:", tapped.join(" | "));
 		console.log("errors:", browser.errors.join("\n").slice(0, 2_000));
 		await close();
 		process.exit(0);

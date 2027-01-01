@@ -114,7 +114,7 @@ export function BackMark({ snooze }: { readonly snooze: Extract<Snooze, { readon
 	return (
 		<span className={styles.backPill} data-snooze-back={snooze.why} title={why}>
 			<SnoozeIcon />
-			{t("isBack")}
+			<span>{t("isBack")}</span>
 		</span>
 	);
 }

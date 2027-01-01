@@ -63,7 +63,9 @@ export function RemoteMachineSessions({
 			<Lead status={each.status} />
 			<OpenLink current={current === each.id} href={link("session", each.id)} name={each.name}>
 				<MachineLabel machine={machine} />
-				{each.touchedAt === undefined ? null : <TimeAgo at={Number(each.touchedAt) as EpochMs} />}
+				{each.touchedAt === undefined ? null : (
+					<TimeAgo at={Number(each.touchedAt) as EpochMs} data-coding-session-time="" />
+				)}
 			</OpenLink>
 		</div>
 	);
@@ -139,7 +141,9 @@ export function RemoteRow({
 				<Lead status={session.status} />
 				<OpenLink current={current} href={href} name={session.name}>
 					<MachineLabel machine={machine} />
-					{session.touchedAt === undefined ? null : <TimeAgo at={Number(session.touchedAt) as EpochMs} />}
+					{session.touchedAt === undefined ? null : (
+						<TimeAgo at={Number(session.touchedAt) as EpochMs} data-coding-session-time="" />
+					)}
 				</OpenLink>
 			</div>
 		</div>

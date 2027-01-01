@@ -7,17 +7,25 @@ const PullBadge = plugin("edgardo.pulls").component<{ readonly session: SessionI
 	"badge",
 );
 
+/** The sessions that have no pull request; every other one has. */
+export const without = new Set<string>();
+
 function Badge({ session, working }: { readonly session: SessionId; readonly working: boolean }) {
+	if (without.has(session)) return null;
 	return (
 		<a
 			data-pull-badge={session}
 			data-working={String(working)}
 			href="#pull"
-			style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", whiteSpace: "nowrap" }}
+			style={{ display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }}
 		>
-			<svg aria-hidden="true" height="14" viewBox="0 0 14 14" width="14" />
-			#1234 +2
-			<svg aria-hidden="true" height="6" viewBox="0 0 6 6" width="6" />
+			<svg aria-hidden="true" height="14" style={{ flex: "none" }} viewBox="0 0 14 14" width="14" />
+			<span>#1234</span>
+			<span
+				data-checks="failing"
+				style={{ inlineSize: 7, blockSize: 7, borderRadius: 7, background: "currentColor" }}
+			/>
+			<span>+1</span>
 		</a>
 	);
 }
