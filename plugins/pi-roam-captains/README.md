@@ -8,7 +8,7 @@ A captain is a long-lived agent that gets work done through a crew of sessions, 
 - **Its header** is one row: how many of its crew work, what they spent and what it is for stand in one line, and a press on it shows all of it. **Things** lists what lives in its chat.
 - **On a phone** the dots at the end of the header open its whole line, the crew limit, its documents and the things in its chat; its goal stays beside them.
 - **Its settings** open from its row's menu, **Captain settings…**: its name, line and face, the model and folder of its own chat, its crew limit, what its crew's new sessions start with, its access, and its documents. A change is saved as you make it. Changing them takes Editor; others see them.
-- **Its row** is one line and opens its chat: its face, its name, then quiet words. While its crew works they say how many ("1 at work"), else what it is for. At the end stand its own chat's state while that has one, a flag while it or its crew waits on you (a goal it proposes too), and the arrow that folds its crew open. The flag names the question when pointed at and opens the session that asks. A face with two edges behind it has a crew.
+- **Its row** is two lines beside its face, which is as high as both, and opens its chat. On the first line stand its name and, at the end, its own chat's state while that has one, a flag while it or its crew waits on you (a goal it proposes too), and the arrow that folds its crew open. The flag names the question when pointed at and opens the session that asks. Under the name one quiet line says how many of its crew work ("1 at work"), else what it is for, else "Nobody at work". Where it is cut, its tooltip has it whole. A face with two edges behind it has a crew.
 - **Its crew** stands below it, one level in beside a thin line. Each session has its state at the start of its row, and a flag while it asks you. With the Machines sidebar a row also says which other machine it runs on, and has a second line while it works or after it failed. Finished sessions stand below them behind "N done", with those the captain archived: a press on an archived one restores and opens it.
 - **The heading "Captains"** folds the whole section away. Folded, it says how many captains there are and shows one sign for what matters most: a captain or its crew waits for you, a run failed, one works, or there is a new answer. The captain on screen stays in sight. That is remembered on each device.
 - **Its place in the list** is yours to choose: drag it up or down with the mouse, a line shows where it lands, or press **Move up** or **Move down** in its row's menu. With a finger, use the menu: a drag there would scroll the list. The order is your own and the same on all your devices; it takes no role on the captain. Until you move one, captains stand by name, and **Sort captains by name** in the menu goes back to that. A new captain comes last. One that is archived has its place again once it is restored, for up to 100 that are away. If you move captains on two devices in the same moment, the later order stands; no captain is lost.
@@ -328,6 +328,17 @@ A plugin's server code can ask which of some captains a person's words direct no
 
 Declare it in your plugin by its name and version, with the same members as in `steering.ts`: one that differs in anything is refused. Without this plugin, or before 0.16.0, it isn't there.
 
+A phone app's server asks for the captains' faces with `of({ captains })` of the remote contract `edgardo.captains.faces`, version 1 (`pictures.ts`). Only a signed-in person is let in on it, and no id of a person is passed: server code holds it from an object that serves that person, with `ctx.get` in a method or `self.get` in its factory, and then asks with that person's own rights.
+
+```ts
+params: {}, hostAddress: () => Server(), admission: obj({ person: PersonId }),
+methods: {
+	of: method(obj({ captains: arr(WorkspaceId) }), arr(obj({ captain: WorkspaceId, image: str() }))),
+}
+```
+
+It takes at most 100 captains and answers those the person is let in on, in the order asked, each once. One that is archived or gone is left out. `image` is a `data:` address: `image/svg+xml` for a drawn face or an avatar of the library, `image/webp`, `jpeg` or `png` for a picture of the captain's own. An iPhone's `UIImage` doesn't read SVG. Ask again when a captain row's `face` changes. Declare it by name and version, with the same members: one that differs in anything is refused.
+
 ## Develop
 
 `npm install --ignore-scripts`, then `npm run check`, `npm test` and `npm run test:page` (Node 26). `CHROMIUM_BIN=<chromium> npm run shots -- [folder]` takes pictures of a throwaway Pi.
@@ -340,7 +351,7 @@ board.ts         the board's rules and numbers: what wakes the captain, which cl
 rest.ts          the fresh start once it is quiet: its wait, its turn and what follows; quiet.ts whether it is quiet; turns.ts how that turn is kept
 learn.ts         a rule from a correction: the captain's tool, and what keeps its rules from other words; rules.ts the same on the server; rule-text.ts the page as text
 decisions.ts     the Decisions page: how a line gets in and is found
-tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's; steering.ts the same rule for other plugins
+tag.ts           a captain tagged in another chat: its names; tagging.ts who may tag it, what it gets and its answer; tag-worker.ts each session's part; tag-view.tsx the page's; steering.ts the same rule for other plugins; pictures.ts their faces as images, for another plugin
 access.ts        what a person gave a captain outside its place, and what ends it; steerers.ts who else could steer it, and how to hear of a change; direct.ts starting and finding sessions there by that role
 offer.ts         the card for a session a person asks for; follow.ts those a captain follows in projects
 members.ts       who is in a crew and at work; held.ts what waits to go to the captain, and in groups; store.ts the rows; goals.ts what a goal's numbers say; price.ts whether the default model has a price

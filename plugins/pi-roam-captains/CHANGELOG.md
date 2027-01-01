@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.18.0]
+
+- **A captain stands in two lines** beside its face, which is as high as both: its name, with the signs it had at the end, and under it how many of its crew work, else what it is for, else that nobody works.
+- Other plugins' server code, such as a phone app's, can ask for captains' faces as images (`edgardo.captains.faces`), as the person it serves.
+
 ## [0.17.0]
 
 - **The sidebar's captains stand in one line each:** face, name, then how many of its crew work, or what it is for. The question it or its crew waits on you for is no longer a line of text: a flag at the row's end carries it in its tooltip and opens the session that asks.

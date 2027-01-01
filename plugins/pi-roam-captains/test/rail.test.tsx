@@ -1,5 +1,5 @@
-// The sidebar's Captains as design C draws them, in a page of a real browser: a captain's one line with its quiet words
-// and flag, its crew's rows, and the section's heading.
+// The sidebar's Captains as design C draws them, in a page of a real browser: a captain's two lines beside its face, its
+// flag, its crew's rows, and the section's heading.
 // roam-test: server test/page-server.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -43,9 +43,10 @@ const foldCrew = async ({ page }: Opened, name: string, open: boolean) => {
 	if (fold().getAttribute("aria-expanded") !== String(open)) await page.user.click(fold());
 };
 
-it("is one line: the name, how many work or what it is for, and a flag for its crew's question", async () => {
+it("is two lines beside a face as high as both: the name and a flag, then how many work or what it is for", async () => {
 	const now = await opened();
 	const { page, made } = now;
+	await waitFor(() => assert.equal(words("Anchor"), "Nobody at work"));
 	await setAbout(made.Anchor!, "Keeps the sign-up working");
 	await waitFor(() => assert.equal(words("Anchor"), "Keeps the sign-up working"));
 	const session = await crewOf(now, "Anchor", "Migrate", true);
@@ -55,11 +56,21 @@ it("is one line: the name, how many work or what it is for, and a flag for its c
 	assert.match(flagOf("Anchor")!.getAttribute("href") ?? "", new RegExp(session));
 	assert.ok(flagOf("Beacon") === null);
 	const captain = itemOf("Anchor").firstElementChild!.getBoundingClientRect();
-	assert.ok(captain.height <= 34, `one line, ${captain.height}`);
+	assert.equal(captain.height, 46);
+	const box = (selector: string) => itemOf("Anchor").querySelector(selector)!.getBoundingClientRect();
 	const name = linkOf("Anchor").querySelector("[data-coding-row-name]")!.getBoundingClientRect();
-	const said = itemOf("Anchor").querySelector("[data-captain-words]")!.getBoundingClientRect();
-	assert.ok(said.left >= name.right && said.top < name.bottom, "the words stand after the name");
-	assert.ok(flagOf("Anchor")!.getBoundingClientRect().left >= said.right);
+	const said = box("[data-captain-words]");
+	const face = box("img");
+	assert.equal(said.left, name.left);
+	assert.ok(said.top >= name.bottom - 2, "the words stand under the name");
+	assert.ok(face.top <= name.top && face.bottom >= said.bottom, "the face is as high as both");
+	const flag = flagOf("Anchor")!.getBoundingClientRect();
+	assert.ok(flag.left >= name.right && flag.bottom <= said.top + 2, "the flag ends the first line");
+	// A press on the second line is a press on the row, and it has the words whole.
+	const hit = itemOf("Anchor").querySelector<HTMLAnchorElement>("[data-second-line] > a")!;
+	assert.equal(hit.title, "1 at work");
+	assert.equal(hit.getAttribute("href"), linkOf("Anchor").getAttribute("href"));
+	assert.equal(hit.getAttribute("aria-hidden"), "true");
 
 	// Its crew: the state at the start of each row, and the flag of the one that asks.
 	await foldCrew(now, "Anchor", true);
@@ -120,11 +131,11 @@ it("has rows a finger hits on a phone, and ends a long line before its flag", as
 	await waitFor(() => assert.ok(itemOf("Anchor").checkVisibility()));
 	await page.loaded();
 	const box = itemOf("Anchor").firstElementChild!.getBoundingClientRect();
-	assert.ok(box.height >= 44 && box.height < 50, `${box.height}`);
+	assert.equal(box.height, 56);
 	const name = linkOf("Anchor").querySelector("[data-coding-row-name]")!;
 	assert.ok(name.scrollWidth <= name.clientWidth, "the name stays whole");
 	const said = itemOf("Anchor").querySelector<HTMLElement>("[data-captain-words]")!;
 	assert.ok(said.scrollWidth > said.clientWidth, "the words end first");
 	const flag = flagOf("Anchor")!.getBoundingClientRect();
-	assert.ok(flag.right <= box.right && said.getBoundingClientRect().right <= flag.left);
+	assert.ok(flag.right <= box.right && said.getBoundingClientRect().right <= box.right);
 });

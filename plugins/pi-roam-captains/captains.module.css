@@ -643,14 +643,21 @@
 	justify-content: flex-end;
 }
 
-/* A captain: one line with its face, the coding app's own row (its name, then quiet words), and at the end its chat's
- * status, the flag of what waits for the person and its crew's fold. */
+/* A captain: two lines beside its face, which is as high as both. On the first the coding app's own row (the name, and
+ * at its end ⋯), then its chat's status, the flag of what waits for the person and its crew's fold; under the name one
+ * quiet line. Every height is set, so that no row changes it under a pointer. */
 .captain {
+	--two-row: var(--c-row-two, 46px);
+	--two-picture: 2.25rem;
+	--two-first: 1.25rem;
+	--two-second: 1rem;
+	--two-top: calc((var(--two-row) - var(--two-first) - var(--two-second)) / 2);
+
 	position: relative;
 	display: flex;
 	align-items: center;
 	gap: var(--c-gap, 8px);
-	min-block-size: var(--c-row, 30px);
+	block-size: var(--two-row);
 	padding-inline: var(--rail-row-start) var(--rail-row-end);
 	border-radius: calc(var(--c-row, var(--semantic-dimension-radius-small) * 2) / 2);
 }
@@ -667,8 +674,8 @@
 
 .tile {
 	flex: none;
-	inline-size: var(--c-tile, 19px);
-	block-size: var(--c-tile, 19px);
+	inline-size: var(--two-picture);
+	block-size: var(--two-picture);
 	border-radius: 28.5%;
 	object-fit: cover;
 }
@@ -688,48 +695,49 @@
 	--semantic-color-background-fill-ghost-neutral-hover: transparent;
 
 	flex: 1;
+	align-self: flex-start;
 	min-inline-size: 0;
+	margin-block-start: var(--two-top);
 }
 
-/* The row's link reaches over the whole captain, under its own controls. The name takes its room first, the words what
- * is left. */
+/* The row's link reaches over the whole captain, under its own controls. Its line is the first of the two. */
 .lines :has(> [data-coding-row]) {
 	position: static;
-	grid-template-columns: fit-content(calc(100% - 1.5rem)) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: var(--two-first);
 	column-gap: 0.375rem;
-	min-block-size: var(--c-row, 30px);
+	min-block-size: var(--two-first);
+	block-size: var(--two-first);
+}
+
+.second {
+	position: relative;
+	display: flex;
+	block-size: var(--two-second);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	line-height: var(--two-second);
+}
+
+/* Above the row's link, for its own tooltip. */
+.hit {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
 }
 
 .words {
-	display: block;
-	flex: 1;
 	min-inline-size: 0;
 	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	text-align: start;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-/* The words fill the row's end from its start, and stay while the menu's dots show over their end. */
-.lines span:has(> * > .words) {
-	flex: 1;
-	min-inline-size: 0;
-	grid-template-columns: minmax(0, 1fr);
-	justify-content: stretch;
-}
-
-.captain .lines span:has(> .words[data-captain-words]):has(> [data-captain-words]) {
-	flex: 1;
-	justify-self: stretch;
-	opacity: 1;
-}
-
-@media (hover: hover) and (width >= 48rem) {
-	.captain:is(:hover, :has(:focus-visible), :has([data-popup-open])) .words {
-		padding-inline-end: 1.75rem;
-	}
+/* The signs stand at the first line's end. */
+.captain > :is(.chatSign, .flag, .crewFold) {
+	align-self: flex-start;
+	block-size: var(--two-first);
+	margin-block-start: var(--two-top);
 }
 
 .chatSign,
@@ -780,18 +788,13 @@
 }
 
 @media (width < 48rem) {
-	.captain,
-	.lines :has(> [data-coding-row]) {
-		min-block-size: var(--c-row, 44px);
-	}
+	.captain {
+		--two-row: var(--c-row-two, 56px);
+		--two-picture: 2.5rem;
+		--two-first: 1.375rem;
+		--two-second: 1.125rem;
 
-	.lines :has(> [data-coding-row]) {
-		grid-template-columns: fit-content(calc(100% - 3.5rem)) minmax(0, 1fr);
-	}
-
-	.tile {
-		inline-size: var(--c-tile, 26px);
-		block-size: var(--c-tile, 26px);
+		gap: var(--c-gap, 10px);
 	}
 
 	/* Touch targets wider than what shows. */

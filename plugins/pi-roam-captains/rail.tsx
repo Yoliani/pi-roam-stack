@@ -1,6 +1,6 @@
-// The sidebar's Captains: a heading that folds, and each captain a row of one line that opens its chat and folds open to
+// The sidebar's Captains: a heading that folds, and each captain a row of two lines that opens its chat and folds open to
 // its crew, under the labels of the person's groups once there is one. Rows draw through the coding app's own
-// `RailRowView`, so links, folds and menus are the usual ones: a captain's quiet words stand in its row's end, a crew
+// `RailRowView`, so links, folds and menus are the usual ones: a captain's quiet words stand under its name, a crew
 // session's state sign at its start.
 
 import { Button, IconButton, SideNavigation } from "@earendil-works/elanor-react";
@@ -224,16 +224,15 @@ export function CaptainsSection({ root, model }: SectionProps) {
 			},
 		};
 	};
-	// A captain's face stands beside its row, which draws no icon or fold of its own, and says its words in place of the
-	// time and the marks. A crew session's row has its state sign at its start.
+	// A captain's face stands beside its row, which draws no icon or fold of its own, and nothing at its end: its words
+	// stand under the name, its signs beside the row. A crew session's row has its state sign at its start.
 	const own = useMemo(
 		(): RailModel => ({
 			...model,
 			look: (row) => {
 				const look = model.look(row);
 				if (row.kind !== "workspace") return look;
-				if (row.workspaceKind === Captain.name)
-					return { ...look, lead: "none", mark: undefined, line: CaptainWords };
+				if (row.workspaceKind === Captain.name) return { ...look, lead: "none", mark: undefined, line: NoEnd };
 				// One that folds keeps its own fold: a fold needs its lead.
 				if (row.workspaceKind !== SessionWorkspace.name || look.lead !== "none") return look;
 				return {
@@ -484,6 +483,7 @@ function CaptainItem({
 				/>
 				<div className={styles.lines}>
 					<RailRowView model={model} row={line} />
+					<CaptainWords about={captain?.about} href={href} working={working} />
 				</div>
 				{captain?.chat === undefined || chat === "idle" ? null : (
 					<span className={styles.chatSign}>
@@ -550,16 +550,47 @@ function CaptainFace({ row }: { readonly row: RailRow }) {
 	return captain === undefined ? null : <img alt="" className={styles.smallFace} src={captain.face} />;
 }
 
-/** The quiet words after a captain's name: how many of its crew work, else what it is for. */
-function CaptainWords({ row }: { readonly row: RailRow }) {
+/** A captain's row of the app has nothing at its end: its words stand under the name. */
+function NoEnd() {
+	return null;
+}
+
+/** The quiet line under a captain's name: how many of its crew work, else what it is for, else that none does. */
+function CaptainWords({
+	about,
+	working,
+	href,
+}: {
+	readonly about: string | undefined;
+	readonly working: number;
+	readonly href: string;
+}) {
 	const { t } = useMessages(messages);
-	const captain = useCaptain(row.workspace);
-	const working = workingIn(captain?.crew ?? []);
-	const words = working > 0 ? t("atWork", working) : captain?.about;
+	const words = working > 0 ? t("atWork", working) : about || t("noneAtWork");
 	return (
-		<span className={styles.words} data-captain-words="" title={words}>
-			{words}
-		</span>
+		<div className={styles.second} data-second-line="">
+			{/* A press on the line is a press on the row, and its tooltip has the words whole. The row's link says the
+			name to the keyboard and a screen reader, which read these words as they stand. */}
+			{/* biome-ignore lint/a11y/useAnchorContent: empty and hidden, the words stand beside it. */}
+			<a
+				aria-hidden="true"
+				className={styles.hit}
+				draggable={false}
+				href={href}
+				onContextMenu={(event) => {
+					const row = event.currentTarget.closest("[data-captain]")?.querySelector("a[data-coding-row]");
+					if (row == null) return;
+					event.preventDefault();
+					const { clientX, clientY } = event;
+					row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
+				}}
+				tabIndex={-1}
+				title={words}
+			/>
+			<span className={styles.words} data-captain-words="">
+				{words}
+			</span>
+		</div>
 	);
 }
 
