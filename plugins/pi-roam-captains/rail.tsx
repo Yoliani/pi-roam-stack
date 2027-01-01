@@ -35,6 +35,7 @@ import {
 	RailRowView,
 	type RowMenu,
 } from "@earendil-works/pi-roam/v1/web/coding";
+import { dragMentions } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type RowStatus, reasonOf, SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type HTMLAttributes,
@@ -483,7 +484,14 @@ function CaptainItem({
 				/>
 				<div className={styles.lines}>
 					<RailRowView model={model} row={line} />
-					<CaptainWords about={captain?.about} href={href} working={working} />
+					<CaptainWords
+						about={captain?.about}
+						address={model.addressOf(href)}
+						from={row.row}
+						href={href}
+						mention={model.mentionOf(line)}
+						working={working}
+					/>
 				</div>
 				{captain?.chat === undefined || chat === "idle" ? null : (
 					<span className={styles.chatSign}>
@@ -560,10 +568,17 @@ function CaptainWords({
 	about,
 	working,
 	href,
+	address,
+	from,
+	mention,
 }: {
 	readonly about: string | undefined;
 	readonly working: number;
 	readonly href: string;
+	/** What a drag of the row's link carries: its whole address, and the mention of `from`. */
+	readonly address: string;
+	readonly from: WorkspaceId;
+	readonly mention: ReturnType<RailModel["mentionOf"]>;
 }) {
 	const { t } = useMessages(messages);
 	const words = working > 0 ? t("atWork", working) : about || t("noneAtWork");
@@ -575,7 +590,6 @@ function CaptainWords({
 			<a
 				aria-hidden="true"
 				className={styles.hit}
-				draggable={false}
 				href={href}
 				onContextMenu={(event) => {
 					const row = event.currentTarget.closest("[data-captain]")?.querySelector("a[data-coding-row]");
@@ -583,6 +597,11 @@ function CaptainWords({
 					event.preventDefault();
 					const { clientX, clientY } = event;
 					row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
+				}}
+				// As the row's link: a chat takes the captain's mention, and the captain around it moves.
+				onDragStart={(event) => {
+					if (mention !== undefined) dragMentions(event.dataTransfer, { from, mentions: [mention] }, address);
+					event.dataTransfer.setData("text/uri-list", address);
 				}}
 				tabIndex={-1}
 				title={words}

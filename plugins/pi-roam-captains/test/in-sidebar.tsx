@@ -54,16 +54,24 @@ export const kept = async (page: ComponentPage, made: Record<string, WorkspaceId
 };
 
 /** Holds captain `name` with the mouse over a point `share` down captain `over`. */
-export async function drag(page: ComponentPage, name: string, over: string, share: number) {
+export async function drag(page: ComponentPage, name: string, over: string, share: number, by = linkOf(name)) {
 	const { mouse } = page.user;
-	await mouse.move(linkOf(name));
+	await mouse.move(by);
 	await mouse.down();
-	const from = linkOf(name).getBoundingClientRect();
+	const from = by.getBoundingClientRect();
 	await mouse.move({ x: from.left + 20, y: from.top + 25 });
 	const box = itemOf(over).getBoundingClientRect();
 	const to = { x: box.left + 60, y: box.top + box.height * share };
 	// The browser says "enter" at the first move over an element, and "over" only from the second one on.
 	for (let move = 0; move < 4; move++) await mouse.move(to);
+}
+
+/** What each drag that starts from now on carries, by its formats. */
+export function drags(): string[][] {
+	const seen: string[][] = [];
+	// The window hears last: after every handler has put its own in.
+	window.addEventListener("dragstart", (event) => seen.push([...(event.dataTransfer?.types ?? [])].sort()));
+	return seen;
 }
 
 /** The titles of the row's menu for its place in the list, once it is open. */
