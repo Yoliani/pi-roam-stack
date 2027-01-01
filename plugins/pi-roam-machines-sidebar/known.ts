@@ -28,10 +28,20 @@ let known: Known = {
 	grouped: false,
 };
 const readers = new Set<() => void>();
+/** The machines a session's end names: those that aren't this device, none where each has its own group. */
+let labelled: Known["machines"] | undefined;
 
 export function tellKnown(next: Known): void {
+	// The same map while nothing of it changes, so that telling something else draws no label again.
+	if (next.machines !== known.machines || next.here !== known.here || next.grouped !== known.grouped)
+		labelled = labelledOf(next);
 	known = next;
 	for (const reader of readers) reader();
+}
+
+function labelledOf({ grouped, here, machines }: Known): Known["machines"] | undefined {
+	if (grouped) return undefined;
+	return here === undefined ? machines : new Map([...machines].filter(([machine]) => machine !== here));
 }
 
 /** Calls `reader` at each change; answers how to stop. */
@@ -41,8 +51,7 @@ export const onKnown = (reader: () => void) => {
 };
 export const useKnown = (): Known => useSyncExternalStore(onKnown, () => known);
 /** The machines a session's label names; `undefined`, and no redrawing, where no session has one. */
-export const useLabelled = (): Known["machines"] | undefined =>
-	useSyncExternalStore(onKnown, () => (known.grouped ? undefined : known.machines));
+export const useLabelled = (): Known["machines"] | undefined => useSyncExternalStore(onKnown, () => labelled);
 export const knownNow = (): Known => known;
 
 /** Every project of the row `project` is in. */

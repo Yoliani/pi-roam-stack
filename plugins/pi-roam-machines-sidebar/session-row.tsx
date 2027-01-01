@@ -1,8 +1,10 @@
-// A session's row anywhere in the sidebar (machines, the usual tree, Pinned): the app's own row, and under it a line
-// with what goes on there and its pull request. The line is there only while it has something to say.
+// A session's row anywhere in the sidebar (machines, the usual tree, Pinned): the app's own row, with the session's
+// state sign at its start and, at its end, the machine it runs elsewhere, its pull request, its flag and its time; and
+// under it a second, quiet line only while it works or after it failed.
 //
 // The app's row is wrapped, not drawn again: its built-in component is read from the page's registry first, and only
-// then is the wrapper put in its place, so its menu, marks and links stay the app's.
+// then is the wrapper put in its place, so its menu, marks and links stay the app's. Its look is the app's own, with
+// the row's end line put in place of the time alone, so the time stays the app's too.
 
 import {
 	contribute,
@@ -14,26 +16,24 @@ import {
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ChatBubbleIcon,
-	CheckIcon,
 	Components,
 	componentOf,
-	ErrorIcon,
 	plugin,
 	useMessages,
 	useMessageText,
 } from "@earendil-works/pi-roam/v1/web";
 import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
-import { markOf, reasonOf, type SessionStatus, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentType, useSyncExternalStore } from "react";
+import { markOf, reasonOf, useFailureWords, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ComponentType, useMemo } from "react";
 import { useQuestion } from "./asked.tsx";
 import { SessionMachine } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { machinesPlugin } from "./plugin.ts";
 import { lasted, type Progress, progressOf } from "./progress.ts";
-import { BackMark, SnoozedLine } from "./snooze-group.tsx";
+import { BackMark, SnoozedEnd } from "./snooze-group.tsx";
 import { useSnoozeOf } from "./snooze-store.ts";
+import { StateSign } from "./state-sign.tsx";
 
 /** The pull requests plugin's badge, by its name: it draws nothing while that plugin is off or not installed. */
 const PullBadge = plugin("edgardo.pulls").component<{ readonly session: SessionId; readonly working: boolean }>(
@@ -44,6 +44,7 @@ type RowProps = { readonly row: RailRow; readonly model: RailModel };
 type SessionRow = Extract<RailRow, { readonly kind: "workspace" }> & {
 	readonly presence: { readonly kind: "present" };
 };
+type LineOf = ComponentType<{ readonly row: RailRow }> | undefined;
 
 export function sessionRows(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, machinesPlugin.id("session-rows"), (self) => {
@@ -62,143 +63,172 @@ export function sessionRows(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
-function rowOver(BuiltIn: ComponentType<RowProps>) {
-	return function SessionRowView({ row, model }: RowProps) {
-		if (!isSession(row)) return <BuiltIn model={model} row={row} />;
-		return (
-			<div className={styles.session}>
-				<BuiltIn model={model} row={row} />
-				<Detail row={row} />
-			</div>
-		);
-	};
-}
-
 function isSession(row: RailRow): row is SessionRow {
 	return row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name && row.presence.kind === "present";
 }
 
-/** The line under a session's name: its status in a word, what there is to say of it, and its pull request. */
-function Detail({ row }: { readonly row: SessionRow }) {
-	const session = sessionOf(row.workspace);
-	const status = markOf(row.presence);
-	const question = useQuestion(row.workspace);
-	const snooze = useSnoozeOf(row);
-	if (snooze.kind === "snoozed") return <SnoozedLine row={row} snooze={snooze} />;
-	const quiet = question === undefined && status === "idle";
+function rowOver(BuiltIn: ComponentType<RowProps>) {
+	return function SessionRowView({ row, model }: RowProps) {
+		if (!isSession(row)) return <BuiltIn model={model} row={row} />;
+		return <SessionLine BuiltIn={BuiltIn} model={model} row={row} />;
+	};
+}
+
+/** One session: the app's row with its look, and under it the second line while it has one. */
+function SessionLine({
+	row,
+	model,
+	BuiltIn,
+}: {
+	readonly row: SessionRow;
+	readonly model: RailModel;
+	readonly BuiltIn: ComponentType<RowProps>;
+}) {
+	const line = model.look(row).line;
+	// One component for each row while its session stays: drawn again, it is the same row, not a new one.
+	const End = useMemo(() => endLineOf(line), [line]);
+	const lined = useMemo(() => withEnd(model, row, End), [model, row, End]);
 	return (
-		<div className={styles.detail} data-session-detail={question === undefined ? status : "asks"}>
-			{snooze.kind === "back" ? <BackMark alone={quiet} snooze={snooze} /> : null}
-			{question !== undefined ? (
-				<Asks words={question.words} />
-			) : status === "working" ? (
-				<Working session={session} />
-			) : (
-				<Rests reason={reasonOf(row.presence)} status={status} />
-			)}
-			<SessionMachine session={session} />
-			<PullBadge session={session} working={status === "working"} />
+		<div className={styles.session}>
+			<BuiltIn model={lined} row={row} />
+			<SecondLine row={row} />
 		</div>
 	);
 }
 
-/** A status as an icon and a word. */
-export function Status({ of }: { readonly of: "working" | "asks" | "failed" | "unread" }) {
-	const { t } = useMessages(messages);
+/** The model this row draws with: the app's own, with the state sign at its start and our end line at its end. */
+function withEnd(model: RailModel, row: SessionRow, End: ComponentType<{ readonly row: RailRow }>): RailModel {
+	return {
+		...model,
+		look: (each) => {
+			if (each !== row) return model.look(each);
+			const base = model.look(each);
+			// A session that folds keeps its own fold: a fold needs its lead.
+			if (base.lead !== "none") return { ...base, line: End };
+			return { ...base, lead: "icon", icon: { kind: "row", component: SessionSign }, mark: undefined, line: End };
+		},
+	};
+}
+
+/** The session's state sign where a place's picture stands: the app's mark, for what the person chose. */
+function SessionSign({ row }: { readonly row: RailRow }) {
+	if (row.kind !== "workspace" || row.presence.kind !== "present") return null;
+	return <StateSign reason={reasonOf(row.presence)} status={markOf(row.presence)} />;
+}
+
+function endLineOf(Time: LineOf) {
+	return function SessionEndLine({ row }: { readonly row: RailRow }) {
+		return <EndLine row={row} Time={Time} />;
+	};
+}
+
+/** The row's end: machine, pull request, flag, and its time, the app's; or a snoozed one, when it comes back. */
+function EndLine({ row, Time }: { readonly row: RailRow; readonly Time: LineOf }) {
+	if (!isSession(row)) return Time === undefined ? null : <Time row={row} />;
+	return <SessionEnd row={row} Time={Time} />;
+}
+
+function SessionEnd({ row, Time }: { readonly row: SessionRow; readonly Time: LineOf }) {
+	const session = sessionOf(row.workspace);
+	const status = markOf(row.presence);
+	const question = useQuestion(row.workspace);
+	const snooze = useSnoozeOf(row);
+	if (snooze.kind === "snoozed")
+		return (
+			<span className={styles.end}>
+				<SnoozedEnd row={row} snooze={snooze} />
+			</span>
+		);
 	return (
-		<span className={styles.label} data-session-status={of}>
-			{of === "working" ? (
-				<WorkingMark working />
-			) : of === "asks" ? (
-				<ChatBubbleIcon />
-			) : of === "failed" ? (
-				<ErrorIcon />
-			) : (
-				<CheckIcon />
-			)}
-			{t(`status_${of}`)}
+		<span className={styles.end}>
+			<SessionMachine session={session} />
+			<PullBadge session={session} working={status === "working"} />
+			{question === undefined ? null : <Asks words={question.words} />}
+			{snooze.kind === "back" ? <BackMark snooze={snooze} /> : null}
+			{Time === undefined ? null : <Time row={row} />}
 		</span>
 	);
 }
 
-function Said({ children }: { readonly children: string }) {
+/** The second, quiet line: what it does now while it works, or why it failed. Nothing once it rests. */
+function SecondLine({ row }: { readonly row: SessionRow }) {
+	const status = markOf(row.presence);
+	if (status === "working") return <Working session={sessionOf(row.workspace)} />;
+	if (status !== "failed") return null;
+	const reason = reasonOf(row.presence);
+	return reason === undefined ? null : <Why reason={reason} />;
+}
+
+/** Why it failed, in the words Pi gives for it; a reason it doesn't know, as it stands. */
+function Why({ reason }: { readonly reason: string }) {
+	const said = useFailureWords({ reason });
+	const words = said ?? reason.replaceAll("_", " ");
 	return (
-		<span className={styles.doing} title={children}>
-			{children}
-		</span>
+		<div className={styles.detail} data-session-detail="failed">
+			<span className={styles.doing} title={words}>
+				{words}
+			</span>
+		</div>
 	);
 }
 
+/** The flag of a session that asks, before the time; its question stands in the tooltip. */
 function Asks({ words }: { readonly words: NonNullable<ReturnType<typeof useQuestion>>["words"] }) {
 	const text = useMessageText();
+	const { t } = useMessages(messages);
+	const said = words === undefined ? undefined : typeof words === "string" ? words : text(words);
 	return (
-		<>
-			<Status of="asks" />
-			{words === undefined ? null : <Said>{typeof words === "string" ? words : text(words)}</Said>}
-		</>
-	);
-}
-
-/** A session not at work: that it failed and why, or that an answer waits; an idle one says nothing. */
-function Rests({ status, reason }: { readonly status: SessionStatus; readonly reason: string | undefined }) {
-	if (status !== "failed" && status !== "unread") return null;
-	return (
-		<>
-			<Status of={status} />
-			{status === "failed" && reason !== undefined ? <Said>{reason.replaceAll("_", " ")}</Said> : null}
-		</>
+		<span
+			aria-label={t("status_asks")}
+			className={styles.flag}
+			data-session-status="asks"
+			role="img"
+			title={said ?? t("status_asks")}
+		>
+			<ChatBubbleIcon />
+		</span>
 	);
 }
 
 const RUNS = ["conversations", "main"] as const;
 
-/** A working session: what its agent does now, how long the run has taken, and who works beside it. */
+/**
+ * A working session: what its agent does now, in a quiet line under its name. The line stands as long as it works, also
+ * before its agent has said anything, so that the rows below don't move.
+ */
 function Working({ session }: { readonly session: SessionId }) {
 	const agent = useSessionAgent(session, RUNS);
 	const data = agent.kind === "ready" ? agent.held.data : undefined;
 	const progress = data === undefined ? undefined : progressOf(data.conversations.rows, data.main);
 	return (
-		<>
-			<Status of="working" />
-			{progress === undefined ? null : <Work progress={progress} />}
-		</>
+		<div className={styles.detail} data-session-detail="working">
+			<Work progress={progress} />
+		</div>
 	);
 }
 
-function Work({ progress }: { readonly progress: Progress }) {
+function Work({ progress }: { readonly progress: Progress | undefined }) {
 	const { t } = useMessages(messages);
-	const { doing, startedAt, rounds, others } = progress;
-	const time = useSyncExternalStore(everySecond, () => lasted(Date.now() - startedAt));
-	// "Working" is the label's word already.
+	if (progress === undefined) return <span className={styles.doing}>{t("status_working")}</span>;
+	const { doing, rounds, others, startedAt } = progress;
 	const now =
 		doing.kind === "working"
 			? []
 			: [doing.kind === "using" ? t("doing_using", doing.tool) : t(`doing_${doing.kind}`)];
 	const beside = others === 0 ? [] : [t("subagents", others)];
 	const steps = rounds === 0 ? [] : [t("steps", rounds)];
+	const said = [...now, ...beside];
+	// The words show what it does now; its steps and how long the run has taken stand in the tooltip, worked out when
+	// pointed at, so that no timer runs.
 	return (
-		<>
-			<span className={styles.doing} title={[...now, ...steps, ...beside, time].join(" · ")}>
-				{[...now, ...beside].join(" · ")}
-			</span>
-			<span className={styles.time}>{time}</span>
-		</>
+		// biome-ignore lint/a11y/noStaticElementInteractions: it only words its tooltip, which a pointer alone has.
+		<span
+			className={styles.doing}
+			onMouseEnter={({ currentTarget }) => {
+				currentTarget.title = [...now, ...steps, ...beside, lasted(Date.now() - startedAt)].join(" · ");
+			}}
+		>
+			{said.length === 0 ? t("status_working") : said.join(" · ")}
+		</span>
 	);
-}
-
-/** One clock for every working row, running only while there is one. */
-const ticking = new Set<() => void>();
-let clock: ReturnType<typeof setInterval> | undefined;
-
-function everySecond(tick: () => void): () => void {
-	ticking.add(tick);
-	clock ??= setInterval(() => {
-		for (const each of ticking) each();
-	}, 1000);
-	return () => {
-		ticking.delete(tick);
-		if (ticking.size > 0) return;
-		clearInterval(clock);
-		clock = undefined;
-	};
 }

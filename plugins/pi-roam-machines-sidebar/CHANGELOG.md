@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.9.0]
+
+- **The sidebar in the shape of design C.** A session is one line: its state sign, its name, the machine it runs on
+  when that isn't this device, its pull request, its flag and its time. A second, quiet line stands under it only while
+  it works, saying what it does, or after it failed, saying why. A session that waits for your answer shows its flag
+  before its time, with the question in its tooltip.
+- **A project's row** shows its name and its fold sign; folded, also the sign of what matters most inside and how many
+  sessions it holds. One with an icon or a colour stands on a tile of that colour with its picture in white. Projects inside projects and their
+  sessions stand under a thin line, one step of 20 px per level.
+- **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its
+  date alone, the hour in the tooltip.
+- **Snoozed** rows say at their end when each one comes back, with a press to bring it back now. A session back from its
+  snooze shows **Back** as a small pill before its time.
+- The words **Working**, **Waiting**, **Failed** and **New answer** under a name give way to the state signs, and an
+  answer's text or a question no longer takes a line of its own.
+- **Quiet look's Activity shows again** beside Projects and Chats; it counts this Pi's sessions. Grouped by machine it
+  stays hidden, as before.
+- **Projects**, **Chats** and **Snoozed** fold as before, and folded they keep their count and their sign.
+- **Group by machine** and **All places** keep working and keep their look.
+- **How long a run has taken** stands in the tooltip of the working line, with its steps, and is worked out when you
+  point at it: a working row no longer runs a timer.
+- With a mouse, a snoozed row's **Bring back now** shows while you point at the row; on a phone it is in the row's menu.
+- A row's pull request stays in reach while the row is pointed at, beside its ⋯.
+
 ## [0.8.0]
 
 - **Projects and Chats fold.** A press on the heading hides everything under it, another shows it again, each on its own.
