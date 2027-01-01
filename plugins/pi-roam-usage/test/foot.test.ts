@@ -14,6 +14,7 @@ import { fakeClis } from "./fake-clis.ts";
 const HERE = resolve(import.meta.dirname, "..");
 const RING = `[...document.querySelectorAll("[data-usage-ring]")].filter((each) => each.checkVisibility()).length`;
 const BUTTON = `document.querySelectorAll("[data-usage-button]").length`;
+const PERCENT = `document.querySelector("[data-usage-ring]").textContent`;
 const CODING = `/?app=${CodingApp}`;
 
 type Opened = Awaited<ReturnType<typeof openPage>>;
@@ -53,19 +54,22 @@ async function app(
 	}
 }
 
-it("stands just before Inbox in the sidebar, open and collapsed, and in a phone's drawer; elsewhere the title bar has the button", () =>
+it("stands first in the sidebar's foot, open and collapsed, and in a phone's drawer; elsewhere the title bar has the button", () =>
 	app(async ({ browser, open }) => {
-		const before = `document.querySelector("[data-usage-ring]").closest("[data-coding-rail-foot] > *").nextElementSibling?.hasAttribute("data-coding-inbox-entry")`;
+		const first = `document.querySelector("[data-coding-rail-foot]:has([data-usage-ring])")?.firstElementChild.querySelector("[data-usage-ring]") != null`;
 		await open(CODING);
-		await browser.wait(`${RING} === 1 && ${before}`);
+		await browser.wait(`${RING} === 1 && ${first}`);
+		await browser.wait(`${PERCENT} === "8%"`);
 		await browser.click("[data-coding-rail-collapse]");
 		await browser.wait(
-			`document.querySelector("[data-coding-sidebar][data-collapsed]") && ${RING} === 1 && ${before}`,
+			`document.querySelector("[data-coding-sidebar][data-collapsed]") && ${RING} === 1 && ${first}`,
 		);
 		assert.equal(await browser.evaluate(BUTTON), 0);
+		// The collapsed rail has room for the ring alone.
+		assert.equal(await browser.evaluate(PERCENT), "");
 		await browser.click("[data-coding-rail-collapse]");
 		await browser.wait(
-			`!document.querySelector("[data-coding-sidebar][data-collapsed]") && ${RING} === 1 && ${before}`,
+			`!document.querySelector("[data-coding-sidebar][data-collapsed]") && ${RING} === 1 && ${first}`,
 		);
 		await open("/");
 		await browser.wait(`${BUTTON} === 1 && ${RING} === 0`);

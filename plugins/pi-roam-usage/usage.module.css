@@ -45,9 +45,10 @@
 	border-radius: 3px;
 }
 
+/* The panel: a head, then a part per agent, each under a hairline. */
 .popup {
-	padding: var(--semantic-dimension-space-gap-medium);
-	inline-size: min(25rem, calc(100vw - 2rem));
+	padding: 0;
+	inline-size: min(26.5rem, calc(100vw - 2rem));
 	max-block-size: calc(100dvh - 6rem);
 	overflow-y: auto;
 }
@@ -55,50 +56,112 @@
 .head {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	margin-block-end: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 42px;
+	padding-inline: 14px 8px;
 }
 
-/* The phone's, under the limits. */
-.refresh {
-	margin-block-start: var(--semantic-dimension-space-gap-large);
-	inline-size: 100%;
+.title {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+}
+
+.ago {
+	flex: 1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .agents {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-large);
 }
 
 .agent {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: 3px;
+	padding: 11px 14px;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.who {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-block-size: 26px;
 }
 
 .name {
 	display: flex;
+	flex: 1;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: 10px;
+	min-inline-size: 0;
 	margin: 0;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+}
+
+/* The agent's logo on its tile. */
+.name > .logo {
+	box-sizing: border-box;
+	inline-size: 22px;
+	block-size: 22px;
+	padding: 3px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: 6px;
 }
 
 .plan {
+	margin-inline-start: auto;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	text-transform: capitalize;
 }
 
-/* A limit: its name and when it starts over on one line with what is left, the bar under them. */
+/* Whether this agent is on the ring, or the way to put it there. */
+.pick {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	min-block-size: 22px;
+	padding-inline: 9px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.pick:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.pick[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	cursor: default;
+}
+
+.pick > svg {
+	inline-size: 12px;
+	block-size: 12px;
+}
+
+/* A limit: its name, what is left and when it starts over on one line, the bar under them. */
 .limit {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto auto;
-	column-gap: var(--semantic-dimension-space-gap-small);
-	row-gap: var(--semantic-dimension-space-gap-x-small);
-	align-items: baseline;
+	column-gap: 7px;
+	row-gap: 5px;
+	align-items: center;
+	padding-block: 5px;
 	font: var(--semantic-typography-ui-secondary);
 	font-variant-numeric: tabular-nums;
 }
@@ -107,23 +170,50 @@
 	overflow: hidden;
 	color: var(--semantic-color-text-primary);
 	font: inherit;
+	font-weight: 500;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .left {
-	order: 2;
+	display: inline-flex;
+	order: 1;
+	align-items: center;
+	gap: 7px;
 	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.stop {
+	display: inline-flex;
 }
 
 .reset {
-	order: 1;
+	order: 2;
+	min-inline-size: 7rem;
 	color: var(--semantic-color-text-secondary);
+	text-align: end;
 }
 
 .track {
 	order: 3;
 	grid-column: 1 / -1;
+	block-size: 5px;
+	border-radius: 3px;
+	background: color-mix(in oklab, var(--semantic-color-text-primary) 10%, transparent);
+}
+
+.fill {
+	border-radius: 3px;
+	background: var(--semantic-color-text-primary);
+}
+
+.limit[data-tone="warning"] .fill {
+	background: var(--semantic-color-text-warning);
+}
+
+.limit[data-tone="negative"] .fill {
+	background: var(--semantic-color-text-negative);
 }
 
 .note {
@@ -133,6 +223,82 @@
 	overflow-wrap: anywhere;
 }
 
+/* Where there is nothing but why: in line with the agent's name. */
+.who + .note {
+	padding-inline-start: 32px;
+}
+
+/* No agents to list: the note stands alone. */
+.popup > .note {
+	padding: 0 14px 14px;
+}
+
+/* A phone's sheet has its own sides; the plan goes under the name. */
+@media (width < 48rem) {
+	.head,
+	.agent {
+		padding-inline: 0;
+	}
+
+	.agent {
+		padding-block: 12px;
+	}
+
+	.who {
+		min-block-size: 40px;
+	}
+
+	.name {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0 10px;
+		line-height: 20px;
+	}
+
+	.name > .logo {
+		grid-row: span 2;
+		inline-size: 28px;
+		block-size: 28px;
+		border-radius: 8px;
+	}
+
+	.plan {
+		grid-column: 2;
+		margin: 0;
+		line-height: 18px;
+	}
+
+	/* The design's pill, with a phone's touch target around it. */
+	.pick {
+		position: relative;
+		min-block-size: 28px;
+	}
+
+	.pick::after {
+		content: "";
+		position: absolute;
+		inset: -8px 0;
+	}
+
+	.limit {
+		row-gap: 7px;
+		padding-block: 8px;
+	}
+
+	/* A long name takes a second line: there is no pointer to read the rest with. */
+	.label {
+		white-space: normal;
+	}
+
+	.reset {
+		min-inline-size: 7.5rem;
+	}
+
+	.who + .note {
+		padding-inline-start: 38px;
+	}
+}
+
 /* Around the sidebar's foot, which keeps its own layout, and the ring's element in its row. */
 .foot,
 .slot {
@@ -140,24 +306,49 @@
 }
 
 .ringButton {
+	display: inline-flex;
 	flex: none;
-	color: var(--semantic-color-text-link);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 2rem;
+	padding-block: 0;
+	padding-inline: 3px var(--semantic-dimension-space-gap-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.ringButton:hover,
+.ringButton[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.ringButton[data-compact] {
+	justify-content: center;
+	min-inline-size: 2rem;
+	padding-inline: 0;
 }
 
 .ringButton[data-tone="warning"] {
-	color: var(--semantic-color-text-warning);
+	--usage-tone: var(--semantic-color-text-warning);
 }
 
 .ringButton[data-tone="negative"] {
-	color: var(--semantic-color-text-negative);
+	--usage-tone: var(--semantic-color-text-negative);
 }
 
 .ring {
 	position: relative;
 	display: grid;
 	place-items: center;
-	inline-size: 1.375rem;
-	block-size: 1.375rem;
+	inline-size: 26px;
+	block-size: 26px;
 }
 
 .ring > * {
@@ -180,12 +371,12 @@
 }
 
 .ringLeft {
-	stroke: currentcolor;
+	stroke: var(--usage-tone, currentcolor);
 }
 
 .ring > .logo {
-	inline-size: 0.75rem;
-	block-size: 0.75rem;
+	inline-size: 14px;
+	block-size: 14px;
 	border-radius: 2px;
 }
 
@@ -206,51 +397,17 @@
 	box-shadow: 0 0 0 2px var(--semantic-color-background-surface);
 }
 
-/* As large as the foot's own controls on a phone. */
+/* A phone's touch target, and a larger ring. */
 @media (width < 48rem) {
 	.ringButton {
-		inline-size: var(--semantic-dimension-size-medium);
-		block-size: var(--semantic-dimension-size-medium);
-	}
-}
-
-/* Which agent the ring shows. */
-.choice {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
-	margin: 0;
-	margin-block-start: var(--semantic-dimension-space-gap-large);
-	padding: 0;
-	padding-block-start: var(--semantic-dimension-space-gap-medium);
-	border: 0;
-	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.choice > legend {
-	float: inline-start;
-	inline-size: 100%;
-	padding: 0;
-	color: var(--semantic-color-text-secondary);
-}
-
-.choice > label {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	color: var(--semantic-color-text-primary);
-	cursor: pointer;
-}
-
-.choice input {
-	margin: 0;
-	accent-color: var(--semantic-color-background-fill-primary);
-}
-
-@media (width < 48rem) {
-	.choice > label {
 		min-block-size: 44px;
+		min-inline-size: 44px;
+		font-size: 0.8125rem;
+	}
+
+	.ring {
+		inline-size: 30px;
+		block-size: 30px;
 	}
 }
 
@@ -263,7 +420,8 @@
 		stroke: CanvasText;
 	}
 
-	.ring > .ringDot {
+	.ring > .ringDot,
+	.fill {
 		forced-color-adjust: none;
 	}
 }

@@ -25,7 +25,7 @@ for (const from of [HERE, ...(process.env.BESIDE === undefined ? [] : [resolve(p
 
 for (const [name, viewport] of [
 	["desktop", DESKTOP],
-	["phone", { ...DESKTOP, width: 402, height: 874, phone: true }],
+	["phone", { ...DESKTOP, width: 390, height: 844, phone: true }],
 ] as const) {
 	const page = await openPage(
 		{ plugins, as: owner, viewport, colorScheme: "dark", allowWarnings: "pictures only", idleMs: 60_000 },
