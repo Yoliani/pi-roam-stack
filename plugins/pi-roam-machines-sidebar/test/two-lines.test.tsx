@@ -70,7 +70,7 @@ it("stands each project in two lines beside a picture as high as both, and keeps
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
 	await page.screen.findAllByRole("menuitem");
 	await page.loaded();
-	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon and colour…" }));
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon, colour, description…" }));
 	const field = await waitFor(() => {
 		const found = document.querySelector<HTMLInputElement>("[data-look-description]");
 		assert.ok(found !== null);

@@ -4,7 +4,7 @@ The coding app's sidebar as **Projects** and **Chats**, from every machine.
 
 - **A project stands once**, though several machines have it in different folders, and folds open to its sessions from all of them. Two projects are the same when their folders have the same git remote (`origin`), else when they have the same name. When both remotes are known and differ, or a name fits several, they stay apart. So do two projects of one Pi that you gave different names. A remote is read from the files in `.git`; nothing is run, and a password in its address goes no further than the server.
 - **Machines and folders…** in a project's menu says where it lives. Put one apart there if it is another project, or choose one that is the same. What you say goes before every rule, and holds for you alone.
-- **Icon and colour…** in a project's menu makes it easy to find: one of 107 icons, an emoji or one or two letters, and
+- **Icon, colour, description…** in a project's menu makes it easy to find: one of 107 icons, an emoji or one or two letters, and
   one of ten colours, each without the other if you like. The same window takes a **description**, what the project is for.
   See [Icons and colours](#icons-and-colours).
 - **A project can stand inside another**: one made there in Pi, or one that you alone show there. See

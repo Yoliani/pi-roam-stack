@@ -66,7 +66,7 @@ async function openWindow(page: ComponentPage, name: RegExp) {
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
 	await page.screen.findAllByRole("menuitem");
 	await page.loaded();
-	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon and colour…" }));
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon, colour, description…" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-look-preview]") !== null));
 	await page.loaded();
 	// The closing menu gives the focus back to the row a moment later: typing before then would lose letters to it.
@@ -96,7 +96,7 @@ it("sets an icon and a colour, each without the other, at once, and resets them"
 	page.render(<Page />);
 	await waitFor(() => assert.equal(drawn(shop), "folder"));
 	await openWindow(page, /^Shop/);
-	page.screen.getByRole("dialog", { name: "Icon and colour of Shop" });
+	page.screen.getByRole("dialog", { name: "Icon, colour, description of Shop" });
 	assert.ok(isChosen(page, "No colour") && isChosen(page, "Folder"));
 	assert.equal(page.screen.getByRole("button", { name: "Reset" }).hasAttribute("disabled"), true);
 
@@ -252,8 +252,8 @@ it("gives a project of another machine's Pi a look from its own menu, and shows 
 	await page.loaded();
 	await page.user.click(await page.screen.findByRole("button", { name: "Menu of Docs" }));
 	await page.screen.findByRole("menuitem", { name: "Machines and folders…" });
-	await page.user.click(page.screen.getByRole("menuitem", { name: "Icon and colour…" }));
-	await page.screen.findByRole("dialog", { name: "Icon and colour of Docs" });
+	await page.user.click(page.screen.getByRole("menuitem", { name: "Icon, colour, description…" }));
+	await page.screen.findByRole("dialog", { name: "Icon, colour, description of Docs" });
 	await page.loaded();
 	await page.user.click(radio(page, "Book"));
 	await page.user.click(radio(page, "Purple"));
@@ -322,8 +322,8 @@ it("shows the look under each machine and in the usual tree", async () => {
 	await page.user.click(await page.screen.findByRole("button", { name: "Menu of webshop" }));
 	await page.screen.findAllByRole("menuitem");
 	await page.loaded();
-	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon and colour…" }));
-	await page.screen.findByRole("dialog", { name: "Icon and colour of Shop" });
+	await page.user.click(await page.screen.findByRole("menuitem", { name: "Icon, colour, description…" }));
+	await page.screen.findByRole("dialog", { name: "Icon, colour, description of Shop" });
 	await page.loaded();
 });
 

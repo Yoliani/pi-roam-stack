@@ -70,7 +70,7 @@ async function menuOf(page: ComponentPage, name: RegExp): Promise<(string | null
 	await page.loaded();
 	link.focus();
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
-	await page.screen.findByRole("menuitem", { name: "Icon and colour…" });
+	await page.screen.findByRole("menuitem", { name: "Icon, colour, description…" });
 	return page.screen.getAllByRole("menuitem").map(({ textContent }) => textContent);
 }
 const press = async (page: ComponentPage, name: string) => {
