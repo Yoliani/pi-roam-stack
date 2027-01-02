@@ -1,6 +1,6 @@
 {
 	"name": "edgardo-guests",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Call agents that live elsewhere, such as your Grok Bots, into a chat with @. They answer there under their own name.",
 	"keywords": [
 		"pi-roam-plugin"

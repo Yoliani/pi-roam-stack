@@ -19,6 +19,7 @@ export default defineFacet((host, self) => {
 	entryRenderer(self, GuestPost, ({ entry }) => <Post {...entry.data} />);
 	entryRenderer(self, GuestLetter, ({ entry }) => <Post {...entry.data} />);
 	entryRenderer(self, LetterAnswer, ({ entry }) => <Answered {...entry.data} />);
+	// Drawn in the line of information under the box, not in this slot's own row (ui/line.tsx).
 	composerPart(self, {
 		slot: "below",
 		part: guestsPlugin.id("seats"),

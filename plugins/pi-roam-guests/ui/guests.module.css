@@ -7,13 +7,6 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.failed {
-	flex-wrap: nowrap;
-	max-inline-size: 100%;
-	text-align: start;
-	color: var(--semantic-color-text-primary);
-}
-
 .hidden {
 	display: none;
 }
@@ -140,6 +133,39 @@
 	gap: 0.75rem;
 }
 
+/* One slim line above the message box, for a guest that can't be reached. */
+.unreached {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.unreached > .portrait {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+/* The button right after the words, also where they take several lines. */
+.unreached > output {
+	flex: 0 1 auto;
+	max-inline-size: calc(100% - 5rem);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+/* Heard, not seen. */
+.spoken {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .nothing {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -191,41 +217,117 @@
 	}
 }
 
-/* A small quiet picture, in a target a finger finds. */
-.connected {
-	display: grid;
+/*
+ * The pictures in Pi's line of information (line.tsx), as high as their neighbours: they make the line no higher, also
+ * where a finger presses them, whose larger target reaches past the picture.
+ */
+.inLine {
+	display: inline-flex;
 	flex: none;
-	place-items: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	align-self: center;
+}
+
+/* Pi spreads the line's end over a second line, beside plugins' parts: the pictures stay with the figures. */
+[data-composer-footer] .inLine:has(+ [data-composer-figures]) {
+	margin-inline-start: auto;
+}
+
+/* Nothing of ours is left under the line once the pictures moved into it. */
+[data-composer-below]:not(:has(> * > :not([data-guests-anchor]))) {
+	display: none;
+}
+
+.connected {
+	position: relative;
+	display: flex;
+	flex: none;
+	align-items: center;
+	block-size: 1.25rem;
 	padding: 0;
 	border: 0;
-	border-radius: 50%;
+	border-radius: 0.625rem;
 	background: none;
 	color: var(--semantic-color-icon-secondary);
 	cursor: pointer;
-	font-size: 1rem;
-	opacity: 0.75;
+	font: var(--semantic-typography-ui-tertiary);
 }
 
-.connected:is(:hover, :focus-visible, [data-popup-open]) {
-	opacity: 1;
+.connected::after {
+	content: "";
+	position: absolute;
+	inset: -0.125rem;
 }
 
 .connected:focus-visible {
 	outline: 0.125rem solid var(--semantic-color-focus-halo);
+	outline-offset: 0.125rem;
+}
+
+.picture {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	font-size: 1rem;
+}
+
+.picture + .picture {
+	margin-inline-start: -0.375rem;
+}
+
+/* The next one cuts a gap out of the one before, whatever stands behind them. */
+.picture:has(+ .picture) > :first-child {
+	mask-image: radial-gradient(circle at calc(100% + 0.25rem) 50%, transparent 0.6875rem, black 0.71875rem);
+}
+
+.sign {
+	position: absolute;
+	z-index: 1;
+	inset-block-end: -0.125rem;
+	inset-inline-end: -0.1875rem;
+	display: grid;
+	place-items: center;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-primary-negative);
+	color: var(--semantic-color-text-on-primary-fill);
+	font-size: 0.5625rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.more {
+	padding-inline-start: 0.25rem;
+	color: var(--semantic-color-text-secondary);
 }
 
 @media (width < 48rem), (pointer: coarse) {
-	.connected {
-		inline-size: 2.75rem;
-		block-size: 2.75rem;
+	/* A finger finds 32 by 44px: wider would take from the targets beside it, or push the line onto a second row. */
+	.inLine {
+		padding-inline: 0.375rem;
+	}
+
+	.connected::after {
+		inset-block: -0.75rem;
+		inset-inline: -0.375rem;
+	}
+}
+
+@media (forced-colors: active) {
+	.sign {
+		background: CanvasText;
+		color: Canvas;
+		forced-color-adjust: none;
 	}
 }
 
 .menu {
 	box-sizing: border-box;
 	inline-size: min(20rem, 90vw);
+	max-block-size: var(--available-height, 70vh);
+	overflow-y: auto;
 	padding: var(--semantic-dimension-space-padding-large);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
@@ -238,11 +340,22 @@
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
+.guests {
+	display: flex;
+	flex-direction: column;
+	outline: none;
+}
+
+.guests > div + div {
+	margin-block-start: var(--semantic-dimension-space-padding-large);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
 .ways {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-padding-large);
-	outline: none;
 }
 
 .ways > section {

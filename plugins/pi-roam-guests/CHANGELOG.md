@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0]
+
+- **A connected guest's picture stands in the line of information** under the message box, right before the context, and no longer in a row of its own. Several stand as one: three pictures that overlap, then a count. A press opens one menu with each guest and what it had before.
+- **One that can't be reached** has a sign on its picture. Why, and **↻** to call it again, stand in one line right above the message box, until it is called again or sent away.
+- A screen reader now always says that a guest is working: what Pi says of its own agent could take its place.
+
 ## [0.3.0]
 
 - **A guest's words stand as a captain's answers do:** its picture on the left, outside the box, as large and as far as a captain's face. On a phone it stands under the box. Its name stays in the box.

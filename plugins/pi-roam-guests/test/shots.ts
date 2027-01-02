@@ -280,7 +280,7 @@ try {
 	await both("6-captain-both");
 	const menu = async (isWide: boolean) => {
 		if (!isWide) await browser.size(PHONE);
-		await browser.click("[data-guest-here] button");
+		await browser.click("[data-guests-line] button");
 		await settled("[data-guest-menu]");
 		await shot("7-menu", isWide);
 		await browser.escape();
