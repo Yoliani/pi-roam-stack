@@ -7,6 +7,9 @@ const PullBadge = plugin("edgardo.pulls").component<{ readonly session: SessionI
 	"badge",
 );
 
+/** What a session's badge says of its other pull requests, where that isn't "+1". */
+export const more = new Map<string, string>();
+
 /** The sessions that have no pull request; every other one has. */
 export const without = new Set<string>();
 
@@ -20,7 +23,7 @@ function Badge({ session, working }: { readonly session: SessionId; readonly wor
 				data-checks="failing"
 				style={{ inlineSize: 7, blockSize: 7, borderRadius: 7, background: "currentColor" }}
 			/>
-			<span>+1</span>
+			<span>{more.get(session) ?? "+1"}</span>
 		</a>
 	);
 }

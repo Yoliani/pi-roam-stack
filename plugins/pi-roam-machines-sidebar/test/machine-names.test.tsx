@@ -92,6 +92,8 @@ const slivers = (row: Element) =>
 function whole(part: Element): boolean {
 	const box = part.getBoundingClientRect();
 	if (box.width === 0 || part.scrollWidth > part.clientWidth + 1) return false;
+	// What the line has no room for is there to be read, out of sight (fit.ts).
+	if (!part.checkVisibility({ opacityProperty: true })) return false;
 	for (let each = part.parentElement; each !== null; each = each.parentElement) {
 		const style = getComputedStyle(each);
 		if (style.overflowX === "visible") continue;
@@ -276,6 +278,8 @@ for (const language of ["en", "es"])
 			const gone: Record<string, number> = {};
 			for (let width = Math.floor(line.getBoundingClientRect().width); width >= 170; width--) {
 				line.style.inlineSize = `${width}px`;
+				// The line is fitted after it has been laid out.
+				await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 				for (const [name, there] of Object.entries(parts))
 					if (gone[name] === undefined && !there()) gone[name] = width;
 				if (flag !== null) assert.ok(whole(flag), `${width} px: Needs you is cut`);

@@ -733,10 +733,8 @@
 
 /*
  * The second line: one line, under the name. "Needs you" and the machine's word stand in it as long as the two fit side
- * by side. All else stands in one box between them (`.rest`), which gives way down to nothing before the machine's word
- * gives a pixel: what fits in it is decided by what is there, not by fixed widths. In it the word of Back gives way
- * first, then the count of other pull requests, the number, what it does by its ellipsis, then the whole of Back, of the
- * pull request and of what it does, as what has no room wraps below the one line.
+ * by side. All else stands in one box between them (`.rest`), which gives way before the machine's word does. What of it
+ * shows is worked out from what is there (fit.ts), which names the rest in the line's `data-off`.
  */
 .detail {
 	display: flex;
@@ -781,28 +779,16 @@
 .detail.detail > .rest {
 	display: flex;
 	flex: 0 1000000 auto;
-	flex-wrap: wrap;
-	align-content: flex-start;
+	align-items: center;
 	min-inline-size: 0;
 	block-size: 1rem;
 	margin-inline: -0.125rem;
 	padding-inline: 0.125rem;
-	overflow: hidden;
 }
 
-/* Nothing of no width before the first, so that even that one can wrap away. */
-.rest::before {
-	content: "";
-	block-size: 1rem;
-}
-
-/* Each asks for the least it can be seen with and grows to its words, what it does before the pull request, and that
- * before Back. The space after is its own, so that none is left where it isn't. */
+/* The space after each is its own, so that none is left where it isn't. */
 .detail .rest > * {
-	box-sizing: border-box;
-	min-inline-size: 0;
-	max-inline-size: max-content;
-	block-size: 1rem;
+	flex: none;
 	margin-inline-end: 0.375rem;
 }
 
@@ -813,25 +799,22 @@
 	white-space: nowrap;
 }
 
-.rest > .doing {
-	flex: 1000000 1 3em;
+/* Cut by its ellipsis: fit.ts takes more off before it has less than about a word of room. No least width of its own,
+ * which would make a short word wider than it is. */
+.detail .rest > .doing {
+	flex: 0 1 auto;
 }
 
-/* Back's sign stays while it fits; its word is a track that goes down to nothing, whole or not at all. */
 .rest > [data-snooze-back] {
-	display: grid;
-	flex: 1 1 0.75rem;
-	grid-auto-flow: column;
-	grid-template-columns: max-content minmax(0, max-content);
+	display: flex;
 	align-items: center;
+	column-gap: 0.25rem;
 }
 
-/* Of a pull request the count of others goes first, then the number; the sign and the checks' dot stay. */
 .rest > [data-pull-badge] {
 	position: relative;
 	z-index: 2;
 	display: flex;
-	flex: 1000 1 1.75rem;
 	align-items: center;
 	column-gap: 0.25rem;
 }
@@ -840,34 +823,29 @@
 	flex: none;
 }
 
-.rest > [data-snooze-back] > span,
-.rest > [data-pull-badge] > span:not([data-checks]) {
-	display: flex;
-	flex-wrap: wrap;
-	align-content: flex-start;
+/* What is off takes no room and is not seen; it is still read, and still measured as wide as it is. */
+.detail.detail[data-off~="word"] [data-snooze-back] > span,
+.detail.detail[data-off~="count"] [data-pull-badge] > span:not([data-checks]) ~ span:not([data-checks]),
+.detail.detail[data-off~="number"] [data-pull-badge] > span:first-of-type,
+.detail.detail[data-off~="back"] [data-snooze-back],
+.detail.detail[data-off~="badge"] [data-pull-badge],
+.detail.detail[data-off~="doing"] .rest > .doing {
+	position: absolute;
+	inline-size: max-content;
 	min-inline-size: 0;
-	overflow: hidden;
-	block-size: 1rem;
+	opacity: 0;
+	pointer-events: none;
 }
 
-.rest > [data-pull-badge] > span:not([data-checks]) {
-	flex: 0 1 auto;
+/* Of no words, and as large as the line's font makes it (fit.ts). */
+.probe {
+	position: absolute;
+	visibility: hidden;
+	pointer-events: none;
 }
 
-.rest > [data-pull-badge] > span ~ span:not([data-checks]) {
-	flex-shrink: 1000;
-}
-
-.rest > [data-snooze-back] > span::before,
-.rest > [data-pull-badge] > span:not([data-checks])::before {
-	content: "";
-	inline-size: 0;
-	block-size: 1rem;
-}
-
-/* The pill's gap goes with its word: a pill with its sign alone has no room left beside it. */
-.rest > [data-snooze-back] > span::before {
-	inline-size: 0.25rem;
+.probe::before {
+	content: "Needs you 0123456789";
 }
 
 /* That a session needs you: on the second line its flag and the words, in Activity's list its flag alone. */

@@ -28,6 +28,7 @@ import { dragMentions } from "@earendil-works/pi-roam/v1/web/mentions";
 import { markOf, reasonOf, useFailureWords, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComponentType, createContext, type DragEvent, useContext, useMemo, useRef, useState } from "react";
 import { useQuestion } from "./asked.tsx";
+import { useFitted } from "./fit.ts";
 import { MachineWord, useSessionMachine } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
@@ -262,12 +263,18 @@ function SecondLine({ row, to }: { readonly row: SessionRow; readonly to: To }) 
 	const question = useQuestion(row.workspace);
 	const { snooze, machine } = useContext(Said);
 	const reason = status === "failed" ? reasonOf(row.presence) : undefined;
+	const fitted = useFitted();
 	return (
-		<div className={styles.detail} data-session-detail={status === "working" || status === "failed" ? status : ""}>
+		<div
+			className={styles.detail}
+			data-session-detail={status === "working" || status === "failed" ? status : ""}
+			ref={fitted.line}
+		>
+			<i aria-hidden="true" className={styles.probe} ref={fitted.probe} />
 			{/* Always: a press anywhere on the line opens the session, whatever stands there. */}
 			<Hit says={partsOf} to={to} />
 			{question === undefined ? null : <Asks words={question.words} />}
-			{/* What gives way before the machine does, the last of it first (machines.module.css). */}
+			{/* What gives way before the machine does (fit.ts). */}
 			<div className={styles.rest} data-rest="">
 				{status === "working" ? <Working session={session} /> : null}
 				{status === "failed" ? <Why reason={reason} /> : null}

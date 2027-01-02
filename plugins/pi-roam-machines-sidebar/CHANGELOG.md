@@ -2,6 +2,7 @@
 
 ## [0.11.0]
 
+- A pull request's number shows wherever it fits, and a part of a second line that goes leaves no hole.
 - **Every session says which machine it runs on**, this device too, with a small computer before its name: in Projects,
   Chats, Snoozed, Pinned, a captain's crew and rows of another Pi. Before, only sessions elsewhere did, and the name was
   the first thing to go where a row was narrow.

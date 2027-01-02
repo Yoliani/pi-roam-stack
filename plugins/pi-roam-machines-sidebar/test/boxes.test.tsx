@@ -59,6 +59,9 @@ function seen(at: Element, rect: DOMRect, of: string, owner: Node): Box | undefi
 	return box.right - box.left > 0.5 && box.bottom - box.top > 0.5 ? box : undefined;
 }
 
+/** After the page has laid out again and the second lines are fitted to it. */
+const fitted = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
 /** Every word and icon of `row`, where it is seen. */
 function painted(row: Element): Box[] {
 	const boxes: Box[] = [];
@@ -413,6 +416,7 @@ for (const language of ["en", "es"]) {
 			for (const grid of [false, true]) {
 				const style = document.head.appendChild(document.createElement("style"));
 				style.textContent = grid ? LOOKS_GRID : "";
+				await fitted();
 				const wrong = [...broken(), ...halved(), ...collisions()];
 				if (wrong.length > 0) found[`${size}${grid ? " with Quiet look" : ""}`] = wrong.slice(0, 40);
 				style.remove();
