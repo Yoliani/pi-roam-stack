@@ -26,11 +26,9 @@ type Lists = {
 	readonly here: MachineId | undefined;
 	readonly machines: readonly { readonly machine: MachineId; readonly name: string; readonly status: string }[];
 	readonly projects: readonly SessionRow[];
-	/** Whether each machine has its own group. */
-	readonly grouped: boolean;
 };
 
-export function useJoined({ root, model, here, machines, projects, grouped }: Lists) {
+export function useJoined({ root, model, here, machines, projects }: Lists) {
 	const lists = useRemoteLists();
 	const [said] = usePreference(Joined);
 	const [shown] = usePreference(Inside);
@@ -66,9 +64,8 @@ export function useJoined({ root, model, here, machines, projects, grouped }: Li
 			),
 			projects: joined,
 			nest: nested,
-			grouped,
 		});
-	}, [root, here, machines, joined, nested, lists, grouped]);
+	}, [root, here, machines, joined, nested, lists]);
 	return { answers, joined, nested };
 }
 

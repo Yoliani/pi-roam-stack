@@ -38,31 +38,63 @@
 	gap: 0.375rem;
 }
 
-/* Which machine a session runs on, where that isn't this one. */
-/* A machine's word may be cut, by its ellipsis: at a row's end its width says how far (.end). */
+/* Which machine a session runs on: its sign and its name. Up to about 12 characters the name is whole, a longer one is
+ * cut by its ellipsis. Where the row has no room for at least 4em of it, it goes and the sign stays: never a stub that
+ * two names share, as what has no room wraps below the one line. */
 .onMachine {
 	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
 	align-items: center;
-	min-inline-size: 0;
+	column-gap: 0.25rem;
+	block-size: 1rem;
 	overflow: hidden;
+	min-inline-size: 0.75rem;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: normal;
 }
 
+/* As high as its line, so that what wraps below it is out of sight whole. */
 .onMachine > svg {
 	flex: none;
 	inline-size: 0.75rem;
-	block-size: 0.75rem;
-	margin-inline-end: 0.25rem;
+	block-size: 1rem;
 	color: var(--semantic-color-icon-secondary);
 }
 
-.onMachine > span {
+.machineWords {
+	display: flex;
+	flex: 1 1 4em;
+	max-inline-size: max-content;
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.machineName {
+	flex: 0 1 auto;
+	max-inline-size: 12ch;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+}
+
+/* That it is offline, which the sign says too: whole, or gone before the name is cut. */
+.machineState {
+	display: flex;
+	flex: 0 1000 auto;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	min-inline-size: 0;
+	overflow: hidden;
+	block-size: 1rem;
+}
+
+.machineState::before {
+	content: "";
+	inline-size: 0.25rem;
+	block-size: 1rem;
 }
 
 .foldRow {
@@ -574,8 +606,8 @@
 
 /*
  * A row's first line is the app's own: state sign, name, time, ⋯. Where its end also says a machine or when a snoozed
- * session returns, the line is laid out so that the name takes its width first and the end what is left: the machine's
- * word is cut by its ellipsis before the name is, and a return date is whole and the name gives way.
+ * session returns, the line is laid out so that the time or date is whole and the name gives way to it and the machine.
+ * How the name and the machine share a row too narrow for both depends on the window's width (below).
  */
 .session > :has(> [data-coding-row]):not(:has(input)):has(.end),
 .remoteRow > .remoteOpen {
@@ -598,18 +630,49 @@
 	min-inline-size: 0;
 }
 
-/* The app's end cell and what is in it take the room left, and never less than the time or the date. */
+/* The name asks for 6rem, or its own width where that is less, and grows to it; the end gives way a thousand times
+ * faster than it, so to the sign and the time before the name goes under what it asks. */
+.session > :has(> [data-coding-row]):has(.end) > [data-coding-row],
+.remoteOpen > .name {
+	flex: 1 1 6rem;
+	max-inline-size: max-content;
+}
+
+/* From 360 px on, a machine's name of up to about 12 characters stays whole, so that every row says which machine it
+ * is: where the row can't give both, as a few projects deep on a phone, the session's name goes under 6rem first, and
+ * the machine's is cut only after that. At 320 px the name keeps its 6rem, and the machine may be its sign. */
 .session > :has(> [data-coding-row]):has(.end) > :last-child,
 .session :has(> * > .end),
 .session :has(> .end),
 .remoteOpen > .end {
-	flex: 1 0 auto;
-	min-inline-size: auto;
+	flex: 0 1000 auto;
+	min-inline-size: min-content;
+}
+
+.session > :has(> [data-coding-row]):has(.end) > :last-child,
+.remoteOpen > .end {
+	margin-inline-start: auto;
+}
+
+@media (width >= 22.5rem) {
+	.session > :has(> [data-coding-row]):has(.end) > [data-coding-row],
+	.remoteOpen > .name {
+		flex: 0 1000000 auto;
+		min-inline-size: min(1.5rem, 100%);
+	}
+
+	/* So small beside the name's that it gives up nothing until the name is at its floor. */
+	.session > :has(> [data-coding-row]):has(.end) > :last-child,
+	.session :has(> * > .end),
+	.session :has(> .end),
+	.remoteOpen > .end {
+		flex-shrink: 1;
+	}
 }
 
 .session :has(> * > .end) {
 	justify-content: stretch;
-	grid-template-columns: minmax(0, 1fr);
+	grid-template-columns: minmax(min-content, 1fr);
 }
 
 .session :has(> .end) {
@@ -633,35 +696,18 @@
 	position: relative;
 }
 
-/*
- * The machine's word asks for no room: it takes what the others leave, so that it goes first. Its sign and its word are
- * each whole (the word by its ellipsis, never down to a letter) or gone, as what has no room wraps below the one line.
- */
-.end > [data-on-machine],
-.detail.detail > [data-on-machine] {
-	flex: 1 1 0;
-	flex-wrap: wrap;
-	align-content: flex-start;
-	min-inline-size: 0;
-	block-size: 1rem;
+/* With a machine, its word takes what the time or date leaves, down to its sign: a grid, so that the end can be as
+ * narrow as the sign and the time. */
+.end.end.end:has(> [data-on-machine]) {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: max-content;
+	grid-template-columns: minmax(0.75rem, max-content);
+	justify-content: end;
 }
 
 .end > [data-on-machine] {
-	inline-size: 0;
 	justify-content: flex-end;
-}
-
-.end > [data-on-machine]::before,
-.detail > [data-on-machine]::before {
-	content: "";
-	inline-size: 0;
-	block-size: 1rem;
-}
-
-.end > [data-on-machine] > span,
-.detail > [data-on-machine] > span {
-	flex: 1 1 3em;
-	max-inline-size: max-content;
 }
 
 .end > [data-coding-session-time],
@@ -669,16 +715,21 @@
 	flex: none;
 }
 
-/* With a second line the machine is said there. */
+/* With a second line the machine is said there, and the end is as without one. */
+.session:has(> .detail > :not([data-hit], [data-on-machine])) .end.end.end:has(> [data-on-machine]),
+.remoteSession:has(> .detail) .end.end.end:has(> [data-on-machine]) {
+	display: flex;
+}
 .session:has(> .detail > :not([data-hit], [data-on-machine])) .end > [data-on-machine],
 .remoteSession:has(> .detail) .end > [data-on-machine] {
 	display: none;
 }
 
 /*
- * The second line: one line, under the name. Where it has too little room the machine goes first, then the word of Back,
- * then the count of other pull requests, then what it does is cut by its ellipsis; "Needs you" stays whole. Each has a
- * far smaller readiness to shrink than the one before it.
+ * The second line: one line, under the name. Where it has too little room these give way, in this order: the word of
+ * Back, the count of other pull requests, the pull request's number, what it does or why it failed by its ellipsis, the
+ * sign of Back, and last the machine's word, down to its sign; "Needs you" stays whole. Each has a far smaller readiness
+ * to shrink than the one before it; the signs go by the line's width.
  */
 .detail {
 	display: flex;
@@ -715,48 +766,49 @@
 }
 
 .detail.detail > .doing {
-	flex: 0 1 auto;
+	flex: 0 1000000 auto;
+	min-inline-size: 3em;
 }
 
 .detail.detail > [data-on-machine] {
-	max-inline-size: max-content;
+	flex: 0 1 auto;
 }
 
-/* Their signs stay; their words are a track that goes down to nothing, whole or not at all. */
-.detail > [data-snooze-back],
-.detail > [data-pull-badge] {
+/* Back's sign stays; its word is a track that goes down to nothing, whole or not at all. */
+.detail > [data-snooze-back] {
 	display: grid;
 	grid-auto-flow: column;
 	grid-auto-columns: max-content;
 	align-items: center;
-	column-gap: 0.25rem;
 }
 
 .detail.detail > [data-snooze-back] {
 	column-gap: 0;
 	min-inline-size: min-content;
-	flex: 0 1000000 auto;
+	flex: 0 1000000000000 auto;
 	grid-template-columns: max-content minmax(0, max-content);
+}
+
+/* Of a pull request the count of others goes first, then the number; the sign and the checks' dot stay. */
+.detail > [data-pull-badge] {
+	display: flex;
+	align-items: center;
+	column-gap: 0.25rem;
 }
 
 .detail.detail > [data-pull-badge] {
 	position: relative;
 	z-index: 2;
-	min-inline-size: min-content;
-	flex: 0 1000 auto;
+	flex: 0 1000000000 auto;
+	min-inline-size: 1.75rem;
 }
 
-/* The count of other pull requests is the word after the number that is no checks' dot. */
-.detail > [data-pull-badge]:has(> svg + span + span:not([data-checks])) {
-	grid-template-columns: max-content max-content minmax(0, max-content);
-}
-
-.detail > [data-pull-badge]:has(> svg + span + [data-checks] + span) {
-	grid-template-columns: max-content max-content max-content minmax(0, max-content);
+.detail > [data-pull-badge] > * {
+	flex: none;
 }
 
 .detail > [data-snooze-back] > span,
-.detail > [data-pull-badge] > span ~ span:not([data-checks]) {
+.detail > [data-pull-badge] > span:not([data-checks]) {
 	display: flex;
 	flex-wrap: wrap;
 	align-content: flex-start;
@@ -765,8 +817,16 @@
 	block-size: 1rem;
 }
 
+.detail > [data-pull-badge] > span:not([data-checks]) {
+	flex: 0 1 auto;
+}
+
+.detail > [data-pull-badge] > span ~ span:not([data-checks]) {
+	flex-shrink: 1000;
+}
+
 .detail > [data-snooze-back] > span::before,
-.detail > [data-pull-badge] > span ~ span:not([data-checks])::before {
+.detail > [data-pull-badge] > span:not([data-checks])::before {
 	content: "";
 	inline-size: 0;
 	block-size: 1rem;
@@ -778,12 +838,45 @@
 }
 
 /*
- * "Needs you" stays whole. Where the line can't hold it beside the signs, in deep rows, they go: Back's sign first (and
- * the machine, which goes before it), then the pull request's number, then its sign and dot. They stay for a screen
- * reader and in the tooltip. The widths are those parts', a little more in Spanish.
+ * The signs that go before the machine's word does, in lines too narrow for all: Back's first, then the pull request's.
+ * They stay for a screen reader and in the tooltip. A line that also says what it does needs more room. The widths are
+ * those of the parts with a short machine's name, a little more in Spanish.
  */
+@container (width < 16rem) {
+	.detail.detail > [data-session-status] ~ .doing ~ [data-snooze-back] {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+}
+
+@container (width < 14rem) {
+	.detail.detail > [data-session-status] ~ .doing ~ [data-pull-badge] {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+}
+
+@container (width < 12.5rem) {
+	.detail.detail > [data-session-status] ~ [data-snooze-back] {
+		position: absolute;
+		inline-size: 0;
+		min-inline-size: 0;
+		block-size: 0;
+		overflow: hidden;
+		padding: 0;
+	}
+}
+
 @container (width < 11.5rem) {
-	.detail > [data-session-status] ~ [data-pull-badge] ~ :is([data-snooze-back], [data-on-machine]) {
+	.detail.detail > [data-session-status] ~ [data-pull-badge] {
 		position: absolute;
 		inline-size: 0;
 		min-inline-size: 0;
@@ -793,17 +886,8 @@
 	}
 }
 
-@container (width < 9.75rem) {
-	.detail > [data-session-status] ~ [data-pull-badge] > span:not([data-checks]) {
-		position: absolute;
-		inline-size: 0;
-		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
-	}
-
-	.detail > [data-session-status] ~ :is([data-snooze-back], [data-on-machine]) {
+@container (width < 10rem) {
+	.detail.detail > .doing ~ [data-snooze-back] {
 		position: absolute;
 		inline-size: 0;
 		min-inline-size: 0;
@@ -813,14 +897,10 @@
 	}
 }
 
-@container (width < 7rem) {
-	.detail > [data-session-status] ~ [data-pull-badge] {
-		position: absolute;
-		inline-size: 0;
+/* In the narrowest, what it does goes down to nothing before the machine's sign is cut. */
+@container (width < 9.5rem) {
+	.detail.detail > .doing {
 		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
 	}
 }
 

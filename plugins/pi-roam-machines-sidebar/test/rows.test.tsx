@@ -46,10 +46,10 @@ it("has a session's pull request on its row's second line", async () => {
 	assert.equal(badge()!.getAttribute("data-pull-badge"), cart);
 	assert.equal(badge()!.getAttribute("data-working"), "false");
 	assert.ok(lineOf(cart)?.contains(badge()) === true);
-	// Its first line keeps the name and the time; a row with nothing to say has no second line.
+	// Its first line keeps the name and the time (the machine's word there is hidden); a row with nothing to say has no second line.
 	assert.match(
 		rowOf(cart)!.querySelector("[data-coding-row]")!.closest("a")!.parentElement!.textContent ?? "",
-		/^Fix cart(now|\d+[smhd])$/,
+		/^Fix cartThis device(now|\d+[smhd])$/,
 	);
 	assert.ok(lineOf(chat) === null);
 	await facts(cart, { attention: "working" });
@@ -69,13 +69,13 @@ it("has a second line only while there is something to say, and names there that
 	await facts(cart, { attention: "working" });
 	await waitFor(() => assert.equal(lineOf(cart)?.getAttribute("data-session-detail"), "working"));
 	// It stands also before the agent has said what it does.
-	assert.equal(lineOf(cart)?.textContent, "Working");
+	assert.equal(lineOf(cart)?.textContent, "WorkingThis device");
 	await facts(cart, {});
 	await waitFor(() => assert.ok(lineOf(cart) === null));
 	await ask(chat, "Which bank?");
 	const flag = () => rowOf(chat)!.querySelector('[data-session-status="asks"]');
 	await waitFor(() => assert.equal(flag()?.getAttribute("title"), "Which bank?"));
-	assert.equal(lineOf(chat)?.textContent, "Needs you");
+	assert.equal(lineOf(chat)?.textContent, "Needs youThis device");
 	await page.loaded();
 });
 
@@ -107,7 +107,7 @@ it("says under a failed session why it failed", async () => {
 	const { page, cart } = await world();
 	await facts(cart, { attention: "failed", reason: "the_model_gave_no_answer" });
 	await waitFor(() => assert.equal(lineOf(cart)?.getAttribute("data-session-detail"), "failed"));
-	assert.equal(lineOf(cart)?.textContent, "the model gave no answer");
+	assert.equal(lineOf(cart)?.textContent, "the model gave no answerThis device");
 	assert.ok(rowOf(cart)!.querySelector('[data-session-mark="failed"]') !== null);
 	// A right click under the row's line is still the row's menu.
 	await page.loaded();

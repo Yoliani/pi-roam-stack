@@ -120,7 +120,6 @@ export function Sections({ root, model }: Props) {
 		here,
 		machines: machineRows,
 		projects: projectRows,
-		grouped: false,
 	});
 
 	const { inside, chats, elsewhere, away, rest } = useMemo(() => {

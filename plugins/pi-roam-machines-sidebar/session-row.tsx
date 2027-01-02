@@ -209,8 +209,8 @@ export const partsOf = (hit: Element) =>
 		.join(" · ");
 
 /**
- * The first line's end: the app's time, or for a snoozed session when it comes back; before it the machine's word, which
- * the stylesheet takes away where the row has a second line. In Activity's list everything stands here.
+ * The first line's end: the app's time, or for a snoozed session when it comes back; before either the machine's word,
+ * which the stylesheet takes away where the row has a second line. In Activity's list everything stands here.
  */
 function SessionEnd({
 	row,
@@ -224,19 +224,15 @@ function SessionEnd({
 	readonly listed: boolean;
 }) {
 	const { snooze, machine } = useContext(Said);
-	const time = Time === undefined ? null : <Time row={row} />;
-	if (snooze.kind === "snoozed")
-		return (
-			<span className={styles.end}>
-				<Returns row={row} snooze={snooze} />
-			</span>
-		);
-	if (!listed && machine === undefined) return time;
+	const snoozed = snooze.kind === "snoozed";
+	// A snoozed one says when it comes back where its time would stand.
+	const time = snoozed ? <Returns row={row} snooze={snooze} /> : Time === undefined ? null : <Time row={row} />;
+	if (!listed && !snoozed && machine === undefined) return time;
 	return (
 		<span className={styles.end}>
 			{machine === undefined ? null : <Hit says={partsOf} to={to} />}
 			{machine === undefined ? null : <MachineWord at={machine} />}
-			{listed ? <Listed row={row} snooze={snooze} /> : null}
+			{listed && !snoozed ? <Listed row={row} snooze={snooze} /> : null}
 			{time}
 		</span>
 	);

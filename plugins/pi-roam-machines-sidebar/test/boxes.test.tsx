@@ -168,27 +168,29 @@ function broken(pointed?: Element): string[] {
 		const words = [...row.querySelectorAll("[data-on-machine]")].filter((word) => shown(word));
 		if (line !== null && words.some((word) => !line.contains(word))) says("the machine on the first line");
 		const { whole: all, seen: wide } = widths(name);
-		if (wide < Math.min(narrow && levelOf(row) > 4 ? 16 : 24, all) - 0.5) says(`${Math.round(wide)} px of the name`);
+		// (Five levels deep at 320 px the machine's sign and the time leave it 12 px.)
+		if (wide < Math.min(narrow && levelOf(row) > 4 ? 12 : 24, all) - 0.5) says(`${Math.round(wide)} px of the name`);
 		if (line === null && words.length === 0 && time !== null && wide < all - 1) {
 			const room = time.getBoundingClientRect().left - name.getBoundingClientRect().left;
 			if (room - wide > 24) says(`the name cut with ${Math.round(room - wide)} px free`);
 		}
 		if (line === null) continue;
-		// "Needs you" is whole; so is the number, but where not even the signs fit beside it in the deepest rows.
-		// (A desktop's row holds them to four levels, a phone's of 390 px to four too, one of 320 px to two.)
-		const deep = levelOf(row) > (narrow ? 2 : 4);
+		// "Needs you" is whole.
 		if (flag !== null) for (const part of flag.children) if (!whole(part)) says("Needs you is not whole");
-		const number = badge?.querySelector(":scope > span:not([data-checks])") ?? null;
-		if (badge !== null && !(deep && flag !== null) && !whole(number)) says("the number is not whole");
-		// What goes first has gone before what goes after it: the machine, Back's word, the count, the words' end.
+		// What goes first has gone before what goes after it: Back's word, the count, the number, what it does by its
+		// ellipsis, and the machine's word last.
 		const machine = line.querySelector("[data-on-machine] > span");
+		if (machine !== null && !shown(line.querySelector("[data-on-machine] > svg"))) says("no sign of the machine");
 		const word = back?.querySelector("span") ?? null;
-		const counts = badge === null ? [] : [...badge.querySelectorAll(":scope > span:not([data-checks])")].slice(1);
-		const machineThere = shown(machine);
+		const [number, ...counts] = badge === null ? [] : [...badge.querySelectorAll(":scope > span:not([data-checks])")];
+		const machineCut = machine !== null && !shown(machine);
 		const cut = doing !== null && doing.scrollWidth > doing.clientWidth + 1;
-		if (machineThere && (gone(word) || counts.some(gone) || cut)) says("the machine stays while others give way");
-		if (shown(word) && (counts.some(gone) || cut)) says("Back's word stays while others give way");
-		if (counts.some((count) => shown(count)) && cut) says("the count stays while the words are cut");
+		const numberGone = number !== undefined && gone(number);
+		if (shown(word) && (counts.some(gone) || numberGone || cut || machineCut))
+			says("Back's word stays while others give way");
+		if (counts.some((count) => shown(count)) && (numberGone || cut || machineCut))
+			says("the count stays while others give way");
+		if (shown(number ?? null) && (cut || machineCut)) says("the number stays while others give way");
 	}
 	for (const each of scrolls)
 		if (getComputedStyle(each).overflowX !== "visible" && each.scrollWidth > each.clientWidth)

@@ -83,8 +83,8 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 	// The project shows under the machine its session runs on, and only there.
 	assert.ok(under("This device")?.querySelector(`[data-machine-place="${shop}"]`) !== null);
 	assert.ok(under("harbour")?.querySelector("[data-machine-place]") === null);
-	// The group says the machine: no session does.
-	assert.equal(document.querySelectorAll("[data-on-machine]").length, 0);
+	// The group says the machine: no session under it does. The usual tree's rows stand under none.
+	assert.equal(document.querySelectorAll("[data-machine] [data-on-machine]").length, 0);
 	// The project folds, then the machine.
 	const mine = within(under("This device") as HTMLElement);
 	await page.user.click(mine.getByRole("button", { name: "Hide what is in Shop" }));

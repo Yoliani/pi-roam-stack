@@ -71,6 +71,7 @@ import { SnoozeIcon } from "./icons.tsx";
 import { KnowsJoined } from "./joined.ts";
 import { useKnown } from "./known.ts";
 import { MachineActions } from "./machine-actions.ts";
+import { UnderHeading } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { allIn, within } from "./nesting.ts";
@@ -180,7 +181,7 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 			{rows.map(({ row }) => (
 				<SessionWhere key={row} report={report} session={row} />
 			))}
-			<KnowsJoined grouped here={here} machines={machines.rows} model={model} projects={projects.rows} root={root} />
+			<KnowsJoined here={here} machines={machines.rows} model={model} projects={projects.rows} root={root} />
 			<ProjectsWhere projects={projects.rows} report={report} root={root} />
 			{grouped.groups.map(({ machine, places, loose }) => {
 				const row = machines.rows.find((each) => each.machine === machine);
@@ -376,22 +377,24 @@ function Machine({
 				<NewProjectThere machine={making.machine} onClose={() => setMaking(undefined)} root={root} />
 			)}
 			{open ? (
-				<div style={depth(0)}>
-					{remote === null && places.length + loose.length === 0 ? (
-						<div className={styles.note}>{t("empty")}</div>
-					) : null}
-					<Sessions model={own} rows={loose} />
-					{remote === null ? null : (
-						<RemoteMachineSessions
-							local={places.length + loose.length}
-							machine={remote}
-							onCount={setRemoteCount}
-							root={root}
-							slot={slot}
-						/>
-					)}
-					{(tree.get("") ?? []).map((id) => draw(id, 0))}
-				</div>
+				<UnderHeading value>
+					<div style={depth(0)}>
+						{remote === null && places.length + loose.length === 0 ? (
+							<div className={styles.note}>{t("empty")}</div>
+						) : null}
+						<Sessions model={own} rows={loose} />
+						{remote === null ? null : (
+							<RemoteMachineSessions
+								local={places.length + loose.length}
+								machine={remote}
+								onCount={setRemoteCount}
+								root={root}
+								slot={slot}
+							/>
+						)}
+						{(tree.get("") ?? []).map((id) => draw(id, 0))}
+					</div>
+				</UnderHeading>
 			) : null}
 		</div>
 	);
