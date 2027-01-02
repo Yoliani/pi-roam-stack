@@ -680,7 +680,7 @@ try {
 			"[data-session-status]",
 			"[data-snooze-back]",
 			"[data-coding-session-time]",
-			"[data-session-detail] > span",
+			"[data-rest] > span",
 		]) {
 			await page.open(home);
 			await shows("[data-coding-rail-open]");

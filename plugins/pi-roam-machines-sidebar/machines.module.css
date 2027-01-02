@@ -715,27 +715,33 @@
 	flex: none;
 }
 
+/* A return date is long: beside it the machine's parts stand closer, so that the name still fits on a phone. */
+.end.end.end:has(> [data-on-machine]):has(> [data-snoozed-until]),
+.end:has(> [data-snoozed-until]) > [data-on-machine] {
+	column-gap: 0.125rem;
+}
+
 /* With a second line the machine is said there, and the end is as without one. */
-.session:has(> .detail > :not([data-hit], [data-on-machine])) .end.end.end:has(> [data-on-machine]),
+.session:has(> .detail > [data-session-status], > .detail > [data-rest] > *) .end.end.end:has(> [data-on-machine]),
 .remoteSession:has(> .detail) .end.end.end:has(> [data-on-machine]) {
 	display: flex;
 }
-.session:has(> .detail > :not([data-hit], [data-on-machine])) .end > [data-on-machine],
+.session:has(> .detail > [data-session-status], > .detail > [data-rest] > *) .end > [data-on-machine],
 .remoteSession:has(> .detail) .end > [data-on-machine] {
 	display: none;
 }
 
 /*
- * The second line: one line, under the name. Where it has too little room these give way, in this order: the word of
- * Back, the count of other pull requests, the pull request's number, what it does or why it failed by its ellipsis, the
- * sign of Back, and last the machine's word, down to its sign; "Needs you" stays whole. Each has a far smaller readiness
- * to shrink than the one before it; the signs go by the line's width.
+ * The second line: one line, under the name. "Needs you" and the machine's word stand in it as long as the two fit side
+ * by side. All else stands in one box between them (`.rest`), which gives way down to nothing before the machine's word
+ * gives a pixel: what fits in it is decided by what is there, not by fixed widths. In it the word of Back gives way
+ * first, then the count of other pull requests, the number, what it does by its ellipsis, then the whole of Back, of the
+ * pull request and of what it does, as what has no room wraps below the one line.
  */
 .detail {
 	display: flex;
 	align-items: center;
 	box-sizing: border-box;
-	gap: 0.375rem;
 	min-inline-size: 0;
 	block-size: calc(var(--c-row-two, 46px) - var(--c-row, 30px));
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
@@ -746,16 +752,58 @@
 	font-variant-numeric: tabular-nums;
 	line-height: 1rem;
 	white-space: nowrap;
-	container-type: inline-size;
 }
 
 /* Nothing but the machine is no reason for a second line. */
-.detail:not(:has(> :not([data-hit], [data-on-machine]))) {
+.detail:not(:has(> [data-session-status], > [data-rest] > *)) {
 	display: none;
 }
 
 .detail.detail > * {
 	flex: none;
+}
+
+/* The space between its parts is their own, also under a look that spaces a row with a link apart, as another Pi's
+ * line is to it: repeated past that rule. */
+.detail.detail.detail.detail.detail.detail.detail {
+	column-gap: 0;
+}
+
+.detail > [data-session-status] {
+	margin-inline-end: 0.375rem;
+}
+
+.detail.detail > [data-on-machine] {
+	flex: 0 1 auto;
+}
+
+/* Its room past its own edges, taken back by the margin, is for a link's focus ring. */
+.detail.detail > .rest {
+	display: flex;
+	flex: 0 1000000 auto;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	min-inline-size: 0;
+	block-size: 1rem;
+	margin-inline: -0.125rem;
+	padding-inline: 0.125rem;
+	overflow: hidden;
+}
+
+/* Nothing of no width before the first, so that even that one can wrap away. */
+.rest::before {
+	content: "";
+	block-size: 1rem;
+}
+
+/* Each asks for the least it can be seen with and grows to its words, what it does before the pull request, and that
+ * before Back. The space after is its own, so that none is left where it isn't. */
+.detail .rest > * {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	max-inline-size: max-content;
+	block-size: 1rem;
+	margin-inline-end: 0.375rem;
 }
 
 .doing {
@@ -765,50 +813,35 @@
 	white-space: nowrap;
 }
 
-.detail.detail > .doing {
-	flex: 0 1000000 auto;
-	min-inline-size: 3em;
+.rest > .doing {
+	flex: 1000000 1 3em;
 }
 
-.detail.detail > [data-on-machine] {
-	flex: 0 1 auto;
-}
-
-/* Back's sign stays; its word is a track that goes down to nothing, whole or not at all. */
-.detail > [data-snooze-back] {
+/* Back's sign stays while it fits; its word is a track that goes down to nothing, whole or not at all. */
+.rest > [data-snooze-back] {
 	display: grid;
+	flex: 1 1 0.75rem;
 	grid-auto-flow: column;
-	grid-auto-columns: max-content;
+	grid-template-columns: max-content minmax(0, max-content);
 	align-items: center;
 }
 
-.detail.detail > [data-snooze-back] {
-	column-gap: 0;
-	min-inline-size: min-content;
-	flex: 0 1000000000000 auto;
-	grid-template-columns: max-content minmax(0, max-content);
-}
-
 /* Of a pull request the count of others goes first, then the number; the sign and the checks' dot stay. */
-.detail > [data-pull-badge] {
+.rest > [data-pull-badge] {
+	position: relative;
+	z-index: 2;
 	display: flex;
+	flex: 1000 1 1.75rem;
 	align-items: center;
 	column-gap: 0.25rem;
 }
 
-.detail.detail > [data-pull-badge] {
-	position: relative;
-	z-index: 2;
-	flex: 0 1000000000 auto;
-	min-inline-size: 1.75rem;
-}
-
-.detail > [data-pull-badge] > * {
+.rest > [data-pull-badge] > * {
 	flex: none;
 }
 
-.detail > [data-snooze-back] > span,
-.detail > [data-pull-badge] > span:not([data-checks]) {
+.rest > [data-snooze-back] > span,
+.rest > [data-pull-badge] > span:not([data-checks]) {
 	display: flex;
 	flex-wrap: wrap;
 	align-content: flex-start;
@@ -817,91 +850,24 @@
 	block-size: 1rem;
 }
 
-.detail > [data-pull-badge] > span:not([data-checks]) {
+.rest > [data-pull-badge] > span:not([data-checks]) {
 	flex: 0 1 auto;
 }
 
-.detail > [data-pull-badge] > span ~ span:not([data-checks]) {
+.rest > [data-pull-badge] > span ~ span:not([data-checks]) {
 	flex-shrink: 1000;
 }
 
-.detail > [data-snooze-back] > span::before,
-.detail > [data-pull-badge] > span:not([data-checks])::before {
+.rest > [data-snooze-back] > span::before,
+.rest > [data-pull-badge] > span:not([data-checks])::before {
 	content: "";
 	inline-size: 0;
 	block-size: 1rem;
 }
 
 /* The pill's gap goes with its word: a pill with its sign alone has no room left beside it. */
-.detail > [data-snooze-back] > span::before {
+.rest > [data-snooze-back] > span::before {
 	inline-size: 0.25rem;
-}
-
-/*
- * The signs that go before the machine's word does, in lines too narrow for all: Back's first, then the pull request's.
- * They stay for a screen reader and in the tooltip. A line that also says what it does needs more room. The widths are
- * those of the parts with a short machine's name, a little more in Spanish.
- */
-@container (width < 16rem) {
-	.detail.detail > [data-session-status] ~ .doing ~ [data-snooze-back] {
-		position: absolute;
-		inline-size: 0;
-		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
-	}
-}
-
-@container (width < 14rem) {
-	.detail.detail > [data-session-status] ~ .doing ~ [data-pull-badge] {
-		position: absolute;
-		inline-size: 0;
-		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
-	}
-}
-
-@container (width < 12.5rem) {
-	.detail.detail > [data-session-status] ~ [data-snooze-back] {
-		position: absolute;
-		inline-size: 0;
-		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
-	}
-}
-
-@container (width < 11.5rem) {
-	.detail.detail > [data-session-status] ~ [data-pull-badge] {
-		position: absolute;
-		inline-size: 0;
-		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
-	}
-}
-
-@container (width < 10rem) {
-	.detail.detail > .doing ~ [data-snooze-back] {
-		position: absolute;
-		inline-size: 0;
-		min-inline-size: 0;
-		block-size: 0;
-		overflow: hidden;
-		padding: 0;
-	}
-}
-
-/* In the narrowest, what it does goes down to nothing before the machine's sign is cut. */
-@container (width < 9.5rem) {
-	.detail.detail > .doing {
-		min-inline-size: 0;
-	}
 }
 
 /* That a session needs you: on the second line its flag and the words, in Activity's list its flag alone. */

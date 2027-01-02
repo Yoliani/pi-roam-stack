@@ -152,7 +152,9 @@ export function RemoteRow({
 				<div className={styles.detail} data-session-detail={status} style={depth(level)}>
 					{/* The row's link ends above this line: a press here is a press on the row. */}
 					<Hit says={partsOf} to={{ href, drag: NOTHING }} />
-					<span className={styles.doing}>{t(`status_${status}`)}</span>
+					<div className={styles.rest} data-rest="">
+						<span className={styles.doing}>{t(`status_${status}`)}</span>
+					</div>
 					<MachineLabel machine={machine} />
 				</div>
 			)}

@@ -252,8 +252,7 @@ for (const language of ["en", "es"])
 		it(`gives way on the narrowing second line of a session ${says} in its order, in ${language}`, async () => {
 			const { page, ids } = await world(language);
 			await at(page, "1440");
-			const doingOf =
-				"[data-session-detail] > span:not([data-session-status], [data-snooze-back], [data-on-machine])";
+			const doingOf = "[data-rest] > span:not([data-snooze-back])";
 			if (which === "working") await waitFor(() => assert.ok(rowOf(ids[which]).querySelector(doingOf) !== null));
 			await page.loaded();
 			const line = rowOf(ids[which]).querySelector<HTMLElement>("[data-session-detail]")!;

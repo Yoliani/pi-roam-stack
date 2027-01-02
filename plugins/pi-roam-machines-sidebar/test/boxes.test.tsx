@@ -150,9 +150,7 @@ function broken(pointed?: Element): string[] {
 		const flag = row.querySelector("[data-session-status]");
 		const badge = row.querySelector("[data-pull-badge]");
 		const back = row.querySelector("[data-snooze-back]");
-		const doing = row.querySelector<HTMLElement>(
-			"[data-session-detail] > span:not([data-session-status], [data-snooze-back], [data-on-machine])",
-		);
+		const doing = row.querySelector<HTMLElement>("[data-rest] > span:not([data-snooze-back])");
 		// A second line by what the row has, and then it is one line more.
 		const has = flag !== null || badge !== null || back !== null || doing !== null;
 		if (has !== (line !== null)) says(has ? "no second line" : "a second line for nothing");
@@ -236,7 +234,7 @@ const KINDS = [
 	"[data-on-machine]",
 	"[data-session-status]",
 	"[data-snooze-back]",
-	"[data-session-detail] > span:not([data-session-status], [data-snooze-back], [data-on-machine])",
+	"[data-rest] > span:not([data-snooze-back])",
 ];
 const PARTS = KINDS.join(", ");
 const kindOf = (part: Element) => KINDS.find((kind) => part.matches(kind))!;

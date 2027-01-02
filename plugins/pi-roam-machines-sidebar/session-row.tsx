@@ -198,6 +198,7 @@ export function Hit({ to, says }: { readonly to: To; readonly says: (hit: Elemen
 /** What the words beside the tooltip's link say, each by its own tooltip where it has one. */
 export const partsOf = (hit: Element) =>
 	[...(hit.parentElement?.children ?? [])]
+		.flatMap((part) => (part.hasAttribute("data-rest") ? [...part.children] : [part]))
 		.filter((part) => part !== hit)
 		.map((part) => {
 			const said = part instanceof HTMLElement && part.title !== "" ? part.title : part.textContent;
@@ -266,10 +267,13 @@ function SecondLine({ row, to }: { readonly row: SessionRow; readonly to: To }) 
 			{/* Always: a press anywhere on the line opens the session, whatever stands there. */}
 			<Hit says={partsOf} to={to} />
 			{question === undefined ? null : <Asks words={question.words} />}
-			{status === "working" ? <Working session={session} /> : null}
-			{status === "failed" ? <Why reason={reason} /> : null}
-			<PullBadge session={session} working={status === "working"} />
-			{snooze.kind === "back" ? <BackMark snooze={snooze} /> : null}
+			{/* What gives way before the machine does, the last of it first (machines.module.css). */}
+			<div className={styles.rest} data-rest="">
+				{status === "working" ? <Working session={session} /> : null}
+				{status === "failed" ? <Why reason={reason} /> : null}
+				<PullBadge session={session} working={status === "working"} />
+				{snooze.kind === "back" ? <BackMark snooze={snooze} /> : null}
+			</div>
 			{machine === undefined ? null : <MachineWord at={machine} />}
 		</div>
 	);

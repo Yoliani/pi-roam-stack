@@ -5,8 +5,9 @@
 - **Every session says which machine it runs on**, this device too, with a small computer before its name: in Projects,
   Chats, Snoozed, Pinned, a captain's crew and rows of another Pi. Before, only sessions elsewhere did, and the name was
   the first thing to go where a row was narrow.
-- **A narrow row keeps the machine.** On its second line the machine is now the last to give way. From 360 px of window
-  width, a row of one line shortens the session's name before the machine's.
+- **A narrow row keeps the machine.** On its second line the machine's name stays as long as it fits beside "Needs you":
+  all else there gives way first. From 360 px of window width, a row of one line shortens the session's name before the
+  machine's.
 - Grouped by machine, rows under a machine's heading say nothing, as before; Pinned, Snoozed, a captain's crew and All
   places, which stand under none, now say it.
 
