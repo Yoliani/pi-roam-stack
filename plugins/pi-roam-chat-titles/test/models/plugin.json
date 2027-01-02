@@ -1,0 +1,6 @@
+{
+	"name": "test.models",
+	"version": "0.0.1",
+	"title": "Scripted models",
+	"description": "Models that answer chats and title requests as the message says. For Chat titles' tests."
+}

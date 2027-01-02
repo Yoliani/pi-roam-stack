@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "edgardo.titles",
+	"version": "0.1.0",
+	"title": "Chat titles",
+	"description": "A model writes a short title for each new chat, in place of its first message.",
+	"icon": "title",
+	"requires": ["pi.coding", "pi.harness", "pi.providers", "pi.sessions", "pi.transcript"]
+}
