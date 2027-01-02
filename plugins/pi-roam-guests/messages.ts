@@ -115,6 +115,7 @@ export const messages = guestsPlugin.messages({
 		seatNote: "It got the message that called it and the exchange just before. They went to xAI.",
 		seatNoteAlong: "Everything said here goes to xAI.",
 		connected: (name: string) => `${name}, a guest, is connected here`,
+		connectedAll: (names: string) => `${names}, guests, are connected here`,
 		callAgain: (name: string) => `Call ${name} again`,
 		sendAway: (name: string) => `Send ${name} away`,
 
@@ -251,6 +252,7 @@ export const messages = guestsPlugin.messages({
 		seatNote: "Recibió el mensaje que lo llamó y el intercambio justo anterior. Fueron a xAI.",
 		seatNoteAlong: "Todo lo que se dice aquí va a xAI.",
 		connected: (name: string) => `${name}, un invitado, está conectado aquí`,
+		connectedAll: (names: string) => `${names}, invitados, están conectados aquí`,
 		callAgain: (name: string) => `Llamar otra vez a ${name}`,
 		sendAway: (name: string) => `Despedir a ${name}`,
 

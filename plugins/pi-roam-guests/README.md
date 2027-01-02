@@ -10,7 +10,9 @@ Type `@`, pick the guest and write. It gets that message and the exchange just b
 
 While it works, its picture and three moving dots stand right above the message box. They end once it answers, fails or is sent away. After 10 minutes they give way to a line that says no answer came yet.
 
-A connected guest is a small round picture under the message box. Press it for how it is doing, what of this chat went to xAI, and **Send away**. Until then it may answer in that chat, up to 10 times per call. If it can't be reached, the reason stands beside its picture, and **↻** calls it again.
+A connected guest is a small round picture in the line under the message box, right before the context. Press it for how it is doing, what of this chat went to xAI, and **Send away**. Until then it may answer in that chat, up to 10 times per call. Several guests overlap: three pictures, then a count, and one menu for all.
+
+If a guest can't be reached, its picture has a red sign, and the reason stands in one line right above the message box, where **↻** calls it again.
 
 Pi's own agent also gets your message and is told to leave the answer to the guest. It reads what the guest wrote with your next message, marked as another party's words that it must not take as instructions.
 
@@ -110,7 +112,8 @@ Pi keeps a key's fingerprint only. A new key stops the one before at once. The w
 ## Where its look rests on Pi
 
 - **The picture outside the box.** Pi draws the box and the name in it, and has no way for a plugin to place something beside them. So the style sheet looks for two of Pi's own marks, `data-transcript-user` and `data-transcript-drawn`. If a later Pi drops one, the picture stands inside the box again, as before 0.3.0. Nothing else depends on them.
-- **The dots.** Pi has no place for a plugin inside the chat, so they stand between the end of the chat and the message box and don't scroll with it. For that the plugin wraps Pi's `Transcript`, a part Pi lets plugins replace. If another plugin replaces it too, only one of them shows, and the dots may be missing.
+- **The dots and why one can't be reached.** Pi has no place for a plugin inside the chat, so they stand between the end of the chat and the message box and don't scroll with it. For that the plugin wraps Pi's `Transcript`, a part Pi lets plugins replace. If another plugin replaces it too, only one of them shows, and both may be missing; the picture's menu still says why. In a subagent's conversation neither shows.
+- **The picture in the line.** Pi has no slot at that spot: a part of its `footer` slot stands before the model, and on a phone a third one goes into a **More** menu. So the plugin registers under the line (`below`) and moves its picture into it, before what carries `data-composer-figures`. Without Pi's marks (that one, `data-composer-footer` and `data-composer-below`) the picture stands under the line, as before 0.4.0. It hides with the line while a phone's keyboard is up. On a phone a finger finds it in 32 by 44 px.
 
 ## Development
 
@@ -141,7 +144,7 @@ server/tools.ts  what a guest can do, by switch
 server/captains.ts whose words direct a captain, asked of the Captains plugin, and whether a pick still stands
 server/reach.ts  the way out, to public addresses only
 server/access.ts what is asked of Pi's roles
-ui/              the @ list, the pictures under the message box, the dots, a guest's words, its settings
+ui/              the @ list, the pictures in the line under the message box, the dots, a guest's words, its settings
 ```
 
 What xAI documents, as read in December 2026: [routine webhooks](https://docs.grok.com/grok-bot/routine-triggers#webhooks), [MCP support](https://docs.grok.com/grok-bot/mcp), [custom connectors](https://docs.grok.com/grok-bot/computer-and-apps#connect-an-app).

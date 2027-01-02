@@ -62,11 +62,9 @@ it("is called from the @ list, which says where the message goes, and says why i
 	await page.user.click(option);
 	await page.user.type(field, "is this right?");
 	await page.user.click(await page.screen.findByRole("button", { name: "Send" }));
-	const seat = await waitFor(
-		() => document.querySelector<HTMLElement>('[data-guest-here="failed"]') ?? assert.fail("no seat"),
-	);
-	assert.match(seat.textContent!, /Grace can't be reached\. Its routine isn't connected yet\./);
-	within(seat).getByRole("button", { name: "Call Grace again" });
+	const line = await waitFor(() => failedLine() ?? assert.fail("no line"));
+	assert.match(line.textContent!, /Grace can't be reached\. Its routine isn't connected yet\./);
+	within(line).getByRole("button", { name: "Call Grace again" });
 
 	await saidBy(
 		place.session,
@@ -80,9 +78,12 @@ it("is called from the @ list, which says where the message goes, and says why i
 	assert.match(post.textContent!, /<img src=x/);
 
 	assert.ok(document.querySelector("[data-guest-typing]") === null, "one that can't be reached writes nothing");
-	await page.user.click(within(seat).getByRole("button", { name: "Grace, a guest, is connected here" }));
+	await page.user.click(
+		page.screen.getByRole("button", { name: "Grace, a guest, is connected here. Grace can't be reached" }),
+	);
 	await page.user.click(await page.screen.findByRole("button", { name: "Send Grace away" }));
 	await waitFor(() => assert.ok(document.querySelector("[data-guest-here]") === null));
+	assert.ok(failedLine() === null, "sent away, its line goes");
 });
 
 it("is connected in steps: a key shown once, a webhook never shown again, a test that says what is missing", async () => {
@@ -206,6 +207,8 @@ afterEach(unhook);
 const menuOf = () => document.querySelector<HTMLElement>("[data-guest-menu]");
 const typing = () => document.querySelector("[data-guest-typing]")?.getAttribute("data-guest-typing");
 const here = () => document.querySelector("[data-guest-here]")?.getAttribute("data-guest-here");
+const failedLine = () => document.querySelector<HTMLElement>("[data-guest-failed]");
+const isAbove = (a: Element, b: Element) => a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1;
 const PICTURE =
 	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
@@ -257,9 +260,8 @@ it("shows a guest at work as somebody typing, from its call until it answers, an
 	assert.equal(row.querySelector("[role=img]")!.getAttribute("aria-label"), "Grace is working");
 	const list = document.querySelector("[data-transcript-scroller]")!;
 	const box = document.querySelector("[data-composer]")!;
-	const isAfter = (a: Element, b: Element) => a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1;
-	assert.ok(isAfter(list, row) && isAfter(row, box), "between the chat's end and the message box");
-	assert.doesNotMatch(document.querySelector("[data-guest-here]")!.textContent!, /working|xAI/);
+	assert.ok(isAbove(list, row) && isAbove(row, box), "between the chat's end and the message box");
+	assert.equal(document.querySelector("[data-guest-here]")!.textContent, "", "in the line only its picture");
 
 	await hook(200);
 	await waitFor(() => assert.equal(here(), "working"));
@@ -289,15 +291,18 @@ it("ends the dots when a call fails, says why without a press, and starts them a
 	await hook(401);
 	await waitFor(() => assert.equal(here(), "failed"));
 	assert.equal(typing(), undefined);
-	const seat = document.querySelector<HTMLElement>("[data-guest-here]")!;
+	const line = await waitFor(() => failedLine() ?? assert.fail("no line"));
 	assert.match(
-		within(seat).getByRole("status").textContent!,
+		within(line).getByRole("status").textContent!,
 		/^Grace can't be reached\. The webhook didn't take the key/,
 	);
+	assert.ok(isAbove(line, document.querySelector("[data-composer]")!), "above the message box");
+	assert.ok(line.getBoundingClientRect().height <= 44, "a slim line");
 	await hook(200);
-	await page.user.click(within(seat).getByRole("button", { name: "Call Grace again" }));
+	await page.user.click(within(line).getByRole("button", { name: "Call Grace again" }));
 	await waitFor(() => assert.equal(typing(), "working"));
 	await waitFor(() => assert.equal(here(), "working"));
+	assert.ok(failedLine() === null, "called again, it goes");
 });
 
 it("says after ten minutes that nothing came, in place of the dots", async () => {
@@ -332,7 +337,22 @@ it("opens its menu by keyboard, with both ways out apart, and hands the focus ba
 	assert.equal(document.querySelectorAll("[data-guest-here]").length, 1, "one picture for both");
 	const picture = page.screen.getByRole("button", { name: "Grace, a guest, is connected here" });
 	const { width, height } = picture.getBoundingClientRect();
-	assert.ok(width >= 44 && height >= 44, `${width} x ${height}`);
+	// The picture is small; a finger finds it around its middle, and still finds what stands beside it.
+	const { left: x, top: y } = picture.getBoundingClientRect();
+	const at = (x: number, y: number) => document.elementFromPoint(x, y);
+	for (const [dx, dy] of [
+		[-15, 0],
+		[15, 0],
+		[0, -21],
+		[0, 21],
+	] as const)
+		assert.ok(picture.contains(at(x + width / 2 + dx, y + height / 2 + dy)), `${dx}, ${dy} from its middle`);
+	for (const neighbour of document.querySelectorAll<HTMLElement>(
+		'[data-composer-footer] button[aria-label="Where it works"], [data-figure="context"]',
+	)) {
+		const box = neighbour.getBoundingClientRect();
+		assert.ok(neighbour.contains(at(box.left + box.width / 2, box.top + box.height / 2)), "its neighbour's middle");
+	}
 
 	picture.focus();
 	await page.user.keyboard("{Enter}");
@@ -358,6 +378,99 @@ it("opens its menu by keyboard, with both ways out apart, and hands the focus ba
 	await page.user.keyboard("{Enter}");
 	const left = await waitFor(() => menuOf() ?? assert.fail("no menu"));
 	assert.ok(within(left).queryByRole("button", { name: "Stop messages from Grace" }) === null);
+});
+
+/** That the guests' pictures stand in the line of information, right before the context, and make nothing higher. */
+function assertInTheLine(without: { readonly line: number; readonly composer: number }) {
+	const footer = document.querySelector<HTMLElement>("[data-composer-footer]")!;
+	const figures = footer.querySelector<HTMLElement>("[data-composer-figures]")!;
+	const pictures = figures.previousElementSibling as HTMLElement;
+	assert.ok(pictures.querySelector("[data-guest-here]") !== null, "right before the figures, also for Tab");
+	const [at, next] = [pictures.getBoundingClientRect(), figures.getBoundingClientRect()];
+	assert.ok(at.right <= next.left + 1 && at.top < next.bottom && at.bottom > next.top, "beside them, on their line");
+	assert.ok(next.left - at.right < 32, `near them: ${next.left - at.right}`);
+	assert.ok(Math.abs(footer.getBoundingClientRect().height - without.line) < 1, "the line is no higher");
+	const composer = document.querySelector<HTMLElement>("[data-composer]")!.parentElement!;
+	assert.ok(Math.abs(composer.getBoundingClientRect().height - without.composer) < 1, "no row under it");
+	assert.ok(document.documentElement.scrollWidth <= window.innerWidth, "nothing reaches past the page");
+}
+
+const heights = () => ({
+	line: document.querySelector("[data-composer-footer]")!.getBoundingClientRect().height,
+	composer: document.querySelector("[data-composer]")!.parentElement!.getBoundingClientRect().height,
+});
+
+for (const [size, viewport] of [
+	["1440px", { width: 1440, height: 900, phone: false }],
+	["390px", { width: 390, height: 844, phone: true }],
+	["320px", { width: 320, height: 640, phone: true }],
+] as const)
+	it(`stands in the line of information, as high as its neighbours, at ${size}`, async () => {
+		const page = await componentPage({ as: "admin", viewport });
+		const me = { person: page.person, name: page.name };
+		const guest = await guestOn(page, "Grace");
+		await connect(page.team, me, guest);
+		const place = await makeChat(page.team, me, ["Grace has it."]);
+		page.render(<Chat {...place} />);
+		const field = await page.screen.findByRole("textbox", { name: /message/i });
+		await waitFor(() => assert.ok(document.querySelector("[data-composer-figures]") !== null));
+		await page.loaded();
+		const without = heights();
+		await page.user.type(field, "@Gra");
+		await page.user.click(await page.screen.findByRole("option", { name: /Grace/ }));
+		await page.user.type(field, "is this right?");
+		await page.user.click(await page.screen.findByRole("button", { name: "Send" }));
+		await hook(200);
+		await waitFor(() => assert.equal(here(), "working"));
+		await answered(guest, "Yes.");
+		await waitFor(() => assert.equal(here(), "answered"));
+		await waitFor(() => assertInTheLine(without));
+		// As the Agent harnesses and Pull requests plugins lay a narrow line out: the figures' end from edge to edge.
+		const spread = document.createElement("style");
+		spread.textContent =
+			"[data-composer-footer] > :has(> [data-composer-figures]) { flex-grow: 1; justify-content: space-between }";
+		document.head.append(spread);
+		try {
+			const figures = document.querySelector("[data-composer-figures]")!;
+			const pictures = figures.previousElementSibling!;
+			const gap = figures.getBoundingClientRect().left - pictures.getBoundingClientRect().right;
+			assert.ok(gap < 32, `still with the figures: ${gap}`);
+		} finally {
+			spread.remove();
+		}
+	});
+
+it("puts several guests into one button: three pictures that overlap, then a count, and one menu for all", async () => {
+	const page = await componentPage({ as: "admin" });
+	const me = { person: page.person, name: page.name };
+	const names = ["Grace", "Hedy", "Alan", "Edsger"];
+	const guests = [];
+	for (const name of names) guests.push(await guestOn(page, name));
+	const place = await makeChat(page.team, me, ["Fine.", "Fine.", "Fine.", "Fine.", "Fine."]);
+	page.render(<Chat {...place} />);
+	const field = await page.screen.findByRole("textbox", { name: /message/i });
+	for (const name of names) {
+		await page.user.type(field, `@${name.slice(0, 3)}`);
+		await page.user.click(await page.screen.findByRole("option", { name: new RegExp(name) }));
+		await page.user.type(field, " hello");
+		await page.user.click(await page.screen.findByRole("button", { name: "Send" }));
+	}
+	const button = await page.screen.findByRole("button", { name: /^Grace, Hedy, Alan, and Edsger, guests, are/ });
+	const pictures = [...button.querySelectorAll<HTMLElement>("[data-guest-here]")];
+	assert.equal(pictures.length, 3);
+	assert.equal(button.textContent, "!!!+1");
+	const [a, b] = pictures.map((each) => each.getBoundingClientRect());
+	assert.ok(b!.left < a!.right, "they overlap");
+	// None is connected to a bot: each says why above the box, once.
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-guest-failed]").length, 4));
+	await page.user.click(button);
+	const menu = await waitFor(() => menuOf() ?? assert.fail("no menu"));
+	for (const name of names) within(menu).getByRole("button", { name: `Send ${name} away` });
+	await page.user.click(within(menu).getByRole("button", { name: "Send Alan away" }));
+	await page.screen.findByRole("button", { name: /^Grace, Hedy, and Edsger, guests/ });
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-guest-failed]").length, 3));
+	await page.setLanguage("es");
+	await page.screen.findByRole("button", { name: /^Grace, Hedy y Edsger, invitados, están conectados aquí\./ });
 });
 
 it("puts its picture beside the box, as a captain's face, and back inside without Pi's marks", async () => {

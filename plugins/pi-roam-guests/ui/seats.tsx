@@ -1,23 +1,20 @@
-// The guests connected to this chat, as small pictures under its message box: called here, or writing to the captain
-// whose chat it is. One that rests is quiet; a press says how it is doing and what goes to xAI, and has the ways out.
-// One that can't be reached says why without a press.
+// The guests connected to this chat, as small pictures in the line of information under its message box (line.tsx):
+// called here, or writing to the captain whose chat it is. They rest quiet; a press says how each is doing and what goes
+// to xAI, and has the ways out. One that can't be reached has a sign on its picture; why, and the call again, stand
+// above the message box (typing.tsx).
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/pi-roam/v1";
-import {
-	ErrorLine,
-	Popover,
-	RefreshIcon,
-	useAction,
-	useHeld,
-	useMessages,
-	usePopup,
-} from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, Popover, useAction, useHeld, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { Seats } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { Face } from "./face.tsx";
 import styles from "./guests.module.css";
+import { InTheLine } from "./line.tsx";
+
+/** How many pictures stand in the line before a count takes over. */
+const PICTURES = 3;
 
 /** Nothing came for so long: said, though it may still come. */
 const SILENT_MS = 10 * 60_000;
@@ -34,8 +31,10 @@ export function useSilent(at: number): boolean {
 }
 
 const READ = ["seats", "writers"] as const;
-type Held = Extract<ReturnType<typeof useHeld<typeof Seats, typeof READ>>, { kind: "ready" }>["held"];
+export type Held = Extract<ReturnType<typeof useHeld<typeof Seats, typeof READ>>, { kind: "ready" }>["held"];
 export type SeatNow = Held["data"]["seats"][number];
+
+const isFailed = ({ seat }: Here) => seat?.state === "failed";
 
 /** A guest here: its seat if it was called, and whether it may write to the captain whose chat this is. */
 type Here = {
@@ -59,55 +58,27 @@ export function GuestsHere({ session, focus }: { readonly session: SessionId; re
 	}));
 	for (const { guest, name, face } of data.writers)
 		if (!here.some((each) => each.guest === guest)) here.push({ guest, name, face, seat: undefined, writes: true });
-	return here.map((each) => <Guest focus={focus} here={each} key={each.guest} plain={plain} />);
-}
-
-function Guest({
-	here,
-	plain,
-	focus,
-}: {
-	readonly here: Here;
-	readonly plain: Held["plain"];
-	readonly focus: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const action = useAction();
-	const { guest, name, seat } = here;
-	const failed = seat?.state === "failed";
+	if (here.length === 0) return null;
 	return (
-		<span className={`${styles.seat} ${failed ? styles.failed : ""}`} data-guest-here={seat?.state ?? "writes"}>
+		<InTheLine>
 			<Connected focus={focus} here={here} plain={plain} />
-			{failed ? <output>{`${t("seatFailed", name)}. ${t(`why${seat.why}`)}`}</output> : null}
-			{failed && seat.why !== "loop" ? (
-				<IconButton
-					aria-label={t("callAgain", name)}
-					disabled={action.pending}
-					hierarchy="tertiary"
-					onClick={() => void action.run((ctx) => plain.again({ guest }, ctx))}
-					title={t("callAgain", name)}
-				>
-					<RefreshIcon />
-				</IconButton>
-			) : null}
-		</span>
+		</InTheLine>
 	);
 }
 
-/** Its picture, and what a press on it opens. */
+/** Their pictures, as one button, and what a press on it opens. */
 function Connected({
 	here,
 	plain,
 	focus,
 }: {
-	readonly here: Here;
+	readonly here: readonly Here[];
 	readonly plain: Held["plain"];
 	readonly focus: () => void;
 }) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const popup = usePopup();
-	const { guest, name, face, seat, writes } = here;
-	/** Nothing of it is left here: the focus goes to the message box, as its picture is gone. */
+	/** Nothing of them is left here: the focus goes to the message box, as their pictures are gone. */
 	const isGone = useRef(false);
 	const first = useRef<HTMLDivElement>(null);
 	const ended = (last: boolean) => {
@@ -116,12 +87,29 @@ function Connected({
 		// A finger needs none, and it would bring the keyboard up.
 		if (last && !matchMedia("(pointer: coarse)").matches) focus();
 	};
+	// One that can't be reached is never among those only counted.
+	const ordered = [...here.filter(isFailed), ...here.filter((each) => !isFailed(each))];
+	const shown = ordered.slice(0, PICTURES);
+	const [one] = here;
+	const names = new Intl.ListFormat(locale).format(here.map(({ name }) => name));
+	const label = [
+		here.length === 1 && one !== undefined ? t("connected", one.name) : t("connectedAll", names),
+		...here.filter(isFailed).map(({ name }) => t("seatFailed", name)),
+	].join(". ");
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Trigger
 				render={
-					<button aria-label={t("connected", name)} className={styles.connected} title={name} type="button">
-						<Face face={face} />
+					<button aria-label={label} className={styles.connected} title={names} type="button">
+						{shown.map(({ guest, face, seat }) => (
+							<span className={styles.picture} data-guest-here={seat?.state ?? "writes"} key={guest}>
+								<Face face={face} />
+								{seat?.state === "failed" ? <span className={styles.sign}>!</span> : null}
+							</span>
+						))}
+						{here.length > shown.length ? (
+							<span className={styles.more}>+{here.length - shown.length}</span>
+						) : null}
 					</button>
 				}
 			/>
@@ -129,30 +117,40 @@ function Connected({
 				<Popover.Positioner side="top" sideOffset={4}>
 					<Popover.Popup
 						className={styles.menu}
-						data-guest-menu={guest}
+						data-guest-menu=""
 						finalFocus={() => !isGone.current}
 						initialFocus={first}
 					>
-						<Popover.Title className={styles.menuTitle}>{name}</Popover.Title>
-						<div className={styles.ways} ref={first} tabIndex={-1}>
-							{seat === undefined ? null : (
-								<Way
-									act={(ctx) => plain.leave({ guest }, ctx)}
-									done={() => ended(!writes)}
-									label={t("sendAway", name)}
-								>
-									<SeatWords seat={seat} />
-								</Way>
-							)}
-							{writes ? (
-								<Way
-									act={(ctx) => plain.stop({ guest }, ctx)}
-									done={() => ended(seat === undefined)}
-									label={t("writerStop", name)}
-								>
-									<p>{t("writer", name)}</p>
-								</Way>
-							) : null}
+						<div className={styles.guests} ref={first} tabIndex={-1}>
+							{ordered.map(({ guest, name, seat, writes }) => (
+								<div key={guest}>
+									{here.length === 1 ? (
+										<Popover.Title className={styles.menuTitle}>{name}</Popover.Title>
+									) : (
+										<h2 className={styles.menuTitle}>{name}</h2>
+									)}
+									<div className={styles.ways}>
+										{seat === undefined ? null : (
+											<Way
+												act={(ctx) => plain.leave({ guest }, ctx)}
+												done={() => ended(here.length === 1 && !writes)}
+												label={t("sendAway", name)}
+											>
+												<SeatWords seat={seat} />
+											</Way>
+										)}
+										{writes ? (
+											<Way
+												act={(ctx) => plain.stop({ guest }, ctx)}
+												done={() => ended(here.length === 1 && seat === undefined)}
+												label={t("writerStop", name)}
+											>
+												<p>{t("writer", name)}</p>
+											</Way>
+										) : null}
+									</div>
+								</div>
+							))}
 						</div>
 					</Popover.Popup>
 				</Popover.Positioner>
