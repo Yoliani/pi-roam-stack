@@ -1,7 +1,9 @@
-// Every agent's limits: its logo, name and plan, then a bar per limit with what is left and when it starts over.
+// Every agent's limits: its logo, name, plan and whether it is on the ring, then a bar per limit with what is left and
+// when it starts over.
 
 import { Meter } from "@earendil-works/elanor-react";
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CheckIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { AgentId, AgentUsage, LimitWindow } from "./contract.ts";
 import { leftOf, spanOf, toneOf } from "./limits.ts";
 import { logoUrl } from "./logos.ts";
@@ -9,7 +11,7 @@ import { messages } from "./messages.ts";
 import styles from "./usage.module.css";
 import type { Reading } from "./use-usage.ts";
 
-const useT = () => useMessages(messages).t;
+export const useT = () => useMessages(messages).t;
 type T = ReturnType<typeof useT>;
 
 export const AGENT_NAMES: Readonly<Record<AgentId, string>> = {
@@ -35,7 +37,7 @@ export function limitName(t: T, { kind, scope }: LimitWindow): string {
 	return scope === undefined ? t(kind) : t("scoped", scope, t(kind));
 }
 
-function timeText(t: T, ms: number): string {
+export function timeText(t: T, ms: number): string {
 	const { days, hours, minutes } = spanOf(ms);
 	return days > 0 ? t("days", days, hours) : hours > 0 ? t("hours", hours, minutes) : t("minutes", minutes);
 }
@@ -50,14 +52,14 @@ const momentText = (at: number): string =>
 		minute: "2-digit",
 	});
 
-/** `shown`: the agent the ring shows. */
-export function UsagePanel({
-	usage: { agents, now },
-	shown: ring,
-}: {
-	readonly usage: Reading;
+type Ring = {
+	/** The agent the ring shows. */
 	readonly shown?: AgentId;
-}) {
+	/** Puts another one there; none: no choice is offered. */
+	readonly onShow?: (agent: AgentId) => void;
+};
+
+export function UsagePanel({ usage: { agents, now }, shown: ring, onShow }: { readonly usage: Reading } & Ring) {
 	const t = useT();
 	const installed = agents.filter(({ problem }) => problem?.kind !== "not-installed");
 	if (installed.length === 0) {
@@ -70,31 +72,56 @@ export function UsagePanel({
 		<div className={styles.agents}>
 			{unread === undefined ? null : (
 				<section aria-label={AGENT_NAMES[unread]} className={styles.agent} data-usage-agent={unread}>
-					<h3 className={styles.name}>
-						<AgentLogo agent={unread} />
-						{AGENT_NAMES[unread]}
-					</h3>
+					<Heading agent={unread} onShow={onShow} shown={ring} />
 					<p className={styles.note}>{t("reading")}</p>
 				</section>
 			)}
 			{shown.map((usage) => (
-				<Agent key={usage.agent} now={now} usage={usage} />
+				<Agent key={usage.agent} now={now} onShow={onShow} shown={ring} usage={usage} />
 			))}
 		</div>
 	);
 }
 
-function Agent({ usage, now }: { readonly usage: AgentUsage; readonly now: number }) {
+function Heading({
+	agent,
+	plan,
+	shown,
+	onShow,
+}: { readonly agent: AgentId; readonly plan?: string | undefined } & Ring) {
 	const t = useT();
-	const { agent, plan, windows } = usage;
-	const note = noteOf(t, usage, now);
+	const on = agent === shown;
 	return (
-		<section aria-label={AGENT_NAMES[agent]} className={styles.agent} data-usage-agent={agent}>
+		<div className={styles.who}>
 			<h3 className={styles.name}>
 				<AgentLogo agent={agent} />
 				{AGENT_NAMES[agent]}
 				{plan === undefined ? null : <span className={styles.plan}>{plan}</span>}
 			</h3>
+			{onShow === undefined ? null : (
+				<button
+					aria-label={on ? t("onRingOf", AGENT_NAMES[agent]) : t("putOnRingOf", AGENT_NAMES[agent])}
+					aria-pressed={on}
+					className={styles.pick}
+					data-usage-show={agent}
+					onClick={on ? undefined : () => onShow(agent)}
+					type="button"
+				>
+					{on ? <CheckIcon aria-hidden="true" /> : null}
+					{t(on ? "onRing" : "putOnRing")}
+				</button>
+			)}
+		</div>
+	);
+}
+
+function Agent({ usage, now, shown, onShow }: { readonly usage: AgentUsage; readonly now: number } & Ring) {
+	const t = useT();
+	const { agent, plan, windows } = usage;
+	const note = noteOf(t, usage, now);
+	return (
+		<section aria-label={AGENT_NAMES[agent]} className={styles.agent} data-usage-agent={agent}>
+			<Heading agent={agent} onShow={onShow} plan={plan} shown={shown} />
 			{windows.map((window) => (
 				<Limit key={window.id} now={now} window={window} />
 			))}
@@ -106,19 +133,29 @@ function Agent({ usage, now }: { readonly usage: AgentUsage; readonly now: numbe
 function Limit({ window, now }: { readonly window: LimitWindow; readonly now: number }) {
 	const t = useT();
 	const left = leftOf(window);
+	const tone = toneOf(window);
 	const { resetsAt } = window;
 	return (
 		<Meter.Root
 			className={styles.limit}
+			data-tone={tone}
 			data-usage-limit={window.id}
 			getAriaValueText={() => t("left", left)}
-			semantic={toneOf(window)}
+			semantic={tone}
 			value={left}
 		>
 			<Meter.Label className={styles.label}>{limitName(t, window)}</Meter.Label>
-			<span className={styles.left}>{t("left", left)}</span>
+			<span className={styles.left}>
+				{/* Nearly out: Pi's sign of a stop. The words say the amount. */}
+				{tone === "negative" ? (
+					<span aria-hidden="true" className={styles.stop}>
+						<SessionMark status="failed" />
+					</span>
+				) : null}
+				{t("left", left)}
+			</span>
 			<Meter.Track className={styles.track}>
-				<Meter.Indicator />
+				<Meter.Indicator className={styles.fill} />
 			</Meter.Track>
 			<span
 				className={styles.reset}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0]
+
+- The ring stands at the start of the sidebar's foot, with Inbox and Settings at the other end, and says the percent left beside it.
+- The panel is drawn anew: a part per agent with its logo and plan, and thinner bars. A limit nearly out has a sign beside what is left.
+- **Put on the ring**, beside each agent, takes the place of the choice under the limits.
+- The panel says how long ago the limits were read.
+- On a phone, Refresh is at the top of the sheet.
+
 ## [0.3.0]
 
 - **The limits stand in the sidebar.** A ring in its foot, just before Inbox, shows what is left of one agent's limit that runs out first, with the agent's logo in the middle. It is there in the open and the collapsed sidebar and in a phone's drawer. The text in the title bar is gone.

@@ -15,8 +15,6 @@ export type Known = {
 	readonly machines: ReadonlyMap<string, { readonly name: string; readonly offline: boolean }>;
 	readonly projects: readonly (readonly Member[])[];
 	readonly nest: Nest;
-	/** Whether each machine has its own group, so that no session needs a label. */
-	readonly grouped: boolean;
 };
 
 let known: Known = {
@@ -25,10 +23,8 @@ let known: Known = {
 	machines: new Map(),
 	projects: [],
 	nest: NO_NEST,
-	grouped: false,
 };
 const readers = new Set<() => void>();
-
 export function tellKnown(next: Known): void {
 	known = next;
 	for (const reader of readers) reader();
@@ -40,9 +36,8 @@ export const onKnown = (reader: () => void) => {
 	return () => readers.delete(reader);
 };
 export const useKnown = (): Known => useSyncExternalStore(onKnown, () => known);
-/** The machines a session's label names; `undefined`, and no redrawing, where no session has one. */
-export const useLabelled = (): Known["machines"] | undefined =>
-	useSyncExternalStore(onKnown, () => (known.grouped ? undefined : known.machines));
+/** The machines by id, for a session's label; drawn again only when they are told anew. */
+export const useMachineNames = (): Known["machines"] => useSyncExternalStore(onKnown, () => known.machines);
 export const knownNow = (): Known => known;
 
 /** Every project of the row `project` is in. */

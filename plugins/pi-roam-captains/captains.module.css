@@ -1,24 +1,107 @@
 /* The sidebar's section stands on the coding app's row grid (its `--rail-*` properties). */
 
-.head {
+/* The section's heading, as design C's others: its name and fold sign; folded, what matters most inside and how many
+ * captains it has; its "+". */
+.sectionHead {
+	position: relative;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--rail-row-start) var(--rail-row-end);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-end: var(--rail-row-end);
+	border-radius: var(--semantic-dimension-radius-small);
 }
 
-.label {
-	color: var(--semantic-color-text-secondary);
+.sectionTitle {
+	display: flex;
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.sectionFold {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 0.375rem;
+	min-inline-size: 0;
+	min-block-size: var(--c-row, 30px);
+	padding-block: 0;
+	padding-inline: var(--rail-row-start) 0;
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: var(--semantic-font-weight-ui-selected);
+	text-align: start;
+}
+
+.sectionFold > svg {
+	flex: none;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.sectionFold[aria-expanded="false"] > svg {
+	rotate: -90deg;
+}
+
+.sectionPlus {
+	flex: none;
+}
+
+.sectionCount {
+	flex: none;
+	margin-inline-start: auto;
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+	.sectionHead:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.sectionHead .sectionFold:hover {
+		background: none;
+	}
+}
+
+@media (width < 48rem) {
+	.sectionHead {
+		padding-inline-end: 0;
+	}
+
+	.sectionFold {
+		min-block-size: 2.75rem;
+	}
+
+	.sectionPlus {
+		min-inline-size: 2.75rem;
+		min-block-size: 2.75rem;
+	}
+}
+
+/* Folded, with a pointer that hovers, the "+" shows over the count, which so stands in the times' column. */
+@media (hover: hover) and (width >= 48rem) {
+	.sectionHead[data-folded] > .sectionPlus {
+		position: absolute;
+		inset-inline-end: var(--rail-row-end);
+	}
+
+	.sectionHead[data-folded]:not(:hover) > .sectionPlus:not(:focus-visible) {
+		opacity: 0;
+	}
+
+	.sectionHead[data-folded]:is(:hover, :has(> .sectionPlus:focus-visible)) .sectionCount {
+		opacity: 0;
+	}
 }
 
 .note {
 	display: flex;
 	align-items: center;
-	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	min-block-size: var(--c-row, 30px);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
@@ -445,13 +528,14 @@
 	flex: 1;
 	align-items: center;
 	justify-content: flex-start;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: 0.3125rem;
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: calc(var(--c-row, 30px) - 0.25rem);
 	padding-block: 0;
 	padding-inline: var(--rail-row-start) 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
 	text-align: start;
 }
 
@@ -464,8 +548,8 @@
 
 .groupFold > svg {
 	flex: none;
-	inline-size: 1rem;
-	block-size: 1rem;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
 	color: var(--semantic-color-icon-secondary);
 	transition: rotate var(--semantic-transition-movement-disclosure);
 }
@@ -481,26 +565,26 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* What goes on in it, beside its name: there the menu's dots never cover it. */
-.groupMark {
+/* What goes on in something folded, beside its name: there the menu's dots never cover it. */
+.inside {
+	display: inline-flex;
 	flex: none;
-	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-icon-information);
+	align-items: center;
+	justify-content: center;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-secondary);
 }
 
-.groupMark[data-captain-group-mark="asks"] {
-	background: var(--semantic-color-text-on-secondary-fill-warning);
+.inside > svg,
+.inside > span {
+	display: inline-flex;
+	inline-size: 100%;
+	block-size: 100%;
 }
 
-.groupMark[data-captain-group-mark="failed"] {
-	background: var(--semantic-color-icon-negative);
-}
-
-.groupMark[data-captain-group-mark="working"] {
-	background: var(--semantic-color-icon-positive);
+.inside[data-inside="asks"] {
+	color: var(--semantic-color-icon-warning);
 }
 
 .groupMore {
@@ -559,14 +643,23 @@
 	justify-content: flex-end;
 }
 
+/* A captain: two lines beside its face, which is as high as both. On the first the coding app's own row (the name, and
+ * at its end ⋯), then its chat's status, the flag of what waits for the person and its crew's fold; under the name one
+ * quiet line. Every height is set, so that no row changes it under a pointer. */
 .captain {
+	--two-row: var(--c-row-two, 46px);
+	--two-picture: 2.25rem;
+	--two-first: 1.25rem;
+	--two-second: 1rem;
+	--two-top: calc((var(--two-row) - var(--two-first) - var(--two-second)) / 2);
+
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-xx-small);
-	padding-inline-start: var(--rail-row-start);
-	border-radius: var(--semantic-dimension-radius-small);
+	gap: var(--c-gap, 8px);
+	block-size: var(--two-row);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+	border-radius: calc(var(--c-row, var(--semantic-dimension-radius-small) * 2) / 2);
 }
 
 .captain:has([data-active]) {
@@ -579,109 +672,228 @@
 	}
 }
 
+.tile {
+	flex: none;
+	inline-size: var(--two-picture);
+	block-size: var(--two-picture);
+	border-radius: 28.5%;
+	object-fit: cover;
+}
+
+/* One with a crew: two edges behind its face. */
+.tile[data-crew] {
+	box-shadow:
+		0 -0.1875rem 0 -0.0625rem var(--semantic-color-border-primary),
+		0 -0.3125rem 0 -0.125rem var(--semantic-color-border-secondary);
+}
+
 /* Its row's fill is the whole captain's. */
 .lines {
 	--rail-row-start: 0px;
+	--rail-row-end: 0px;
 	--semantic-color-background-fill-ghost-neutral-active: transparent;
 	--semantic-color-background-fill-ghost-neutral-hover: transparent;
 
 	flex: 1;
+	align-self: flex-start;
 	min-inline-size: 0;
+	margin-block-start: var(--two-top);
 }
 
-/* The row's link reaches over the whole captain, under its own controls. */
+/* The row's link reaches over the whole captain, under its own controls. Its line is the first of the two. */
 .lines :has(> [data-coding-row]) {
 	position: static;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: var(--two-first);
+	column-gap: 0.375rem;
+	min-block-size: var(--two-first);
+	block-size: var(--two-first);
 }
 
-.under {
+.second {
+	position: relative;
 	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-block-size: 1.25rem;
-	padding-inline-end: var(--rail-row-end);
+	block-size: var(--two-second);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	line-height: var(--two-second);
 }
 
-/* A captain with nothing to say: one line in the middle, its fold at the end of it. */
-.lines[data-lone] {
-	position: relative;
-	padding-inline-end: 1.75rem;
-}
-
-.lines[data-lone] > .under {
+/* Above the row's link, for its own tooltip. */
+.hit {
 	position: absolute;
-	inset-block: 0;
-	inset-inline-end: 0;
+	inset: 0;
+	z-index: 1;
 }
 
-.now {
-	flex: 1;
+.words {
 	min-inline-size: 0;
 	overflow: hidden;
-	color: inherit;
-	text-decoration: none;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.now[data-asks] {
+/* The signs stand at the first line's end. */
+.captain > :is(.chatSign, .flag, .crewFold) {
+	align-self: flex-start;
+	block-size: var(--two-first);
+	margin-block-start: var(--two-top);
+}
+
+.chatSign,
+.flag {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Above the row's link, for its tooltip. */
+.flag,
+.chatSign:has([data-session-mark="failed"]) {
 	position: relative;
 	z-index: 1;
-	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
+}
+
+.flag,
+.crewFlag {
+	color: var(--semantic-color-icon-warning);
+}
+
+.flag > svg,
+.crewFlag > svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.working {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
 }
 
 .crewFold {
 	position: relative;
 	z-index: 1;
 	flex: none;
-	/* Its 24 px in a line of 20: the row keeps its height. */
-	margin-block: -0.125rem;
-	color: inherit;
+	/* Its 24 px box in the row's padding, so its sign stands at the row's end. */
+	margin-inline-end: -0.375rem;
+	color: var(--semantic-color-icon-secondary);
 }
 
-/* On a phone its touch target is wider than what shows, up to the row's own controls above it. */
+.crewFold svg {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}
+
 @media (width < 48rem) {
+	.captain {
+		--two-row: var(--c-row-two, 56px);
+		--two-picture: 2.5rem;
+		--two-first: 1.375rem;
+		--two-second: 1.125rem;
+
+		gap: var(--c-gap, 10px);
+	}
+
+	/* Touch targets wider than what shows. */
+	.flag::after,
 	.crewFold::after {
 		content: "";
 		position: absolute;
-		inset-block: -0.125rem -0.375rem;
-		inset-inline: -0.75rem;
+		inset-block: -0.625rem;
+		inset-inline: -0.25rem;
+	}
+
+	.crewFold::after {
+		inset-inline: -0.25rem -0.75rem;
 	}
 }
 
-/* The finished crew, behind a fold; the one on screen always shows. */
+/* Its crew, one level in under a thin line. */
+.crew {
+	--rail-depth: 1;
+	--rail-step: var(--c-indent, 20px);
+
+	position: relative;
+}
+
+.crew::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(var(--rail-row-start) + var(--c-tile, 19px) / 2);
+	inline-size: 1px;
+	background: var(--semantic-color-border-secondary);
+	pointer-events: none;
+}
+
+.crew :has(> [data-coding-row]) {
+	min-block-size: var(--c-row, 30px);
+}
+
+.crew span:has(> .crewFlag) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.crewFlag {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+}
+
+/* Where the Machines sidebar's row says that it needs the person, on its second line or, in a list of one line, before
+ * the time, it is not said twice. */
+.crew [data-captain-crew]:has([data-session-status="asks"]) .crewFlag {
+	display: none;
+}
+
+/* The finished crew, behind a fold; the one on screen always shows. Its words stand where the crew's names do. */
+.note,
+.doneFold,
+.archived {
+	padding-inline: calc(
+			var(--rail-row-start) +
+			var(--rail-depth, 0) *
+			var(--rail-step, 0px) +
+			var(--semantic-dimension-size-icon) +
+			var(--semantic-dimension-space-control-gap-large)
+		)
+		var(--rail-row-end);
+}
+
 .doneFold,
 .archived {
 	justify-content: flex-start;
 	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
-	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-}
-
-.doneFold {
-	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .doneFold svg {
 	flex: none;
-	inline-size: 1rem;
-	block-size: 1rem;
+	margin-inline-start: auto;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: var(--semantic-color-icon-secondary);
 }
 
 .crewFold[aria-expanded="false"] svg,
-.doneFold[aria-expanded="false"] svg:last-child {
+.doneFold[aria-expanded="false"] svg {
 	rotate: -90deg;
 }
 
 @media (width < 48rem) {
+	.crew :has(> [data-coding-row]),
 	.doneFold,
 	.archived {
-		min-block-size: var(--semantic-dimension-size-large);
+		min-block-size: var(--c-row, 44px);
 	}
 }
 
@@ -693,13 +905,11 @@
 	flex: 1;
 	min-inline-size: 0;
 	overflow: hidden;
-	font: var(--semantic-typography-ui-secondary);
 	text-align: start;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-/* A captain's settings, in their window. */
 .settings {
 	display: flex;
 	flex-direction: column;

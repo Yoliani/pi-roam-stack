@@ -117,11 +117,22 @@ it("takes a snoozed session out of the lists into a folded group, and brings it 
 	assert.match(document.querySelector(`[data-machine-place="${shop}"]`)?.textContent ?? "", /1 snoozed/);
 	await unfold(page);
 	await waitFor(() => assert.deepEqual(away(), [first, cart]));
+	// At their row's end, where a time stands: when each returns.
 	const lines = [...document.querySelectorAll("[data-snoozed-until]")].map(({ textContent }) => textContent);
-	assert.match(lines[0]!, /^Until .*\d:\d\d.*Bring back now$/);
-	assert.match(lines[1]!, /^Until it needs you · Shop/);
+	assert.match(lines[0]!, /\d:\d\d/);
+	assert.equal(lines[1], "when needed");
 	await page.loaded();
-	await page.user.click(page.screen.getByRole("button", { name: "Bring back Fix cart now" }));
+	// No press on the row brings it back: that is in its menu alone, which says why where it can't.
+	assert.equal(page.screen.queryAllByRole("button", { name: /Bring back/ }).length, 0);
+	page.calls.refuse(MyMarks, "set", new Error("the marks are away"));
+	await menuOf(page, /^Fix cart/);
+	await page.user.click(page.screen.getByRole("menuitem", { name: "Bring back now" }));
+	await page.screen.findByText(/the marks are away/);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(count(), "2"));
+	await page.loaded();
+	await menuOf(page, /^Fix cart/);
+	await page.user.click(page.screen.getByRole("menuitem", { name: "Bring back now" }));
 	await waitFor(() => assert.deepEqual([projects(), back(cart), count()], [[cart], "hand", "1"]));
 	// Its menu does the same, and changes the time.
 	const items = await menuOf(page, /^First chat/);
@@ -190,8 +201,10 @@ it("brings it back when it asks, fails or answers, and keeps it there once that 
 	await waitFor(() => kept(second, "failed"));
 	await waitFor(() => kept(cart, "asks"));
 	// Tried again by somebody else: still there, and still marked.
+	const marked = () => document.querySelector(`[data-machine-session="${second}"] [data-session-mark="failed"]`);
+	await waitFor(() => assert.ok(marked() !== null));
 	await facts(second, { attention: "none" });
-	await waitFor(() => assert.equal(document.querySelectorAll('[data-session-status="failed"]').length, 0));
+	await waitFor(() => assert.ok(marked() === null));
 	assert.equal(back(second), "failed");
 	await page.loaded();
 });
@@ -269,6 +282,26 @@ it("takes a day and a time of one's own, and none that has passed", async () => 
 	await waitFor(() => assert.equal(count(), "1"));
 	const said = (await marksOf(page.person, first)).find((each) => String(each).startsWith("{"));
 	assert.equal(JSON.parse(String(said)).until, new Date(year, 2, 4, 7, 30).getTime());
+	await page.loaded();
+});
+
+it("says a return more than a week away by its date, with the hour in the tooltip", async () => {
+	const { page, first } = await world();
+	const until = new Date(Date.now() + 30 * 24 * HOUR).setHours(7, 30, 0, 0);
+	const terms = { kind: "until", at: Date.now(), until, answered: 0 };
+	await setMark(page.person, first, "edgardo.machines.snooze", JSON.stringify(terms));
+	await setMark(page.person, first, "edgardo.machines.snoozed", true);
+	await waitFor(() => assert.equal(count(), "1"));
+	// Folded at first, with its sign and its count.
+	const head = page.screen.getByRole("button", { name: /^Snoozed/ });
+	assert.equal(head.getAttribute("aria-expanded"), "false");
+	assert.ok(head.querySelector("svg") !== null);
+	assert.match(head.textContent ?? "", /1$/);
+	await unfold(page);
+	await waitFor(() => assert.deepEqual(away(), [first]));
+	const said = document.querySelector("[data-snoozed-until]")!;
+	assert.doesNotMatch(said.textContent ?? "", /:/);
+	assert.match(said.getAttribute("title") ?? "", /7:30/);
 	await page.loaded();
 });
 
@@ -365,7 +398,7 @@ it("groups by machine with the same group at the end, and marks what is back in 
 	await page.user.click(page.screen.getByRole("button", { name: "Hide what is in Shop" }));
 	await facts(cart, { answeredAt: 5_000 });
 	await waitFor(() =>
-		assert.ok(document.querySelector(`[data-machine-place="${shop}"] > [data-inside="back"]`) !== null),
+		assert.ok(document.querySelector(`[data-machine-place="${shop}"] [data-inside="back"]`) !== null),
 	);
 	// Another machine's Pi doesn't say what waits there: its sessions have no snooze.
 	assert.ok(document.querySelector('[data-remote-session="far"]') !== null);

@@ -14,7 +14,7 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useModalRouteHref, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
-import { SessionMark, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { Capped } from "./capped.tsx";
 import { useKnown } from "./known.ts";
@@ -28,7 +28,9 @@ import { ProjectMenu } from "./project-menu.tsx";
 import type { RemoteProject, RemoteSession } from "./remote.ts";
 import { useRemoteList } from "./remote-list.ts";
 import { RemotePlace, remoteRoute } from "./remote-route.ts";
-import { Status } from "./session-row.tsx";
+import { Hit, partsOf } from "./session-row.tsx";
+import { StateSign } from "./state-sign.tsx";
+import { TwoLines } from "./two-lines.tsx";
 
 /** The other Pi's sessions and projects under one machine; `slot` keeps its projects' folds. */
 export function RemoteMachineSessions({
@@ -59,15 +61,13 @@ export function RemoteMachineSessions({
 	const link = (kind: "session" | "project", id: string) =>
 		href(RemotePlace, remoteRoute.format({ kind, root, machine, id }));
 	const session = (each: RemoteSession, level: number) => (
-		<div className={styles.remoteRow} data-remote-session={each.id} style={depth(level)}>
-			<OpenLink current={current === each.id} href={link("session", each.id)} name={each.name}>
-				{each.status !== undefined ? (
-					<SessionMark status={each.status} />
-				) : each.touchedAt === undefined ? null : (
-					<TimeAgo at={Number(each.touchedAt) as EpochMs} />
-				)}
-			</OpenLink>
-		</div>
+		<RemoteRow
+			current={current === each.id}
+			href={link("session", each.id)}
+			level={level}
+			machine={machine}
+			session={each}
+		/>
 	);
 	const sessionsIn = (id: string) => data.sessions.filter((each) => each.parent === id);
 	const byId = new Map(data.projects.map((project) => [project.id, project]));
@@ -116,7 +116,12 @@ export function RemoteMachineSessions({
 	);
 }
 
-/** A session of another machine's Pi among this one's: its name and time, and under it what goes on and where. */
+/** Where its state sign stands; kept without one, so that every name starts in one column. */
+function Lead({ status }: { readonly status: RemoteSession["status"] }) {
+	return <span className={styles.remoteLead}>{status === undefined ? null : <StateSign status={status} />}</span>;
+}
+
+/** A session of another machine's Pi: its state sign, name, where it runs and its time; under it, that it works or failed. */
 export function RemoteRow({
 	session,
 	machine,
@@ -130,20 +135,35 @@ export function RemoteRow({
 	readonly current: boolean;
 	readonly level: number;
 }) {
+	const { t } = useMessages(messages);
+	const { status } = session;
 	return (
 		<div className={styles.remoteSession} data-remote-session={session.id} data-current={current ? "" : undefined}>
 			<div className={styles.remoteRow} style={depth(level)}>
+				<Lead status={status} />
 				<OpenLink current={current} href={href} name={session.name}>
-					{session.touchedAt === undefined ? null : <TimeAgo at={Number(session.touchedAt) as EpochMs} />}
+					<MachineLabel machine={machine} />
+					{session.touchedAt === undefined ? null : (
+						<TimeAgo at={Number(session.touchedAt) as EpochMs} data-coding-session-time="" />
+					)}
 				</OpenLink>
 			</div>
-			<div className={styles.detail}>
-				{session.status === undefined ? null : <Status of={session.status} />}
-				<MachineLabel machine={machine} />
-			</div>
+			{status === undefined ? null : (
+				<div className={styles.detail} data-session-detail={status} style={depth(level)}>
+					{/* The row's link ends above this line: a press here is a press on the row. */}
+					<Hit says={partsOf} to={{ href, drag: NOTHING }} />
+					<div className={styles.rest} data-rest="">
+						<span className={styles.doing}>{t(`status_${status}`)}</span>
+					</div>
+					<MachineLabel machine={machine} />
+				</div>
+			)}
 		</div>
 	);
 }
+
+/** Another Pi's row has nothing of its own to drag but its address, which a link carries by itself. */
+const NOTHING = { current: undefined };
 
 /** The place of the rows while the other Pi is asked for them. */
 function Reading() {
@@ -175,7 +195,7 @@ export function Project({
 	readonly level?: number;
 	/** Whether a "+" at its row's end opens its start screen. */
 	readonly adds?: boolean;
-	readonly project: Pick<RemoteProject, "id" | "name">;
+	readonly project: Pick<RemoteProject, "id" | "name" | "folder">;
 	/** Its sessions and those of the projects inside it, whose state a dot says while it is folded. */
 	readonly inside: readonly RemoteSession[];
 	readonly slot: string;
@@ -188,48 +208,62 @@ export function Project({
 	const open = isOpen || !folds;
 	const status = (["failed", "working"] as const).find((each) => inside.some((session) => session.status === each));
 	return (
-		<div data-remote-project={project.id}>
-			<div className={folds ? `${styles.remoteRow} ${styles.remoteFolder}` : styles.remoteRow} style={depth(level)}>
-				{folds ? (
-					<IconButton
-						aria-expanded={open}
-						aria-label={open ? t("collapse", project.name) : t("expand", project.name)}
-						className={styles.remoteFold}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => setOpen(!open)}
-					>
+		<div data-remote-project={project.id} style={depth(level)}>
+			<TwoLines chats={inside.length} folder={project.folder} href={href} project={project.id}>
+				<div
+					className={folds ? `${styles.remoteRow} ${styles.remoteFolder}` : styles.remoteRow}
+					style={depth(level)}
+				>
+					{folds ? (
+						<IconButton
+							aria-expanded={open}
+							aria-label={open ? t("collapse", project.name) : t("expand", project.name)}
+							className={styles.remoteFold}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setOpen(!open)}
+						>
+							<span className={styles.remoteFolderIcon}>
+								<ProjectIcon project={project.id} />
+							</span>
+							<span className={styles.chevron}>
+								<KeyboardArrowDownIcon />
+							</span>
+						</IconButton>
+					) : (
 						<span className={styles.remoteFolderIcon}>
 							<ProjectIcon project={project.id} />
 						</span>
-						<span className={styles.chevron}>
-							<KeyboardArrowDownIcon />
-						</span>
-					</IconButton>
-				) : (
-					<span className={styles.remoteFolderIcon}>
-						<ProjectIcon project={project.id} />
-					</span>
-				)}
-				<OpenLink current={current} href={href} name={project.name}>
-					{open || status === undefined ? null : (
-						<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" />
 					)}
-				</OpenLink>
-				<ProjectMenu project={project} />
-				{adds ? (
-					<IconButton
-						aria-label={t("newIn", project.name)}
-						className={styles.remoteNew}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => navigate(href)}
-					>
-						<AddIcon />
-					</IconButton>
-				) : null}
-			</div>
-			{open ? children : null}
+					<OpenLink current={current} href={href} name={project.name} />
+					{open || status === undefined ? null : (
+						<span
+							aria-label={t(status)}
+							className={styles.dot}
+							data-inside={status}
+							role="img"
+							title={t(status)}
+						/>
+					)}
+					<ProjectMenu project={project} />
+					{adds ? (
+						<IconButton
+							aria-label={t("newIn", project.name)}
+							className={styles.remoteNew}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => navigate(href)}
+						>
+							<AddIcon />
+						</IconButton>
+					) : null}
+				</div>
+			</TwoLines>
+			{open ? (
+				<div className={styles.nest} data-level={level + 1} style={depth(level + 1)}>
+					{children}
+				</div>
+			) : null}
 		</div>
 	);
 }

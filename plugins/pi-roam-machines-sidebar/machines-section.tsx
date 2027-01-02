@@ -11,8 +11,9 @@ import {
 	type Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { type LocationChoice, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
@@ -28,6 +29,7 @@ import {
 	type PagedHold,
 	slotOf,
 	useAction,
+	useHeld,
 	useHost,
 	useLinks,
 	useMessages,
@@ -51,13 +53,25 @@ import {
 	useConversationLocation,
 	useNearestDefaults,
 } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useAsking } from "./asked.tsx";
 import { Capped } from "./capped.tsx";
 import { groupByMachine, outside, type PlaceGroup } from "./grouping.ts";
+import { SnoozeIcon } from "./icons.tsx";
 import { KnowsJoined } from "./joined.ts";
 import { useKnown } from "./known.ts";
 import { MachineActions } from "./machine-actions.ts";
+import { UnderHeading } from "./machine-label.tsx";
 import styles from "./machines.module.css";
 import { messages } from "./messages.ts";
 import { allIn, within } from "./nesting.ts";
@@ -69,11 +83,14 @@ import type { RemoteSession } from "./remote.ts";
 import { RemoteMachineSessions } from "./remote-section.tsx";
 import { Sections } from "./sections.tsx";
 import { AllCaptains, AllProjects, AllSessions, CAPTAINS_SECTION } from "./selections.ts";
+import { dragOf } from "./session-row.tsx";
 import { Nothing, SnoozedGroup, SnoozeKeeper } from "./snooze-group.tsx";
 import { PINNED, useListed, useSnoozes } from "./snooze-store.ts";
+import { StateSign } from "./state-sign.tsx";
+import { TwoLines } from "./two-lines.tsx";
 
 type SectionProps = { readonly root: WorkspaceId; readonly model: RailModel };
-/** `onShows`: whether the machines show or are about to, `false` where they can't. One function for the page's life. */
+/** `onShows`: whether the groups by machine show or are about to, `false` otherwise. One function for the page's life. */
 type MachinesProps = SectionProps & {
 	readonly onShows: (shows: boolean) => void;
 	/** Whether Projects and Chats show, with the archived in them. */
@@ -91,8 +108,13 @@ const PlacesShown = web.pageSlot<boolean>("places", { initial: false, stored: { 
 /** The section: Projects and Chats, or a group for each machine for who prefers that. */
 export function MachinesSection(props: MachinesProps) {
 	const [byMachine] = usePreference(ByMachine);
-	const { onSections } = props;
+	const { onSections, onShows } = props;
 	useLayoutEffect(() => onSections(!byMachine), [onSections, byMachine]);
+	// Not while the choice is on its way: it reads as the default until then, and Activity would show for a moment.
+	const known = useHeld(MyPreferences, { key: ByMachine.name }, NO_READ).kind !== "loading";
+	useLayoutEffect(() => {
+		if (known && !byMachine) onShows(false);
+	}, [onShows, known, byMachine]);
 	return (
 		<>
 			<SnoozeKeeper root={props.root} />
@@ -155,11 +177,11 @@ export function ByMachineSection({ root, model, onShows }: Omit<MachinesProps, "
 	if (captainsShown && captains.kind === "loading") return null;
 	const projectRows = new Map(projects.rows.map((row) => [row.row, row]));
 	return (
-		<nav aria-label={t("machines")} className={styles.machines} data-machines-ready="">
+		<nav aria-label={t("machines")} className={styles.machines} data-machines-grouped="" data-machines-ready="">
 			{rows.map(({ row }) => (
 				<SessionWhere key={row} report={report} session={row} />
 			))}
-			<KnowsJoined grouped here={here} machines={machines.rows} model={model} projects={projects.rows} root={root} />
+			<KnowsJoined here={here} machines={machines.rows} model={model} projects={projects.rows} root={root} />
 			<ProjectsWhere projects={projects.rows} report={report} root={root} />
 			{grouped.groups.map(({ machine, places, loose }) => {
 				const row = machines.rows.find((each) => each.machine === machine);
@@ -355,22 +377,24 @@ function Machine({
 				<NewProjectThere machine={making.machine} onClose={() => setMaking(undefined)} root={root} />
 			)}
 			{open ? (
-				<div style={depth(0)}>
-					{remote === null && places.length + loose.length === 0 ? (
-						<div className={styles.note}>{t("empty")}</div>
-					) : null}
-					<Sessions model={own} rows={loose} />
-					{remote === null ? null : (
-						<RemoteMachineSessions
-							local={places.length + loose.length}
-							machine={remote}
-							onCount={setRemoteCount}
-							root={root}
-							slot={slot}
-						/>
-					)}
-					{(tree.get("") ?? []).map((id) => draw(id, 0))}
-				</div>
+				<UnderHeading value>
+					<div style={depth(0)}>
+						{remote === null && places.length + loose.length === 0 ? (
+							<div className={styles.note}>{t("empty")}</div>
+						) : null}
+						<Sessions model={own} rows={loose} />
+						{remote === null ? null : (
+							<RemoteMachineSessions
+								local={places.length + loose.length}
+								machine={remote}
+								onCount={setRemoteCount}
+								root={root}
+								slot={slot}
+							/>
+						)}
+						{(tree.get("") ?? []).map((id) => draw(id, 0))}
+					</div>
+				</UnderHeading>
 			) : null}
 		</div>
 	);
@@ -460,7 +484,7 @@ type Make = NonNullable<Held<typeof Workspace, readonly []>["can"]["make"]>;
 /** Starts a session in a project, by its name, its defaults and its Make. */
 type NewInProject = (name: string, nearest: NearestDefaults, make: Make) => void;
 
-/** What starting a session reads of the rail's root: nothing, only what the reader may make there (its Make). */
+/** A hold that reads nothing: only whether it is there, or what the reader may do with it. */
 const NO_READ = [] as const;
 
 const INERT = { kind: "inert" } as const;
@@ -523,14 +547,42 @@ export function Place({
 	}, [row, info, place, names, touchedAt]);
 	// A place the reader only passes through has no fold: its sessions always show.
 	const shown = open || !folds || line === undefined || line.presence.kind === "inert";
+	const end = useMemo(
+		(): PlaceEnd => ({ count: within.length + (statuses?.length ?? 0), folded: !shown, rows: within, statuses }),
+		[within, shown, statuses],
+	);
+	const isPlace = line !== undefined && line.presence.kind !== "inert";
+	const isProject = isPlace && line.workspaceKind === Project.name;
+	const location = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
+	const app = line === undefined ? null : <RailRowView model={model} row={line} />;
 	return (
 		<div
 			className={row === undefined ? undefined : onNew === undefined ? styles.project : styles.withAction}
 			data-machine-place={place}
 			style={depth(level)}
 		>
-			{line === undefined ? null : <RailRowView model={model} row={line} />}
-			{shown ? null : <Inside rows={within} statuses={statuses} />}
+			{line === undefined ? null : (
+				<PlaceEnds.Provider value={end}>
+					{isProject ? (
+						<TwoLines
+							chats={within.length + (statuses?.length ?? 0)}
+							folder={location?.kind === "folder" ? location.location.folder : undefined}
+							href={model.linkOf(line)}
+							project={place}
+							drag={dragOf(place, model.mentionOf(line), model.addressOf(model.linkOf(line)))}
+						>
+							{app}
+						</TwoLines>
+					) : (
+						app
+					)}
+				</PlaceEnds.Provider>
+			)}
+			{shown || isPlace ? null : (
+				<span className={styles.corner}>
+					<Inside rows={within} statuses={statuses} />
+				</span>
+			)}
 			{row === undefined || onNew === undefined ? null : (
 				<IconButton
 					aria-label={t("newIn", line?.name ?? row.name)}
@@ -544,23 +596,24 @@ export function Place({
 					<AddIcon />
 				</IconButton>
 			)}
-			{!shown ? null : children !== undefined ? (
-				<>
+			{!shown ? null : (
+				<div className={styles.nest} data-level={level + 1} style={depth(level + 1)}>
 					{subs}
-					{children}
-				</>
-			) : (
-				<>
-					{subs}
-					<div style={depth(level + 1)}>
-						<Sessions model={model} rows={sessions} />
-						{sessions.length + subs.length === 0 ? (
-							<div className={styles.note}>
-								<Nothing places={[place]}>{t("empty")}</Nothing>
+					{children !== undefined ? (
+						children
+					) : (
+						<>
+							<div style={depth(level + 1)}>
+								<Sessions model={model} rows={sessions} />
 							</div>
-						) : null}
-					</div>
-				</>
+							{sessions.length + subs.length === 0 ? (
+								<div className={styles.note}>
+									<Nothing places={[place]}>{t("empty")}</Nothing>
+								</div>
+							) : null}
+						</>
+					)}
+				</div>
 			)}
 		</div>
 	);
@@ -596,7 +649,11 @@ export function Inside({
 		? "asks"
 		: (["failed", "back", "working", "unread"] as const).find((each) => marks.has(each));
 	if (status === undefined) return null;
-	return <span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" title={t(status)} />;
+	return (
+		<span aria-label={t(status)} className={styles.inside} data-inside={status} role="img" title={t(status)}>
+			{status === "asks" ? <ChatBubbleIcon /> : status === "back" ? <SnoozeIcon /> : <StateSign status={status} />}
+		</span>
+	);
 }
 
 export function Session({ row, model }: { readonly row: SessionRow; readonly model: RailModel }) {
@@ -622,6 +679,30 @@ export function railRowOf(row: SessionRow): PlaceRow {
 	};
 }
 
+/** What a project's row end says, given by its own row: its sessions, folded or not. */
+type PlaceEnd = {
+	readonly count: number;
+	readonly folded: boolean;
+	readonly rows: readonly SessionRow[];
+	readonly statuses?: readonly (RemoteStatus | undefined)[] | undefined;
+};
+const PlaceEnds = createContext<PlaceEnd | undefined>(undefined);
+
+/** At a project's row end: folded, the sign of what matters most inside and how many it holds; then its fold sign. */
+function ProjectEnd(_props: { readonly row: RailRow }) {
+	const end = useContext(PlaceEnds);
+	if (end === undefined) return null;
+	return (
+		<span className={styles.placeEnd}>
+			{end.folded ? <Inside rows={end.rows} statuses={end.statuses} /> : null}
+			{!end.folded || end.count === 0 ? null : <span className={styles.placeCount}>{end.count}</span>}
+			<span aria-hidden className={styles.foldSign} data-folded={end.folded ? "" : undefined}>
+				<KeyboardArrowDownIcon />
+			</span>
+		</span>
+	);
+}
+
 /**
  * The sidebar's model for the rows under one machine: the usual one, but a project's fold is this machine's own (a
  * project may show under several), and a session has none (its things open in the usual tree).
@@ -637,7 +718,11 @@ export function useMachineModel(model: RailModel, slot: string): RailModel {
 			state: { ...model.state, useOpening: openingUnder(slot) },
 			look: (row) => {
 				const look = model.look(row);
-				return look.lead === "disclosure" ? { ...look, lead: "none" } : look;
+				const lead = look.lead === "disclosure" ? { ...look, lead: "none" as const } : look;
+				// A project's row end: how many sessions it holds, the sign of what matters most inside while it folds, its fold sign.
+				return row.kind === "workspace" && row.workspaceKind === Project.name
+					? { ...lead, line: ProjectEnd }
+					: lead;
 			},
 		}),
 		[host, model, slot],
@@ -751,6 +836,7 @@ export function FoldLine({
 	open,
 	onToggle,
 	action,
+	head,
 }: {
 	readonly title: string;
 	readonly icon?: ReactNode;
@@ -758,9 +844,11 @@ export function FoldLine({
 	readonly open: boolean;
 	readonly onToggle: (open: boolean) => void;
 	readonly action?: ReactNode;
+	/** A heading of its own (Snoozed), as a section's is: not a quiet group's label. */
+	readonly head?: boolean;
 }) {
 	return (
-		<div className={styles.foldRow}>
+		<div className={styles.foldRow} data-kind={head === true ? "head" : undefined}>
 			<Button aria-expanded={open} className={styles.fold} hierarchy="tertiary" onClick={() => onToggle(!open)}>
 				{icon === undefined ? null : <span className={styles.icon}>{icon}</span>}
 				<span className={styles.name}>{title}</span>

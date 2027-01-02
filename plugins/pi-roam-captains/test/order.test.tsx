@@ -17,6 +17,7 @@ import {
 	App,
 	BUILT_INS,
 	drag,
+	drags,
 	itemOf,
 	kept,
 	linkOf,
@@ -29,6 +30,25 @@ import {
 	PHONE,
 	pick,
 } from "./in-sidebar.tsx";
+
+it("drags a captain by its quiet line as by its name: it moves, and carries the same to a chat", async () => {
+	const { page } = await opened();
+	const carried = drags();
+	const quiet = () => itemOf("Compass").querySelector<HTMLElement>("[data-second-line] > a")!;
+	await drag(page, "Compass", "Compass", 0.5);
+	await page.user.mouse.up();
+	await drag(page, "Compass", "Anchor", 0.2, quiet());
+	await waitFor(() => assert.equal(itemOf("Anchor").dataset.captainLanding, "before"));
+	await page.user.mouse.up();
+	await listed("Compass", "Anchor", "Beacon");
+	assert.equal(carried.length, 2);
+	assert.ok(
+		carried[0]!.some((type) => type.includes("mention")),
+		String(carried[0]),
+	);
+	assert.deepEqual(carried[1], carried[0]);
+	await page.loaded();
+});
 
 it("moves a captain by a drag, with a line where it lands, and keeps it for the next time", async () => {
 	const { page, made } = await opened();

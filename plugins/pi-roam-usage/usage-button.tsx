@@ -1,7 +1,7 @@
 // The way to the limits: the ring in the sidebar's foot, or, where no foot has it, a button in the title bar with the agent
 // whose limit runs out first. A press on either shows every agent's limits: a popover on a desktop, a sheet on a phone.
 
-import { Button, IconButton, Popover } from "@earendil-works/elanor-react";
+import { IconButton, Popover } from "@earendil-works/elanor-react";
 import {
 	ErrorLine,
 	MonitoringIcon,
@@ -23,10 +23,8 @@ import {
 	type ReactElement,
 	type Ref,
 	useEffect,
-	useId,
 	useState,
 } from "react";
-import { AGENTS } from "./contract.ts";
 import { useFootShown } from "./foot.tsx";
 import { leftOf, tightest, toneOf } from "./limits.ts";
 import { messages } from "./messages.ts";
@@ -34,7 +32,7 @@ import { usagePlugin } from "./plugin.ts";
 import { ShownAgent } from "./preferences.ts";
 import { UsageRing } from "./ring.tsx";
 import styles from "./usage.module.css";
-import { AGENT_NAMES, AgentLogo, limitName, UsagePanel } from "./usage-panel.tsx";
+import { AGENT_NAMES, AgentLogo, limitName, timeText, UsagePanel, useT } from "./usage-panel.tsx";
 import { type Reading, useUsage } from "./use-usage.ts";
 
 /** How long a page may take to draw its sidebar before the title bar has the button, in ms. */
@@ -73,7 +71,7 @@ export function UsageInFoot({ frame }: { readonly frame: RailFootFrame }) {
 	const collapsed = frame.kind === "sidebar" && frame.collapsed;
 	return (
 		<Opens align={collapsed ? "end" : "start"} side={collapsed ? "inline-end" : "top"} usage={usage}>
-			<UsageRing agent={agent} side={collapsed ? "inline-end" : "top"} usage={usage} />
+			<UsageRing agent={agent} compact={collapsed} side={collapsed ? "inline-end" : "top"} usage={usage} />
 		</Opens>
 	);
 }
@@ -99,7 +97,8 @@ function UsagePopover({ usage, align, side, children }: OpensProps) {
 				<Popover.Positioner align={align} side={side} sideOffset={4}>
 					<Popover.Popup aria-label={t("title")} className={styles.popup} data-usage-panel="">
 						<div className={styles.head}>
-							<Popover.Title>{t("title")}</Popover.Title>
+							<Popover.Title className={styles.title}>{t("title")}</Popover.Title>
+							<ReadAgo usage={usage} />
 							<Refresh usage={usage} />
 						</div>
 						<Limits usage={usage} />
@@ -121,17 +120,11 @@ function UsageSheet({ usage, children }: OpensProps) {
 			{open ? (
 				<SheetFrame onClose={sheet.close} title={t("title")}>
 					<div data-usage-panel="">
+						<div className={styles.head}>
+							<ReadAgo usage={usage} />
+							<Refresh usage={usage} />
+						</div>
 						<Limits usage={usage} />
-						<Button
-							className={styles.refresh}
-							data-usage-refresh=""
-							disabled={usage.pending.size > 0}
-							focusableWhenDisabled
-							hierarchy="secondary"
-							onClick={() => usage.read(0)}
-						>
-							{t("refresh")}
-						</Button>
 					</div>
 				</SheetFrame>
 			) : null}
@@ -139,32 +132,27 @@ function UsageSheet({ usage, children }: OpensProps) {
 	);
 }
 
-/** Every agent's limits, and which agent the ring shows. */
+/** Every agent's limits, each with the way to put it on the ring. */
 function Limits({ usage }: { readonly usage: Reading }) {
-	const { t } = useMessages(messages);
 	const [agent, set] = usePreference(ShownAgent);
 	const { overlap, error } = useAction();
-	const name = useId();
 	return (
 		<>
-			<UsagePanel shown={agent} usage={usage} />
-			<fieldset className={styles.choice}>
-				<legend>{t("inSidebar")}</legend>
-				{AGENTS.map((each) => (
-					<label key={each}>
-						<input
-							checked={each === agent}
-							data-usage-show={each}
-							name={name}
-							onChange={() => void overlap((ctx) => set(each, ctx))}
-							type="radio"
-						/>
-						{AGENT_NAMES[each]}
-					</label>
-				))}
-			</fieldset>
+			<UsagePanel onShow={(next) => void overlap((ctx) => set(next, ctx))} shown={agent} usage={usage} />
 			<ErrorLine text={error} />
 		</>
+	);
+}
+
+/** How long ago the oldest limits shown were read; an agent that failed since says so itself. */
+function ReadAgo({ usage: { agents, now } }: { readonly usage: Reading }) {
+	const t = useT();
+	const times = agents.flatMap(({ problem, readAt }) => (problem === undefined ? (readAt ?? []) : []));
+	const ago = times.length === 0 ? undefined : now - Math.min(...times);
+	return (
+		<span className={styles.ago}>
+			{ago === undefined ? null : ago < MINUTE_MS ? t("readNow") : t("readAgo", timeText(t, ago))}
+		</span>
 	);
 }
 

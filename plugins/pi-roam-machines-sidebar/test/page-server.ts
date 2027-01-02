@@ -12,7 +12,7 @@ import { TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
 const NEEDED = new Set(
 	(
 		"things sign-in chrome control environments files harness sessions transcript mentions layout coding commands " +
-		"preferences providers secrets auth radius runner"
+		"preferences providers secrets auth radius runner tools"
 	).split(" "),
 );
 

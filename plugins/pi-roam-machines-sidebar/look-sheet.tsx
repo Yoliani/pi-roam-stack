@@ -10,11 +10,23 @@ import { ICON_WORDS } from "./icon-words.ts";
 import { ICON_NAMES, iconNamed } from "./icons.tsx";
 import { useKnown } from "./known.ts";
 import styles from "./look-sheet.module.css";
-import { looksNow, useKeepLooks, useLook } from "./look-store.ts";
-import { drawnOf, iconOfText, type Look, lookOf, NO_LOOK, TINTS, tintOf, withLook } from "./looks.ts";
+import { descriptionsNow, looksNow, useDescription, useKeepDescriptions, useKeepLooks, useLook } from "./look-store.ts";
+import {
+	DESCRIPTION_MAX,
+	drawnOf,
+	iconOfText,
+	type Look,
+	lookOf,
+	NO_LOOK,
+	TINTS,
+	tintOf,
+	withDescription,
+	withLook,
+} from "./looks.ts";
 import { messages } from "./messages.ts";
 import { web } from "./open.ts";
 import { LookIcon } from "./project-icon.tsx";
+import { Tiled } from "./tiled.ts";
 
 export const ProjectLook = web.modalRoute("project-look");
 export const openLook = (id: string) => openModalRoute(ProjectLook, [id]);
@@ -38,6 +50,7 @@ export function LookSheet({ route, close }: ModalRouteProps<string>) {
 function Choices({ ids, name }: { readonly ids: readonly string[]; readonly name: string }) {
 	const { t } = useMessages(messages);
 	const look = useLook(ids[0]) ?? NO_LOOK;
+	const description = useDescription(ids[0]);
 	const { keep, error } = useKeepLooks();
 	// Over what stands at the press, not what was last drawn: two quick presses count both.
 	const change = (part: Partial<Look>) => {
@@ -49,8 +62,13 @@ function Choices({ ids, name }: { readonly ids: readonly string[]; readonly name
 		<div className={styles.sheet}>
 			<div className={styles.head}>
 				<span className={styles.preview} data-look-preview="">
-					<LookIcon look={look} />
-					<span className={styles.name}>{name}</span>
+					<Tiled value>
+						<LookIcon look={look} />
+					</Tiled>
+					<span className={styles.said}>
+						<span className={styles.name}>{name}</span>
+						{description === undefined ? null : <span className={styles.about}>{description}</span>}
+					</span>
 				</span>
 				<Button
 					density="compact"
@@ -62,6 +80,7 @@ function Choices({ ids, name }: { readonly ids: readonly string[]; readonly name
 				</Button>
 			</div>
 			<Text className={styles.quiet}>{t("forYou")}</Text>
+			<Described ids={ids} />
 			<Group title={t("color")}>
 				<Radios label={t("color")} className={styles.colors} value={tintOf(look.color) ?? ""}>
 					{["" as const, ...TINTS].map((tint) => ({
@@ -78,6 +97,38 @@ function Choices({ ids, name }: { readonly ids: readonly string[]; readonly name
 			<Icons look={look} onPick={(icon) => change({ icon })} />
 			<ErrorLine text={error} />
 		</div>
+	);
+}
+
+/** What the project is for, as the person writes it: kept as it is typed, and shown under the row's name. */
+function Described({ ids }: { readonly ids: readonly string[] }) {
+	const { t } = useMessages(messages);
+	const kept = useDescription(ids[0]) ?? "";
+	const { keep, error } = useKeepDescriptions();
+	const [typed, setTyped] = useState(kept);
+	const [last, setLast] = useState(kept);
+	// Changed elsewhere: the field says what stands now, but not over what is being typed.
+	if (kept !== last) {
+		setLast(kept);
+		if (typed.trim() !== kept) setTyped(kept);
+	}
+	return (
+		<Field.Root className={styles.written}>
+			<Field.Label className={styles.heading}>{t("description")}</Field.Label>
+			<Input
+				autoComplete="off"
+				className={styles.text}
+				data-look-description=""
+				maxLength={DESCRIPTION_MAX}
+				onValueChange={(next: string) => {
+					setTyped(next);
+					if (next.trim() !== kept) void keep(withDescription(descriptionsNow(), ids, next.trim()));
+				}}
+				value={typed}
+			/>
+			<Field.Description className={styles.quiet}>{t("descriptionHint")}</Field.Description>
+			<ErrorLine text={error} />
+		</Field.Root>
 	);
 }
 

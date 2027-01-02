@@ -5,6 +5,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { ASKED } from "../contract.ts";
+import { isNew } from "../news.ts";
 import { callsLeft, spentIn } from "../turn.ts";
 import { eventually, script, type TestPi, testPi } from "./pi.ts";
 
@@ -379,6 +382,99 @@ it("lets an agent put a question and gives it the outcome with a link", async ()
 	assert.ok(told.includes("Start with one service.") && told.includes("What stays disputed"));
 	assert.ok(told.includes(`/t/${council}/-/${rows[0]!.discussion}`));
 	assert.ok(told.includes("Member A: Larch 4"));
+});
+
+it("says on its row that it discusses, until the question ends, also after a restart", async () => {
+	const council = await pi.council();
+	const shown = () =>
+		pi.asServer(async (ctx) => (await (await ctx.get(Things, {})).factsOf({ rows: [council] }, ctx))[0]?.attention);
+	const says = (attention: string) => eventually(async () => (await shown()) === attention);
+	await pi.say([{ ms: 60_000 }]);
+	const first = await pi.put(council, "Working?");
+	await says("working");
+	await pi.on(council, (held, ctx) => held.stop!({ discussion: first }, ctx));
+	await says("none");
+	await pi.put(council, "Across a restart?");
+	await says("working");
+	await pi.restart();
+	await says("none");
+});
+
+const QUICK = [{ when: "## DISPUTED", answer: SUMMARY }, { answer: "POSITION: Quick." }];
+
+it("is new for who has read less than its newest outcome, and not for who has read it or never did", async () => {
+	const council = await pi.council({ rounds: 1 });
+	const bo = await pi.person("Bo", pi.root, "participant");
+	const cy = await pi.person("Cy", pi.root, "viewer");
+	await pi.say(QUICK);
+	const first = await pi.put(council, "First?");
+	const ended = (await pi.ended(council, first)).endedAt;
+	const row = async (who?: Parameters<TestPi["listed"]>[0]) =>
+		(await pi.listed(who)).find(({ row }) => row === council)!;
+	await eventually(async () => (await row()).summary?.answeredAt === ended);
+	assert.deepEqual(
+		Object.keys((await row()).summary!),
+		["answeredAt"],
+		"nothing else is shown to all who see the row",
+	);
+	// Nobody has marked it: new for none.
+	assert.deepEqual([isNew(await row()), isNew(await row(bo))], [false, false]);
+	await pi.read(council, ASKED, bo);
+	await pi.read(council, ended);
+	await pi.read(council, ASKED, cy);
+	assert.deepEqual([isNew(await row()), isNew(await row(bo)), isNew(await row(cy))], [false, true, true]);
+	const second = await pi.put(council, "Second?");
+	const later = (await pi.ended(council, second)).endedAt;
+	await eventually(async () => isNew(await row()));
+	// Without its newest discussion, the one before is the newest again, and that one was read.
+	await pi.on(council, (held, ctx) => held.remove!({ discussion: second }, ctx));
+	await eventually(async () => (await row()).summary?.answeredAt === ended);
+	assert.ok(later > ended);
+	assert.equal(isNew(await row()), false);
+	assert.deepEqual(pi.server().errors, []);
+});
+
+it("opens what 0.1.1 stored as it was, says nothing new of it, and leaves a Pi that 0.1.1 starts on", async () => {
+	const old = await testPi({ before: true });
+	try {
+		await old.say(QUICK);
+		const council = await old.council({ rounds: 1 });
+		const discussion = await old.put(council, "From before?");
+		const turn = await old.ended(council, discussion);
+		assert.equal((await old.listed())[0]!.summary, null);
+
+		await old.restartAs("now");
+		assert.deepEqual(await old.turns(council, discussion), [turn]);
+		await eventually(async () => (await old.listed())[0]!.summary?.answeredAt === turn.endedAt);
+		assert.equal(isNew((await old.listed())[0]!), false);
+		await old.read(council, turn.endedAt);
+
+		await old.restartAs("before");
+		assert.deepEqual(await old.turns(council, discussion), [turn]);
+		const next = await old.put(council, "And after going back?");
+		assert.equal((await old.ended(council, next)).state, "done");
+		assert.deepEqual(old.server().errors, []);
+
+		await old.restartAs("now");
+		await eventually(async () => isNew((await old.listed())[0]!));
+		assert.deepEqual(old.server().errors, []);
+	} finally {
+		await old.close();
+	}
+});
+
+it("ends a discussion whose council is deleted while it runs, and says nothing of it", async () => {
+	const council = await pi.council();
+	await pi.say([{ ms: 60_000 }]);
+	await pi.put(council, "Deleted under way?");
+	await eventually(async () => (await pi.calls()).length === 3);
+	await pi.removeThing(council);
+	await eventually(async () => (await pi.calls("ended")).length === 3);
+	await eventually(async () => !(await pi.sessions()).some((name) => name.startsWith("Council")));
+	await new Promise((done) => setTimeout(done, 500));
+	assert.ok(!(await pi.listed()).some(({ row }) => row === council));
+	assert.equal((await pi.calls()).length, 3);
+	assert.deepEqual(pi.server().errors, []);
 });
 
 it("marks what a restart cut off as interrupted, calls nobody by itself, and goes on when told to", async () => {

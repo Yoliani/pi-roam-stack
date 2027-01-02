@@ -15,14 +15,15 @@ import {
 	useMessages,
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import type { CouncilKind, DiscussionId, Turn } from "./contract.ts";
+import { useEffect, useState } from "react";
+import { ASKED, type CouncilKind, type DiscussionId, type Turn } from "./contract.ts";
 import styles from "./council.module.css";
 import { Face } from "./face.tsx";
 import { messages } from "./messages.ts";
 import { type Read, useRead } from "./on-page.ts";
 import { outcomeText } from "./prompts.ts";
 import { QuestionForm } from "./question.tsx";
+import { useReadMark } from "./read-mark.ts";
 import { TurnView } from "./turn-view.tsx";
 
 /** The discussion that shows; `null`: the council itself. */
@@ -42,10 +43,12 @@ export function CouncilScreen({ held, route, workspace, thing }: Props) {
 	const { setup } = held.data;
 	// Asked again with the address: a model may have gone since.
 	const looks: Looks = useRead(held, JSON.stringify(setup), route.value, (ctx) => read!.look({}, ctx));
-	const props = { held, route, workspace, thing, looks };
+	const mark = useReadMark(workspace, thing);
+	const props = { held, route, workspace, thing, looks, markRead: mark.read };
 	return (
 		<div className={styles.page} data-council={route.value === null ? "council" : "discussion"}>
 			<div className={styles.column}>
+				<ErrorLine text={mark.error} />
 				{route.value === null ? (
 					<Council {...props} />
 				) : (
@@ -56,7 +59,14 @@ export function CouncilScreen({ held, route, workspace, thing }: Props) {
 	);
 }
 
-function Council({ held, route, workspace, thing, looks }: Props & { readonly looks: Looks }) {
+/** What the council's page and a discussion on it are given. */
+type Shown = Props & {
+	readonly looks: Looks;
+	/** Raises the reader's read mark on this council. */
+	readonly markRead: (at: Turn["endedAt"]) => void;
+};
+
+function Council({ held, route, workspace, thing, looks, markRead }: Shown) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const { read, ask } = held.can;
@@ -100,7 +110,11 @@ function Council({ held, route, workspace, thing, looks }: Props & { readonly lo
 					key={JSON.stringify(setup)}
 					looks={looks.value}
 					of={held}
-					put={async (asked, ctx) => route.go((await ask.put(asked, ctx)).discussion)}
+					put={async (asked, ctx) => {
+						// Before the call, so leaving at once still counts.
+						markRead(ASKED);
+						route.go((await ask.put(asked, ctx)).discussion);
+					}}
 					setup={setup}
 				/>
 			)}
@@ -137,12 +151,7 @@ function Council({ held, route, workspace, thing, looks }: Props & { readonly lo
 	);
 }
 
-function Discussion({
-	held,
-	route,
-	looks,
-	id: discussion,
-}: Props & { readonly looks: Looks; readonly id: DiscussionId }) {
+function Discussion({ held, route, looks, markRead, id: discussion }: Shown & { readonly id: DiscussionId }) {
 	const { t } = useMessages(messages);
 	const { read, ask, edit } = held.can;
 	const { setup, revision } = held.data;
@@ -150,10 +159,17 @@ function Discussion({
 	const { value, error } = useRead(held, discussion, revision, (ctx) => read!.discussion({ discussion }, ctx));
 	const turns = value?.turns ?? [];
 	const last = turns.at(-1);
+	// The outcome on top is shown.
+	const answered = last?.state === "done" ? last.endedAt : undefined;
+	useEffect(() => {
+		if (answered !== undefined) markRead(answered);
+	}, [answered, markRead]);
 	const acts = ask && {
 		stop: () => void action.run((ctx) => ask.stop({ discussion }, ctx)),
-		resume: (member?: number) =>
-			void action.run((ctx) => ask.resume({ discussion, ...(member === undefined ? {} : { member }) }, ctx)),
+		resume: (member?: number) => {
+			markRead(ASKED);
+			void action.run((ctx) => ask.resume({ discussion, ...(member === undefined ? {} : { member }) }, ctx));
+		},
 		pending: action.pending,
 	};
 	return (
@@ -186,7 +202,7 @@ function Discussion({
 			</div>
 			<ErrorLine text={error ?? action.error} />
 			{turns.slice(0, -1).map((turn) => (
-				<Earlier key={turn.turn} turn={turn} />
+				<Earlier key={turn.turn} markRead={markRead} turn={turn} />
 			))}
 			{last === undefined ? null : <TurnView acts={acts} key={last.turn} turn={last} />}
 			{ask === undefined || last === undefined || last.state === "running" ? null : (
@@ -198,7 +214,10 @@ function Discussion({
 					key={`${last.turn} ${JSON.stringify(setup)}`}
 					looks={looks.value}
 					of={held}
-					put={(asked, ctx) => ask.put({ ...asked, discussion }, ctx)}
+					put={(asked, ctx) => {
+						markRead(ASKED);
+						return ask.put({ ...asked, discussion }, ctx);
+					}}
 					setup={setup}
 				/>
 			)}
@@ -211,10 +230,16 @@ const sizeOf = ({ question, material, outcome }: Turn) =>
 	question.length + material.length + (outcome === null ? 0 : outcomeText(outcome).length);
 
 /** A question that others came after: folded to its line. */
-function Earlier({ turn }: { readonly turn: Turn }) {
+function Earlier({ turn, markRead }: { readonly turn: Turn; readonly markRead: Shown["markRead"] }) {
 	const [isOpen, setOpen] = useState(false);
 	return (
-		<details className={styles.earlier} onToggle={(event) => setOpen(event.currentTarget.open)}>
+		<details
+			className={styles.earlier}
+			onToggle={(event) => {
+				setOpen(event.currentTarget.open);
+				if (event.currentTarget.open && turn.state === "done") markRead(turn.endedAt);
+			}}
+		>
 			<summary>{turn.question}</summary>
 			{isOpen ? <TurnView acts={undefined} turn={turn} /> : null}
 		</details>

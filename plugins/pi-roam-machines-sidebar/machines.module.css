@@ -1,7 +1,30 @@
 /* The Machines section, on the coding sidebar's row grid (its `--rail-*` properties). A machine is a group's quiet head,
  * not a level: what runs on it starts in the head's own column. */
 
+.machines,
+.sections {
+	/* A project's row of two lines (`.two`): how high it is, its picture as high as both lines, and what is between. */
+	--two-row: var(--c-row-two, 46px);
+	--two-picture: 2.25rem;
+	--two-gap: 0.5rem;
+	--two-first: 1.25rem;
+	--two-second: 1rem;
+	--two-top: calc((var(--two-row) - var(--two-first) - var(--two-second)) / 2);
+}
+
+@media (width < 48rem) {
+	.machines,
+	.sections {
+		--two-row: var(--c-row-two, 56px);
+		--two-picture: 2.5rem;
+		--two-gap: 0.625rem;
+		--two-first: 1.375rem;
+		--two-second: 1.125rem;
+	}
+}
+
 .machines {
+	--rail-step: var(--c-indent, 20px);
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -9,35 +32,69 @@
 
 /* Projects and Chats, one below the other. */
 .sections {
+	--rail-step: var(--c-indent, 20px);
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: 0.375rem;
 }
 
-/* Which machine a session runs on, where that isn't this one. */
+/* Which machine a session runs on: its sign and its name. Up to about 12 characters the name is whole, a longer one is
+ * cut by its ellipsis. Where the row has no room for at least 4em of it, it goes and the sign stays: never a stub that
+ * two names share, as what has no room wraps below the one line. */
 .onMachine {
-	display: inline-flex;
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
+	column-gap: 0.25rem;
+	block-size: 1rem;
+	overflow: hidden;
+	min-inline-size: 0.75rem;
 	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
 }
 
+/* As high as its line, so that what wraps below it is out of sight whole. */
 .onMachine > svg {
 	flex: none;
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
+	inline-size: 0.75rem;
+	block-size: 1rem;
 	color: var(--semantic-color-icon-secondary);
 }
 
-.onMachine > span {
+.machineWords {
+	display: flex;
+	flex: 1 1 4em;
+	max-inline-size: max-content;
+	min-inline-size: 0;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.onMachine[data-offline] {
-	opacity: 0.6;
+.machineName {
+	flex: 0 1 auto;
+	max-inline-size: 12ch;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* That it is offline, which the sign says too: whole, or gone before the name is cut. */
+.machineState {
+	display: flex;
+	flex: 0 1000 auto;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	min-inline-size: 0;
+	overflow: hidden;
+	block-size: 1rem;
+}
+
+.machineState::before {
+	content: "";
+	inline-size: 0.25rem;
+	block-size: 1rem;
 }
 
 .foldRow {
@@ -64,9 +121,9 @@
 	flex: 1;
 	align-items: center;
 	justify-content: flex-start;
-	gap: var(--semantic-dimension-space-control-gap-large);
+	gap: 0.375rem;
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: var(--rail-row-start) 0;
 	color: var(--semantic-color-text-secondary);
@@ -86,18 +143,10 @@
 	position: relative;
 }
 
-.withAction > :first-child {
-	padding-inline-end: calc(
-		var(--rail-row-end) +
-		var(--semantic-dimension-size-small) +
-		var(--semantic-dimension-space-gap-x-small)
-	);
-}
-
 /* With a pointer that hovers, "+" shows on its own line's hover, on focus and while its menu is open; it keeps its room. */
 @media (hover: hover) and (width >= 48rem) {
 	.foldRow:not(:hover) > .action:not(:focus-visible, [data-popup-open]),
-	.withAction:not(:has(> :first-child:hover)) > .action:not(:hover, :focus-visible),
+	.withAction:not(:has(> .two:hover)) > .action:not(:hover, :focus-visible),
 	.remoteRow:not(:hover) > .remoteNew:not(:focus-visible) {
 		opacity: 0;
 	}
@@ -106,15 +155,9 @@
 /* Beside the project's own row, however many sessions show below it. */
 .withAction > .action {
 	position: absolute;
-	inset-block-start: calc(var(--semantic-dimension-size-medium) / 2);
+	inset-block-start: calc(var(--two-row) / 2);
 	inset-inline-end: var(--rail-row-end);
 	translate: 0 -50%;
-}
-
-@media (width < 48rem) {
-	.withAction > .action {
-		inset-block-start: calc(var(--semantic-dimension-size-large) / 2);
-	}
 }
 
 /* Whether the machine can be reached: a dot on its icon's corner, cut out of what is behind it. */
@@ -174,7 +217,7 @@
 }
 
 @media (hover: hover) {
-	.foldRow:not(:hover) > .fold[aria-expanded="true"]:not(:focus-visible) > .chevron {
+	.foldRow:not(:hover, [data-kind="head"]) > .fold[aria-expanded="true"]:not(:focus-visible) > .chevron {
 		opacity: 0;
 	}
 }
@@ -205,20 +248,35 @@
 	}
 }
 
+/* What matters most inside a folded thing: Pi's own sign, a small glyph before the count. */
 .inside {
-	inline-size: var(--semantic-dimension-size-xx-small);
-	block-size: var(--semantic-dimension-size-xx-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-icon-information);
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.inside > svg,
+.inside > span {
+	display: inline-flex;
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .inside[data-inside="asks"] {
-	background: var(--semantic-color-text-on-secondary-fill-warning);
+	color: var(--semantic-color-icon-warning);
 }
 
-/* A folded project's stands on its icon's corner, as a machine's own status does. */
-.withAction > .inside,
-.project > .inside {
+.inside > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* A place with no row of its own keeps its dot on its icon's corner, as a machine's own status does. */
+.corner {
 	position: absolute;
 	inset-block-start: calc(var(--semantic-dimension-size-medium) / 2 + 0.125rem);
 	inset-inline-start: calc(
@@ -228,20 +286,51 @@
 		var(--semantic-dimension-size-icon) -
 		0.375rem
 	);
-	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
 	pointer-events: none;
 }
 
-.inside[data-inside="failed"] {
+.corner > .inside {
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+	box-shadow: 0 0 0 0.125rem var(--semantic-color-background-surface);
+}
+
+.corner > .inside > * {
+	display: none;
+}
+
+.corner > .inside[data-inside="asks"] {
+	background: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.corner > .inside[data-inside="failed"] {
 	background: var(--semantic-color-icon-negative);
 }
 
-.inside[data-inside="working"] {
+.corner > .inside[data-inside="working"] {
+	background: var(--semantic-color-icon-positive);
+}
+
+/* Another Pi's folded project: its dot (remote-section.tsx). */
+.dot {
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-icon-information);
+}
+
+.dot[data-inside="failed"] {
+	background: var(--semantic-color-icon-negative);
+}
+
+.dot[data-inside="working"] {
 	background: var(--semantic-color-icon-positive);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.inside[data-inside="working"] {
+	.dot[data-inside="working"] {
 		animation: working 2.4s ease-in-out infinite;
 	}
 }
@@ -262,18 +351,6 @@
 
 .fold > .name {
 	flex: 0 1 auto;
-}
-
-.end > .inside {
-	display: block;
-}
-
-.end {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	font-weight: normal;
-	font-variant-numeric: tabular-nums;
 }
 
 .note {
@@ -299,7 +376,7 @@
 
 .more {
 	justify-content: flex-start;
-	min-block-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
@@ -344,10 +421,10 @@
 	display: none;
 }
 
-/* Quiet look's Activity lists the sessions at work once more: their rows here say it. Since 0.4.0 it is told so and draws
- * nothing (covers.ts); this hides an older one's, which stays where the machines can't load. */
+/* Grouped by machine, Quiet look's Activity says what the groups' rows say. Since 0.4.0 it is told so and draws nothing
+ * (covers.ts); this hides an older one's, which stays where the machines can't load. */
 [data-coding-section="edgardo.look.activity"]:has(
-		~ [data-coding-section="edgardo.machines.machines"] [data-machines-ready]
+		~ [data-coding-section="edgardo.machines.machines"] [data-machines-grouped]
 	) {
 	display: none;
 }
@@ -359,7 +436,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-control-gap-large);
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 1) * var(--rail-step, 0px)) var(--rail-row-end);
 	border-radius: var(--semantic-dimension-radius-small);
 }
@@ -527,20 +604,192 @@
 	}
 }
 
+/*
+ * A row's first line is the app's own: state sign, name, time, ⋯. Where its end also says a machine or when a snoozed
+ * session returns, the line is laid out so that the time or date is whole and the name gives way to it and the machine.
+ * How the name and the machine share a row too narrow for both depends on the window's width (below).
+ */
+.session > :has(> [data-coding-row]):not(:has(input)):has(.end),
+.remoteRow > .remoteOpen {
+	display: flex;
+}
+
+.session > :has(> [data-coding-row]):has(.end) > :first-child:not([data-coding-row]) {
+	flex: none;
+}
+
+/* The time is whole, also where Pi caps the row's end at a share of it: a phone's deep rows. */
+.session > :has(> [data-coding-row]):not(:has(.end)) > :last-child {
+	min-inline-size: max-content;
+}
+
+.session > :has(> [data-coding-row]):has(.end) > [data-coding-row] *,
+.session > :has(> [data-coding-row]):has(.end) > [data-coding-row],
+.remoteOpen > .name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+/* The name asks for 6rem, or its own width where that is less, and grows to it; the end gives way a thousand times
+ * faster than it, so to the sign and the time before the name goes under what it asks. */
+.session > :has(> [data-coding-row]):has(.end) > [data-coding-row],
+.remoteOpen > .name {
+	flex: 1 1 6rem;
+	max-inline-size: max-content;
+}
+
+/* From 360 px on, a machine's name of up to about 12 characters stays whole, so that every row says which machine it
+ * is: where the row can't give both, as a few projects deep on a phone, the session's name goes under 6rem first, and
+ * the machine's is cut only after that. At 320 px the name keeps its 6rem, and the machine may be its sign. */
+.session > :has(> [data-coding-row]):has(.end) > :last-child,
+.session :has(> * > .end),
+.session :has(> .end),
+.remoteOpen > .end {
+	flex: 0 1000 auto;
+	min-inline-size: min-content;
+}
+
+.session > :has(> [data-coding-row]):has(.end) > :last-child,
+.remoteOpen > .end {
+	margin-inline-start: auto;
+}
+
+@media (width >= 22.5rem) {
+	.session > :has(> [data-coding-row]):has(.end) > [data-coding-row],
+	.remoteOpen > .name {
+		flex: 0 1000000 auto;
+		min-inline-size: min(1.5rem, 100%);
+	}
+
+	/* So small beside the name's that it gives up nothing until the name is at its floor. */
+	.session > :has(> [data-coding-row]):has(.end) > :last-child,
+	.session :has(> * > .end),
+	.session :has(> .end),
+	.remoteOpen > .end {
+		flex-shrink: 1;
+	}
+}
+
+.session :has(> * > .end) {
+	justify-content: stretch;
+	grid-template-columns: minmax(min-content, 1fr);
+}
+
+.session :has(> .end) {
+	justify-self: stretch;
+}
+
+.end.end {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* Only with a tooltip's link is the end the box that link covers: else its words stay under the row's own link. */
+.end:has(> [data-hit]) {
+	position: relative;
+}
+
+/* With a machine, its word takes what the time or date leaves, down to its sign: a grid, so that the end can be as
+ * narrow as the sign and the time. */
+.end.end.end:has(> [data-on-machine]) {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: max-content;
+	grid-template-columns: minmax(0.75rem, max-content);
+	justify-content: end;
+}
+
+.end > [data-on-machine] {
+	justify-content: flex-end;
+}
+
+.end > [data-coding-session-time],
+.end > [data-snoozed-until] {
+	flex: none;
+}
+
+/* A return date is long: beside it the machine's parts stand closer, so that the name still fits on a phone. */
+.end.end.end:has(> [data-on-machine]):has(> [data-snoozed-until]),
+.end:has(> [data-snoozed-until]) > [data-on-machine] {
+	column-gap: 0.125rem;
+}
+
+/* With a second line the machine is said there, and the end is as without one. */
+.session:has(> .detail > [data-session-status], > .detail > [data-rest] > *) .end.end.end:has(> [data-on-machine]),
+.remoteSession:has(> .detail) .end.end.end:has(> [data-on-machine]) {
+	display: flex;
+}
+.session:has(> .detail > [data-session-status], > .detail > [data-rest] > *) .end > [data-on-machine],
+.remoteSession:has(> .detail) .end > [data-on-machine] {
+	display: none;
+}
+
+/*
+ * The second line: one line, under the name. "Needs you" and the machine's word stand in it as long as the two fit side
+ * by side. All else stands in one box between them (`.rest`), which gives way before the machine's word does. What of it
+ * shows is worked out from what is there (fit.ts), which names the rest in the line's `data-off`.
+ */
 .detail {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	box-sizing: border-box;
 	min-inline-size: 0;
-	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
-	padding-block-end: var(--semantic-dimension-space-gap-small);
+	block-size: calc(var(--c-row-two, 46px) - var(--c-row, 30px));
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
+	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
+	font-variant-numeric: tabular-nums;
+	line-height: 1rem;
+	white-space: nowrap;
 }
 
-.detail:empty {
+/* Nothing but the machine is no reason for a second line. */
+.detail:not(:has(> [data-session-status], > [data-rest] > *)) {
 	display: none;
+}
+
+.detail.detail > * {
+	flex: none;
+}
+
+/* The space between its parts is their own, also under a look that spaces a row with a link apart, as another Pi's
+ * line is to it: repeated past that rule. */
+.detail.detail.detail.detail.detail.detail.detail {
+	column-gap: 0;
+}
+
+.detail > [data-session-status] {
+	margin-inline-end: 0.375rem;
+}
+
+.detail.detail > [data-on-machine] {
+	flex: 0 1 auto;
+}
+
+/* Its room past its own edges, taken back by the margin, is for a link's focus ring. */
+.detail.detail > .rest {
+	display: flex;
+	flex: 0 1000000 auto;
+	align-items: center;
+	min-inline-size: 0;
+	block-size: 1rem;
+	margin-inline: -0.125rem;
+	padding-inline: 0.125rem;
+}
+
+/* The space after each is its own, so that none is left where it isn't. */
+.detail .rest > * {
+	flex: none;
+	margin-inline-end: 0.375rem;
 }
 
 .doing {
@@ -550,58 +799,169 @@
 	white-space: nowrap;
 }
 
-/* The status in a word, its fill by what it asks of the person. */
-.label {
-	display: inline-flex;
-	flex: none;
+/* Cut by its ellipsis: fit.ts takes more off before it has less than about a word of room. No least width of its own,
+ * which would make a short word wider than it is. */
+.detail .rest > .doing {
+	flex: 0 1 auto;
+}
+
+.rest > [data-snooze-back] {
+	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-background-fill-secondary-information);
-	color: var(--semantic-color-text-on-secondary-fill-information);
+	column-gap: 0.25rem;
 }
 
-.label > svg {
-	inline-size: 0.75rem;
-	block-size: 0.75rem;
+.rest > [data-pull-badge] {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	column-gap: 0.25rem;
 }
 
-.label[data-session-status="asks"] {
-	background: var(--semantic-color-background-fill-secondary-warning);
+.rest > [data-pull-badge] > * {
+	flex: none;
+}
+
+/* What is off takes no room and is not seen; it is still read, and still measured as wide as it is. */
+.detail.detail[data-off~="word"] [data-snooze-back] > span,
+.detail.detail[data-off~="count"] [data-pull-badge] > span:not([data-checks]) ~ span:not([data-checks]),
+.detail.detail[data-off~="number"] [data-pull-badge] > span:first-of-type,
+.detail.detail[data-off~="back"] [data-snooze-back],
+.detail.detail[data-off~="badge"] [data-pull-badge],
+.detail.detail[data-off~="doing"] .rest > .doing {
+	position: absolute;
+	inline-size: max-content;
+	min-inline-size: 0;
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Out of sight, and as large as a second line's font makes it (fit.ts). */
+.probe {
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	visibility: hidden;
+	pointer-events: none;
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+.probe::before {
+	content: "Needs you 0123456789";
+}
+
+/* That a session needs you: on the second line its flag and the words, in Activity's list its flag alone. */
+.flag {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
 	color: var(--semantic-color-text-on-secondary-fill-warning);
 }
 
-.label[data-session-status="failed"] {
-	background: var(--semantic-color-background-fill-secondary-negative);
-	color: var(--semantic-color-text-on-secondary-fill-negative);
+.flag > svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+	color: var(--semantic-color-icon-warning);
 }
 
-.label[data-session-status="unread"] {
-	background: var(--semantic-color-background-fill-secondary-positive);
-	color: var(--semantic-color-text-positive);
+.end > .flag > span {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 
-/* The label says the status: the row's own mark would say it twice. */
+/* A snoozed session's return time, at its row end, where a time stands. */
+.returns {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	font-weight: normal;
+	white-space: nowrap;
+}
+
+/* The tooltip's link over the words it has (session-row.tsx). Repeated past Pi's rule for links. */
+.detail {
+	position: relative;
+}
+
+.hit.hit.hit.hit {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+}
+
+/*
+ * Pointed at, ⋯ takes the time's place, or the return date's, and nothing else moves. Pi's row hides all its end's words
+ * then: with a machine there, the words stay and the time alone makes way. Its place is at least as wide as ⋯.
+ */
+@media (hover: hover) and (width >= 48rem) {
+	.session.session.session.session :has(> .end > [data-coding-session-time]):has(> .end) {
+		opacity: 1;
+	}
+
+	.end > [data-coding-session-time] {
+		min-inline-size: var(--semantic-dimension-size-small);
+		text-align: end;
+	}
+
+	.session.session.session
+		> :has(> [data-coding-row]):is(:hover, :has(:focus-visible), :has([data-popup-open]), [data-popup-open])
+		.end
+		> [data-coding-session-time] {
+		visibility: hidden;
+	}
+
+	/* Pi shows ⋯ for a pointer on its own line only. The second line stands beside that one: the same for it. */
+	.session.session.session:hover > :has(> [data-coding-row]) :has(> [data-coding-more]) {
+		opacity: 1;
+	}
+
+	.session.session.session:hover > :has([data-coding-more]) :is([data-coding-session-time], [data-snoozed-until]) {
+		visibility: hidden;
+	}
+}
+
+/* A project's row end: what matters most inside while folded, how many sessions it holds, and its fold sign. */
+.placeEnd {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	font-weight: normal;
+}
+
+.placeCount {
+	line-height: 1rem;
+}
+
+.foldSign {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: var(--semantic-color-icon-secondary);
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.foldSign > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.foldSign[data-folded] {
+	rotate: -90deg;
+}
+
+/* A session that folds (All places) keeps the app's own mark at its end: the flag says what it would. */
 .session:has([data-session-status]) [data-coding-status] {
 	display: none;
-}
-
-.time {
-	flex: none;
-	font-variant-numeric: tabular-nums;
-}
-
-/* The pull request at the line's end, above the row's own link. */
-.detail > a {
-	position: relative;
-	z-index: 1;
-	margin-inline-start: auto;
-}
-
-/* Alone on its line it stands under the name. */
-.detail > a:first-child {
-	margin-inline-start: 0;
 }
 
 /* The older ones: one quiet line that folds them, the archived among them with their mark. */
@@ -609,7 +969,7 @@
 .archived {
 	justify-content: flex-start;
 	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px)) var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
@@ -623,8 +983,9 @@
 
 .olderFold > svg {
 	flex: none;
-	inline-size: var(--semantic-dimension-size-x-small);
-	block-size: var(--semantic-dimension-size-x-small);
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	margin-inline-start: auto;
 	transition: rotate var(--semantic-transition-movement-disclosure);
 }
 
@@ -634,6 +995,32 @@
 
 .archived {
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* On a phone the rows this plugin draws itself are as high as the app's. */
+@media (width < 48rem) {
+	.sections :is(.remoteRow, .more, .olderFold, .archived, .note, .sectionFold),
+	.machines :is(.remoteRow, .more, .olderFold, .archived, .note) {
+		min-block-size: 44px;
+	}
+
+	/* Another Pi's session has no ⋯: its time still ends in the column of the others'. */
+	.remoteSession > .remoteRow {
+		padding-inline-end: calc(var(--rail-row-end) + 2.75rem);
+	}
+}
+
+/* The words that end a list, and a row's second line, stand where the names do, past the column of the state signs. */
+:is(.sections, .machines) :is(.note, .more, .olderFold),
+.session > .detail,
+.remoteSession > .detail {
+	padding-inline-start: calc(
+		var(--rail-row-start) +
+		var(--rail-depth, 0) *
+		var(--rail-step, 0px) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-control-gap-large)
+	);
 }
 
 .archived > svg {
@@ -692,12 +1079,12 @@
 	flex: 1;
 	align-items: center;
 	justify-content: flex-start;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: 0.375rem;
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--c-row, 30px);
 	padding-block: 0;
 	padding-inline: var(--rail-row-start) 0;
-	color: var(--semantic-color-text-secondary);
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-weight: var(--semantic-font-weight-ui-selected);
 	text-align: start;
@@ -705,8 +1092,8 @@
 
 .sectionFold > svg {
 	flex: none;
-	inline-size: 1rem;
-	block-size: 1rem;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
 	color: var(--semantic-color-icon-secondary);
 	transition: rotate var(--semantic-transition-movement-disclosure);
 }
@@ -715,12 +1102,9 @@
 	rotate: -90deg;
 }
 
-/* What goes on in a folded one, beside its name: there the menu's dots never cover it. */
+/* What goes on in a folded one, at its end before the count: there the menu's dots never cover it. */
 .sectionFold > .inside {
-	flex: none;
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
 }
 
 .sectionCount {
@@ -728,6 +1112,10 @@
 	margin-inline-start: auto;
 	font-weight: normal;
 	font-variant-numeric: tabular-nums;
+}
+
+.sectionFold > .inside + .sectionCount {
+	margin-inline-start: 0;
 }
 
 @media (hover: hover) {
@@ -769,4 +1157,255 @@
 	.sectionHead[data-folded]:is(:hover, :has(> .action:is(:focus-visible, [data-popup-open]))) .sectionCount {
 		opacity: 0;
 	}
+}
+
+/* Design C's rows: a session's line in --c-row, 44 px on a phone. */
+.session > :has(> [data-coding-row]) {
+	min-block-size: var(--c-row, 30px);
+}
+
+@media (width < 48rem) {
+	.session > :has(> [data-coding-row]) {
+		min-block-size: 44px;
+	}
+
+	.fold {
+		min-block-size: 2.5rem;
+	}
+}
+
+/* A session on a machine that can't be reached now steps back, as its word says: its name as quiet as the words. No
+ * opacity, which would take the quiet words under 4.5:1. */
+.session:has([data-on-machine][data-offline]) [data-coding-row] [data-coding-row-name],
+.remoteRow:has([data-on-machine][data-offline]) > .remoteOpen > .name,
+.remoteSession:has([data-on-machine][data-offline]) .remoteOpen > .name {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A project's row of two lines: its picture as high as both; on the first the name and, at its end, what the row's end
+ * has; under the name one quiet line. The app's row is the whole of it, and has its two lines as a grid of its own. Every
+ * height is set, so that no row changes it under a pointer. */
+.two {
+	--c-tile: var(--two-picture);
+	--c-gap: var(--two-gap);
+	--semantic-dimension-space-control-gap-large: var(--two-gap);
+	position: relative;
+	/* As a look rounds its rows. */
+	border-radius: calc(var(--c-row, var(--semantic-dimension-radius-small) * 2) / 2);
+}
+
+.two > :first-child {
+	min-block-size: var(--two-row);
+}
+
+.two.two > :has(> [data-coding-row]) {
+	grid-template-columns: var(--two-picture) minmax(0, 1fr) fit-content(40%);
+	grid-template-rows: var(--two-first) var(--two-second);
+	align-content: center;
+}
+
+.two.two > :has(> [data-coding-row]) > * {
+	grid-row: 1;
+}
+
+/* The picture: the fold around it, or it alone. The app's fold lead wraps its tile and its own chevron as two spans
+ * (rail-row-view.tsx): the tile stays, and the fold sign stands at the row's end (`.placeEnd`). */
+.two.two > :has(> [data-coding-row]) > :first-child {
+	grid-row: 1 / 3;
+	inline-size: var(--two-picture);
+	block-size: var(--two-picture);
+	margin-inline: 0;
+}
+
+.two.two > :has(> [data-coding-row]) > [data-coding-fold] > span:first-child {
+	display: inline-flex;
+}
+
+.two.two > :has(> [data-coding-row]) > [data-coding-fold] > span:first-child + span {
+	display: none;
+}
+
+.second {
+	position: absolute;
+	inset-block-start: calc(var(--two-top) + var(--two-first));
+	inset-inline: calc(
+			var(--rail-row-start) +
+			var(--rail-depth, 1) *
+			var(--rail-step, 0px) +
+			var(--two-picture) +
+			var(--two-gap)
+		)
+		var(--rail-row-end);
+	display: flex;
+	block-size: var(--two-second);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: normal;
+	line-height: var(--two-second);
+}
+
+.about {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* One fill for both lines. */
+.two:has([data-active], a[aria-current]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.two.two > :first-child:has([data-active]),
+.two > .remoteRow:has(> .remoteOpen[aria-current]) {
+	background: none;
+}
+
+@media (hover: hover) {
+	.two:not(:has([data-active], a[aria-current])):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.two.two > :first-child:hover {
+		background: none;
+	}
+}
+
+/* Pi shows ⋯ for a pointer on its own line. The second line stands beside that one: the same for it. */
+@media (hover: hover) and (width >= 48rem) {
+	.two.two.two:hover [data-coding-more] {
+		opacity: 1;
+	}
+
+	.two.two.two:hover :has(> [data-coding-more]) .placeEnd {
+		visibility: hidden;
+	}
+}
+
+/* Another Pi's project, and this Pi's "+" at a row's end: the first line's parts stand on the first line. */
+.two > .remoteRow {
+	align-items: flex-start;
+}
+
+.two > .remoteRow > * {
+	display: flex;
+	align-items: center;
+	align-self: flex-start;
+	block-size: var(--two-first);
+	margin-block-start: var(--two-top);
+}
+
+.two > .remoteRow > :is(.remoteFold, .remoteFolderIcon):first-child {
+	align-self: center;
+	justify-content: center;
+	inline-size: var(--two-picture);
+	block-size: var(--two-picture);
+	margin: 0;
+}
+
+/* The picture in its fold: the box around it is as large as it, not as a row's icon. */
+.two .remoteFold > .remoteFolderIcon {
+	inline-size: var(--two-picture);
+	block-size: var(--two-picture);
+}
+
+.two > .remoteRow > button:not(.remoteFold) {
+	position: relative;
+	block-size: var(--semantic-dimension-size-small);
+	margin-block-start: calc(var(--two-top) + (var(--two-first) - var(--semantic-dimension-size-small)) / 2);
+}
+
+.withAction > .two > :first-child {
+	padding-inline-end: calc(
+		var(--rail-row-end) +
+		var(--semantic-dimension-size-small) +
+		var(--semantic-dimension-space-gap-x-small)
+	);
+}
+
+.withAction > .two > .second {
+	inset-inline-end: calc(
+		var(--rail-row-end) +
+		var(--semantic-dimension-size-small) +
+		var(--semantic-dimension-space-gap-x-small)
+	);
+}
+
+/* What is inside a project stands under a thin line, one --c-indent per level, three levels at most. */
+.nest {
+	position: relative;
+}
+
+.nest[data-level]::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(
+		var(--rail-row-start) +
+		(var(--rail-depth, 1) - 1) *
+		var(--rail-step, var(--c-indent, 20px)) +
+		var(--c-tile, 19px) /
+		2
+	);
+	inline-size: 1px;
+	background: var(--semantic-color-border-secondary);
+	pointer-events: none;
+}
+
+/* Snoozed's heading reads as Projects and Chats do, its fold sign always in sight. */
+.foldRow[data-kind="head"] > .fold {
+	color: var(--semantic-color-text-primary);
+}
+
+.foldRow[data-kind="head"] > .fold > .icon {
+	display: inline-flex;
+	inline-size: 0.9375rem;
+	block-size: 0.9375rem;
+}
+
+.foldRow[data-kind="head"] > .fold > .icon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.foldRow[data-kind="head"] > .fold > .chevron {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	margin-inline-start: 0;
+}
+
+/* The working sign, centred where the other marks stand. */
+.working {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Another Pi's session row: its state sign where a picture would stand, as this Pi's rows have it. */
+.remoteLead {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.remoteLead > svg,
+.remoteLead > span {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+/* In Activity's list (Quiet look) a session's row has Activity's own line under it: why it failed, or where it is. Ours
+ * would say it twice, and the row's link covers Activity's whole row, not this one. */
+[data-look-popover] .session > .detail,
+[data-look-popover] .hit {
+	display: none;
+}
+
+[data-look-popover] .session.session.session.session {
+	position: static;
+	background: transparent;
 }

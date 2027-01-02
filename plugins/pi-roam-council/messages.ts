@@ -49,6 +49,8 @@ export const messages = councilPlugin.messages({
 		kind: "Council",
 		view: "Discussions",
 		councils: "Councils",
+		discussing: "Discussing",
+		newAnswer: "A new answer",
 		newCouncil: "New council",
 		more: "Show more",
 
@@ -172,6 +174,8 @@ export const messages = councilPlugin.messages({
 		kind: "Consejo",
 		view: "Debates",
 		councils: "Consejos",
+		discussing: "Debatiendo",
+		newAnswer: "Una respuesta nueva",
 		newCouncil: "Nuevo consejo",
 		more: "Mostrar más",
 

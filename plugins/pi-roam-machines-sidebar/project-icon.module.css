@@ -45,14 +45,27 @@
 	--project-tint: oklch(from var(--semantic-color-text-secondary) l 0.115 var(--project-hue));
 }
 
+/* A project with a picture of its own stands on a tile, as design C draws it: two tones of its colour, the lighter on
+ * top, the picture white on it, a light rim and a dark edge. A picture keeps its colours in every theme. Without a
+ * colour the tile is grey. */
+
 .look {
+	--tile-chroma: 0;
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--project-tint, inherit);
+	inline-size: var(--c-tile, 19px);
+	block-size: var(--c-tile, 19px);
+	border-radius: 28.5%;
+	background: linear-gradient(
+		oklch(0.66 var(--tile-chroma) var(--project-hue, 0)),
+		oklch(0.52 var(--tile-chroma) var(--project-hue, 0))
+	);
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 0.2),
+		0 0 0 0.5px rgb(0 0 0 / 0.18);
+	color: white;
 	font-family: var(--semantic-font-family-ui, inherit);
 	font-size: 0.6875rem;
 	font-weight: 650;
@@ -61,35 +74,38 @@
 	white-space: nowrap;
 }
 
+.look[data-project-tint] {
+	--tile-chroma: 0.13;
+}
+
 .look > svg {
-	inline-size: 100%;
-	block-size: 100%;
+	inline-size: 68%;
+	block-size: 68%;
 }
 
 .look[data-shape="emoji"] {
-	font-size: 0.9375rem;
+	font-size: 0.75rem;
 	font-weight: normal;
 	letter-spacing: normal;
 }
 
-/* A tile for the two that need one: letters, which else read as part of the name, and an emoji with a colour, which has
- * colours of its own. Not behind every icon: a filled shape is what the statuses have. */
-.look:is([data-shape="letters"], [data-shape="emoji"][data-project-tint]) {
-	border-radius: 0.3125rem;
-	background: color-mix(in oklab, var(--project-tint, var(--semantic-color-text-secondary)) 16%, transparent);
+/* In a row of two lines the tile is as high as both (`machines.module.css`), and what is on it larger. */
+.look.large {
+	font-size: 0.8125rem;
 }
 
-/* Letters are text on a fill: nearer to the theme's own, so that they read at 4.5:1 on each. */
-.look[data-shape="letters"] {
-	color: color-mix(
-		in oklab,
-		var(--project-tint, var(--semantic-color-text-secondary)) 60%,
-		var(--semantic-color-text-primary)
-	);
+.look.large[data-shape="emoji"] {
+	font-size: 1.125rem;
 }
 
-.look[data-shape="emoji"][data-project-tint] {
-	font-size: 0.75rem;
+@media (width < 48rem) {
+	.look.large {
+		font-size: 0.9375rem;
+	}
+
+	.look.large[data-shape="emoji"] {
+		font-size: 1.375rem;
+	}
 }
 
 /* Without hover Pi shows a row's fold in place of its icon. One the person chose stays, its fold small before it. */

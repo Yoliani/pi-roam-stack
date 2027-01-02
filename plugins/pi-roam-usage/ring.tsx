@@ -1,7 +1,7 @@
-// The ring: what is left of the limit of the chosen agent that runs out first, its logo in the middle. A dot says that
-// another agent is nearly out.
+// The ring: what is left of the limit of the chosen agent that runs out first, its logo in the middle and the percent
+// beside it. A dot says that another agent is nearly out.
 
-import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { Tooltip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ButtonHTMLAttributes, Ref } from "react";
 import type { AgentId } from "./contract.ts";
@@ -15,6 +15,7 @@ export function UsageRing({
 	usage,
 	agent,
 	side,
+	compact = false,
 	ref,
 	...button
 }: {
@@ -22,6 +23,8 @@ export function UsageRing({
 	readonly agent: AgentId;
 	/** Where its tooltip has room. */
 	readonly side: "top" | "inline-end";
+	/** The collapsed sidebar, which has room for the ring alone. */
+	readonly compact?: boolean;
 	readonly ref?: Ref<HTMLButtonElement>;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
 	const { t } = useMessages(messages);
@@ -40,15 +43,15 @@ export function UsageRing({
 		<Tooltip.Root>
 			<Tooltip.Trigger
 				render={
-					<IconButton
+					<button
 						{...button}
 						aria-label={label}
 						className={styles.ringButton}
+						data-compact={compact || undefined}
 						data-tone={shown === undefined ? "unknown" : toneOf(shown)}
 						data-usage-ring={agent}
-						density="compact"
-						hierarchy="tertiary"
 						ref={ref}
+						type="button"
 					/>
 				}
 			>
@@ -70,6 +73,7 @@ export function UsageRing({
 					<AgentLogo agent={agent} />
 					{others.length === 0 ? null : <span className={styles.ringDot} data-usage-other="" />}
 				</span>
+				{shown === undefined || compact ? null : `${leftOf(shown)}%`}
 			</Tooltip.Trigger>
 			<Tooltip.Portal>
 				<Tooltip.Positioner side={side}>

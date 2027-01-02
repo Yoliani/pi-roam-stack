@@ -10,6 +10,7 @@ import { serveCrew } from "./crew.ts";
 import { serveFollowed } from "./follow.ts";
 import { serveHeldReports } from "./held.ts";
 import { SessionOffer } from "./offer.ts";
+import { serveFaces } from "./pictures.ts";
 import { CaptainGroups, CaptainOrder, CrewCardOffered } from "./preferences.ts";
 import { AllCaptains } from "./selections.ts";
 import { serveSteering } from "./steering.ts";
@@ -30,6 +31,7 @@ export default defineFacet((host, self) => {
 	serveAccess(host);
 	serveTags(host);
 	serveSteering(host);
+	serveFaces(host);
 	self.contribute(Preferences, [CrewCardOffered, CaptainOrder, CaptainGroups]);
 	serveRequestTypes(self, [SessionOffer]);
 });

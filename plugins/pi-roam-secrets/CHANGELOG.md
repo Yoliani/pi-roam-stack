@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- **The sidebar's row has a new shape:** the key stands on a quiet tile, and the row is as high as the others. It stands below My automations.
+
 ## [0.2.0]
 
 - **Logins:** a title, website, user name, password and note. Copy the user name and the password each by itself, and generate a password in the form.

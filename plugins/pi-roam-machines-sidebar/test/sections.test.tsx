@@ -97,6 +97,7 @@ it("shows a project of several machines once, with its sessions of each, and eve
 		assert.deepEqual(inSection("projects"), ["p-docs", shop, "r-shop", cart]);
 		assert.deepEqual(inSection("chats"), ["r-chat", away, near, "r-old"]);
 	});
+	// Each session says its machine, those of this device too.
 	await waitFor(() =>
 		assert.deepEqual([cart, near, away, "r-shop", "r-chat"].map(labelOf), [
 			"This device",
@@ -106,7 +107,11 @@ it("shows a project of several machines once, with its sessions of each, and eve
 			"vps",
 		]),
 	);
-	assert.match(document.querySelector('[data-remote-session="r-shop"]')?.textContent ?? "", /Failed/);
+	// Its state sign stands at its start; a session of another Pi has no words for it in its one line.
+	assert.ok(
+		document.querySelector('[data-remote-session="r-shop"] [data-session-mark="failed"]') !== null,
+		"the failed mark",
+	);
 	// Neither the usual tree nor a line for it.
 	assert.equal(document.querySelector("[data-coding-places]")?.checkVisibility(), false);
 	assert.ok(page.screen.queryByRole("button", { name: "All places" }) === null);
@@ -168,7 +173,9 @@ it("lists an offline machine's sessions after a reload, until the machine is rem
 	await change({ sessions: [], projects: [], why: "Connection timed out." });
 	page.render(<Page />);
 	await waitFor(() => assert.deepEqual(inSection("chats"), ["far"]));
-	await page.screen.findByText("vps · Offline");
+	await waitFor(() =>
+		assert.equal(document.querySelector('[data-remote-session="far"] [data-on-machine]')?.textContent, "vps offline"),
+	);
 	await page.loaded();
 	await removeThing(machine);
 	await waitFor(async () => assert.equal(await stored(machine), null));
@@ -264,6 +271,7 @@ it("folds the settled and the archived of every machine in one line each, and re
 	assert.equal(await isArchived(gone), false);
 	assert.equal(await isArchived(old), true);
 	await waitFor(() => assert.ok(inSection("chats").includes(gone)));
+	// Restored, it says where it works.
 	await waitFor(() => assert.equal(labelOf(gone), "This device"));
 	await page.loaded();
 });
@@ -353,6 +361,7 @@ it("makes sessions of one project on two machines from New alone, in one row", a
 	});
 	await readAgain(mini);
 	await waitFor(() => assert.deepEqual(inSection("projects").slice(0, 3), [garden, "r-garden", own!.workspace]));
+	// Each says its machine, this device's too.
 	await waitFor(() =>
 		assert.deepEqual([labelOf("r-garden"), labelOf(own!.workspace)], ["studio-mini", "This device"]),
 	);

@@ -54,31 +54,20 @@
 	margin-inline-start: auto;
 }
 
-/* Above the row's own link, which covers the line. */
-.back {
-	position: relative;
-	z-index: 1;
-	flex: none;
-	min-block-size: 0;
-	margin-inline-start: auto;
-	padding-block: 0;
-	padding-inline: 0;
+/* Back from its snooze, not opened yet: a quiet word on the row's second line. */
+.backMark {
+	color: var(--semantic-color-text-link);
 	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
 }
 
-.mark {
-	display: inline-flex;
+.backMark > svg {
 	flex: none;
-	color: var(--semantic-color-text-on-secondary-fill-information);
-}
-
-.mark > svg {
-	inline-size: 0.875rem;
-	block-size: 0.875rem;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
 }
 
 @media (width < 48rem) {
-	.back,
 	.own > button {
 		min-block-size: 2.75rem;
 	}

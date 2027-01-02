@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.11.0]
+
+- A pull request's number shows wherever it fits, and a part of a second line that goes leaves no hole.
+- **Every session says which machine it runs on**, this device too, with a small computer before its name: in Projects,
+  Chats, Snoozed, Pinned, a captain's crew and rows of another Pi. Before, only sessions elsewhere did, and the name was
+  the first thing to go where a row was narrow.
+- **A narrow row keeps the machine.** On its second line the machine's name stays as long as it fits beside "Needs you":
+  all else there gives way first. From 360 px of window width, a row of one line shortens the session's name before the
+  machine's.
+- Grouped by machine, rows under a machine's heading say nothing, as before; Pinned, Snoozed, a captain's crew and All
+  places, which stand under none, now say it.
+
+## [0.10.0]
+
+- **A project stands in two lines** beside a picture as high as both: its name, with the signs it had at the end, and
+  under it one quiet line. Without an icon or colour it has a folder on a grey tile.
+- **Give a project a description** in its **Icon, colour, description…** window, called **Icon and colour…** before. Without one the line says how many chats it holds
+  and its folder's name. Looks are kept as before; descriptions have a key of their own.
+- The count at a folded project's end has the sessions of other machines too.
+- Other plugins' server code, such as a phone app's, can ask for a person's project icons, colours and descriptions
+  (`edgardo.machines.project-looks`), as that person.
+
+## [0.9.0]
+
+- **The sidebar in the shape of design C.** A session's first line has its state sign, its name, its time and ⋯. A
+  second, quiet line stands under it when the session needs you, has a pull request, is back from its snooze, works or
+  failed. It says so in this order: **Needs you** (the question is in the tooltip), what it does or why it failed, the
+  pull request, **Back**, and the machine when that isn't this device. A row with no second line says its machine on the
+  first one.
+- **A project's row** shows its name and its fold sign; folded, also the sign of what matters most inside and how many
+  sessions it holds. One with an icon or a colour stands on a tile of that colour with its picture in white. Projects inside projects and their
+  sessions stand under a thin line, one step of 20 px per level.
+- **Nothing leaves a row or lies over anything else**, on a phone or a desktop, and a row's height doesn't change with
+  the window or the pointer. Where the second line has too little room, the machine goes first, then the word of
+  **Back**, then the count of other pull requests, then what it does is cut by an ellipsis. **Needs you** stays whole, so
+  in the deepest rows of a narrow list the other signs go too. The tooltip and a screen reader keep what is gone.
+- **A press anywhere on a row opens it**, on either line, with the mouse or a finger and with the usual modifier keys. A
+  pull request is still its own link.
+- Pointing straight at a row's second line shows ⋯ as pointing at its first does, and a press on the second line of
+  another Pi's session opens it.
+- A row of a machine out of reach steps back by its name's colour, not by fading, so its words read at 4.5:1.
+- Pointed at, ⋯ takes the time's place.
+- **Snoozed** has its fold sign in sight, as Projects and Chats have theirs. A return more than a week away shows its
+  date alone, the hour in the tooltip.
+- **Snoozed** rows say where the time stands when each one comes back. **Bring back now** is in the row's menu alone, no
+  longer a button on the row. Opening a snoozed session still ends its snooze. A session back from its snooze says **Back** on its second line.
+- The words **Working**, **Waiting**, **Failed** and **New answer** under a name give way to the state signs, and an
+  answer's text or a question no longer takes a line of its own.
+- **Quiet look's Activity shows again** beside Projects and Chats; it counts this Pi's sessions. Grouped by machine it
+  stays hidden, as before.
+- **Projects**, **Chats** and **Snoozed** fold as before, and folded they keep their count and their sign.
+- **Group by machine** and **All places** keep working and keep their look.
+- **How long a run has taken** stands in the tooltip of the working line, with its steps, and is worked out when you
+  point at it: a working row no longer runs a timer.
+
 ## [0.8.0]
 
 - **Projects and Chats fold.** A press on the heading hides everything under it, another shows it again, each on its own.

@@ -1,17 +1,19 @@
 // A project's icon wherever the page draws one: what the person chose (`looks.ts`), else the folder, open while its row
-// is. The name beside it says which project it is, so the icon is hidden from screen readers.
+// is; in a row of two lines that folder too stands on a tile. The name beside it says which project it is, so the icon is hidden from screen readers.
 
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { FolderIcon, FolderOpenIcon } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import type { ComponentType } from "react";
+import { type ComponentType, useContext } from "react";
 import { iconNamed } from "./icons.tsx";
 import { useLook } from "./look-store.ts";
 import { drawnOf, type Look, NO_LOOK, tintOf } from "./looks.ts";
 import styles from "./project-icon.module.css";
+import { Tiled } from "./tiled.ts";
 
 export function LookIcon({ look }: { readonly look: Look | undefined }) {
 	const { icon, color } = look ?? NO_LOOK;
+	const tiled = useContext(Tiled);
 	const tint = tintOf(color);
 	const drawn = drawnOf(icon);
 	const Icon = drawn?.kind === "icon" ? iconNamed(drawn.name) : undefined;
@@ -23,11 +25,11 @@ export function LookIcon({ look }: { readonly look: Look | undefined }) {
 			<FolderOpenIcon className={styles.opened} />
 		</>
 	);
-	if (isFolder && tint === undefined) return folder;
+	if (isFolder && tint === undefined && !tiled) return folder;
 	return (
 		<span
 			aria-hidden="true"
-			className={styles.look}
+			className={tiled ? `${styles.look} ${styles.large}` : styles.look}
 			data-project-look={isFolder ? "folder" : drawn.kind === "icon" ? drawn.name : drawn.text}
 			data-shape={isFolder ? "icon" : drawn.kind}
 			data-project-tint={tint}

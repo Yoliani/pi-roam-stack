@@ -18,8 +18,8 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { apart, type Member, together } from "./joining.ts";
 import { useKnown } from "./known.ts";
-import { looksNow, useKeepLooks } from "./look-store.ts";
-import { beforeApart } from "./looks.ts";
+import { descriptionsNow, looksNow, useKeepDescriptions, useKeepLooks } from "./look-store.ts";
+import { beforeApart, describedBeforeApart } from "./looks.ts";
 import { messages } from "./messages.ts";
 import { fullName } from "./nesting.ts";
 import { web } from "./open.ts";
@@ -43,18 +43,20 @@ export function ProjectSheet({ route, close }: ModalRouteProps<string>) {
 	const [said, setSaid] = usePreference(Joined);
 	const action = useAction();
 	const looks = useKeepLooks();
+	const descriptions = useKeepDescriptions();
 	const group = projects.find((each) => each.some(({ id }) => id === route.value));
 	const [first] = group ?? [];
 	const others = projects.filter((each) => each !== group);
 	const say = (next: typeof said) => void action.run((ctx) => setSaid(next, ctx));
 	const putApart = (id: string) => {
+		const ids = (group ?? []).map((each) => each.id);
 		const kept = looksNow();
-		// First, so that neither shows without its icon for a moment.
-		const next = beforeApart(
-			kept,
-			(group ?? []).map((each) => each.id),
-		);
+		// First, so that neither shows without its icon or description for a moment.
+		const next = beforeApart(kept, ids);
 		if (next !== kept) void looks.keep(next);
+		const words = descriptionsNow();
+		const theirs = describedBeforeApart(words, ids);
+		if (theirs !== words) void descriptions.keep(theirs);
 		say(apart(said, id));
 	};
 	return (

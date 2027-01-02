@@ -235,7 +235,10 @@ export const messages = automationsPlugin.messages({
 		none: "No automations yet",
 		noneHint: "For example: every weekday at nine, look at the open pull requests and tell me what waits for me.",
 		all: (count: number) => `All ${formatNumber(count)}`,
-		needYou: (count: number) => (count === 1 ? "1 needs a look" : `${formatNumber(count)} need a look`),
+		railLooks: (count: number) =>
+			`My automations, ${count === 1 ? "1 needs a look" : `${formatNumber(count)} need a look`}`,
+		railFailed: (paused: boolean, deaf: boolean): string => (paused ? "stopped" : deaf ? "can't listen" : "failed"),
+		railDue: (at: number, today: boolean) => `due ${formatTime(at, today ? HOUR : DAY)}`,
 		back: "My automations",
 		notThere: "This automation isn't there any more, or isn't yours.",
 
@@ -527,7 +530,10 @@ export const messages = automationsPlugin.messages({
 		noneHint:
 			"Por ejemplo: cada día laborable a las nueve, mira los pull requests abiertos y dime qué espera por mí.",
 		all: (count: number) => `Las ${formatNumber(count)}`,
-		needYou: (count: number) => (count === 1 ? "1 necesita atención" : `${formatNumber(count)} necesitan atención`),
+		railLooks: (count: number) =>
+			`Mis automatizaciones, ${count === 1 ? "1 necesita atención" : `${formatNumber(count)} necesitan atención`}`,
+		railFailed: (paused: boolean, deaf: boolean): string => (paused ? "detenida" : deaf ? "no oye" : "falló"),
+		railDue: (at: number, today: boolean) => `vence ${formatTime(at, today ? HOUR : DAY)}`,
 		back: "Mis automatizaciones",
 		notThere: "Esta automatización ya no está, o no es tuya.",
 
@@ -815,6 +821,8 @@ export const messages = automationsPlugin.messages({
 
 /** A time of day, in the reader's own zone. */
 const HOUR: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+
+const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 
 /** A moment, in the reader's own zone. */
 const AT: Intl.DateTimeFormatOptions = {

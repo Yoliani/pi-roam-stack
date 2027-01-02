@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.18.0]
+
+- **A captain stands in two lines** beside its face, which is as high as both: its name, with the signs it had at the end, and under it how many of its crew work, else what it is for, else that nobody works.
+- A crew session that needs you says so once: with the Machines sidebar on its second line, and its first keeps the time.
+- Other plugins' server code, such as a phone app's, can ask for captains' faces as images (`edgardo.captains.faces`), as the person it serves.
+
+## [0.17.0]
+
+- **The sidebar's captains stand in one line each:** face, name, then how many of its crew work, or what it is for. The question it or its crew waits on you for is no longer a line of text: a flag at the row's end carries it in its tooltip and opens the session that asks.
+- **The heading folds** the whole section, and folded says how many captains there are and what matters most.
+- A folded group shows the same signs as the rest of Pi Roam in place of a coloured dot.
+- **Its crew** stands one level in beside a thin line, each session with its state at the start and a flag while it asks. "N done" has its fold at the end.
+- The crew of a captain in a folded group or section is no longer drawn until it or one of its sessions is on screen.
+
 ## [0.16.0]
 
 - **A message board for the crew.** Its sessions claim files, warn each other, hand over patches and ask, without going through the captain. What one posts reaches the others by itself after their next tool call, marked as a peer's note and no instruction. A post wakes no session.

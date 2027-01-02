@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { type ProviderRows, SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { ServerRuntime, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, serveMarks, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	type Chair,
 	type CouncilId,
@@ -24,6 +24,7 @@ import {
 	isTextOnly,
 	type Look,
 	type Member,
+	ReadAt,
 	Setup,
 	type Turn,
 } from "./contract.ts";
@@ -52,6 +53,7 @@ export default defineFacet((host) => {
 	serveStore(host);
 	serveEngine(host);
 	serveSelections(host, [AllCouncils]);
+	serveMarks(host, [ReadAt]);
 	thingServer(host, CouncilKind, {
 		values: [SetupValue],
 		implement: ({ thing: council, caller, self }) => {
@@ -153,7 +155,9 @@ export default defineFacet((host) => {
 				remove: async ({ discussion }, ctx) => {
 					await own(discussion, ctx);
 					await engine.stop({ discussion }, ctx);
-					return store.remove({ discussion }, ctx);
+					await store.remove({ discussion }, ctx);
+					// Its answer may have been the newest.
+					return engine.show({ council }, ctx);
 				},
 			};
 		},

@@ -1,7 +1,7 @@
 // What a person chose for their sidebar, kept on the server: the same on each of their devices.
 
 import { arr, bool, obj, str } from "@earendil-works/pi-roam/v1";
-import { MOST } from "./looks.ts";
+import { DESCRIPTION_MAX, MOST } from "./looks.ts";
 import { MOST_SHOWN } from "./nesting.ts";
 import { machinesPlugin } from "./plugin.ts";
 
@@ -37,5 +37,15 @@ export const Looks = machinesPlugin.preference<{ project: string; icon: string; 
 export const Inside = machinesPlugin.preference<{ project: string; parents: string[] }[]>("inside", {
 	version: 1,
 	schema: arr(obj({ project: str({ max: 100 }), parents: arr(str({ max: 100 }), { max: 50 }) }), { max: MOST_SHOWN }),
+	default: [],
+});
+
+/**
+ * What the person wrote their projects are for (`looks.ts`). A key of its own, beside `Looks`: a version without it
+ * leaves both as they are.
+ */
+export const Descriptions = machinesPlugin.preference<{ project: string; description: string }[]>("descriptions", {
+	version: 1,
+	schema: arr(obj({ project: str({ max: 100 }), description: str({ max: DESCRIPTION_MAX }) }), { max: MOST }),
 	default: [],
 });

@@ -156,9 +156,14 @@ it("puts what failed or waits first on the page, and says how many in the sideba
 	assert.ok(link.getAttribute("href")?.includes(session));
 	const Section = AUTOMATIONS_SECTION.component;
 	page.render(<Section model={undefined as never} root={page.team} />);
-	await page.screen.findByText("2 need a look");
-	const row = page.screen.getByRole("link", { name: /^My automations/ });
+	const row = await page.screen.findByRole("link", { name: "My automations, 2 need a look" });
+	assert.equal(row.textContent, "My automations2");
 	assert.match(row.getAttribute("href") ?? "", /\/w\/[^/]+\/t\//);
+	// One line under it: what failed. What waits for an answer has failed at nothing.
+	const line = await page.screen.findByRole("link", { name: "Broken: Last run failed: the model failed" });
+	assert.equal(line.textContent, "Brokenfailed");
+	assert.equal(document.querySelectorAll("[data-automation-failed]").length, 1);
+	assert.ok(AUTOMATIONS_SECTION.order! < 20, "above the Secrets row");
 });
 
 it("wakes a session the person picks among theirs", async () => {

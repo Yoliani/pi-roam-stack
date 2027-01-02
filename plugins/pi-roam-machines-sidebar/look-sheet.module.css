@@ -19,6 +19,7 @@
 
 /* The row as the sidebar has it. */
 .preview {
+	--c-tile: 2rem;
 	display: flex;
 	flex: 1;
 	align-items: center;
@@ -29,6 +30,20 @@
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	color: var(--semantic-color-icon-secondary);
+}
+
+.said {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.about {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .name {
@@ -101,6 +116,12 @@
 }
 
 /* Its field with what it takes beside it, under its heading. */
+.written {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 .typed {
 	display: grid;
 	grid-template-columns: 5rem 1fr;

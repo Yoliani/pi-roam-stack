@@ -70,7 +70,7 @@ async function menuOf(page: ComponentPage, name: RegExp): Promise<(string | null
 	await page.loaded();
 	link.focus();
 	await page.user.keyboard("{Shift>}{F10}{/Shift}");
-	await page.screen.findByRole("menuitem", { name: "Icon and colour…" });
+	await page.screen.findByRole("menuitem", { name: "Icon, colour, description…" });
 	return page.screen.getAllByRole("menuitem").map(({ textContent }) => textContent);
 }
 const press = async (page: ComponentPage, name: string) => {
@@ -108,7 +108,8 @@ it("draws Pi's own sub-projects inside their project, above its sessions, with o
 	await waitFor(() => assert.deepEqual(tree(), all));
 	await page.loaded();
 	const steps = [atlas, maps, icons].map(indentOf);
-	assert.ok(steps[1]! - steps[0]! > 20 && steps[2]! - steps[1]! > 20, steps.join());
+	// Design C's --c-indent: one step of 20 px per level.
+	assert.ok(steps[1]! - steps[0]! >= 20 && steps[2]! - steps[1]! >= 20, steps.join());
 	// Three levels are the most offered.
 	assert.ok((await menuOf(page, /^Maps/)).includes("New sub-project…"));
 	await page.user.keyboard("{Escape}");

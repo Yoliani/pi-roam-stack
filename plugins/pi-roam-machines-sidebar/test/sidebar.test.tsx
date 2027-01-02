@@ -71,7 +71,7 @@ async function opened() {
 		assert.deepEqual(sessionsUnder("This device"), [s1]);
 		assert.deepEqual(sessionsUnder("harbour"), [s2]);
 		// The Pi on another machine lists its sessions under that machine, with the project each is in.
-		assert.match(under("harbour")?.textContent ?? "", /ElsewhereRemote one/);
+		assert.match(under("harbour")?.textContent ?? "", /Elsewhere1 chatRemote one/);
 	});
 	await page.loaded();
 	return { page, mac, vps, shop, s1, s2 };
@@ -83,8 +83,8 @@ it("shows each session under its machine, folds, and keeps the usual tree", asyn
 	// The project shows under the machine its session runs on, and only there.
 	assert.ok(under("This device")?.querySelector(`[data-machine-place="${shop}"]`) !== null);
 	assert.ok(under("harbour")?.querySelector("[data-machine-place]") === null);
-	// The group says the machine: no session does.
-	assert.equal(document.querySelectorAll("[data-on-machine]").length, 0);
+	// The group says the machine: no session under it does. The usual tree's rows stand under none.
+	assert.equal(document.querySelectorAll("[data-machine] [data-on-machine]").length, 0);
 	// The project folds, then the machine.
 	const mine = within(under("This device") as HTMLElement);
 	await page.user.click(mine.getByRole("button", { name: "Hide what is in Shop" }));
@@ -119,7 +119,9 @@ it("shows another Pi's project as a folder, and opens it and its sessions in thi
 	// It and its sessions open in this page's own address, never by a new tab or another origin (the Mac app opens
 	// another window for those).
 	const links = [...(under("harbour")?.querySelectorAll<HTMLAnchorElement>("a[href*='modal=']") ?? [])];
-	assert.equal(links.length, 2);
+	// The project and its failed session; that one's second line has its link once more, for the pointer alone.
+	assert.equal(links.filter((link) => !link.hasAttribute("data-hit")).length, 2);
+	assert.equal(links.length, 4);
 	for (const link of links) {
 		assert.equal(link.origin, location.origin);
 		assert.equal(link.target, "");
