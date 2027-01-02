@@ -268,9 +268,8 @@ function SecondLine({ row, to }: { readonly row: SessionRow; readonly to: To }) 
 		<div
 			className={styles.detail}
 			data-session-detail={status === "working" || status === "failed" ? status : ""}
-			ref={fitted.line}
+			ref={fitted}
 		>
-			<i aria-hidden="true" className={styles.probe} ref={fitted.probe} />
 			{/* Always: a press anywhere on the line opens the session, whatever stands there. */}
 			<Hit says={partsOf} to={to} />
 			{question === undefined ? null : <Asks words={question.words} />}

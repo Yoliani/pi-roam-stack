@@ -47,6 +47,19 @@ const rowsOf = () => (window.innerWidth < 768 ? drawer()! : document.body);
 /** After the page has laid out again and what watches it has answered. */
 const settled = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
+/**
+ * Until what the lines say holds still over a frame: a session's state can change its words at any time, and a line is
+ * fitted to new words only as the next frame is drawn.
+ */
+async function steady(lines: readonly Element[]) {
+	const said = () => lines.map((line) => line.textContent).join("|");
+	let was: string;
+	do {
+		was = said();
+		await settled();
+	} while (was !== said());
+}
+
 /** Whether `part` is painted where it stands. */
 function shown(part: Element): boolean {
 	const box = part.getBoundingClientRect();
@@ -171,27 +184,30 @@ for (const language of ["en", "es"]) {
 					const seen = parts.some((part) => part.what === number.textContent);
 					if (!seen && free > natural() + 4.5)
 						wrong.push(`${where}, row ${index}: no number with ${Math.round(free)} px free`);
-					// At every width down to the narrowest: no hole, and once a part is gone it stays gone.
-					const wide = Math.floor(line.getBoundingClientRect().width);
-					const last = new Map<string, boolean>();
-					// A line whose words change, as a session's state does, starts over.
-					let said = line.textContent;
-					for (let width = wide; width >= 150; width--) {
-						line.style.inlineSize = `${width}px`;
-						await settled();
+				}
+				// At every width of the sidebar down to the narrowest: no hole, and once a part is gone it stays gone.
+				const rail = lines[0]!.closest<HTMLElement>("[data-coding-rail]")!;
+				const last = new Map<string, boolean>();
+				const words = new Map(lines.map((line) => [line, line.textContent]));
+				for (let width = Math.floor(rail.getBoundingClientRect().width); width >= 180; width--) {
+					rail.style.inlineSize = `${width}px`;
+					await steady(lines);
+					for (const [index, line] of lines.entries()) {
 						for (const hole of holes(line)) wrong.push(`${where}, row ${index} at ${width}: ${hole}`);
 						const now = painted(line).map((part) => part.what);
-						if (line.textContent !== said) last.clear();
-						said = line.textContent;
-						for (const what of [number.textContent!, "+2"]) {
-							if (last.get(what) === false && now.includes(what))
-								wrong.push(`${where}, row ${index}: ${what} back at ${width}`);
-							last.set(what, now.includes(what));
+						for (const what of ["#48215", "+2"]) {
+							const key = `${index} ${what}`;
+							// A line whose words change, as a session's state does, starts over.
+							if (words.get(line) !== line.textContent) last.delete(key);
+							if (last.get(key) === false && now.includes(what))
+								wrong.push(`${where}, row ${index} at ${width}: ${what} back`);
+							last.set(key, now.includes(what));
 						}
+						words.set(line, line.textContent);
 					}
-					line.style.inlineSize = "";
-					await settled();
 				}
+				rail.style.inlineSize = "";
+				await settled();
 			}
 		}
 		// At rest nothing is fitted again.

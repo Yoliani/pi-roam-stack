@@ -161,6 +161,8 @@ async function world(language = "en") {
 	await setMark(page.person, ids.later, "edgardo.machines.snoozed", true);
 	await setMark(page.person, ids.pinned, "pi.coding.pinned", true);
 	crew.session = ids.crew;
+	// Not the phone's size a case before may have left: there each row stands twice.
+	await page.setViewport(DESKTOP);
 	page.render(<Page />);
 	await waitFor(
 		() => {
@@ -276,8 +278,11 @@ for (const language of ["en", "es"])
 			};
 			/** The widest line at which each part has given way. */
 			const gone: Record<string, number> = {};
+			// The sidebar narrows, as a person narrows it, and the line with it.
+			const rail = line.closest<HTMLElement>("[data-coding-rail]")!;
+			const beside = rail.getBoundingClientRect().width - line.getBoundingClientRect().width;
 			for (let width = Math.floor(line.getBoundingClientRect().width); width >= 170; width--) {
-				line.style.inlineSize = `${width}px`;
+				rail.style.inlineSize = `${width + beside}px`;
 				// The line is fitted after it has been laid out.
 				await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 				for (const [name, there] of Object.entries(parts))
@@ -293,7 +298,7 @@ for (const language of ["en", "es"])
 				JSON.stringify(gone),
 			);
 			assert.ok(order[0]! > 0, JSON.stringify(gone));
-			line.style.inlineSize = "";
+			rail.style.inlineSize = "";
 			await page.loaded();
 		});
 	}

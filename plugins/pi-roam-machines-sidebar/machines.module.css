@@ -837,11 +837,15 @@
 	pointer-events: none;
 }
 
-/* Of no words, and as large as the line's font makes it (fit.ts). */
+/* Out of sight, and as large as a second line's font makes it (fit.ts). */
 .probe {
-	position: absolute;
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
 	visibility: hidden;
 	pointer-events: none;
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
 }
 
 .probe::before {
